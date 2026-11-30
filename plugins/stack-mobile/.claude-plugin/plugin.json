@@ -1,6 +1,6 @@
 {
   "name": "stack-mobile",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators.",
   "author": {
     "name": "Nunoguz"
@@ -11,5 +11,11 @@
     "mobile",
     "react-native",
     "expo"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "dependencies": [
+    "core"
   ]
 }

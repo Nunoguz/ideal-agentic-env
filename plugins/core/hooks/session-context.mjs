@@ -1,28 +1,18 @@
 #!/usr/bin/env node
 // SessionStart — fail open. Injects the engineering constitution and a short project status,
 // and records the working-tree baseline so verify-gate only gates changes made in this session.
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH } from "./lib/config.mjs";
 import { soft } from "./lib/io.mjs";
 import { isManaged } from "./lib/managed.mjs";
 import { projectDir } from "./lib/paths.mjs";
+import { recentPlans } from "./lib/plans.mjs";
 import { gitInfo, loadState, saveState, session, treeFingerprint } from "./lib/state.mjs";
 
 const CONSTITUTION = fileURLToPath(new URL("../constitution.md", import.meta.url));
 const MIN_NODE_MAJOR = 20;
-
-function recentPlans(root, limit = 3) {
-  const dir = join(root, "docs", "plans");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".md") && f.toLowerCase() !== "readme.md")
-    .map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.t - a.t)
-    .slice(0, limit)
-    .map((x) => `docs/plans/${x.f}`);
-}
 
 await soft("session-context", (input) => {
   const root = projectDir(input);

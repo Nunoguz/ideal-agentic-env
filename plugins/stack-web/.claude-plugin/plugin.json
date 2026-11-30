@@ -1,6 +1,6 @@
 {
   "name": "stack-web",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, testing, performance budgets.",
   "author": {
     "name": "Nunoguz"
@@ -12,5 +12,11 @@
     "react",
     "nextjs",
     "typescript"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "dependencies": [
+    "core"
   ]
 }

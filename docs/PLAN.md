@@ -377,6 +377,15 @@ DESIGN.md                         # UI'lı projelerde
 - `main` has branch protection.
 - Getting started is three steps: [GETTING-STARTED.md](GETTING-STARTED.md) and [ADR-0013](adr/0013-one-step-onboarding.md).
 
+### 8.5 Native platform alignment, package 1 (2026-11-30)
+
+A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events that replace conventions here ([ADR-0014](adr/0014-engines-and-dependencies.md)):
+- every plugin needs Claude Code 2.1.323 or newer (`engines`), and every plugin but core depends on core (`dependencies`); `validate.mjs` enforces both;
+- core 1.3.0: `config-guard` (ConfigChange) keeps a session from switching off the guards; the audit trail records denials, session ends and configuration changes; `compact-context` (PreCompact) replaces the deferred `progress-note` row in §4.1;
+- `PostToolBatch` for `format-dispatch` was not adopted (it needs 2.1.328 for a small gain).
+
+Next candidates from the same review: `claude plugin eval` suites (§5 requires an eval per skill and none exist yet), an optional sandbox and auto mode profile in `/core:init`, an optional `claude-code-action` review workflow, and `context: fork` for heavy skills.
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)

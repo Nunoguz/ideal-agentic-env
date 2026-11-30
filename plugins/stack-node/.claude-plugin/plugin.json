@@ -1,6 +1,6 @@
 {
   "name": "stack-node",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TypeScript/JavaScript backend: Node, NestJS, Fastify rules, scaffolding and testing.",
   "author": {
     "name": "Nunoguz"
@@ -12,5 +12,11 @@
     "typescript",
     "fastify",
     "nestjs"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "dependencies": [
+    "core"
   ]
 }

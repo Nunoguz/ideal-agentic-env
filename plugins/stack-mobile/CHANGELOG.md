@@ -1,5 +1,10 @@
 # Changelog — stack-mobile
 
+## 0.1.2
+
+- Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.
+- Depends on `core` (`dependencies`): installing this plugin also installs core, and Claude Code refuses to disable core while this plugin is enabled ([ADR-0014](../../docs/adr/0014-engines-and-dependencies.md)). No behavior change.
+
 ## 0.1.1
 
 - Deneysel olarak etiketlendi (marketplace açıklaması `[experimental]`, README durum satırı); [ADR-0012](../../docs/adr/0012-v1-surum-sozu.md).
