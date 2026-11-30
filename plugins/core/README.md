@@ -49,13 +49,15 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
   - **blocks** changes to a merged migration,
   - **blocks** content that contains a secret in a known format,
   - **asks** before writing a protected path: `.claude/`, `.github/`, `.githooks/`, `scripts/verify.mjs`, `CLAUDE.md`.
+- **`config-guard`** (ConfigChange): a settings change made during a session that sets `disableAllHooks` or disables core in the project's settings does not take effect in that session. It applies when you start a new session. Claude Code shows no message for this; the block is recorded in `.claude/audit/` ([ADR-0014](../../docs/adr/0014-engines-and-dependencies.md)).
 
 **Convenience hooks (fail open):** if the hook crashes, the action goes on.
 
 - **`format-dispatch`** (PostToolUse): runs the project's formatter on the edited file.
-- **`audit-trail`** (PostToolUse, async): records which tool touched which file or program under `.claude/audit/`. Content and full commands are never stored.
+- **`audit-trail`** (PostToolUse, PermissionDenied, SessionEnd): records which tool touched which file or program, auto mode denials and session ends under `.claude/audit/`; config-guard adds every configuration change. Content and full commands are never stored.
 - **`verify-gate`** (Stop): after changes in the session, Claude cannot finish until `scripts/verify.mjs --fast` is green. After 3 attempts it stops with a warning.
-- **`session-context`** (SessionStart): adds the constitution and the project status (branch, recent plans, setup state).
+- **`session-context`** (SessionStart): adds the constitution and the project status (branch, recent plans, setup state), again after each compaction.
+- **`compact-context`** (PreCompact): asks the compaction summary to keep the active plan and its verified slices, failing checks, and each approval with the single action it covered.
 
 The blocking patterns are a safety net, not the boundary. The boundary is CI plus branch protection. Where the hosting plan has no branch protection (GitHub Free, private repository), three controls take its place ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)): the `.githooks/pre-push` hook, shell-guard's approval for pushes to a protected branch, and governance's `change-audit` workflow.
 

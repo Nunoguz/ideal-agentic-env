@@ -9,6 +9,8 @@ A **Claude Code plugin marketplace** that turns any project into a production-gr
 
 ## Quick start
 
+Needs Claude Code 2.1.323 or newer (`claude --version`), Node.js 20 or newer and git.
+
 **1. Add the marketplace and install core** (once per machine):
 
 ```bash

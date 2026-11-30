@@ -1,5 +1,12 @@
 # Changelog — core
 
+## 1.3.0
+
+- **Claude Code 2.1.323 or newer** (`engines` in `plugin.json`). The safety hooks rely on `"onFailure": "block"` (2.1.295), and `engines` is enforced from 2.1.323 on. Older versions ignore the field and still load core ([ADR-0014](../../docs/adr/0014-engines-and-dependencies.md)).
+- **New safety hook `config-guard`** (ConfigChange, fail closed). A settings change made during a session that sets `disableAllHooks` (user, project or local settings) or disables core in the project's settings does not take effect in that session; it applies when a new session starts. Claude Code shows no message for a blocked change, so the block is recorded in the audit trail. Managed policy changes cannot be blocked.
+- **audit-trail records more:** permission denials from auto mode (`PermissionDenied`, with the classifier's rule label), the end of a session (`SessionEnd`, with its reason) and every configuration change (`ConfigChange`, written by config-guard). Still no contents and no full commands. Entries now go to the set-up project's root even when the session starts in a subfolder.
+- **New hook `compact-context`** (PreCompact, fail open): asks the compaction summary to keep the active plan and its verified slices, failing checks, and each approval with the single action it covered. After compaction, `session-context` injects the constitution again, as before.
+
 ## 1.2.0
 
 - **New skill `/core:update`:** one step to update the environment. It refreshes the marketplace and updates every plugin the project uses at its installed scope, installing any this clone lacks. It re-runs every setup with `--refresh`: managed rules, CI blocks and scripts are refreshed, while files the project edited are kept and listed. Then it runs `verify --fast` and points to the CHANGELOG lines and migration notes that matter (`bootstrap.mjs --update`).

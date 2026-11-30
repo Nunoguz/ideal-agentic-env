@@ -12,7 +12,7 @@ personal data, private project names or internal paths into it.
 ## Layout
 
 - `.claude-plugin/marketplace.json`: the catalog. One entry per plugin, `source: "./plugins/<name>"`.
-- `plugins/<name>/`: a plugin. It contains `.claude-plugin/plugin.json`, `README.md` (Turkish),
+- `plugins/<name>/`: a plugin. It contains `.claude-plugin/plugin.json`, `README.md`,
   `CHANGELOG.md`, and its components in the standard layout (`skills/<skill>/SKILL.md`,
   `agents/<agent>.md`, `hooks/hooks.json`, `.mcp.json`, `.lsp.json`, `bin/`).
 - `scripts/`: repo tooling. Zero dependencies, Node >= 20, ES modules.

@@ -22,8 +22,10 @@ function fixture({ marketplace, plugins = {} }) {
   return root;
 }
 
+const ENGINES = { "claude-code": ">=2.1.323" };
+
 const okPlugin = (name, extra = {}) => ({
-  ".claude-plugin/plugin.json": { name, version: "1.0.0", description: "d" },
+  ".claude-plugin/plugin.json": { name, version: "1.0.0", description: "d", engines: ENGINES },
   "README.md": "# r\n\n> **Durum:** Stabil, 1.0.0.\n",
   "CHANGELOG.md": "## 1.0.0\n",
   ...extra,
@@ -221,7 +223,7 @@ test("a complete stack plugin passes", () => {
 test("a released stack plugin without stack.json fails; a 0.0.x skeleton is exempt", () => {
   const released = okPlugin("stack-y");
   assert.match(runOne("stack-y", released).errors.join("\n"), /need a stack\.json contract/);
-  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d" }, "CHANGELOG.md": "## 0.0.1\n", "README.md": "# s\n\n> **Durum:** Deneysel, iskelet.\n" };
+  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.0.1\n", "README.md": "# s\n\n> **Durum:** Deneysel, iskelet.\n" };
   assert.deepEqual(runOne("stack-y", skeleton).errors.filter((e) => !/\[experimental\]/.test(e)), []);
 });
 
@@ -256,7 +258,7 @@ test("the always-on budget counts model-invocable skills and agents only", () =>
 });
 
 test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the README; 1.x is not", () => {
-  const young = (readme) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "0.3.0", description: "d" }, "CHANGELOG.md": "## 0.3.0\n", "README.md": readme });
+  const young = (readme) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "0.3.0", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.3.0\n", "README.md": readme });
   const untagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: young("# a\n\n> **Durum:** Stabil.\n") } });
   assert.ok(untagged.errors.some((e) => /experimental \(ADR-0012\): start the description/.test(e)));
   assert.ok(untagged.errors.some((e) => /Status:\*\* Experimental/.test(e)));
@@ -264,4 +266,30 @@ test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the REA
   assert.deepEqual(tagged.errors, []);
   const stableTagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "[experimental] d" }]), plugins: { a: okPlugin("a") } });
   assert.ok(stableTagged.errors.some((e) => /is stable \(ADR-0012\)/.test(e)));
+});
+
+// ---------- engines and the core dependency (ADR-0014) ----------
+
+test("engines: required, >=X.Y.Z, not below the floor, not above the CI pin", () => {
+  const withEngines = (engines) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "1.0.0", description: "d", ...(engines && { engines }) } });
+  assert.match(runOne("a", withEngines(null)).errors.join("\n"), /engines\["claude-code"\] must be ">=X.Y.Z"/);
+  assert.match(runOne("a", withEngines({ "claude-code": "^2.1.323" })).errors.join("\n"), /must be ">=X.Y.Z"/);
+  assert.match(runOne("a", withEngines({ "claude-code": ">=2.1.290" })).errors.join("\n"), /below 2\.1\.323/);
+  const root = fixture({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: withEngines({ "claude-code": ">=2.1.400" }) } });
+  try {
+    assert.deepEqual(validateRepo(root).errors, []);
+    mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(root, ".github", "workflows", "validate.yml"), "      - run: npm install -g @anthropic-ai/claude-code@2.1.326\n");
+    assert.match(validateRepo(root).errors.join("\n"), /newer than the Claude Code that CI validates with \(2\.1\.326\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("with a core plugin in the catalog, every other plugin depends on core", () => {
+  const entries = [{ name: "core", source: "./plugins/core", description: "d" }, { name: "b", source: "./plugins/b", description: "d" }];
+  const missing = run({ marketplace: mp(entries), plugins: { core: okPlugin("core"), b: okPlugin("b") } });
+  assert.deepEqual(missing.errors, ['plugins/b/.claude-plugin/plugin.json: must list "core" in dependencies (ADR-0014)']);
+  const b = okPlugin("b", { ".claude-plugin/plugin.json": { name: "b", version: "1.0.0", description: "d", engines: ENGINES, dependencies: ["core"] } });
+  assert.deepEqual(run({ marketplace: mp(entries), plugins: { core: okPlugin("core"), b } }).errors, []);
 });

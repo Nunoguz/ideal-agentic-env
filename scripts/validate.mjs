@@ -27,6 +27,12 @@ const MAX_SKILL_DESCRIPTION = 1024;
 export const MAX_ALWAYS_ON_TOKENS = 900;
 export const MAX_CONSTITUTION_TOKENS = 1000;
 const STACK_SKILLS = ["setup", "scaffold", "test", "upgrade-deps"];
+// ADR-0014: every plugin states the Claude Code it needs. `engines` is enforced from 2.1.323 on, and core's safety
+// hooks rely on `"onFailure": "block"` (2.1.295), so the floor can never be lower than ENGINES_FLOOR. The CI pin of
+// `claude plugin validate` must satisfy every floor, or CI would validate a version the plugins refuse to load in.
+const ENGINES_FLOOR = "2.1.323";
+const ENGINES_RE = /^>=(\d+\.\d+\.\d+)$/;
+const CLI_PIN_RE = /@anthropic-ai\/claude-code@(\d+\.\d+\.\d+)/;
 // The cloud plugin contract (docs/YENI-BULUT-EKLEME.md, templates/cloud-plugin/).
 const CLOUD_SKILLS = ["setup", "deploy", "secrets", "iac", "observability", "cost-guard"];
 const ECOSYSTEMS = ["npm", "dotnet", "jvm"];
@@ -57,9 +63,11 @@ export function validateRepo(root) {
 
   const seen = new Set();
   const listedDirs = new Set();
+  const hasCore = mp.plugins.some((p) => p?.name === "core");
+  const cliPin = cliPinOf(root);
   mp.plugins.forEach((entry, i) => {
     const where = `${MP} plugins[${i}]${entry?.name ? ` (${entry.name})` : ""}`;
-    validateEntry(root, entry, where, { err, warn, seen, listedDirs, budget });
+    validateEntry(root, entry, where, { err, warn, seen, listedDirs, budget, hasCore, cliPin });
   });
 
   const pluginsDir = join(root, "plugins");
@@ -78,7 +86,7 @@ export function validateRepo(root) {
 }
 
 function validateEntry(root, entry, where, ctx) {
-  const { err, warn, seen, listedDirs, budget } = ctx;
+  const { err, warn, seen, listedDirs, budget, hasCore, cliPin } = ctx;
   if (!entry || typeof entry !== "object") return err(where, "entry must be an object");
 
   const { name, source } = entry;
@@ -110,6 +118,13 @@ function validateEntry(root, entry, where, ctx) {
   if (manifest.version === undefined) err(mWhere, "version is required by repo convention");
   else if (!SEMVER_RE.test(manifest.version)) err(mWhere, `version "${manifest.version}" is not semver`);
   if (!manifest.description) err(mWhere, "description is required by repo convention");
+  validateEngines(manifest, mWhere, cliPin, err);
+  // ADR-0014: core is the foundation (constitution, guards, project config), so every other plugin depends on it.
+  // Claude Code then installs core with the plugin and refuses to disable core while a dependent is enabled.
+  if (hasCore && name !== "core") {
+    const deps = (manifest.dependencies ?? []).map((d) => (typeof d === "string" ? d.split("@")[0] : d?.name));
+    if (!deps.includes("core")) err(mWhere, 'must list "core" in dependencies (ADR-0014)');
+  }
 
   for (const f of ["README.md", "CHANGELOG.md"]) {
     if (!existsSync(join(dir, f))) err(rel, `${f} is required`);
@@ -140,6 +155,26 @@ function validateEntry(root, entry, where, ctx) {
   validateStackContract(dir, rel, name, manifest.version, err);
   validateCloudContract(dir, rel, name, manifest.version, err);
   if (typeof name === "string") budget[name] = validateBudget(dir, rel, err);
+}
+
+const semverLess = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+};
+
+/** The Claude Code version CI runs `claude plugin validate` with (.github/workflows/validate.yml), if any. */
+function cliPinOf(root) {
+  const p = join(root, ".github", "workflows", "validate.yml");
+  return existsSync(p) ? (readFileSync(p, "utf8").match(CLI_PIN_RE) ?? [])[1] ?? null : null;
+}
+
+function validateEngines(manifest, where, cliPin, err) {
+  const range = manifest.engines?.["claude-code"];
+  const floor = typeof range === "string" ? (range.match(ENGINES_RE) ?? [])[1] : undefined;
+  if (!floor) return err(where, `engines["claude-code"] must be ">=X.Y.Z" (ADR-0014), found ${JSON.stringify(range)}`);
+  if (semverLess(floor, ENGINES_FLOOR)) err(where, `engines floor ${floor} is below ${ENGINES_FLOOR}, which enforces engines and onFailure (ADR-0014)`);
+  if (cliPin && semverLess(cliPin, floor)) err(where, `engines floor ${floor} is newer than the Claude Code that CI validates with (${cliPin}); raise the pin in .github/workflows/validate.yml`);
 }
 
 /** Always-on tokens: model-invocable skills and agents (name + description), plus core's constitution. */

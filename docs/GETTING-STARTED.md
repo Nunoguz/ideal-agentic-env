@@ -4,7 +4,7 @@ Three steps from zero to a project with rules, guardrails, CI and a green first 
 
 ## Before you start
 
-You need Claude Code, Node.js 20 or newer and git. Your project's own toolchain (JDK, .NET SDK, Node…) is needed for its checks, and Docker for integration tests that use Testcontainers.
+You need Claude Code 2.1.323 or newer (`claude --version`; `claude update` upgrades it), Node.js 20 or newer and git. Your project's own toolchain (JDK, .NET SDK, Node…) is needed for its checks, and Docker for integration tests that use Testcontainers.
 
 ## 1. Add the marketplace and install core (once per machine)
 
