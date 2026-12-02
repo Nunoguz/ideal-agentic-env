@@ -193,7 +193,7 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 
 - [x] PR 1: stack-mobile 1.0 (or 0.2.0 if not trialled on a real app). Shipped as 0.2.0 in #7; 1.0 waits for a real-app trial of `e2e-flow` and `release`.
 - [x] PR 2: turn-based games. Shipped in #8 (stack-mobile 0.3.0, stack-node 1.1.0, design 1.0.2). The owner chose server-authoritative multiplayer from day one (§11 question 3, ADR-0018).
-- [ ] PR 3: backend and database safety
+- [x] PR 3: backend and database safety. Shipped in #14 (core 1.4.0, data-sql 1.1.0, stack-node 1.3.0). The owner chose `ask` plus a typed confirmation phrase for production targets (§11 question 4, ADR-0019).
 - [ ] PR 4: product owners
 - [ ] PR 5: platform floor 2.1.332
 
