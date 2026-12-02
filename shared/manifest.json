@@ -62,6 +62,10 @@
     "evals/scaffold-service.sh": [
       "plugins/core/evals/plan-trigger/scaffold.sh",
       "plugins/governance/evals/access-matrix-trigger/scaffold.sh"
+    ],
+    "evals/scaffold-expo-app.sh": [
+      "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
+      "plugins/stack-mobile/evals/release-trigger/scaffold.sh"
     ]
   }
 }

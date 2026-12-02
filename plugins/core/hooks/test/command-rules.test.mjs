@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { checkCommand } from "../lib/command-rules.mjs";
 import { strictest } from "../lib/io.mjs";
@@ -125,4 +126,40 @@ test("project guardedCommands add ask/deny rules per segment; invalid patterns a
   assert.equal(run("helm template api ./chart"), null);
   assert.equal(run("echo aws s3 rb"), null, "a pattern anchored at the program does not match an argument");
   assert.equal(strictest(checkCommand("aws s3 rb s3://b", {})), null, "without project rules nothing extra applies");
+});
+
+test("stack-mobile's guard list: store submissions, production updates, secrets, credentials and device clouds ask", () => {
+  // Read from the marketplace checkout: setup copies this list into the project config unchanged (stack-mobile's setup test).
+  const contract = JSON.parse(readFileSync(new URL("../../../stack-mobile/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const ask = [
+    "eas submit --platform ios",
+    "npx eas submit -p android --latest",
+    "npx -y eas-cli@latest submit",
+    "pnpm dlx eas submit",
+    "eas update --channel production --message fix",
+    "eas update --branch=production --auto",
+    "npx eas update --environment production",
+    "eas update:republish --branch production",
+    "eas build --profile production --auto-submit",
+    "eas build -p ios --auto-submit-with-profile store",
+    "eas env:create --name API_KEY --value x",
+    "eas secret:delete --name SENTRY_TOKEN",
+    "eas env:push --environment production",
+    "eas credentials -p ios",
+    "maestro cloud app.apk .maestro",
+    "cd apps/mobile && npx eas submit",
+  ];
+  const allow = [
+    "eas build --profile preview",
+    "eas update --channel preview --message fix",
+    "eas update --branch production-candidate",
+    "eas build:list --platform ios --channel production --json --non-interactive",
+    "eas env:list --environment production",
+    "maestro test .maestro --include-tags smoke",
+    "echo eas submit",
+  ];
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
 });

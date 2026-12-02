@@ -33,15 +33,39 @@
     "full": [
       { "name": "test", "script": "test", "recommended": "jest-expo with @testing-library/react-native" },
       { "name": "expo:check", "script": "expo:check", "recommended": "EXPO_OFFLINE=1 npx expo install --check in the Expo app (versions match the installed SDK; online it demands the newest patch and breaks the 14-day cooldown)" },
-      { "name": "expo:export", "script": "expo:export", "recommended": "npx expo export --platform ios --platform android --output-dir .expo-export (both bundles, no native build)" }
+      { "name": "expo:export", "script": "expo:export", "recommended": "npx expo export --platform ios --platform android --output-dir .expo-export (both bundles, no native build)" },
+      {
+        "$comment": "Maestro needs a running simulator or emulator. CI has no native build (ADR-0005), so the step is skipped there unless the runner has one and sets E2E_IN_CI=1.",
+        "name": "e2e",
+        "script": "e2e",
+        "run": {
+          "posix": "if [ -n \"$CI\" ] && [ -z \"$E2E_IN_CI\" ]; then echo \"e2e skipped: no simulator in CI (set E2E_IN_CI=1 on a runner that has one)\"; else npm run e2e; fi",
+          "win32": "if defined CI (if not defined E2E_IN_CI (echo e2e skipped: no simulator in CI, set E2E_IN_CI=1 on a runner that has one) else (npm run e2e)) else (npm run e2e)"
+        },
+        "recommended": "maestro test .maestro --include-tags smoke; it runs locally and is skipped in CI unless E2E_IN_CI=1 is set on a runner with a simulator"
+      }
     ]
   },
   "hints": [
     {
       "when": { "dependencies": ["expo"], "notDependencies": ["expo-secure-store", "react-native-keychain"] },
       "note": "no secure storage library (expo-secure-store): tokens must not live in AsyncStorage; add it with npx expo install expo-secure-store when the app stores a session"
+    },
+    {
+      "when": { "dependencies": ["expo"] },
+      "note": "optional: Expo publishes an official Claude Code plugin (Expo skills plus a remote Expo MCP server; the MCP part needs a paid EAS plan and SDK 54+). Nothing in stack-mobile depends on it; install it only if the team wants it"
     }
   ],
+  "config": {
+    "guardedCommands": [
+      { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? submit\\b", "decision": "ask", "reason": "submitting a build to an app store" },
+      { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? update\\b.*--(branch|channel|environment)[ =]production(\\s|$)", "decision": "ask", "reason": "an over-the-air update reaches production users" },
+      { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? build\\b.*--auto-submit\\b", "decision": "ask", "reason": "a build that submits itself to an app store" },
+      { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? (secret|env):(create|update|delete|push)\\b", "decision": "ask", "reason": "changing the project's EAS secrets or environment variables" },
+      { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? credentials\\b", "decision": "ask", "reason": "changing app signing credentials" },
+      { "pattern": "^maestro cloud\\b", "decision": "ask", "reason": "uploading the app to a third-party device cloud" }
+    ]
+  },
   "dependabot": { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] },
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" }
 }
