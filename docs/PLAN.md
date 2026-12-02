@@ -394,7 +394,8 @@ Not adopted: a shared sandbox profile. The native `/sandbox` command is document
 A new `growth` plugin for search, AI search, app stores, launch, activation, monetization and experiments, in four PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (accepted with G1).
 
 - **G1, growth 0.1.0 (experimental):** profile `site` and the `seo.md` rule; `seo-check.mjs` as the `seo` verify step (production `noindex`, robots that block everything, missing title, description or canonical, duplicate titles, broken `hreflang`, invalid JSON-LD, bad sitemap URLs, orphan and near-duplicate pages); `search-opportunities.mjs` for Search Console exports; skills `seo-audit` and `keyword-map`. core 1.3.2 offers `growth` in its checklist. The G1 facts were re-checked on 2026-12-02: FAQ rich results are gone (May 2026), so `FAQPage` markup is a warning, not an error.
-- G2 (stores, deep links, launch), G3 (activation, loops, monetization, experiments) and G4 (routines) follow.
+- **G2, growth 0.2.0:** profile `store` and the `store-listing.md` rule; `store-lint.mjs` (`verify.fast`: store limits, Apple keyword bytes, repeated keywords, required fields, Firebase Dynamic Links) and `deeplink-check.mjs` (association files against the app config, declared linkable paths); `ask` guards on `fastlane deliver`/`supply` and `eas metadata:push`; skills `store-listing` and `launch`; shared setup `templateProfiles`; stack-mobile 0.3.1 adds the rating-prompt rule. Facts re-checked: Play Instant is shut down, Apple's keyword limit is 100 bytes, Play release notes 500 characters.
+- G3 (activation, loops, monetization, experiments) and G4 (routines) follow.
 
 ---
 

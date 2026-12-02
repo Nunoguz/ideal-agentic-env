@@ -54,7 +54,7 @@ test("the seo step needs a seo:check script; setup says how to add one", () => {
 
 test("a React Native or Expo app is not a site", () => {
   const p = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ dependencies: { expo: "54.0.0", react: "19.1.0", "react-native": "0.81.0" } }));
-  assert.deepEqual(p.profiles, []);
+  assert.ok(!p.profiles.includes("site"));
 });
 
 // ---------- fixture sites ----------

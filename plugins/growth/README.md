@@ -1,20 +1,21 @@
 # growth
 
-> **Status:** Experimental, 0.1.0. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.2.0. Becomes stable after a real project has used it through one release (ADR-0012).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
 first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plugin.md) and
 [the growth plan](../../docs/plans/2026-12-growth.md).
 
-This release covers websites: search and AI search. App stores, launches, activation, monetization and experiments
-follow in later releases.
+This release covers websites (search and AI search), app stores, deep links and launches. Activation, monetization
+and experiments follow in a later release.
 
 ## What it does
 
-- **`/growth:setup`** (user-only): installs the rule, the two scripts and the settings below for the website packages
-  it detects (any web framework, including Astro; React Native and Expo apps are not sites). It asks once whether AI
-  vendors may use the site for **training**; search crawlers stay allowed either way.
+- **`/growth:setup`** (user-only): installs the rules, scripts and settings below for what it detects. Websites (any web
+  framework, including Astro) get the `site` profile; Expo and React Native apps, or projects with store metadata, get
+  the `store` profile. It asks once whether AI vendors may use the site for **training**; search crawlers stay allowed
+  either way.
 - **Law layer: `seo-check`** (`.github/scripts/seo-check.mjs`, verify step `seo` in `verify.full` when the project
   defines a `seo:check` script). It reads the static export (`--dir`) or crawls a running preview (`--url`, optionally
   started with `--serve`) and fails on:
@@ -38,6 +39,26 @@ follow in later releases.
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
   page or store field that targets it.
+- **Law layer: `store-lint`** (`.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
+  `store.config.json` or `fastlane/metadata` exists). It reads EAS Metadata and fastlane deliver and supply and fails
+  on fields over the store limits (Apple's keyword field counts bytes), words repeated across name, subtitle and
+  keywords, spaces after keyword commas, keywords under three characters, empty required fields in a configured
+  locale, and Firebase Dynamic Links (`*.page.link`) in the source. It warns about locales without screenshots,
+  promotional text that only repeats keywords, and custom pages or events in `store.extras.json` over their limits.
+- **Law layer: `deeplink-check`** (`.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
+  defines `deeplinks:check`). It compares the app config (`npx expo config --type public --json`) with
+  `apple-app-site-association` and `assetlinks.json` from the site folder (`--dir`) or the live hosts (`--live`) and
+  fails on missing, redirected or invalid files, a missing `TEAMID.bundleId`, package name or certificate fingerprint
+  (`--sha256`, from Play Console; it never reads signing keys), and linkable paths (`growth.deepLinks.paths`) that are
+  not covered.
+- **Guards:** `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and `eas metadata:push` ask
+  before they run: they publish a public listing. A custom fastlane lane that calls them internally is not caught.
+- **`store-listing`** skill: metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
+  map, review exports turned into reply drafts and backlog proposals.
+- **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
+  beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
+  drafts, and picks channels by fit with their rules. Drafts only.
+- **Rule (path-scoped): `store-listing.md`**, loaded for store metadata, fastlane, app config and screenshot flows.
 - **Rule (path-scoped): `seo.md`**, loaded for pages, layouts, routes, `robots.txt`, sitemap sources and framework
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
   share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
@@ -50,7 +71,9 @@ follow in later releases.
 {
   "growth": {
     "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9 },
-    "aiCrawlers": { "search": "allow", "training": "decide" }
+    "aiCrawlers": { "search": "allow", "training": "decide" },
+    "store": { "metadata": ["store.config.json", "fastlane/metadata"], "extras": "store.extras.json", "locales": ["en-US", "tr"] },
+    "deepLinks": { "hosts": ["example.com"], "paths": ["/invite/abc", "/games/42"] }
   }
 }
 ```
@@ -65,16 +88,25 @@ Add the script that the verify step runs:
 
 For a server-rendered site: `node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve "npm run start"`.
 
+For an app with a website in the same repository, a `deeplinks:check` script such as
+`npx expo config --type public --json > app-config.json && node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir apps/site/public`.
+
+Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta). Google Play metadata as code needs
+`fastlane supply` (Ruby); setup prints a hint when fastlane is missing and never installs it.
+
 ## What it does not do or promise
 
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
 - It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.
 - It never handles Search Console credentials: you download the exports.
-- It never publishes: generated pages and drafts end in a pull request.
+- It never publishes, posts or sends: generated pages, listings, pitches and posts end in a pull request or a draft
+  file, and the publish commands ask first.
+- It cannot verify a real metadata push, a live association file, featuring or store rankings.
 - `llms.txt` and special "AI" markup are not ranking levers; the rule says so.
 
 ## Facts with dates
 
 Crawler names, rich result status and other changing facts are in
-[`skills/seo-audit/references/seo-facts.md`](skills/seo-audit/references/seo-facts.md), verified on 2026-12-02, and in
-one `FACTS` table inside `seo-check.mjs`.
+[`skills/seo-audit/references/seo-facts.md`](skills/seo-audit/references/seo-facts.md); store limits and features in
+[`skills/store-listing/references/aso.md`](skills/store-listing/references/aso.md). Both were verified on 2026-12-02,
+and each script keeps its own facts in one table (`FACTS` or `LIMITS`).

@@ -1,7 +1,7 @@
 {
   "name": "growth",
-  "version": "0.1.0",
-  "description": "Being found and chosen: crawlable, indexable and citable sites checked in CI, Search Console export analysis and evidence-based keyword maps.",
+  "version": "0.2.0",
+  "description": "Being found and chosen: crawlable, indexable and citable sites and store listings checked in CI, verified deep links, Search Console analysis, evidence-based keyword maps and launch plans.",
   "author": {
     "name": "Nunoguz"
   },

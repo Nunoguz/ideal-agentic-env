@@ -50,7 +50,7 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | [`design`](plugins/design/README.md) | Per-project design language, tokens, accessibility, visual checks | Stable |
 | [`devops-selfhosted`](plugins/devops-selfhosted/README.md) | Dockerfile, Compose, container scanning, deploy (Kubernetes experimental) | Stable |
 | [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
-| [`growth`](plugins/growth/README.md) | Being found: SEO and AI-search checks in CI, Search Console analysis, keyword maps | Experimental |
+| [`growth`](plugins/growth/README.md) | Being found: SEO, AI-search and store listing checks in CI, deep link verification, keyword maps, launch plans | Experimental |
 
 Stable plugins follow semantic versioning: a breaking change comes only in a major version with a migration note ([ADR-0012](docs/adr/0012-v1-surum-sozu.md)). Experimental plugins may change without notice.
 

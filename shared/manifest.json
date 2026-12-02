@@ -69,7 +69,9 @@
     "evals/scaffold-expo-app.sh": [
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/release-trigger/scaffold.sh",
-      "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh"
+      "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh",
+      "plugins/growth/evals/launch-trigger/scaffold.sh",
+      "plugins/growth/evals/store-listing-trigger/scaffold.sh"
     ],
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
