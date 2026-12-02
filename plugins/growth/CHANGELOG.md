@@ -1,5 +1,14 @@
 # Changelog: growth
 
+## 0.4.2
+
+- References name the tools and sources from the plan's research inputs that were covered only in general terms:
+  `tools.md` adds hosted analytics and messaging (Amplitude, Mixpanel, Customer.io, Braze, OneSignal), Flagsmith,
+  Superwall, Branch and AppsFlyer, OpenTelemetry, Segment, RudderStack and dbt, social listening tools, search and store
+  intelligence tools (estimates), workflow automation with its human gate, and B2B sales as out of scope; the SDK
+  checklist adds open CVEs. `sources.md` names the practitioners and libraries. `keyword-map` accepts Google Trends as
+  relative-interest evidence. No behaviour change.
+
 ## 0.4.1
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
