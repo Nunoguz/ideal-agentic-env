@@ -1,5 +1,17 @@
 # Changelog: growth
 
+## 0.4.0
+
+- **`/growth:setup --optional routines`** writes routine prompts to `docs/routines/` (the routine pattern of
+  [ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)): monthly search opportunities from the
+  newest Search Console export, a weekly mentions digest (Hacker News Algolia API, GitHub search, Reddit only through
+  its official API with the user's own credentials), a monthly store review digest from exports, a monthly App Store
+  watch through the iTunes Lookup API (competitors and the app's own rating; Play is not watched), and a quarterly
+  facts refresh listing "verified on" dates older than 90 days. Each only reads and opens or comments on one issue,
+  through `gh api`; the user creates the schedule.
+- `search-opportunities.mjs` accepts absolute paths for `--current`, `--previous` and `--out`.
+- Shared setup: opt-in template sets (`optional` in `stack.json`, `--optional <name>`).
+
 ## 0.3.0
 
 - New profile `ux` (React, React Native, Vue, Svelte, Angular and Solid UI packages) with the path-scoped rule

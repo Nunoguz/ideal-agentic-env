@@ -1,0 +1,21 @@
+# Routine: monthly search opportunities
+
+- **Schedule:** monthly, on the 2nd at 08:00 (cron `0 8 2 * *`)
+- **Exports folder:** `exports/search-console` (edit this line if yours differs). One subfolder per download, named
+  by date (`2026-11-30/` with `Queries.csv`, `Pages.csv`), or a Search Console compare export.
+- **Output:** one issue titled `[search-opportunities] <YYYY-MM>`.
+- **Permissions (desktop runs):** `Bash(node .github/scripts/search-opportunities.mjs *)`, `Bash(gh api *)`
+
+## Prompt
+
+You are running a scheduled, read-only report for this repository. Never edit tracked files, push or publish.
+
+1. In the exports folder named above, find the newest dated subfolder and the one before it. If there is no export
+   newer than 25 days, open nothing: write "no new Search Console export" in the run log and stop.
+2. Run `node .github/scripts/search-opportunities.mjs --current <newest> [--previous <older>] --out /tmp/opportunities.md`.
+   It estimates no search volume; keep it that way and never add numbers it did not produce.
+3. Write an issue body: the top five rows of striking distance, low CTR and decay, each with the export it came from,
+   and one suggested action per row (title or description rewrite, an answer near the top of the page, internal
+   links, merging cannibalizing pages). Add the notes the script printed. No promises of rankings.
+4. If an open issue titled `[search-opportunities]` for this month exists, comment on it; otherwise open one:
+   `gh api repos/{owner}/{repo}/issues -f title='[search-opportunities] <YYYY-MM>' -F body=@body.md`.

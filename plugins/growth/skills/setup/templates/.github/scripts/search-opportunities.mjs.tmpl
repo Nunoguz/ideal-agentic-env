@@ -16,7 +16,7 @@
 // A directory is read as an unzipped Search Console export (Queries.csv, Pages.csv; other tables are ignored).
 // A "compare" export (two date ranges in one file) gives the previous period too.
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = { minImpressions: 100, top: 25, strikingFrom: 4, strikingTo: 15, lowCtrRatio: 0.5, minBucket: 5, decayRatio: 0.7, minDecayClicks: 10, splitShare: 0.1 };
@@ -314,15 +314,15 @@ export function run(argv, cwd = process.cwd()) {
   if (!args.current) return { code: 2, lines: ["search-opportunities: --current <export file or folder> is required"] };
   const date = args.date ?? new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { code: 2, lines: ["search-opportunities: --date must be YYYY-MM-DD"] };
-  const current = loadExports(join(cwd, args.current));
+  const current = loadExports(resolve(cwd, args.current));
   if (!current.length) return { code: 2, lines: [`search-opportunities: no query or page table found in ${args.current} (expected columns such as Top queries or Top pages, Clicks, Impressions, Position)`] };
-  const previous = args.previous ? loadExports(join(cwd, args.previous)) : [];
+  const previous = args.previous ? loadExports(resolve(cwd, args.previous)) : [];
   const opts = { ...(args.minImpressions != null ? { minImpressions: args.minImpressions } : {}), ...(args.top != null ? { top: args.top } : {}) };
   const result = analyse(current, previous, opts);
   if (args.json) return { code: 0, lines: [JSON.stringify(result, null, 2)] };
   const sources = [...current.map((t) => ({ ...t, period: t.compare ? "current and previous" : "current" })), ...previous.map((t) => ({ ...t, period: "previous" }))].map((t) => ({ file: t.file, period: t.period, kind: t.kind, rows: t.rows.length }));
   const md = toMarkdown(result, { date, minImpressions: opts.minImpressions ?? DEFAULTS.minImpressions, sources });
-  const out = join(cwd, args.out ?? `docs/growth/opportunities-${date}.md`);
+  const out = resolve(cwd, args.out ?? `docs/growth/opportunities-${date}.md`);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, md);
   const counts = ["striking", "lowCtr", "cannibalization", "decay", "unmet"].map((k) => `${k} ${result[k].length}`).join(", ");
