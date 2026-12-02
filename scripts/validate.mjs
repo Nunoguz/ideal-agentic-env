@@ -27,10 +27,11 @@ const MAX_SKILL_DESCRIPTION = 1024;
 export const MAX_ALWAYS_ON_TOKENS = 900;
 export const MAX_CONSTITUTION_TOKENS = 1000;
 const STACK_SKILLS = ["setup", "scaffold", "test", "upgrade-deps"];
-// ADR-0014: every plugin states the Claude Code it needs. `engines` is enforced from 2.1.323 on, and core's safety
-// hooks rely on `"onFailure": "block"` (2.1.295), so the floor can never be lower than ENGINES_FLOOR. The CI pin of
+// ADR-0014, ADR-0021: every plugin states the Claude Code it needs. `engines` is enforced from 2.1.323 on, and core's safety
+// hooks rely on `"onFailure": "block"` (2.1.295) and core's skill-shell guard on `PreSkillShellCommand` (2.1.332), so
+// the floor can never be lower than ENGINES_FLOOR. The CI pin of
 // `claude plugin validate` must satisfy every floor, or CI would validate a version the plugins refuse to load in.
-const ENGINES_FLOOR = "2.1.323";
+const ENGINES_FLOOR = "2.1.332";
 const ENGINES_RE = /^>=(\d+\.\d+\.\d+)$/;
 const CLI_PIN_RE = /@anthropic-ai\/claude-code@(\d+\.\d+\.\d+)/;
 // The cloud plugin contract (docs/YENI-BULUT-EKLEME.md, templates/cloud-plugin/).

@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Mandatory foundation: engineering constitution, safety hooks, plan/implement/verify workflow, core subagents.",
   "author": {
     "name": "Nunoguz"
@@ -13,6 +13,6 @@
     "constitution"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   }
 }

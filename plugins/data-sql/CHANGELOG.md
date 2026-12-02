@@ -1,5 +1,9 @@
 # Changelog — data-sql
 
+## 1.1.1
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 1.1.0
 
 - New skill `db-explore`: looks at real data only through a read-only role (`DATABASE_URL_READONLY`, named in `dataSql.readonlyUrlEnv`), prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role (PostgreSQL, MySQL, SQL Server; `references/readonly-roles.md`) and stops ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).

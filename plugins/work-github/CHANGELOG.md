@@ -1,5 +1,9 @@
 # Changelog — work-github
 
+## 1.2.1
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 1.2.0
 
 - New skill `spec` ([ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)): a short spec in `docs/specs/<slug>.md` (problem, users, outcome and how it is measured, scope, out of scope, risks, compliance impact, open questions), then a breakdown into ready work items in the shared schema, created only after the user's yes (as `write-issue` does).

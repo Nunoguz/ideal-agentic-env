@@ -409,6 +409,10 @@ PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game
 
 PR 4 of the same plan, [ADR-0020](adr/0020-product-skills-spec-tracking-plan-routines.md): work-github 1.2.0 adds the `spec` skill and `/work-github:setup --routines` (weekly backlog digest, release notes draft, stale sweep; read-only, one issue each, `gh api` so they work in cloud runs); governance 1.1.0 adds `tracking-plan` and an English README. This is the routine pattern the growth plan's G4 waits for.
 
+### 8.9 Claude Code floor 2.1.332 (2026-12-02)
+
+PR 5 of the same plan, [ADR-0021](adr/0021-claude-code-floor-2-1-332.md): every plugin needs Claude Code 2.1.332 or newer; CI runs 2.1.334. core 1.5.0 adds `skill-shell-guard` (PreSkillShellCommand, fail closed), so the shell commands a skill injects at load time get shell-guard's rules. `optionalDependencies` is not adopted: the docs do not describe its schema yet. Users update Claude Code, then run `/core:update`.
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)

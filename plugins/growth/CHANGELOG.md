@@ -1,5 +1,9 @@
 # Changelog: growth
 
+## 0.4.1
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 0.4.0
 
 - **`/growth:setup --optional routines`** writes routine prompts to `docs/routines/` (the routine pattern of

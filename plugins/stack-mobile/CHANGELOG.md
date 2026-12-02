@@ -1,5 +1,9 @@
 # Changelog — stack-mobile
 
+## 0.3.2
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 0.3.1
 
 - `react-native.md` gains a "Rating prompts" section: `requestReview()` only after a success moment, never on launch, after an error, mid-flow or from a button; no questions, routing or rewards around the prompt (both stores forbid review gating; [ADR-0022](../../docs/adr/0022-growth-plugin.md)). Run `/stack-mobile:setup --refresh` to update the copy in your project.

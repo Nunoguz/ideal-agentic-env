@@ -1,6 +1,6 @@
 # growth
 
-> **Status:** Experimental, 0.4.0. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.4.1. Becomes stable after a real project has used it through one release (ADR-0012).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,

@@ -1,6 +1,6 @@
 {
   "name": "stack-java-spring",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Java / Spring Boot: Maven and Gradle, Spring Modulith boundaries, ArchUnit, Flyway, Testcontainers, Maven Central cooldown, jdtls.",
   "author": {
     "name": "Nunoguz"
@@ -15,7 +15,7 @@
     "gradle"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   },
   "dependencies": [
     "core"
