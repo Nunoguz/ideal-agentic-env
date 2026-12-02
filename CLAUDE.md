@@ -30,6 +30,7 @@ npm run check      # validate + test; must be green before every commit
 npm run validate   # structural rules for the marketplace and every plugin
 npm run sync       # copy shared/ files into plugins; align shipped action pins with .github/workflows/
 npm test           # node:test, scripts/**/*.test.mjs and plugins/**/*.test.mjs
+npm run evals      # claude plugin eval for every plugin; real model calls, billed (ADR-0015)
 ```
 
 CI also runs the official `claude plugin validate . --strict`.
@@ -63,7 +64,8 @@ CI also runs the official `claude plugin validate . --strict`.
 
 - **Skills:** keep `SKILL.md` lean and procedural. Put long reference material in `references/` and
   deterministic steps in `scripts/`. Do not re-implement built-ins (`/code-review`, `/security-review`,
-  `/simplify`, `/init`, `/run`). Wrap them with project context instead.
+  `/simplify`, `/init`, `/run`). Wrap them with project context instead. Every model-invocable skill
+  has an eval case in `plugins/<name>/evals/` that proves it triggers; `npm run validate` enforces it.
 - **Hooks:** write them as zero-dependency Node `.mjs` scripts with a `*.test.mjs` next to them. Every
   hook decides explicitly whether to **fail closed** (safety hooks: a crash blocks the action) or **fail
   open** (convenience hooks: a crash is logged and ignored). Each hook needs a test that covers both

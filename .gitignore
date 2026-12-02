@@ -6,3 +6,5 @@ node_modules/
 !.env.example
 .claude/settings.local.json
 coverage/
+evals-results/
+plugins/*/evals/results/

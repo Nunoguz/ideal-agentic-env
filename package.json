@@ -10,6 +10,7 @@
     "validate": "node scripts/validate.mjs",
     "sync": "node scripts/shared.mjs && node scripts/pins.mjs",
     "test": "node --test \"scripts/**/*.test.mjs\" \"plugins/**/*.test.mjs\"",
-    "check": "npm run validate && npm test"
+    "check": "npm run validate && npm test",
+    "evals": "node scripts/evals.mjs"
   }
 }

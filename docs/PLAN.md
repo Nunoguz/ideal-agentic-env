@@ -383,8 +383,9 @@ A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events 
 - every plugin needs Claude Code 2.1.323 or newer (`engines`), and every plugin but core depends on core (`dependencies`); `validate.mjs` enforces both;
 - core 1.3.0: `config-guard` (ConfigChange) keeps a session from switching off the guards; the audit trail records denials, session ends and configuration changes; `compact-context` (PreCompact) replaces the deferred `progress-note` row in §4.1;
 - `PostToolBatch` for `format-dispatch` was not adopted (it needs 2.1.328 for a small gain).
+- Plugin evals ([ADR-0015](adr/0015-plugin-evals.md)): every model-invocable skill has a trigger case and every plugin an off-topic case in `plugins/<name>/evals/`; `validate.mjs` enforces coverage for free in CI; `npm run evals` and the on-demand `evals` workflow run them with `claude plugin eval`.
 
-Next candidates from the same review: `claude plugin eval` suites (§5 requires an eval per skill and none exist yet), an optional sandbox and auto mode profile in `/core:init`, an optional `claude-code-action` review workflow, and `context: fork` for heavy skills.
+Next candidates from the same review: an optional sandbox and auto mode profile in `/core:init`, an optional `claude-code-action` review workflow, and `context: fork` for heavy skills.
 
 ---
 
