@@ -11,6 +11,16 @@
       "paths": ["**/*.{ts,tsx}", "app.json", "app.config.*", "eas.json"],
       "rules": ["expo.md"]
     },
+    "game": {
+      "$comment": "Repo-scoped: the shared engine package usually has no react-native dependency, and it needs these rules most (ADR-0018). Skia alone is not a game signal.",
+      "scope": "repo",
+      "detect": [
+        { "dependencies": ["chess.js", "boardgame.io", "react-native-game-engine"] },
+        { "dependencies": ["react-native"], "files": ["**/game-engine/**/*.ts", "**/game/engine/**/*.ts", "**/game/**/engine*.ts"] }
+      ],
+      "paths": ["**/*.{ts,tsx}"],
+      "rules": ["game.md"]
+    },
     "npm": {
       "scope": "repo",
       "companion": true,

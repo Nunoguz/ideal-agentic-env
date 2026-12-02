@@ -1,37 +1,38 @@
 # stack-node
 
-> **Durum:** Stabil, 1.0.0.
+> **Status:** Stable, 1.1.0.
 
-Node.js ve TypeScript backend'leri için stack plugin'i: Node, Fastify ve NestJS.
+The stack plugin for Node.js and TypeScript backends: Node, Fastify and NestJS.
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):** `/stack-node:setup`, projede algıladığı backend paketleri için kuralları `.claude/rules/stack-node/` altına yazar. Her kural dosyası yalnız ilgili paketin dosyalarına dokunulunca yüklenir. Frontend paketine (React, Next, Vue…) Node kuralı yüklenmez.
-  - `node.md`: strict TS, sınırda zod ile doğrulama, floating promise yasağı, parametreli SQL, timeout'lar, PII'siz log ve sessiz bozan tuzaklar.
-  - `fastify.md` / `nest.md`: framework'e özgü desenler (şema, auth, hata eşleme, health, graceful shutdown).
-- **Formatter:** projede `prettier` ya da `@biomejs/biome` varsa core'un `format-dispatch` hook'una kaydedilir.
-- **Verify:** kök `package.json`'daki `typecheck`, `lint`, `test:unit`, `test`, `build` script'leri `scripts/verify.mjs` adımlarına eklenir.
-- **Dependabot:** `npm` ekosistemi 14 günlük cooldown ile eklenir. Lockfile'lar zaten governance'ın OSV-Scanner taramasına giriyor.
-- **LSP:** `typescript-language-server` (kurulu değilse setup kurulum komutunu söyler).
+- **Path-scoped rules:** `/stack-node:setup` writes rules for the backend packages it detects into `.claude/rules/stack-node/`. Each rule file loads only when Claude touches files of that package. Frontend packages (React, Next, Vue…) never get the Node rules.
+  - `node.md`: strict TypeScript, zod validation at the boundary, no floating promises, parameterized SQL, timeouts, logs without personal data, and bugs that fail silently.
+  - `fastify.md` / `nest.md`: framework patterns (schemas, auth, error mapping, health, graceful shutdown).
+  - `game-server.md` (profile `game-server`): authoritative servers for turn-based games. Every move is validated with the engine package the client uses, each player gets only their filtered view, the player id comes from the authenticated connection, duplicate sequence numbers are ignored and out-of-order ones rejected, timers and reconnects run on the server, moves and chat are rate-limited, and results worth something are audit-logged ([ADR-0018](../../docs/adr/0018-turn-based-games.md)). Setup detects it in a package that uses `ws`, `socket.io`, `@fastify/websocket` or `@nestjs/websockets` in a repository with a shared game engine (`packages/game-engine/`, `src/game/engine/`). Opt in by hand with `/stack-node:setup --profiles game-server`. stack-mobile's `game.md` and `game-engine` skill cover the engine and the app.
+- **Formatter:** when the project has `prettier` or `@biomejs/biome`, it is registered with core's `format-dispatch` hook.
+- **Verify:** the `typecheck`, `lint`, `test:unit`, `test` and `build` scripts of the root `package.json` become `scripts/verify.mjs` steps.
+- **Dependabot:** the `npm` ecosystem is added with a 14-day cooldown. Lockfiles are already scanned by governance's OSV-Scanner.
+- **LSP:** `typescript-language-server` (setup prints the install command when it is missing).
 
-## Skill'ler
+## Skills
 
-| Skill | Nasıl çağrılır | Ne yapar |
+| Skill | How it runs | What it does |
 | --- | --- | --- |
-| `setup` | `/stack-node:setup` | Sözleşmeyi (`stack.json`) projeye add-only uygular. |
-| `scaffold` | `/stack-node:scaffold` | Yeni bir Fastify (ya da NestJS) servisi kurar. |
-| `upgrade-deps` | `/stack-node:upgrade-deps` | Bağımlılıkları 14 günlük cooldown'a uyarak, major'ları tek tek yükseltir. |
-| `test` | Otomatik | Unit, route ve gerçek veritabanıyla integration testleri. |
-| `api-endpoint` | Otomatik | Şemalı, yetkili, sayfalı ve testli endpoint ekler veya değiştirir. |
+| `setup` | `/stack-node:setup` | Applies the contract (`stack.json`) to the project, add-only. |
+| `scaffold` | `/stack-node:scaffold` | Creates a new Fastify (or NestJS) service. |
+| `upgrade-deps` | `/stack-node:upgrade-deps` | Upgrades dependencies with the 14-day cooldown, one major at a time. |
+| `test` | Automatic | Unit, route and integration tests against a real database. |
+| `api-endpoint` | Automatic | Adds or changes an endpoint with schemas, authorization, pagination and tests. |
 
-`setup`, `scaffold` ve `upgrade-deps` yalnız elle çağrılır. Açıklamaları her oturumda context'e girmez.
+`setup`, `scaffold` and `upgrade-deps` run only when called by hand, so their descriptions cost no context in every session.
 
-## Kurulum
+## Install
 
-Önce `/core:init` ve `/governance:setup` çalışmış olmalı.
+Run `/core:init` and `/governance:setup` first.
 
 ```bash
 claude plugin install stack-node@ideal-agentic-env --scope project
 ```
 
-Sonra Claude Code içinde `/stack-node:setup`. Plugin güncellendikten sonra `/stack-node:setup --refresh` yönetilen kural dosyalarını günceller. Projeye özel kurallar `.claude/rules/` altında başka dosyalarda durur; setup onlara dokunmaz.
+Then run `/stack-node:setup` in Claude Code. After a plugin update, `/stack-node:setup --refresh` updates the managed rule files. Project-specific rules live in other files under `.claude/rules/`; setup never touches them.

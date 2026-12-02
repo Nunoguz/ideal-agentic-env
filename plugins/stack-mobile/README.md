@@ -1,12 +1,13 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.2.0. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run and a real EAS release. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
+> **Status:** Experimental, 0.3.0. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
 
 ## What it does
 
 - **Path-scoped rules:** `/stack-mobile:setup` writes rules for the app packages it detects into `.claude/rules/stack-mobile/`.
   - `react-native.md`: `FlatList` for data that grows, theme and dark mode from the design tokens, the four data states and offline, accessibility (role, label, 44/48 touch targets, large text), a stable `testID` on interactive elements in core journeys, tokens in the Keychain or Keystore, everything in the bundle is public, deep links are untrusted input.
   - `expo.md`: the SDK decides native package versions (`npx expo install`), a typed `app.config.ts`, only `EXPO_PUBLIC_*`, EAS secrets, the limits of over-the-air updates (`runtimeVersion` fingerprint), permission purpose strings, the privacy manifest, Play data safety, in-app account deletion.
+  - `game.md` (profile `game`): turn-based games. A pure, seeded engine shared by the app and the server (multiplayer is server-authoritative), a UI that renders state and never decides legality, UI-thread animation and per-piece memoization for 60 fps on a mid-range Android device, feedback within 100 ms, optional haptics and sound, reduced motion, accessible cells and cards with tap-to-move, store and gambling rules, licences. It loads for every TypeScript file in the repository, so the shared engine package gets it too. Setup detects it from `chess.js`, `boardgame.io` or `react-native-game-engine`, or from engine files under a `game` path (`packages/game-engine/`, `src/game/engine/`) next to React Native. Opt in by hand with `/stack-mobile:setup --profiles game`. stack-node's `game-server.md` covers the server side.
   - `npm-dependencies.md`: shared with stack-node and stack-web.
 - **Verify:** `fast` runs `typecheck`, `lint` and `test:unit`; `full` runs `test`, `expo:check` (`expo install --check`), `expo:export` (iOS and Android bundles without a native build, cheap on ubuntu) and `e2e`. Each step is added only when the root `package.json` has that script.
   - `e2e` (for example `maestro test .maestro --include-tags smoke`) needs a running simulator. It runs locally and is skipped in CI, unless the runner has a simulator and sets `E2E_IN_CI=1` (a macOS runner the project pays for). This repository's CI templates have no native build.
@@ -34,7 +35,8 @@
 | `upgrade-deps` | `/stack-mobile:upgrade-deps` | Upgrades the Expo SDK one major at a time, other packages with a 14-day cooldown. |
 | `test` | Automatic | Component tests with jest-expo and Testing Library. |
 | `device-verify` | Automatic | Light and dark screenshots on the simulator and the emulator, then a review. |
-| `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row. Needs the `maestro` CLI and Java 17; it never installs them. |
+| `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row; a game runs with a fixed seed set through a debug-only deep link. Needs the `maestro` CLI and Java 17; it never installs them. |
+| `game-engine` | Automatic | Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
 | `release` | Automatic | Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
 
 ## Install

@@ -1,5 +1,13 @@
 # Changelog — stack-mobile
 
+## 0.3.0
+
+- New rule `game.md` in a new profile `game` ([ADR-0018](../../docs/adr/0018-turn-based-games.md)): a pure, seeded engine shared by app and server, a UI that never decides legality and rolls back rejected optimistic moves, UI-thread animation and per-piece memoization (60 fps on a mid-range Android device), feedback within 100 ms, optional haptics and sound, reduced motion, accessible cells and cards with tap-to-move, store and gambling rules, licences (no GPL engine inside a closed-source app). The profile is repo-scoped, so the shared engine package gets the rules too. It is detected from `chess.js`, `boardgame.io` or `react-native-game-engine`, or from engine files under a `game` path in a React Native repository; opt in by hand with `/stack-mobile:setup --profiles game`.
+- New skill `game-engine`: scaffolds `packages/game-engine` (or `src/game/engine/`) with `initialState`, `applyMove`, `legalMoves`, `isTerminal`, `score` and `viewFor`, a seeded sfc32 PRNG kept in the state, `fast-check` property tests and replay fixtures. Patterns in `skills/game-engine/references/engine-patterns.md`.
+- `e2e-flow`: how to play a whole game in a Maestro flow with a fixed seed, set through a debug-only deep link or launch argument that production builds never contain; in online games the local test server owns the seed.
+
+**Migration note.** Nothing changes for an app that is not a game. In a game project, re-run `/stack-mobile:setup` to add `game.md` (or pass `--profiles game` when it is not detected). Skills and their references update with the plugin.
+
 ## 0.2.0
 
 - New skill `e2e-flow`: Maestro flows through the `maestro` CLI, one journey per `.maestro/<journey>.yaml`, `testID` selectors, no sleeps, seeded data, `smoke` and `regression` tags; a flow must pass twice in a row. Rules in `skills/e2e-flow/references/maestro.md` ([ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md)).

@@ -103,6 +103,28 @@ test("managed rule files are refreshed only with --refresh; foreign files are ne
   assert.match(foreign.note, /not managed/);
 });
 
+test("game-server is detected per package from a WebSocket library next to a shared game engine", () => {
+  const engine = { "packages/game-engine/package.json": { name: "engine" }, "packages/game-engine/src/index.ts": "export {};\n" };
+  const server = { "apps/api/package.json": { name: "api", dependencies: { fastify: "5.6.1", "@fastify/websocket": "11.2.0" } } };
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo({ ...server, ...engine }));
+  assert.ok(plan.profiles.includes("game-server (apps/api)"), plan.profiles.join(", "));
+  const rule = plan.actions.find((a) => a.rel === ".claude/rules/stack-node/game-server.md");
+  assert.match(rule.content, /^---\npaths:\n {2}- "apps\/api\/\*\*\/\*\.ts"\n/);
+  assert.match(rule.content, /viewFor/);
+
+  const noEngine = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(server));
+  assert.ok(!noEngine.profiles.some((p) => p.startsWith("game-server")), "a WebSocket server without a game engine is not a game server");
+  const noSocket = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(engine));
+  assert.ok(!noSocket.profiles.some((p) => p.startsWith("game-server")));
+});
+
+test("--profiles game-server opts a project in by hand", () => {
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(), { profiles: ["game-server"] });
+  // --profiles replaces detection, so the profile applies to every package; setup stays add-only.
+  assert.deepEqual(plan.profiles.map((p) => p.split(" ")[0]), ["game-server"]);
+  assert.ok(plan.actions.some((a) => a.rel === ".claude/rules/stack-node/game-server.md"));
+});
+
 test("a single-package frontend project matches no profile and changes nothing", () => {
   const root = project({ "package.json": { name: "site", dependencies: { next: "16.0.0" } }, ".claude/ideal-agentic-env.json": CONFIG });
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);

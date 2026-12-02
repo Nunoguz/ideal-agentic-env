@@ -25,6 +25,12 @@
       "detect": { "dependencies": ["@nestjs/core"] },
       "paths": ["**/*.ts"],
       "rules": ["nest.md"]
+    },
+    "game-server": {
+      "$comment": "A WebSocket server next to a shared game engine package (ADR-0018).",
+      "detect": { "dependencies": ["ws", "socket.io", "@fastify/websocket", "@nestjs/websockets"], "files": ["**/game-engine/**/*.ts", "**/game/engine/**/*.ts", "**/game/**/engine*.ts"] },
+      "paths": ["**/*.{ts,mts,js,mjs}"],
+      "rules": ["game-server.md"]
     }
   },
   "format": [
