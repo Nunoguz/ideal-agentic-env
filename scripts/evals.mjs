@@ -73,7 +73,9 @@ function main() {
     if (opts.model) args.push("--model", opts.model);
     args.push("--json", json);
     process.stderr.write(`[evals] ${name}: ${counts[name]} case(s), ceiling $${budget}\n`);
-    const r = spawnSync("claude", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32" });
+    // No shell: --model and --out are user input. On Windows this needs the native claude.exe, not npm's claude.cmd.
+    const r = spawnSync("claude", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "ignore", "inherit"] });
+    if (r.error) throw new Error(`could not start claude: ${r.error.message}${process.platform === "win32" ? " (use the native Claude Code installer or WSL)" : ""}`);
     worst = Math.max(worst, r.status === 2 ? 2 : r.status === 0 ? 0 : 1);
     let result = null;
     try {
