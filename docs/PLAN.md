@@ -405,6 +405,10 @@ PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game
 - data-sql 1.1.0: `db-explore` (read-only role only, branch or staging first, personal data aggregated or masked), guards on destructive SQL and migration tools, README in English.
 - stack-node 1.3.0: `api-contract.md` and the `contract` verify step.
 
+### 8.8 Product owners (2026-12-02)
+
+PR 4 of the same plan, [ADR-0020](adr/0020-product-skills-spec-tracking-plan-routines.md): work-github 1.2.0 adds the `spec` skill and `/work-github:setup --routines` (weekly backlog digest, release notes draft, stale sweep; read-only, one issue each, `gh api` so they work in cloud runs); governance 1.1.0 adds `tracking-plan` and an English README. This is the routine pattern the growth plan's G4 waits for.
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)

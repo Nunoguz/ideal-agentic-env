@@ -1,5 +1,10 @@
 # Changelog — work-github
 
+## 1.2.0
+
+- New skill `spec` ([ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)): a short spec in `docs/specs/<slug>.md` (problem, users, outcome and how it is measured, scope, out of scope, risks, compliance impact, open questions), then a breakdown into ready work items in the shared schema, created only after the user's yes (as `write-issue` does).
+- **`/work-github:setup --routines`** (opt-in) writes `docs/routines/`: prompts for a weekly backlog digest, a release notes draft and a monthly stale flag and TODO sweep. Each only reads and opens or comments on one issue, uses `gh api` (REST) so it also works in cloud runs, and lists the `permissions.allow` entries desktop runs need. The user creates the schedule with `/schedule` or a desktop scheduled task.
+
 ## 1.1.0
 
 - **`/work-github:setup --review`** (opt-in) writes `.github/workflows/claude-review.yml`. On each pull request, Claude runs `/code-review` with `anthropics/claude-code-action` and posts inline comments that follow the project's `CLAUDE.md`. It needs the `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` secret and the Claude GitHub App. Draft pull requests and forks are skipped. The action is pinned to a commit, and Dependabot keeps it current through this repository's pin registry ([ADR-0016](../../docs/adr/0016-optional-claude-review-workflow.md)).

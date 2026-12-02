@@ -1,5 +1,10 @@
 # Changelog — governance
 
+## 1.1.0
+
+- New skill `tracking-plan` ([ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)): `docs/analytics/tracking-plan.md` with one row per event (`object_action` name, when and where it fires, typed properties, personal data flag, consent), pseudonymous ids, no personal data in properties by default; a personal property needs a purpose, a legal basis to confirm and a retention period, and goes into the data inventory. Analytics tools (PostHog, Plausible, Umami) are optional recommendations.
+- The README is now in English.
+
 ## 1.0.2
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.

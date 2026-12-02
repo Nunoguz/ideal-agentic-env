@@ -1,0 +1,33 @@
+# Routines
+
+Recurring reports that Claude runs on a schedule. Each file here is a self-contained prompt. A routine **only reads
+and opens or updates one issue**; it never edits code, pushes, merges, closes issues or posts elsewhere.
+
+## Create one
+
+The prompt is stored in your claude.ai account, not in this repository, so creating a routine is a step you take:
+
+- **Cloud** (runs without your computer): run `/schedule` in Claude Code, or use the web or desktop app, select this
+  repository, paste the prompt from the file (or write "Run the routine in `docs/routines/<file>`"), and set the
+  schedule. The shortest interval is one hour. Cloud runs start in auto mode.
+- **Desktop** (runs on your computer while the app is open): create a scheduled task in the desktop app with the same
+  prompt.
+
+## Before the first run
+
+- **Plugins:** a cloud run does not install this project's plugins. Add the ones a routine names to your account
+  (claude.ai/customize/plugins), or rely on the prompt's own instructions, which work without them.
+- **GitHub:** cloud sessions reach GitHub through a proxy that blocks GraphQL, so `gh issue` fails there. The prompts
+  use the REST API (`gh api repos/{owner}/{repo}/...`), which works in the cloud and locally.
+- **Permissions for desktop runs:** add the entries a routine lists under "Permissions" to `permissions.allow` in
+  `.claude/settings.json`, in a reviewed pull request, so the run does not stop at a prompt. Grant nothing broader.
+- **Limit what it can touch:** give the cloud environment limited network access, remove connectors the routine does
+  not need, and keep branch protection on `main`.
+
+## The routines
+
+| File | Schedule | Output |
+| --- | --- | --- |
+| `weekly-backlog-digest.md` | Mondays, 08:00 | one `[backlog-digest]` issue, updated each week |
+| `release-notes-draft.md` | on demand, or the day before a release | one `[release-notes]` issue with a draft |
+| `stale-sweep.md` | the 1st of each month | one `[stale-sweep]` issue listing stale feature flags and TODOs |
