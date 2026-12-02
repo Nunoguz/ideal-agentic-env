@@ -1,6 +1,6 @@
 # Plan: mobile, turn-based games, backend data safety and product work
 
-- **Status:** In progress (PR 1 merged)
+- **Status:** In progress (PRs 1 and 2 done)
 - **Date:** 2026-12-02
 - **Audience:** a Claude Code session that implements this plan in this repository
 - **Scope:** five pull requests, in the order below. Each one is self-contained and mergeable on its own.
@@ -192,7 +192,7 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 ## 9. Progress
 
 - [x] PR 1: stack-mobile 1.0 (or 0.2.0 if not trialled on a real app). Shipped as 0.2.0 in #7; 1.0 waits for a real-app trial of `e2e-flow` and `release`.
-- [ ] PR 2: turn-based games
+- [x] PR 2: turn-based games. Shipped in #8 (stack-mobile 0.3.0, stack-node 1.1.0, design 1.0.2). The owner chose server-authoritative multiplayer from day one (§11 question 3, ADR-0018).
 - [ ] PR 3: backend and database safety
 - [ ] PR 4: product owners
 - [ ] PR 5: platform floor 2.1.332
