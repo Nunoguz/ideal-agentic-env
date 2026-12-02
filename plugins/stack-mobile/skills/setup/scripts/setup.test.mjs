@@ -68,6 +68,46 @@ test("the e2e step's POSIX command skips in CI and runs locally", { skip: proces
   assert.match(out({}), /ran-e2e/);
 });
 
+const gameRepo = (mobileDeps, extra = {}) =>
+  project({
+    "package.json": { name: "mono", workspaces: ["apps/*", "packages/*"] },
+    "package-lock.json": "{}",
+    "apps/mobile/package.json": { name: "@acme/mobile", dependencies: mobileDeps },
+    "packages/game-engine/package.json": { name: "@acme/game-engine" },
+    ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] }, format: [] },
+    ...extra,
+  });
+
+test("the game profile is detected from a game library and loads repo-wide, so the engine package gets it", () => {
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0", "chess.js": "1.4.0" }));
+  assert.deepEqual(plan.profiles, ["react-native (apps/mobile)", "game", "npm"]);
+  const rule = plan.actions.find((a) => a.rel === ".claude/rules/stack-mobile/game.md");
+  assert.match(rule.content, /^---\npaths:\n {2}- "\*\*\/\*\.ts"\n {2}- "\*\*\/\*\.tsx"\n/);
+  assert.match(rule.content, /seeded PRNG/);
+});
+
+test("the game profile is detected from engine files next to React Native, not from Skia or engine files alone", () => {
+  const engine = { "packages/game-engine/src/index.ts": "export {};\n" };
+  const withEngine = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0" }, engine));
+  assert.ok(withEngine.profiles.includes("game"));
+  const appEngine = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0" }, { "apps/mobile/src/game/engine.ts": "export {};\n" }));
+  assert.ok(appEngine.profiles.includes("game"));
+
+  const skia = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0", "@shopify/react-native-skia": "2.2.0" }));
+  assert.ok(!skia.profiles.includes("game"), "Skia alone is not a game signal");
+  const genericEngine = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0" }, { "apps/mobile/src/rules/engine/index.ts": "export {};\n" }));
+  assert.ok(!genericEngine.profiles.includes("game"), "an engine folder outside a game path is not a game signal");
+  const noRn = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": { name: "lib" }, "src/game/engine/index.ts": "export {};\n" }));
+  assert.deepEqual(noRn.actions, []);
+});
+
+test("--profiles game opts a project in by hand and adds only the game rule", () => {
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, gameRepo({ "react-native": "0.83.0" }), { profiles: ["game"] });
+  assert.deepEqual(plan.profiles, ["game"]);
+  const rules = plan.actions.filter((a) => a.rel.startsWith(".claude/rules/stack-mobile/")).map((a) => a.rel);
+  assert.deepEqual(rules, [".claude/rules/stack-mobile/game.md"]);
+});
+
 test("a project without React Native changes nothing", () => {
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": { name: "site", dependencies: { next: "16.0.0" } } }));
   assert.deepEqual(plan.actions, []);

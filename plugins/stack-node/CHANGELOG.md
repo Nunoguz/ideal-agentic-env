@@ -1,5 +1,12 @@
 # Changelog — stack-node
 
+## 1.1.0
+
+- New rule `game-server.md` in a new profile `game-server` ([ADR-0018](../../docs/adr/0018-turn-based-games.md)): the server validates every move with the engine package the client uses, sends each player only their filtered view, takes the player id from the authenticated connection, ignores duplicate sequence numbers and rejects out-of-order ones, runs turn timers and reconnects on the server, rate-limits moves and chat, and keeps an audit log when results are worth something. It is detected in a package that uses `ws`, `socket.io`, `@fastify/websocket` or `@nestjs/websockets` in a repository with a shared game engine; opt in by hand with `/stack-node:setup --profiles game-server`.
+- README translated to English.
+
+Re-run `/stack-node:setup` in a game project to add the rule. Nothing changes for other projects.
+
 ## 1.0.1
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.

@@ -17,6 +17,7 @@ A flow drives the real app the way a user does. It complements component tests (
 
 - Read the screens of the journey. Every element the flow touches needs a stable `testID` (the `react-native.md` rule). Add the missing ones in the app code first, named `<screen>-<element>` (`login-email`, `login-submit`).
 - The journey needs known data: a seeded test account or a local API with fixtures. Never use a real person's account or data. Pass values with `maestro test -e KEY=value` and read them as `${KEY}`.
+- A journey with randomness (a game, a shuffled deck) needs a fixed seed, set through a debug-only deep link or launch argument that production builds never contain. Follow "Seeded games and other random journeys" in `references/maestro.md`.
 
 ## 3. Walk the journey
 

@@ -45,7 +45,7 @@
     {
       "name": "stack-node",
       "source": "./plugins/stack-node",
-      "description": "TypeScript/JavaScript backend: Node, NestJS, Fastify rules, scaffolding and testing.",
+      "description": "TypeScript/JavaScript backend: Node, NestJS, Fastify rules, authoritative game servers, scaffolding and testing.",
       "category": "stack"
     },
     {
@@ -63,7 +63,7 @@
     {
       "name": "stack-mobile",
       "source": "./plugins/stack-mobile",
-      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases.",
+      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, turn-based game engines.",
       "category": "stack"
     },
     {

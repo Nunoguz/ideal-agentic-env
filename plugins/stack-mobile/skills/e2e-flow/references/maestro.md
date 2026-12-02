@@ -58,6 +58,17 @@ tags:
 
 Run it with `maestro test -e EMAIL=tester@example.com -e PASSWORD=<seeded test password> .maestro/login.yaml`.
 
+## Seeded games and other random journeys
+
+A journey with randomness (a shuffled deck, a dealt hand, a random opponent) is only testable when the seed is fixed. Then a flow can play a whole game move by move and assert the result.
+
+- Fix the seed through a **debug-only** entry point: a deep link (`openLink: "myapp://debug/new-game?seed=42"`) or a launch argument (`launchApp: arguments: { seed: "42" }`, read with a launch-arguments library). Prefer the deep link; it needs no native code.
+- The handler exists only in development and E2E builds: guard it with `__DEV__` or a build-time flag set only by a dedicated E2E build profile in `eas.json`, so it is stripped from production bundles. Treat the link as untrusted input (the `react-native.md` deep link rule): validate the seed as an integer and change nothing else.
+- Add a check that proves it: a unit test that the route is not registered when the production flag is set, or a `grep` of the production export (`.expo-export`) for the route name in the release checklist.
+- **Online games:** the server owns the seed. Start the local test server with a fixed seed (for example `GAME_SEED=42` read only when `NODE_ENV=test`), never let a client choose the seed in production, and never ship a "set seed" endpoint.
+- Write down the moves of the seeded game next to the flow (`.maestro/fixtures/<game>-seed-42.json`), ideally the same replay fixture the engine's tests use, so a rule change that breaks the flow also breaks a fast unit test.
+- Select pieces and cards by `testID` built from stable ids (`card-r7a`, `cell-e4`), never by position on screen.
+
 ## Where it runs
 
 - Locally, against a simulator or emulator. Maestro needs Java 17 or newer.
