@@ -1,6 +1,6 @@
 # Plan: mobile, turn-based games, backend data safety and product work
 
-- **Status:** In progress (PRs 1 to 4 done)
+- **Status:** Done (PRs 1 to 5 shipped; stack-mobile 1.0 waits for a real-app trial)
 - **Date:** 2026-12-02
 - **Audience:** a Claude Code session that implements this plan in this repository
 - **Scope:** five pull requests, in the order below. Each one is self-contained and mergeable on its own.
@@ -195,7 +195,7 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 - [x] PR 2: turn-based games. Shipped in #8 (stack-mobile 0.3.0, stack-node 1.1.0, design 1.0.2). The owner chose server-authoritative multiplayer from day one (§11 question 3, ADR-0018).
 - [x] PR 3: backend and database safety. Shipped in #14 (core 1.4.0, data-sql 1.1.0, stack-node 1.3.0). The owner chose `ask` plus a typed confirmation phrase for production targets (§11 question 4, ADR-0019).
 - [x] PR 4: product owners. Shipped in #16 (work-github 1.2.0, governance 1.1.0); the routine pattern is in ADR-0020.
-- [ ] PR 5: platform floor 2.1.332
+- [x] PR 5: platform floor 2.1.332. Shipped in #18 (core 1.5.0 `skill-shell-guard`; every plugin `>=2.1.332`; `optionalDependencies` not adopted, ADR-0021). The owner chose to raise the floor now (§11 question 6).
 
 ## 10. Explicitly out of scope
 
