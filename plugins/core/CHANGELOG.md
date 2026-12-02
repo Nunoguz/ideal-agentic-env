@@ -1,5 +1,9 @@
 # Changelog — core
 
+## 1.3.2
+
+- `/core:init` and `/core:plugins` offer the new experimental `growth` plugin (search and AI search checks for websites, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). It is never detected, only picked. `/core:update` refreshes its setup like the other plugins', after the stack plugins so its `seo` verify step runs after `build`.
+
 ## 1.3.1
 
 - The `CLAUDE.md` that `/core:init` scaffolds has a **Trusted environment** section: the source organization, registries, cloud accounts, clusters and internal services the project trusts, and which of them are production. Auto mode's safety classifier reads `CLAUDE.md`, while its `autoMode` rules cannot be set from project settings. New scaffolds only; add the section by hand to an existing `CLAUDE.md` ([ADR-0016](../../docs/adr/0016-optional-claude-review-workflow.md)).

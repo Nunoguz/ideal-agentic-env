@@ -32,6 +32,8 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   const root = project({ ...NODE_API, ".claude/settings.json": { enabledPlugins: { "design@ideal-agentic-env": true, "other@elsewhere": true } } });
   assert.deepEqual(desiredPlugins(root, { detect: true }).plugins, ["core", "governance", "work-github", "stack-node", "data-sql", "design"]);
   assert.deepEqual(desiredPlugins(root, { add: ["devops-selfhosted"], remove: ["design"] }).plugins, ["core", "governance", "work-github", "devops-selfhosted"]);
+  // growth is never detected, only picked, and its setup runs after the stacks' (its seo step follows their build).
+  assert.deepEqual(desiredPlugins(root, { detect: true, add: ["growth", "stack-web"] }).plugins, ["core", "governance", "work-github", "stack-web", "stack-node", "data-sql", "design", "growth"]);
   assert.throws(() => desiredPlugins(root, { remove: ["governance"] }), /cannot be removed/);
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });

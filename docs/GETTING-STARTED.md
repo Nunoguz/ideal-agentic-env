@@ -52,6 +52,18 @@ When it changed files, one person commits them in a pull request; everyone else 
 
 Stable plugins never break a project in a minor or patch update. A breaking change comes only in a major version, with a migration note that `/core:update` shows you.
 
+## Being found
+
+A website that works can still be invisible. The experimental `growth` plugin makes search part of the build: tick it
+in `/core:plugins`, then run `/growth:setup`. It installs `seo-check`, which fails CI on a production `noindex`, a
+`robots.txt` that blocks everything, missing titles, descriptions or canonicals, broken `hreflang`, invalid JSON-LD,
+orphan and near-duplicate pages. Setup asks once whether AI vendors may train on the site; search crawlers stay allowed
+either way.
+
+Then ask Claude "SEO kontrolü yap" or "which keywords should we target". It works from your own Search Console exports
+(you download them; no credentials) and never estimates search volume or promises rankings. See the
+[growth README](../plugins/growth/README.md).
+
 ## Optional extras
 
 **Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).

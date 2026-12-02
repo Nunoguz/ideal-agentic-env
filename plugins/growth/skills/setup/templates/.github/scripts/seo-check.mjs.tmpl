@@ -1,0 +1,585 @@
+#!/usr/bin/env node
+// SEO check (ideal-agentic-env/growth). Runs as the `seo` verify step, so Claude's Stop hook, the developer's
+// terminal and CI run the same check. Zero dependencies (Node >= 20).
+//
+// It reads a built site and fails on what must never ship: a production noindex, a robots.txt that blocks
+// everything, missing titles, descriptions or canonicals, canonicals to another host, duplicate titles, broken
+// hreflang pairs, invalid JSON-LD, sitemap URLs that are missing or not canonical, orphan pages (in the sitemap,
+// linked from nowhere) and near-duplicate pages. It warns about the rest (share images, title lengths, AI crawler
+// rules, markup that no longer earns a rich result). Settings come from growth.site and growth.aiCrawlers in
+// .claude/ideal-agentic-env.json; flags override them.
+//
+//   node .github/scripts/seo-check.mjs [--dir <static export>] [--json]
+//   node .github/scripts/seo-check.mjs --url http://localhost:3000 [--serve "npm run start"] [--max-pages 500]
+//   flags: --base-url <production origin>  --preview (a staging or preview build: noindex is expected)
+//          --threshold <0..1> (near-duplicate similarity)  --config <file>
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Facts that change live in this one table. Verified on the date below against the vendors' own pages; the growth
+// plugin's references/seo-facts.md lists the sources.
+export const FACTS = {
+  verifiedOn: "2026-12-02",
+  // Google shows no rich result for these types any more (HowTo since 2023-09, FAQ since 2026-05-07).
+  noRichResult: ["FAQPage", "HowTo"],
+  // A block on these hides the site from classic search.
+  classicSearchBots: ["Googlebot", "Bingbot"],
+  // vendor: [search bot, training bot or token]. Blocking the training bot must not block the search bot.
+  aiBots: {
+    OpenAI: ["OAI-SearchBot", "GPTBot"],
+    Anthropic: ["Claude-SearchBot", "ClaudeBot"],
+    Perplexity: ["PerplexityBot", null],
+    Google: ["Googlebot", "Google-Extended"],
+    Apple: ["Applebot", "Applebot-Extended"],
+    "Common Crawl": [null, "CCBot"],
+  },
+  // Common display ranges, not a search engine rule: outside them a title or snippet is often cut or rewritten.
+  titleLength: [10, 60],
+  descriptionLength: [50, 160],
+  // Page types that readers and answer engines expect to carry a visible date.
+  datedTypes: ["Article", "NewsArticle", "BlogPosting", "TechArticle", "Report"],
+};
+
+export const DEFAULTS = { outDir: "out", baseUrl: "", locales: [], duplicateThreshold: 0.9, maxPages: 500 };
+const CONFIG_FILE = ".claude/ideal-agentic-env.json";
+const NOT_PAGES = /(^|\/)(404|500|_not-found|_error)(\.html|\/index\.html)$/;
+const SAMPLE_PATH = "/__seo-check-sample-page";
+const MIN_SHINGLES = 30;
+
+// ---------- HTML ----------
+
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+export function decode(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+function attrs(text) {
+  const out = {};
+  for (const m of text.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) out[m[1].toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "");
+  return out;
+}
+
+const tags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\b([^>]*)>`, "gi"))].map((m) => attrs(m[1])); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name is a constant tag name of this file
+const without = (html, names) => names.reduce((h, n) => h.replace(new RegExp(`<${n}\\b[\\s\\S]*?</${n}\\s*>`, "gi"), " "), html); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- constant tag names
+const text = (html) => decode(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+
+/** Everything the checks need from one HTML document. */
+export function parsePage(html) {
+  const clean = html.replace(/<!--[\s\S]*?-->/g, "");
+  const headEnd = clean.search(/<\/head\s*>/i);
+  const head = headEnd >= 0 ? clean.slice(0, headEnd) : clean;
+  const metas = tags(head, "meta");
+  const meta = (key, value) => metas.filter((m) => (m[key] ?? "").toLowerCase() === value).map((m) => m.content ?? "");
+  const links = tags(head, "link");
+  const rel = (l, r) => (l.rel ?? "").toLowerCase().split(/\s+/).includes(r);
+  const title = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(head);
+  const jsonLd = [...clean.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter((m) => (attrs(m[1]).type ?? "").toLowerCase() === "application/ld+json")
+    .map((m) => m[2].trim());
+  const body = without(clean, ["script", "style", "noscript", "template", "svg"]);
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main\s*>/i.exec(body)?.[1] ?? without(body, ["nav", "header", "footer"]).replace(/^[\s\S]*?<body\b[^>]*>/i, "");
+  return {
+    lang: attrs(/<html\b([^>]*)>/i.exec(clean)?.[1] ?? "").lang ?? "",
+    title: title ? text(title[1]) : null,
+    description: meta("name", "description")[0] ?? null,
+    robots: [...meta("name", "robots"), ...meta("name", "googlebot")].join(",").toLowerCase(),
+    canonical: links.find((l) => rel(l, "canonical"))?.href ?? null,
+    alternates: links.filter((l) => rel(l, "alternate") && l.hreflang).map((l) => ({ hreflang: l.hreflang.toLowerCase(), href: l.href ?? "" })),
+    ogImage: meta("property", "og:image")[0] ?? meta("name", "og:image")[0] ?? null,
+    jsonLd,
+    h1: (clean.match(/<h1\b/gi) ?? []).length,
+    hasTime: /<time\b/i.test(body),
+    links: tags(clean, "a").map((a) => a.href).filter((h) => h && !/^(mailto:|tel:|javascript:|data:|#)/i.test(h)),
+    text: text(main),
+  };
+}
+
+// ---------- URLs ----------
+
+/** The path a URL identifies a page by: no query or fragment, no index.html or .html, no trailing slash. */
+export function pathKey(href, baseHref) {
+  let u;
+  try {
+    u = new URL(href, baseHref);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  let p = u.pathname.replace(/\/index\.html?$/i, "/").replace(/\.html?$/i, "");
+  try {
+    p = decodeURI(p);
+  } catch {
+    /* keep it encoded */
+  }
+  if (p.length > 1) p = p.replace(/\/+$/, "");
+  return { host: u.host.toLowerCase(), path: p || "/" };
+}
+
+// ---------- robots.txt ----------
+
+export function parseRobots(text) {
+  const groups = [];
+  const sitemaps = [];
+  let cur = null;
+  let agentLine = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const key = line.slice(0, i).trim().toLowerCase();
+    const value = line.slice(i + 1).trim();
+    if (key === "user-agent") {
+      if (!cur || !agentLine) groups.push((cur = { agents: [], rules: [] }));
+      cur.agents.push(value.toLowerCase());
+      agentLine = true;
+    } else if (key === "allow" || key === "disallow") {
+      if (cur) cur.rules.push({ allow: key === "allow", path: value });
+      agentLine = false;
+    } else if (key === "sitemap") sitemaps.push(value);
+    else agentLine = false;
+  }
+  return { groups, sitemaps };
+}
+
+/** The rules that apply to a user agent: its own groups (merged), else the `*` groups. */
+export function rulesFor(robots, agent) {
+  const a = agent.toLowerCase();
+  const own = robots.groups.filter((g) => g.agents.includes(a));
+  return { groups: own.length ? own : robots.groups.filter((g) => g.agents.includes("*")), own: own.length > 0 };
+}
+
+const patternRe = (p) => new RegExp(`^${p.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$|\$$/, "$")}`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- robots.txt pattern with every metacharacter but * and a final $ escaped
+
+/** Longest matching rule wins, Allow wins a tie, no matching rule allows (RFC 9309). */
+export function robotsAllows(robots, agent, path) {
+  const rules = rulesFor(robots, agent).groups.flatMap((g) => g.rules).filter((r) => r.path && patternRe(r.path).test(path));
+  if (!rules.length) return true;
+  const best = Math.max(...rules.map((r) => r.path.length));
+  return rules.some((r) => r.path.length === best && r.allow);
+}
+
+const blocksSite = (robots, agent) => !robotsAllows(robots, agent, "/") || !robotsAllows(robots, agent, SAMPLE_PATH);
+
+// ---------- loading ----------
+
+function walk(dir, rel = "") {
+  const out = [];
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const child = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (e.name !== "node_modules" && !e.name.startsWith(".")) out.push(...walk(dir, child));
+    } else out.push(child);
+  }
+  return out;
+}
+
+/** A static export: { pages: Map(path -> { status, html, headers, source }), robotsTxt, read(path) }. */
+export function loadDir(dir) {
+  const pages = new Map();
+  for (const f of walk(dir).filter((x) => /\.html?$/i.test(x) && !NOT_PAGES.test(`/${x}`))) {
+    const key = pathKey(`/${f}`, "http://site.invalid").path;
+    if (!pages.has(key) || /index\.html?$/i.test(f)) pages.set(key, { status: 200, html: readFileSync(join(dir, f), "utf8"), headers: {}, source: f });
+  }
+  const readSync = (p) => {
+    const f = join(dir, p.replace(/^\/+/, ""));
+    return existsSync(f) && statSync(f).isFile() ? readFileSync(f, "utf8") : null;
+  };
+  return { mode: "dir", pages, robotsTxt: readSync("robots.txt"), read: async (p) => readSync(p) };
+}
+
+async function get(url) {
+  try {
+    const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "user-agent": "seo-check (ideal-agentic-env)" } });
+    const type = r.headers.get("content-type") ?? "";
+    const body = r.status === 200 && /html|xml|text/i.test(type) ? await r.text() : "";
+    return { status: r.status, type, body, headers: { "x-robots-tag": r.headers.get("x-robots-tag") ?? "" } };
+  } catch (e) {
+    return { status: 0, type: "", body: "", headers: {}, error: e.message };
+  }
+}
+
+/**
+ * Sitemap URLs: from robots.txt Sitemap lines, else the usual file names; sitemap indexes are followed.
+ * `read(path)` resolves to the file's text or null.
+ */
+export async function sitemapUrls(read, robots) {
+  const declared = robots?.sitemaps.map((s) => pathKey(s, "http://site.invalid")?.path).filter(Boolean) ?? [];
+  const candidates = declared.length ? declared : ["/sitemap.xml", "/sitemap-index.xml", "/sitemap_index.xml"];
+  const urls = [];
+  const sources = [];
+  const visit = async (p, depth) => {
+    const xml = await read(p);
+    if (!xml) return false;
+    sources.push(p);
+    const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]));
+    if (/<sitemapindex\b/i.test(xml)) {
+      if (depth < 2) for (const l of locs) await visit(pathKey(l, "http://site.invalid")?.path ?? l, depth + 1);
+    } else urls.push(...locs.map((loc) => ({ loc, source: p })));
+    return true;
+  };
+  for (const p of candidates) if ((await visit(p, 0)) && !declared.length) break;
+  return { urls, sources };
+}
+
+/** A bounded same-origin crawl of a running site, starting at / and every sitemap URL. */
+export async function crawl(origin, { maxPages = DEFAULTS.maxPages } = {}) {
+  const base = new URL(origin);
+  const host = base.host.toLowerCase();
+  const read = async (p) => {
+    const r = await get(new URL(p, base));
+    return r.status === 200 ? r.body : null;
+  };
+  const robotsTxt = await read("/robots.txt");
+  const sitemap = await sitemapUrls(read, robotsTxt == null ? null : parseRobots(robotsTxt));
+  const pages = new Map();
+  const queue = [];
+  const seen = new Set();
+  let truncated = false;
+  const push = (p) => {
+    if (seen.has(p)) return;
+    if (seen.size >= maxPages) {
+      truncated = true;
+      return;
+    }
+    seen.add(p);
+    queue.push(p);
+  };
+  push("/");
+  for (const { loc } of sitemap.urls) {
+    const k = pathKey(loc, base);
+    if (k) push(k.path);
+  }
+  while (queue.length) {
+    await Promise.all(
+      queue.splice(0, 6).map(async (p) => {
+        const r = await get(new URL(p, base));
+        const html = /html/i.test(r.type) ? r.body : "";
+        pages.set(p, { status: r.status, html, headers: r.headers, source: p, error: r.error });
+        if (!html) return;
+        for (const href of parsePage(html).links) {
+          const k = pathKey(href, new URL(p, base));
+          if (k && k.host === host) push(k.path);
+        }
+      }),
+    );
+  }
+  return { mode: "url", pages, robotsTxt, read, sitemap, crawlHost: host, truncated };
+}
+
+// ---------- similarity ----------
+
+function fnv(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+/** Hashed five-word shingles of a page's main text. */
+export function shingles(t, size = 5) {
+  const words = t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const out = new Set();
+  for (let i = 0; i + size <= words.length; i++) out.add(fnv(words.slice(i, i + size).join(" ")));
+  return out;
+}
+
+export function jaccard(a, b) {
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  let both = 0;
+  for (const x of small) if (big.has(x)) both++;
+  return both / (a.size + b.size - both || 1);
+}
+
+// ---------- checks ----------
+
+const typesOf = (node, out = []) => {
+  if (Array.isArray(node)) node.forEach((n) => typesOf(n, out));
+  else if (node && typeof node === "object") {
+    for (const t of [node["@type"]].flat()) if (typeof t === "string") out.push(t);
+    if (node["@graph"]) typesOf(node["@graph"], out);
+  }
+  return out;
+};
+const VISIBLE_DATE = /\b(\d{4}-\d{2}-\d{2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4})\b/i;
+
+/**
+ * Checks a loaded site. Returns { pages, errors, warnings, notes } where each finding is { rule, where, message }.
+ * opts: { baseUrl, preview, threshold, aiCrawlers: { search, training } }.
+ */
+export async function checkSite(site, opts = {}) {
+  const errors = [];
+  const warnings = [];
+  const notes = [];
+  const err = (rule, where, message) => errors.push({ rule, where, message });
+  const warn = (rule, where, message) => warnings.push({ rule, where, message });
+  const threshold = opts.threshold ?? DEFAULTS.duplicateThreshold;
+
+  // robots.txt
+  const robots = site.robotsTxt == null ? null : parseRobots(site.robotsTxt);
+  if (!robots) warn("no-robots", "/robots.txt", "missing; crawlers then assume everything is allowed, and no Sitemap line points to the sitemap");
+  else {
+    for (const bot of ["*", ...FACTS.classicSearchBots]) {
+      const { own } = rulesFor(robots, bot);
+      if ((bot === "*" || own) && blocksSite(robots, bot)) {
+        const where = `/robots.txt (${bot === "*" ? "User-agent: *" : bot})`;
+        if (opts.preview) notes.push(`${where} blocks the whole site; expected only on a preview build`);
+        else err("robots-disallow-all", where, "blocks the whole site in a production build");
+      }
+    }
+    const training = opts.aiCrawlers?.training ?? "decide";
+    for (const [vendor, [searchBot, trainingBot]] of Object.entries(FACTS.aiBots)) {
+      if (searchBot && !FACTS.classicSearchBots.includes(searchBot) && rulesFor(robots, searchBot).own && blocksSite(robots, searchBot)) {
+        const shared = trainingBot && robots.groups.some((g) => g.agents.includes(searchBot.toLowerCase()) && g.agents.includes(trainingBot.toLowerCase()));
+        warn("ai-search-blocked", "/robots.txt", `${searchBot} (${vendor}'s search crawler) is blocked, so the site cannot appear in its answers${shared ? `; it shares a group with the training crawler ${trainingBot}, so blocking training also blocked search` : ""}`);
+      }
+      if (!trainingBot) continue;
+      const blocked = blocksSite(robots, trainingBot);
+      if (training === "block" && !blocked) warn("ai-training-policy", "/robots.txt", `growth.aiCrawlers.training is "block" but ${trainingBot} (${vendor}) is allowed`);
+      if (training === "allow" && blocked) warn("ai-training-policy", "/robots.txt", `growth.aiCrawlers.training is "allow" but ${trainingBot} (${vendor}) is blocked`);
+    }
+  }
+  if ((opts.aiCrawlers?.training ?? "decide") === "decide")
+    warn("ai-training-undecided", CONFIG_FILE, 'growth.aiCrawlers.training is still "decide": record "allow" or "block" (a business decision; search crawlers stay allowed either way)');
+
+  // pages
+  const parsed = new Map();
+  for (const [path, page] of site.pages) if (page.status === 200 && page.html) parsed.set(path, { ...parsePage(page.html), source: page.source, xRobots: (page.headers?.["x-robots-tag"] ?? "").toLowerCase() });
+  const home = parsed.get("/");
+  const sm = site.sitemap ?? (await sitemapUrls(site.read, robots));
+  const hostOf = (u) => {
+    try {
+      return new URL(u).host.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  const prodHost = (opts.baseUrl && hostOf(opts.baseUrl)) || (home?.canonical && hostOf(home.canonical)) || (sm.urls[0] && hostOf(sm.urls[0].loc)) || null;
+  if (!opts.baseUrl) warn("base-url", CONFIG_FILE, `growth.site.baseUrl is not set${prodHost ? `; using ${prodHost} from the site itself` : "; canonical and sitemap host checks are skipped"}`);
+  const internal = (k) => k && (k.host === prodHost || k.host === site.crawlHost || k.host === "site.invalid");
+
+  // A preview build is noindex by design, so its pages are checked as if they were indexable.
+  const rawNoindex = (p) => /\b(noindex|none)\b/.test(`${p.robots},${p.xRobots}`);
+  const noindex = (p) => !opts.preview && rawNoindex(p);
+  const canonicalOf = (path, p) => (p.canonical ? pathKey(p.canonical, `http://site.invalid${path}`) : null);
+  const indexable = new Map();
+  for (const [path, p] of parsed) {
+    if (noindex(p)) continue;
+    if (!p.title) err("title-missing", path, "no <title>");
+    if (!p.description) err("description-missing", path, 'no <meta name="description">');
+    const c = canonicalOf(path, p);
+    if (!p.canonical) err("canonical-missing", path, 'no <link rel="canonical">');
+    else if (prodHost && c && c.host !== "site.invalid" && c.host !== prodHost) err("canonical-host", path, `canonical points to another host (${c.host}, expected ${prodHost})`);
+    if (!c || c.path === path) indexable.set(path, p);
+  }
+  if (home && opts.preview && !rawNoindex(home)) warn("preview-indexable", "/", "a preview build should send noindex (and sit behind auth)");
+  else if (home && noindex(home)) err("noindex", "/", "the home page is noindex in a production build");
+
+  // titles, lengths, structure
+  const byTitle = new Map();
+  for (const [path, p] of indexable) {
+    if (!p.title) continue;
+    const t = p.title.toLowerCase();
+    byTitle.set(t, [...(byTitle.get(t) ?? []), path]);
+    const [tMin, tMax] = FACTS.titleLength;
+    if (p.title.length < tMin || p.title.length > tMax) warn("title-length", path, `title is ${p.title.length} characters (common display range ${tMin}-${tMax})`);
+    const [dMin, dMax] = FACTS.descriptionLength;
+    if (p.description && (p.description.length < dMin || p.description.length > dMax)) warn("description-length", path, `description is ${p.description.length} characters (common display range ${dMin}-${dMax})`);
+    if (!p.ogImage) warn("og-image-missing", path, "no og:image; links shared on social networks and chat apps show no picture");
+    if (!p.lang) warn("lang-missing", path, "no lang attribute on <html>");
+    if (p.h1 !== 1) warn("h1", path, `${p.h1} <h1> elements (expected one)`);
+  }
+  for (const [, paths] of byTitle) if (paths.length > 1) err("title-duplicate", paths[0], `the same title on ${paths.length} pages: ${paths.join(", ")}`);
+
+  // JSON-LD
+  for (const [path, p] of parsed) {
+    const types = [];
+    for (const block of p.jsonLd) {
+      let data;
+      try {
+        data = JSON.parse(block);
+      } catch (e) {
+        err("jsonld-invalid", path, `JSON-LD is not valid JSON (${e.message.split("\n")[0]})`);
+        continue;
+      }
+      const t = typesOf(data);
+      if (!t.length) err("jsonld-invalid", path, "JSON-LD without @type");
+      types.push(...t);
+    }
+    for (const t of new Set(types.filter((x) => FACTS.noRichResult.includes(x))))
+      warn("rich-result-gone", path, `${t} markup no longer earns a Google rich result for any site (facts verified on ${FACTS.verifiedOn}); remove it unless another consumer needs it`);
+    if (indexable.has(path) && types.some((t) => FACTS.datedTypes.includes(t)) && !p.hasTime && !VISIBLE_DATE.test(p.text))
+      warn("no-date", path, "an article without a visible date (add a <time> element with the published or updated date)");
+  }
+
+  // hreflang
+  for (const [path, p] of indexable) {
+    if (!p.alternates.length) continue;
+    if (!p.alternates.some((a) => a.hreflang === "x-default")) warn("hreflang-x-default", path, "hreflang alternates without x-default");
+    for (const a of p.alternates) {
+      const k = pathKey(a.href, `http://site.invalid${path}`);
+      if (!k || !internal(k)) continue;
+      const target = parsed.get(k.path);
+      if (!target) err("hreflang", path, `hreflang="${a.hreflang}" points to ${k.path}, which does not exist`);
+      else if (k.path !== path && !target.alternates.some((b) => pathKey(b.href, `http://site.invalid${k.path}`)?.path === path))
+        err("hreflang", path, `hreflang="${a.hreflang}" points to ${k.path}, which does not link back`);
+    }
+  }
+
+  // sitemap
+  const inSitemap = new Set();
+  if (!sm.sources.length) warn("no-sitemap", "/sitemap.xml", "no sitemap found (robots.txt Sitemap line, /sitemap.xml or /sitemap-index.xml); the orphan check is skipped");
+  for (const { loc, source } of sm.urls) {
+    const k = pathKey(loc, "http://site.invalid");
+    if (!k) {
+      err("sitemap-url", source, `${loc} is not a valid URL`);
+      continue;
+    }
+    if (prodHost && k.host !== prodHost && k.host !== "site.invalid") {
+      err("sitemap-url", source, `${loc} is on another host (expected ${prodHost})`);
+      continue;
+    }
+    inSitemap.add(k.path);
+    const page = site.pages.get(k.path);
+    const p = parsed.get(k.path);
+    if (!page || page.status !== 200) err("sitemap-url", k.path, `listed in ${source} but ${page ? `returns ${page.status || page.error || "nothing"}` : "has no page"}`);
+    else if (!p) continue;
+    else if (noindex(p)) err("noindex", k.path, `listed in ${source} but noindex in a production build`);
+    else if (!indexable.has(k.path)) err("sitemap-url", k.path, `listed in ${source} but its canonical points to ${canonicalOf(k.path, p)?.path}`);
+  }
+
+  // orphans: in the sitemap, linked from no other page
+  if (sm.sources.length) {
+    const linked = new Set();
+    for (const [path, p] of parsed)
+      for (const href of p.links) {
+        const k = pathKey(href, `http://site.invalid${path}`);
+        if (internal(k) && k.path !== path) linked.add(k.path);
+      }
+    for (const path of inSitemap) if (path !== "/" && parsed.has(path) && !linked.has(path)) err("orphan", path, "in the sitemap, but no other page links to it");
+  }
+
+  // near-duplicates among indexable pages
+  const sh = [...indexable].map(([path, p]) => ({ path, set: shingles(p.text) })).filter((x) => x.set.size >= MIN_SHINGLES);
+  for (let i = 0; i < sh.length; i++)
+    for (let j = i + 1; j < sh.length; j++) {
+      const [a, b] = [sh[i], sh[j]];
+      if (Math.min(a.set.size, b.set.size) / Math.max(a.set.size, b.set.size) < threshold) continue;
+      const s = jaccard(a.set, b.set);
+      if (s >= threshold) err("near-duplicate", a.path, `${Math.round(s * 100)}% the same text as ${b.path} (threshold ${Math.round(threshold * 100)}%): merge them, canonicalize one, or give each its own data`);
+    }
+
+  if (site.truncated) notes.push(`the crawl stopped at ${site.pages.size} pages (--max-pages)`);
+  return { pages: parsed.size, sitemap: sm.sources, errors, warnings, notes };
+}
+
+// ---------- CLI ----------
+
+export function loadConfig(file) {
+  try {
+    const g = JSON.parse(readFileSync(file, "utf8")).growth ?? {};
+    return { site: { ...DEFAULTS, ...(g.site ?? {}) }, aiCrawlers: { search: "allow", training: "decide", ...(g.aiCrawlers ?? {}) } };
+  } catch {
+    return { site: { ...DEFAULTS }, aiCrawlers: { search: "allow", training: "decide" } };
+  }
+}
+
+export function parseArgs(argv) {
+  const spec = { "--dir": "s", "--url": "s", "--serve": "s", "--base-url": "s", "--threshold": "n", "--max-pages": "n", "--config": "s", "--preview": "b", "--json": "b" };
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const kind = spec[argv[i]];
+    if (!kind) throw new Error(`unknown argument: ${argv[i]}`);
+    const key = argv[i].slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (kind === "b") out[key] = true;
+    else {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${argv[i - 1]} needs a value`);
+      out[key] = kind === "n" ? Number(v) : v;
+    }
+  }
+  return out;
+}
+
+async function waitFor(url, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const r = await get(url);
+    if (r.status > 0 && r.status < 500) return true;
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  return false;
+}
+
+export function format(result) {
+  const lines = [`seo-check: ${result.pages} pages, ${result.errors.length} errors, ${result.warnings.length} warnings (facts verified on ${FACTS.verifiedOn})`];
+  for (const [level, list] of [["error", result.errors], ["warning", result.warnings]])
+    for (const f of list) lines.push(`${level.padEnd(8)} ${f.rule.padEnd(22)} ${f.where}  ${f.message}`);
+  for (const n of result.notes) lines.push(`note     ${n}`);
+  return lines;
+}
+
+/** Runs the check as the CLI does. Returns { code, lines, result }. */
+export async function run(argv, cwd = process.cwd()) {
+  const args = parseArgs(argv);
+  const cfg = loadConfig(join(cwd, args.config ?? CONFIG_FILE));
+  const opts = {
+    baseUrl: args.baseUrl ?? cfg.site.baseUrl,
+    preview: Boolean(args.preview),
+    threshold: args.threshold ?? cfg.site.duplicateThreshold,
+    aiCrawlers: cfg.aiCrawlers,
+  };
+  let site;
+  let server = null;
+  try {
+    if (args.url) {
+      if (args.serve) {
+        server = spawn(args.serve, { cwd, shell: true, stdio: "ignore", detached: process.platform !== "win32" });
+        if (!(await waitFor(args.url, 90000))) return { code: 2, lines: [`seo-check: ${args.url} did not answer within 90 s after "${args.serve}"`] };
+      }
+      site = await crawl(args.url, { maxPages: args.maxPages ?? cfg.site.maxPages ?? DEFAULTS.maxPages });
+      if (!site.pages.get("/") || site.pages.get("/").status === 0) return { code: 2, lines: [`seo-check: nothing answers at ${args.url}; start the preview first or pass --serve "<command>"`] };
+    } else {
+      const dir = join(cwd, args.dir ?? cfg.site.outDir);
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) return { code: 2, lines: [`seo-check: ${dir} does not exist; build the site first, or pass --dir <static export> or --url <preview>`] };
+      site = loadDir(dir);
+      if (!site.pages.size) return { code: 2, lines: [`seo-check: no HTML pages in ${dir}; a server-rendered site needs --url (and --serve)`] };
+    }
+    const result = await checkSite(site, opts);
+    return { code: result.errors.length ? 1 : 0, lines: args.json ? [JSON.stringify(result, null, 2)] : format(result), result };
+  } finally {
+    if (server) {
+      try {
+        if (process.platform === "win32") server.kill();
+        else process.kill(-server.pid, "SIGTERM");
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  run(process.argv.slice(2))
+    .then((r) => {
+      for (const l of r.lines) console.log(l);
+      process.exit(r.code);
+    })
+    .catch((e) => {
+      console.error(`seo-check: ${e.message}`);
+      process.exit(2);
+    });
+}

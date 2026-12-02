@@ -22,6 +22,7 @@
       "plugins/design/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/devops-selfhosted/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/governance/skills/setup/scripts/scaffold-lib.mjs",
+      "plugins/growth/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/stack-dotnet/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/stack-java-spring/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/stack-mobile/skills/setup/scripts/scaffold-lib.mjs",
@@ -33,6 +34,7 @@
       "plugins/data-sql/skills/setup/scripts/stack-lib.mjs",
       "plugins/design/skills/setup/scripts/stack-lib.mjs",
       "plugins/devops-selfhosted/skills/setup/scripts/stack-lib.mjs",
+      "plugins/growth/skills/setup/scripts/stack-lib.mjs",
       "plugins/stack-dotnet/skills/setup/scripts/stack-lib.mjs",
       "plugins/stack-java-spring/skills/setup/scripts/stack-lib.mjs",
       "plugins/stack-mobile/skills/setup/scripts/stack-lib.mjs",
@@ -43,6 +45,7 @@
       "plugins/data-sql/skills/setup/scripts/setup.mjs",
       "plugins/design/skills/setup/scripts/setup.mjs",
       "plugins/devops-selfhosted/skills/setup/scripts/setup.mjs",
+      "plugins/growth/skills/setup/scripts/setup.mjs",
       "plugins/stack-dotnet/skills/setup/scripts/setup.mjs",
       "plugins/stack-java-spring/skills/setup/scripts/setup.mjs",
       "plugins/stack-mobile/skills/setup/scripts/setup.mjs",
@@ -67,6 +70,10 @@
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/release-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh"
+    ],
+    "evals/scaffold-site.sh": [
+      "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
+      "plugins/growth/evals/seo-audit-trigger/scaffold.sh"
     ]
   }
 }

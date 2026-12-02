@@ -1,0 +1,45 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0022). Applied add-only by /growth:setup; validated by scripts/validate.mjs.",
+  "profiles": {
+    "site": {
+      "detect": {
+        "dependencies": ["react", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "solid-js", "vite", "@angular/core", "astro"],
+        "notDependencies": ["react-native", "expo"]
+      },
+      "paths": [
+        "app/**/*.{tsx,jsx,ts,js,mdx}",
+        "src/app/**/*.{tsx,jsx,ts,js,mdx,html}",
+        "pages/**/*.{tsx,jsx,vue,astro,md,mdx}",
+        "src/pages/**/*.{tsx,jsx,vue,astro,md,mdx}",
+        "src/routes/**/*.{svelte,tsx,jsx}",
+        "src/layouts/**/*",
+        "layouts/**/*.vue",
+        "content/**/*.{md,mdx}",
+        "src/content/**/*.{md,mdx}",
+        "index.html",
+        "src/index.html",
+        "public/robots.txt",
+        "static/robots.txt",
+        "**/sitemap*.{xml,ts,js,mjs}",
+        "{next,astro,nuxt,svelte,vite}.config.*"
+      ],
+      "rules": ["seo.md"]
+    }
+  },
+  "verify": {
+    "full": [
+      {
+        "name": "seo",
+        "script": "seo:check",
+        "recommended": "build the site, then node .github/scripts/seo-check.mjs (reads growth.site.outDir; or pass --dir <static export>)"
+      }
+    ]
+  },
+  "config": {
+    "growth": {
+      "site": { "outDir": "out", "baseUrl": "", "locales": [], "duplicateThreshold": 0.9 },
+      "aiCrawlers": { "search": "allow", "training": "decide" }
+    }
+  },
+  "templates": true
+}

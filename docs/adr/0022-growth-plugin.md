@@ -1,6 +1,6 @@
 # ADR-0022: A growth plugin for search, AI search, app stores, launch, activation and monetization
 
-- **Status:** Proposed (accepted when PR G1 of [the growth plan](../plans/2026-12-growth.md) merges)
+- **Status:** Accepted (with PR G1 of [the growth plan](../plans/2026-12-growth.md))
 - **Date:** 2026-12-02
 - **Related:** [ADR-0006](0006-stack-sozlesmesi.md), [ADR-0010](0010-stack-sozlesmesi-v2.md), [ADR-0014](0014-engines-and-dependencies.md), [ADR-0015](0015-plugin-evals.md), [ADR-0017](0017-stack-mobile-e2e-and-releases.md), [ADR-0018](0018-turn-based-games.md)
 
