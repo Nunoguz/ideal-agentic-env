@@ -395,7 +395,8 @@ A new `growth` plugin for search, AI search, app stores, launch, activation, mon
 
 - **G1, growth 0.1.0 (experimental):** profile `site` and the `seo.md` rule; `seo-check.mjs` as the `seo` verify step (production `noindex`, robots that block everything, missing title, description or canonical, duplicate titles, broken `hreflang`, invalid JSON-LD, bad sitemap URLs, orphan and near-duplicate pages); `search-opportunities.mjs` for Search Console exports; skills `seo-audit` and `keyword-map`. core 1.3.2 offers `growth` in its checklist. The G1 facts were re-checked on 2026-12-02: FAQ rich results are gone (May 2026), so `FAQPage` markup is a warning, not an error.
 - **G2, growth 0.2.0:** profile `store` and the `store-listing.md` rule; `store-lint.mjs` (`verify.fast`: store limits, Apple keyword bytes, repeated keywords, required fields, Firebase Dynamic Links) and `deeplink-check.mjs` (association files against the app config, declared linkable paths); `ask` guards on `fastlane deliver`/`supply` and `eas metadata:push`; skills `store-listing` and `launch`; shared setup `templateProfiles`; stack-mobile 0.3.1 adds the rating-prompt rule. Facts re-checked: Play Instant is shut down, Apple's keyword limit is 100 bytes, Play release notes 500 characters.
-- G3 (activation, loops, monetization, experiments) and G4 (routines) follow.
+- **G3, growth 0.3.0:** profile `ux` and the `growth-ux.md` rule; `experiment.mjs` (`size`, `lint` as the `experiments` verify step, `result`); skills `growth-loop` and `experiment`; stack-node 1.2.0 adds the `billing` profile and `billing.md`. Facts re-checked: no US federal click-to-cancel rule in force; the EU Digital Fairness Act was proposed on 2026-11-11; EUR-Lex could not be read.
+- G4 (routines) waits for the product plan's PR 4 routine pattern.
 
 ---
 

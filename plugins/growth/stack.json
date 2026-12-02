@@ -111,6 +111,28 @@
           }
         ]
       }
+    },
+    "ux": {
+      "detect": {
+        "dependencies": [
+          "react",
+          "react-native",
+          "expo",
+          "next",
+          "vue",
+          "nuxt",
+          "svelte",
+          "@sveltejs/kit",
+          "solid-js",
+          "@angular/core"
+        ]
+      },
+      "paths": [
+        "**/*.{tsx,jsx,vue,svelte}"
+      ],
+      "rules": [
+        "growth-ux.md"
+      ]
     }
   },
   "verify": {
@@ -145,6 +167,15 @@
         "profiles": [
           "store"
         ]
+      },
+      {
+        "name": "experiments",
+        "run": "node .github/scripts/experiment.mjs lint",
+        "when": {
+          "files": [
+            "docs/growth/experiments/*.md"
+          ]
+        }
       }
     ]
   },

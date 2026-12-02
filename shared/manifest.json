@@ -71,11 +71,13 @@
       "plugins/stack-mobile/evals/release-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh",
       "plugins/growth/evals/launch-trigger/scaffold.sh",
-      "plugins/growth/evals/store-listing-trigger/scaffold.sh"
+      "plugins/growth/evals/store-listing-trigger/scaffold.sh",
+      "plugins/growth/evals/growth-loop-trigger/scaffold.sh"
     ],
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
-      "plugins/growth/evals/seo-audit-trigger/scaffold.sh"
+      "plugins/growth/evals/seo-audit-trigger/scaffold.sh",
+      "plugins/growth/evals/experiment-trigger/scaffold.sh"
     ]
   }
 }
