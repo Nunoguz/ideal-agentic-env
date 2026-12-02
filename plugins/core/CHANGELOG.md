@@ -1,5 +1,9 @@
 # Changelog — core
 
+## 1.3.1
+
+- The `CLAUDE.md` that `/core:init` scaffolds has a **Trusted environment** section: the source organization, registries, cloud accounts, clusters and internal services the project trusts, and which of them are production. Auto mode's safety classifier reads `CLAUDE.md`, while its `autoMode` rules cannot be set from project settings. New scaffolds only; add the section by hand to an existing `CLAUDE.md` ([ADR-0016](../../docs/adr/0016-optional-claude-review-workflow.md)).
+
 ## 1.3.0
 
 - **Claude Code 2.1.323 or newer** (`engines` in `plugin.json`). The safety hooks rely on `"onFailure": "block"` (2.1.295), and `engines` is enforced from 2.1.323 on. Older versions ignore the field and still load core ([ADR-0014](../../docs/adr/0014-engines-and-dependencies.md)).

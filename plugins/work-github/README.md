@@ -1,57 +1,68 @@
 # work-github
 
-> **Durum:** Stabil, 1.0.0.
+> **Status:** Stable, 1.x.
 
-İşin sisteme girişi ve PR'a kadar yolu. GitHub Issues ile repodaki yerel PBI dosyaları (`docs/pbi/`) **aynı şemayı** kullanır, skill'ler de ikisini aynı akışla işler. GitHub işlemleri `gh` CLI ile yapılır. MCP gerekmez, bu da context'i ve saldırı yüzeyini küçük tutar.
+How work enters the system and travels to a pull request. GitHub Issues and local PBI files in the repository (`docs/pbi/`) use **the same schema**, and the skills handle both with the same flow. GitHub operations go through the `gh` CLI. No MCP server is needed, which keeps the context and the attack surface small.
 
-## Kurulum
+## Setup
 
 ```bash
 claude plugin install work-github@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/work-github:setup` çalıştır. Bu komut:
+Then run `/work-github:setup` in the project. It:
 
-- issue formunu ve `docs/pbi/` klasörünü kurar,
-- varsayılan iş kaynağını (`github` ya da `pbi`) `.claude/ideal-agentic-env.json`'a yazar,
-- onay verirsen eksik label'ları oluşturur.
+- creates the issue form and the `docs/pbi/` folder,
+- writes the default work source (`github` or `pbi`) to `.claude/ideal-agentic-env.json`,
+- creates the missing labels, after you approve.
 
-## Akış
+### Optional: Claude reviews every pull request
+
+`/work-github:setup --review` also writes `.github/workflows/claude-review.yml`. On each pull request it runs Claude's `/code-review` with `anthropics/claude-code-action` (pinned to a commit) and posts the findings as inline comments. The review follows the project's `CLAUDE.md`.
+
+- It needs the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or the `ANTHROPIC_API_KEY` secret, plus the Claude GitHub App (`/install-github-app` in Claude Code).
+- Every run is a model call on that account.
+- Draft pull requests and pull requests from forks are skipped. Forks get no secrets.
+- Delete the file to stop it.
+
+On Team and Enterprise plans, Anthropic's managed Code Review is an alternative that needs no workflow file.
+
+## Flow
 
 ```
-write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (insan merge eder)
+write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (a person merges)
 ```
 
-| Skill | Ne zaman |
+| Skill | When |
 | --- | --- |
-| `/work-github:setup` | Projeye kurarken (yalnız elle çağrılır) |
-| `write-issue` | "Şunu issue yap", "bu bug'ı kaydet", "backlog'a ekle" |
-| `take-issue` | "#42'yi al", "PBI-0007 üzerinde çalış", "sıradaki hazır işi al" |
-| `pr` | "PR'ı aç", "push edip pull request oluştur" |
-| `triage` | "Backlog'u triage et", "hangi işler hazır" |
+| `/work-github:setup` | When setting up the project (invoked by hand only) |
+| `write-issue` | "Make this an issue", "record this bug", "add it to the backlog" |
+| `take-issue` | "Take #42", "work on PBI-0007", "pick up the next ready item" |
+| `pr` | "Open the PR", "push and create a pull request" |
+| `triage` | "Triage the backlog", "what is ready to work on" |
 
-Dışarıya dokunan her adım önce onay ister: issue açmak, sahiplenmek, label eklemek, push ve PR. Merge her zaman insanın kararıdır.
+Every step that reaches outside asks first: opening an issue, claiming it, adding labels, pushing and opening a PR. Merging is always a person's decision.
 
-## İş şeması
+## Work-item schema
 
-Ayrıntı: [`skills/write-issue/references/work-item.md`](skills/write-issue/references/work-item.md).
+Details: [`skills/write-issue/references/work-item.md`](skills/write-issue/references/work-item.md).
 
-| Bölüm | Zorunlu |
+| Section | Required |
 | --- | --- |
-| Başlık (`<tür>: <sonuç>`) ve tür (`feature`, `bug`, `chore`, `spike`) | ✅ |
-| Bağlam | ✅ |
-| Kabul kriterleri (test edilebilir checkbox'lar) | ✅ |
-| Kapsam dışı, riskler, test planı | |
-| Compliance etkisi (kişisel veri, üçüncü taraf ya da yurt dışına aktarım, saklama veya erişim, güvenlik kontrolü) | ✅ |
+| Title (`<type>: <outcome>`) and type (`feature`, `bug`, `chore`, `spike`) | ✅ |
+| Context | ✅ |
+| Acceptance criteria (testable checkboxes) | ✅ |
+| Out of scope, risks, test plan | |
+| Compliance impact (personal data, transfer to a third party or abroad, retention or access, security control) | ✅ |
 
-İş kaydına kişisel veri, müşteri adı, secret ya da üretim verisi yazılmaz.
+Work items never contain personal data, customer names, secrets or production data.
 
-## Yerel PBI'lar
+## Local PBIs
 
 ```bash
-node plugins/work-github/skills/write-issue/scripts/pbi.mjs new --title "CSV dışa aktarım" --type feature
+node plugins/work-github/skills/write-issue/scripts/pbi.mjs new --title "CSV export" --type feature
 node plugins/work-github/skills/write-issue/scripts/pbi.mjs list --status ready
 node plugins/work-github/skills/write-issue/scripts/pbi.mjs set PBI-0001 --status in-progress
 ```
 
-Skill'ler bu script'i kendileri çağırır. Yukarıdaki komutlar elle kullanım içindir.
+The skills call this script themselves. The commands above are for manual use.

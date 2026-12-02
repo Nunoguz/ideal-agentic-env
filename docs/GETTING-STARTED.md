@@ -52,6 +52,23 @@ When it changed files, one person commits them in a pull request; everyone else 
 
 Stable plugins never break a project in a minor or patch update. A breaking change comes only in a major version, with a migration note that `/core:update` shows you.
 
+## Optional extras
+
+**Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).
+
+**Tell auto mode what you trust.** Fill in the "Trusted environment" section of the project's `CLAUDE.md`: your source organization, registries, cloud accounts and clusters, and which of them are production. Auto mode's safety classifier reads it.
+
+**OS sandbox for shell commands.** Claude Code's own `/sandbox` command turns it on for you (macOS, Linux and WSL2; Linux needs `bubblewrap` and `socat`). It writes your local settings, not the shared ones. The first time a command needs a new network host, Claude Code asks. The hosts each stack needs:
+
+| Stack | Hosts |
+| --- | --- |
+| npm (stack-web, stack-node, stack-mobile) | `registry.npmjs.org` |
+| .NET (stack-dotnet) | `api.nuget.org`, `*.nuget.org` |
+| Java (stack-java-spring) | `repo.maven.apache.org`, `repo1.maven.org`, `plugins.gradle.org`, `services.gradle.org` |
+| git over HTTPS | `github.com` |
+
+Docker does not work inside the sandbox, so Testcontainers tests and `docker compose` fail there. Run `verify --full` yourself, or add a narrow entry such as `"docker compose *"` to `sandbox.excludedCommands` in your local settings. An excluded command runs with your full access.
+
 ## Common problems
 
 | Symptom | Fix |

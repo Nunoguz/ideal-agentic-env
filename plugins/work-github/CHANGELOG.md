@@ -1,5 +1,10 @@
 # Changelog — work-github
 
+## 1.1.0
+
+- **`/work-github:setup --review`** (opt-in) writes `.github/workflows/claude-review.yml`. On each pull request, Claude runs `/code-review` with `anthropics/claude-code-action` and posts inline comments that follow the project's `CLAUDE.md`. It needs the `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` secret and the Claude GitHub App. Draft pull requests and forks are skipped. The action is pinned to a commit, and Dependabot keeps it current through this repository's pin registry ([ADR-0016](../../docs/adr/0016-optional-claude-review-workflow.md)).
+- README in English.
+
 ## 1.0.1
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.

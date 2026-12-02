@@ -385,7 +385,9 @@ A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events 
 - `PostToolBatch` for `format-dispatch` was not adopted (it needs 2.1.328 for a small gain).
 - Plugin evals ([ADR-0015](adr/0015-plugin-evals.md)): every model-invocable skill has a trigger case and every plugin an off-topic case in `plugins/<name>/evals/`; `validate.mjs` enforces coverage for free in CI; `npm run evals` and the on-demand `evals` workflow run them with `claude plugin eval`.
 
-Next candidates from the same review: an optional sandbox and auto mode profile in `/core:init`, an optional `claude-code-action` review workflow, and `context: fork` for heavy skills.
+- Optional Claude review workflow (`/work-github:setup --review`, work-github 1.1.0) and a "Trusted environment" section in the scaffolded `CLAUDE.md` for auto mode's classifier (core 1.3.1) ([ADR-0016](adr/0016-optional-claude-review-workflow.md)).
+
+Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs (ADR-0016). Next candidate: `context: fork` for heavy skills, once it can be tried in a live session.
 
 ---
 
