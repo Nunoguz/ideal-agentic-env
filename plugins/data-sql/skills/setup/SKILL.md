@@ -19,6 +19,8 @@ Run the same command without `--dry-run`. It installs:
 - rules under `.claude/rules/data-sql/`, loaded only when SQL, migration or schema files are touched,
 - `.github/scripts/migration-check.mjs` and a `migrations` step in `verify.fast`, so the Stop hook, the terminal and CI all run it,
 - migration folders of the detected ORM in `migrations` (which core's edit and shell guards also protect),
+- guarded commands in `guardedCommands`: SQL clients changing data or schema and migration tools ask first; against a production-looking target they stay blocked until the user types the confirmation phrase (ADR-0019),
+- `dataSql.readonlyUrlEnv` (`DATABASE_URL_READONLY`), the read-only connection the `db-explore` skill uses. Suggest the user creates the role (`db-explore`'s `references/readonly-roles.md`) and keeps the URL out of the repository,
 - the database as a job service in `.github/workflows/ci.yml` (PostgreSQL or SQL Server, pinned by digest), so integration tests in `verify --full` have one. Set the test connection string in the job env as the note says.
 
 Notes:

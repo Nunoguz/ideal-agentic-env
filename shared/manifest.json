@@ -64,7 +64,8 @@
     ],
     "evals/scaffold-service.sh": [
       "plugins/core/evals/plan-trigger/scaffold.sh",
-      "plugins/governance/evals/access-matrix-trigger/scaffold.sh"
+      "plugins/governance/evals/access-matrix-trigger/scaffold.sh",
+      "plugins/data-sql/evals/db-explore-trigger/scaffold.sh"
     ],
     "evals/scaffold-expo-app.sh": [
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",

@@ -50,7 +50,8 @@
         "**/*.{ts,mts,cts,js,mjs,cjs}"
       ],
       "rules": [
-        "node.md"
+        "node.md",
+        "api-contract.md"
       ]
     },
     "fastify": {
@@ -169,6 +170,10 @@
       {
         "name": "build",
         "script": "build"
+      },
+      {
+        "name": "contract",
+        "script": "contract:check"
       }
     ]
   },

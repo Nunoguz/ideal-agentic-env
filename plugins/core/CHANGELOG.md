@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.4.0
+
+- **Typed confirmation for irreversible commands** ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)). `guardedCommands` accept a third decision, `confirm`. shell-guard blocks such a command and shows the user a danger notice (what will run, why it is stopped, a backup and target checklist) with a one-time code; Claude is told to show it, ask, and never type the phrase. The new **`confirm-gate`** hook (UserPromptSubmit) reads the user's own message: `I understand and confirm this operation: <code>` or `Anladım ve bu işlemi onaylıyorum: <code>` approves exactly that command once, within 10 minutes, in that session, with no further prompt. A deny rule still wins.
+- Project rules now also see leading environment assignments (`DATABASE_URL=... prisma migrate reset`), appended after the program and its arguments, so a rule can recognize the target an assignment names.
+
 ## 1.3.2
 
 - `/core:init` and `/core:plugins` offer the new experimental `growth` plugin (search and AI search checks for websites, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). It is never detected, only picked. `/core:update` refreshes its setup like the other plugins', after the stack plugins so its `seo` verify step runs after `build`.

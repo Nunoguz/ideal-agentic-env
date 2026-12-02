@@ -184,3 +184,45 @@ test("growth's guard list: publishing store metadata asks; reading or testing do
   for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
   for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
 });
+
+test("data-sql's guard list: destructive SQL and migration commands ask; against production they need typed confirmation", () => {
+  // Read from the marketplace checkout: setup copies this list into the project config unchanged.
+  const contract = JSON.parse(readFileSync(new URL("../../../data-sql/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const confirm = [
+    'psql "$PROD_DATABASE_URL" -c "UPDATE users SET plan = \'free\'"',
+    "psql postgres://app@db-prod.example.com/app -c 'DELETE FROM sessions WHERE created_at < now()'",
+    'mysql -h production-db -e "ALTER TABLE orders ADD COLUMN note text"',
+    "sqlcmd -S sql-prod -Q \"GRANT SELECT ON dbo.users TO reporter\"",
+    "psql -h db.prod.internal -f cleanup.sql",
+    "flyway clean -url=jdbc:postgresql://db-prod/app",
+    "DATABASE_URL=postgres://u@prod-db/app npx prisma migrate reset --force",
+    "npx prisma db push --force-reset --schema prisma/schema.prisma # production",
+    "dotnet ef database drop --connection 'Server=sql-production;Database=app'",
+  ];
+  const ask = [
+    "psql -c 'INSERT INTO plans (name) VALUES (1)'",
+    "psql $DATABASE_URL -c \"UPDATE users SET name = 'x' WHERE id = 1\"",
+    "npx prisma migrate deploy",
+    "prisma migrate reset",
+    "npx drizzle-kit push",
+    "flyway migrate",
+    "flyway -url=jdbc:postgresql://localhost/app clean",
+    "liquibase update",
+    "dotnet ef database update",
+  ];
+  const allow = [
+    "psql -c 'SELECT * FROM updates WHERE status = \\'deleted\\''",
+    "psql $PROD_DATABASE_URL_READONLY -c 'SELECT count(*) FROM users'",
+    "psql -h db-prod -c 'SELECT id FROM products WHERE name ILIKE \\'%drop%\\''",
+    "npx prisma generate",
+    "npx prisma migrate dev --name add_users",
+    "npx drizzle-kit generate",
+    "flyway info",
+    "echo psql -c 'UPDATE t SET a = 1 WHERE id = 2'",
+  ];
+  for (const cmd of confirm) assert.equal(decideIn(cmd), "confirm", cmd);
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
+});
