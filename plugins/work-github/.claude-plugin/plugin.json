@@ -1,6 +1,6 @@
 {
   "name": "work-github",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Work intake on GitHub Issues/Projects and local PBI files with one shared schema, through to the pull request.",
   "author": {
     "name": "Nunoguz"

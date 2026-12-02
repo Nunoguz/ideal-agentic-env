@@ -29,6 +29,15 @@ node scripts/verify.mjs --full   # gate before a PR (same as CI)
      "all money is decimal minor units", "tenant id comes only from the token". Each rule that must
      never break also needs a test or CI check. -->
 
+## Trusted environment
+
+<!-- fill: what this project trusts, in plain words. Auto mode's safety classifier reads this file
+     (project settings cannot set its rules, so a cloned repository cannot widen them): the source
+     organization and its repositories, package registries, cloud accounts, clusters and internal
+     services Claude may reach, and which of them are production. Anything not listed is treated as
+     external. Example: "Source: github.com/<org>. Registries: npmjs.org. Staging: the staging
+     Kubernetes context and staging-*.<domain>. Production: never touched from a session." -->
+
 ## Where things live
 
 - Plans: `docs/plans/` — decisions: `docs/adr/` — guardrails: `.claude/rules/guardrails/`

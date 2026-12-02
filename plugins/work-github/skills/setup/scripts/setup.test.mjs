@@ -25,6 +25,19 @@ test("creates the issue form and PBI folder, and adds the work source to existin
   assert.ok(buildPlan(root, { source: "pbi" }).actions.every((a) => a.action === "skip"), "an existing work source is never changed");
 });
 
+test("--review adds the Claude review workflow, pinned and fork-safe; without it nothing is written", () => {
+  const plain = dir();
+  assert.ok(!buildPlan(plain, { source: "github" }).actions.some((a) => a.rel === ".github/workflows/claude-review.yml"));
+  const root = dir();
+  const plan = buildPlan(root, { source: "github", review: true });
+  apply(plan.root, plan.actions);
+  const wf = readFileSync(join(root, ".github/workflows/claude-review.yml"), "utf8");
+  assert.match(wf, /anthropics\/claude-code-action@[0-9a-f]{40} # v/);
+  assert.match(wf, /head\.repo\.full_name == github\.repository/, "fork pull requests are skipped");
+  assert.doesNotMatch(wf, /pull_request_target/);
+  assert.ok(buildPlan(root, { source: "github", review: true }).actions.every((a) => a.action === "skip"), "an existing workflow is never overwritten");
+});
+
 test("source detection: GitHub remote means github, anything else pbi; bad values are rejected", () => {
   const root = dir();
   assert.equal(detectSource(root), "pbi");

@@ -2,7 +2,7 @@
 name: setup
 description: Set up work intake for the current project - the GitHub issue form in the shared work-item schema, the local PBI folder, the default work source and the label set. Never overwrites existing files. Use only when the user runs /work-github:setup or explicitly asks to set up issue templates, labels or the backlog.
 disable-model-invocation: true
-argument-hint: "[--source github|pbi]"
+argument-hint: "[--source github|pbi] [--review]"
 ---
 
 # Set up work intake
@@ -22,7 +22,14 @@ Labels change the repository, so ask first.
 1. Show the user the labels in `<this skill's directory>/labels.json`, plus the ones that already exist: `gh label list --limit 200 --json name`.
 2. After a yes, create only the missing labels, one `gh label create "<name>" --color <color> --description "<description>"` per label. Never pass `--force`, and never edit or delete existing labels.
 
-## 3. Hand over
+## 3. Optional: Claude review on pull requests (`--review`)
+
+Only when the user passed `--review` or asks for automatic PR reviews by Claude. Add `--review` to both runs in step 1. It creates `.github/workflows/claude-review.yml`, which runs `/code-review` through `anthropics/claude-code-action` on every pull request and posts inline comments. Tell the user that:
+- it needs the `CLAUDE_CODE_OAUTH_TOKEN` secret (`claude setup-token`) or the `ANTHROPIC_API_KEY` secret, and the Claude GitHub App (`/install-github-app`). Adding a secret is the user's step, never yours;
+- every run is billed to that account. Draft pull requests and forks are skipped;
+- the review follows `CLAUDE.md`, so project rules belong there.
+
+## 4. Hand over
 
 - New work starts with the `write-issue` skill and is picked up with `take-issue`.
 - The default source is stored in the config. Any item can still name its source explicitly: `#42` or `PBI-0007`.
