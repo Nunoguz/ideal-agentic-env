@@ -1,0 +1,21 @@
+{
+  "name": "growth",
+  "version": "0.1.0",
+  "description": "Being found and chosen: crawlable, indexable and citable sites checked in CI, Search Console export analysis and evidence-based keyword maps.",
+  "author": {
+    "name": "Nunoguz"
+  },
+  "repository": "https://github.com/Nunoguz/ideal-agentic-env",
+  "keywords": [
+    "seo",
+    "ai-search",
+    "growth",
+    "keywords"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "dependencies": [
+    "core"
+  ]
+}

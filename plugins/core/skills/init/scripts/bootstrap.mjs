@@ -27,7 +27,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const CORE_ROOT = resolve(HERE, "..", "..", "..");
 export const MANDATORY = ["core", "governance", "work-github"];
 // The order setups run in: governance first (it creates dependabot.yml that stack setups extend).
-export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "devops-selfhosted"];
+// growth comes after the stacks: its seo verify step runs after their build step.
+export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "growth", "devops-selfhosted"];
 const SETUP_ORDER = ["governance", "work-github", ...OPTIONAL];
 const SETTINGS = ".claude/settings.json";
 const CONFIG = ".claude/ideal-agentic-env.json";

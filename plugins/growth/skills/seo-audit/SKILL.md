@@ -1,0 +1,59 @@
+---
+name: seo-audit
+description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, or which pages to improve.
+---
+
+# SEO and AI-search audit
+
+Being cited in AI answers is ordinary SEO: an indexed, snippet-eligible page with clear, sourced content. There is no
+special file or markup for it. Never promise rankings or citations, and never quote an uncited growth percentage.
+Facts that change (crawler names, rich result status, limits) are in `references/seo-facts.md` with their dates.
+
+## 0. Preconditions
+
+- `.github/scripts/seo-check.mjs` exists. If not, suggest `/growth:setup` and stop.
+- Check whether activation is measured (governance's tracking plan, or the first value moment named somewhere). If not,
+  say so first: more traffic into a product that does not keep people is wasted. Then continue if the user wants.
+
+## 1. Check the built site
+
+1. Build it the way production does (`npm run build`). For a static export run
+   `node .github/scripts/seo-check.mjs --json`; for a server-rendered site add
+   `--url http://localhost:<port> --serve "<start command>"`.
+2. Fix every error at its source (layout metadata, the sitemap generator, `robots.txt`, links), not by editing build
+   output. Follow `.claude/rules/growth/seo.md`. Re-run until there are no errors.
+3. Judge each warning; fix the ones that apply and say why you left the others.
+4. Near-duplicates and orphans are content decisions: propose merging, a canonical, real per-page data, or links from
+   the hub page, and ask before deleting a page.
+
+## 2. Work from the site's own search data
+
+1. Ask the user for Search Console exports: Performance, last 3 months, Export, CSV, unzipped into a folder that git
+   ignores; a "compare" export or an earlier period gives decay. Never ask for credentials.
+2. Run `node .github/scripts/search-opportunities.mjs --current <folder> [--previous <folder>]`. It writes
+   `docs/growth/opportunities-<date>.md`.
+3. For the top rows, propose concrete changes (title, description, an answer near the top of the page, internal links,
+   merging cannibalizing pages), one pull request at a time. Name the row and the export each change comes from.
+4. Unmet-intent rows are candidates only: say whether an existing page should answer the query or a new page is worth
+   it. A new page goes through the rule's "pages at scale" and "AI-assisted content" bullets.
+
+## 3. AI-answer visibility
+
+Keep `docs/growth/ai-panel.md` with the method in `references/ai-visibility.md`: a fixed set of the customers' real
+questions, and one log row per run (date, engine, mentioned or not, how the product was framed, cited URLs). The user
+runs the prompts in each engine; you never query other assistants automatically. Analyse the log: fix pages that are
+cited with wrong facts, align `docs/growth/facts.md`, and compare runs over time. One run is never a ranking.
+
+## 4. Human steps
+
+List what is still missing, as a checklist for the owner:
+- Google Search Console and Bing Webmaster Tools verified; sitemap submitted to both;
+- the Search Console "Search generative AI" setting left at "include" (unless the owner chose to exclude);
+- the generative AI performance report reviewed;
+- `growth.aiCrawlers.training` decided;
+- the facts page published from `docs/growth/facts.md`, with matching `Organization` JSON-LD and profiles.
+
+## 5. Report
+
+What was checked, what you fixed, what is left for the owner, and what you could not verify (rankings, citations,
+anything that needs the live site or console access).

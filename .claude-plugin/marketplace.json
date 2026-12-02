@@ -31,6 +31,12 @@
       "category": "design"
     },
     {
+      "name": "growth",
+      "source": "./plugins/growth",
+      "description": "[experimental] Being found and chosen: crawlable, indexable and citable sites checked in CI, Search Console export analysis, evidence-based keyword maps.",
+      "category": "marketing"
+    },
+    {
       "name": "data-sql",
       "source": "./plugins/data-sql",
       "description": "Relational database discipline: safe migrations (SQL and EF Core), indexing, row-level security, query review (PostgreSQL, SQL Server, MySQL).",

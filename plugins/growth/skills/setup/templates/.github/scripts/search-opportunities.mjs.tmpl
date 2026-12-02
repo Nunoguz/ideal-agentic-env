@@ -1,0 +1,348 @@
+#!/usr/bin/env node
+// Search opportunities (ideal-agentic-env/growth). Zero dependencies (Node >= 20).
+//
+// Reads Google Search Console performance exports that the user downloaded (CSV or JSON; no credentials, no API)
+// and writes docs/growth/opportunities-<date>.md with five lists:
+//   striking distance  queries at average position 4-15 with impressions above the floor
+//   low CTR            queries and pages whose CTR is far below the site's own median at the same position
+//   cannibalization    one query whose impressions are split across several pages (needs a query + page export)
+//   decay              queries and pages whose clicks fell between two periods (needs a previous period)
+//   unmet intent       queries with impressions and no page ranking for them, for a person to judge
+// No search volume is estimated. Every number comes from the exports, and every row names its file.
+//
+//   node .github/scripts/search-opportunities.mjs --current <file|dir> [--previous <file|dir>]
+//        [--out <file>] [--min-impressions 100] [--top 25] [--date YYYY-MM-DD] [--json]
+//
+// A directory is read as an unzipped Search Console export (Queries.csv, Pages.csv; other tables are ignored).
+// A "compare" export (two date ranges in one file) gives the previous period too.
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const DEFAULTS = { minImpressions: 100, top: 25, strikingFrom: 4, strikingTo: 15, lowCtrRatio: 0.5, minBucket: 5, decayRatio: 0.7, minDecayClicks: 10, splitShare: 0.1 };
+
+// ---------- reading ----------
+
+/** RFC 4180 CSV: quoted fields, doubled quotes, CRLF, a leading BOM. Tab-separated files are accepted too. */
+export function parseCsv(text) {
+  const src = text.replace(/^﻿/, "");
+  const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
+  const sep = (firstLine.match(/\t/g) ?? []).length > (firstLine.match(/,/g) ?? []).length ? "\t" : ",";
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(field);
+      if (row.some((f) => f !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f !== "")) rows.push(row);
+  return rows;
+}
+
+/** Integer counts: every non-digit is a grouping mark ("1,234", "1.234", "1 234"). */
+export const count = (s) => Number(String(s ?? "").replace(/[^\d]/g, "") || 0);
+
+/** Decimals in either convention: the last "." or "," is the decimal mark ("4.2", "4,2", "1.234,5"). */
+export function decimal(s) {
+  const t = String(s ?? "").replace(/[^\d.,-]/g, "");
+  const i = Math.max(t.lastIndexOf("."), t.lastIndexOf(","));
+  const n = i < 0 ? Number(t) : Number(`${t.slice(0, i).replace(/[.,]/g, "")}.${t.slice(i + 1)}`);
+  return Number.isFinite(n) ? n : 0;
+}
+
+// Header names in English and Turkish Search Console exports. CTR is matched before clicks ("tıklama oranı").
+const COLUMNS = [
+  ["ctr", /\bctr\b|^to$|tıklama oranı|click.?through/],
+  ["clicks", /click|tıklama/],
+  ["impressions", /impression|gösterim/],
+  ["position", /position|konum|pozisyon|sıralama/],
+  ["query", /quer|sorgu|keyword|anahtar/],
+  ["page", /\bpages?\b|url|landing|sayfa/],
+];
+const PREVIOUS = /previous|prior|önceki/;
+
+/** Which column holds what: { query, page, clicks, impressions, position, prevClicks, prevImpressions, prevPosition }. */
+export function mapColumns(headers) {
+  const map = {};
+  headers.forEach((h, i) => {
+    const name = String(h).toLowerCase().trim();
+    const hit = COLUMNS.find(([, re]) => re.test(name));
+    if (!hit) return;
+    const [kind] = hit;
+    const prev = PREVIOUS.test(name) && ["clicks", "impressions", "position", "ctr"].includes(kind);
+    const key = prev ? `prev${kind[0].toUpperCase()}${kind.slice(1)}` : kind;
+    if (!(key in map)) map[key] = i;
+  });
+  return map;
+}
+
+function rowsFrom(headers, records, file) {
+  const m = mapColumns(headers);
+  if (!("clicks" in m) || !("impressions" in m) || (!("query" in m) && !("page" in m))) return null;
+  const kind = "query" in m && "page" in m ? "query-page" : "query" in m ? "query" : "page";
+  const rows = records
+    .map((r) => {
+      const row = { query: "query" in m ? String(r[m.query] ?? "").trim() : null, page: "page" in m ? String(r[m.page] ?? "").trim() : null, clicks: count(r[m.clicks]), impressions: count(r[m.impressions]), position: "position" in m ? decimal(r[m.position]) : null, source: file };
+      if ("prevClicks" in m) {
+        row.prevClicks = count(r[m.prevClicks]);
+        row.prevImpressions = "prevImpressions" in m ? count(r[m.prevImpressions]) : null;
+      }
+      return row;
+    })
+    .filter((r) => r.query || r.page);
+  return { file, kind, rows, compare: "prevClicks" in m };
+}
+
+/** One export file as a table, or null when it holds no query or page performance data (Dates.csv, Filters.csv). */
+export function readExport(path) {
+  const file = basename(path);
+  const text = readFileSync(path, "utf8");
+  if (/\.json$/i.test(path)) {
+    const data = JSON.parse(text);
+    const list = Array.isArray(data) ? data : Array.isArray(data?.rows) ? data.rows : [];
+    if (!list.length || typeof list[0] !== "object" || Array.isArray(list[0].keys)) return null;
+    const headers = Object.keys(list[0]);
+    return rowsFrom(headers, list.map((o) => headers.map((h) => o[h])), file);
+  }
+  const [headers, ...records] = parseCsv(text);
+  return headers ? rowsFrom(headers, records, file) : null;
+}
+
+/** Every usable table in a file or an unzipped export directory. */
+export function loadExports(path) {
+  if (!existsSync(path)) throw new Error(`${path} does not exist`);
+  const files = statSync(path).isDirectory()
+    ? readdirSync(path)
+        .filter((f) => /\.(csv|tsv|json)$/i.test(f))
+        .sort()
+        .map((f) => join(path, f))
+    : [path];
+  return files.map(readExport).filter(Boolean);
+}
+
+// ---------- analysis ----------
+
+const ctr = (r) => (r.impressions ? r.clicks / r.impressions : 0);
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+/** Rows keyed by query or page. A query + page table is summed per key (impression-weighted position). */
+function byKey(tables, key) {
+  const direct = tables.filter((t) => t.kind === key);
+  const source = direct.length ? direct : tables.filter((t) => t.kind === "query-page");
+  const out = new Map();
+  for (const t of source)
+    for (const r of t.rows) {
+      const k = r[key];
+      if (!k) continue;
+      const cur = out.get(k);
+      if (!cur) out.set(k, { ...r, key: k, weighted: (r.position ?? 0) * r.impressions });
+      else {
+        cur.clicks += r.clicks;
+        cur.impressions += r.impressions;
+        cur.weighted += (r.position ?? 0) * r.impressions;
+        if (r.prevClicks != null) cur.prevClicks = (cur.prevClicks ?? 0) + r.prevClicks;
+        cur.position = cur.impressions ? cur.weighted / cur.impressions : cur.position;
+      }
+    }
+  return [...out.values()];
+}
+
+const bucketOf = (pos) => (pos == null ? null : pos < 10.5 ? String(Math.max(1, Math.round(pos))) : pos <= 20 ? "11-20" : null);
+
+export function analyse(current, previous = [], opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const queries = byKey(current, "query");
+  const pages = byKey(current, "page");
+  const notes = [];
+
+  const striking = queries
+    .filter((r) => r.position != null && r.position >= o.strikingFrom && r.position <= o.strikingTo && r.impressions >= o.minImpressions)
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, o.top);
+
+  const lowCtr = [];
+  for (const [type, rows] of [["query", queries], ["page", pages]]) {
+    const eligible = rows.filter((r) => r.impressions >= o.minImpressions && bucketOf(r.position));
+    const buckets = new Map();
+    for (const r of eligible) buckets.set(bucketOf(r.position), [...(buckets.get(bucketOf(r.position)) ?? []), r]);
+    for (const [bucket, list] of buckets) {
+      if (list.length < o.minBucket) continue;
+      const med = median(list.map(ctr));
+      for (const r of list) if (ctr(r) < med * o.lowCtrRatio) lowCtr.push({ type, ...r, bucket, median: med, gap: Math.round(r.impressions * (med - ctr(r))) });
+    }
+  }
+  lowCtr.sort((a, b) => b.gap - a.gap);
+  if (!lowCtr.length && queries.length + pages.length) notes.push(`low CTR: no position bucket had ${o.minBucket} or more rows above the impression floor to compare with`);
+
+  const pairs = current.filter((t) => t.kind === "query-page").flatMap((t) => t.rows);
+  const cannibalization = [];
+  if (!pairs.length) notes.push("cannibalization: skipped; it needs an export with both a query and a page column (for example a Looker Studio or bulk export with Query and Landing Page)");
+  else {
+    const groups = new Map();
+    for (const r of pairs) if (r.query && r.page) groups.set(r.query, [...(groups.get(r.query) ?? []), r]);
+    for (const [query, rows] of groups) {
+      const total = rows.reduce((s, r) => s + r.impressions, 0);
+      const split = rows.filter((r) => r.impressions >= total * o.splitShare).sort((a, b) => b.impressions - a.impressions);
+      if (total >= o.minImpressions && split.length > 1) cannibalization.push({ query, total, pages: split.map((r) => ({ page: r.page, share: r.impressions / total, position: r.position })), source: rows[0].source });
+    }
+    cannibalization.sort((a, b) => b.total - a.total);
+  }
+
+  const decay = [];
+  const prevQueries = new Map(byKey(previous, "query").map((r) => [r.key, r]));
+  const prevPages = new Map(byKey(previous, "page").map((r) => [r.key, r]));
+  const hasCompare = current.some((t) => t.compare);
+  if (!previous.length && !hasCompare) notes.push("decay: skipped; pass --previous with an export of an earlier period, or use a Search Console compare export");
+  for (const [type, rows, prev] of [["query", queries, prevQueries], ["page", pages, prevPages]])
+    for (const r of rows) {
+      const before = prev.get(r.key)?.clicks ?? r.prevClicks;
+      if (before != null && before >= o.minDecayClicks && r.clicks < before * o.decayRatio) decay.push({ type, key: r.key, before, after: r.clicks, drop: before - r.clicks, source: prev.get(r.key)?.source ? `${prev.get(r.key).source} → ${r.source}` : r.source });
+    }
+  for (const [type, prev, rows] of [["query", prevQueries, queries], ["page", prevPages, pages]]) {
+    const now = new Set(rows.map((r) => r.key));
+    for (const [k, r] of prev) if (!now.has(k) && r.clicks >= o.minDecayClicks) decay.push({ type, key: k, before: r.clicks, after: 0, drop: r.clicks, source: `${r.source} (absent now)` });
+  }
+  decay.sort((a, b) => b.drop - a.drop);
+
+  const unmet = queries
+    .filter((r) => r.position != null && r.position > o.strikingTo && r.impressions >= o.minImpressions)
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, o.top);
+
+  return { striking, lowCtr: lowCtr.slice(0, o.top), cannibalization: cannibalization.slice(0, o.top), decay: decay.slice(0, o.top), unmet, notes };
+}
+
+// ---------- report ----------
+
+const pct = (x) => `${(x * 100).toFixed(1)}%`;
+const pos = (x) => (x == null ? "unknown" : x.toFixed(1));
+const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+const table = (head, rows) => (rows.length ? [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.map(cell).join(" | ")} |`)].join("\n") : "_None found._");
+
+export function toMarkdown(result, meta) {
+  const r = result;
+  return `# Search opportunities, ${meta.date}
+
+Generated by \`search-opportunities.mjs\` from Google Search Console exports. **No search volume is estimated:** every
+number below comes from the exports listed here. Impression floor: ${meta.minImpressions}. Treat each row as a lead to
+check, not a promise of rankings.
+
+## Sources
+
+${table(["File", "Period", "Kind", "Rows"], meta.sources.map((s) => [s.file, s.period, s.kind, s.rows]))}
+
+## Striking distance (average position ${DEFAULTS.strikingFrom}-${DEFAULTS.strikingTo})
+
+Queries that already rank on page one or two. Improve the page that ranks: answer the query directly, sharpen the
+title and description, add internal links from related pages.
+
+${table(["Query", "Position", "Impressions", "Clicks", "CTR", "Source"], r.striking.map((x) => [x.key, pos(x.position), x.impressions, x.clicks, pct(ctr(x)), x.source]))}
+
+## Low CTR for the position
+
+CTR below half of this site's median CTR at the same position. Rewrite the title and description for the intent;
+check whether a rich result or an AI answer takes the click.
+
+${table(["Type", "Query or page", "Position", "CTR", "Site median at that position", "Impressions", "Clicks below median", "Source"], r.lowCtr.map((x) => [x.type, x.key, pos(x.position), pct(ctr(x)), pct(x.median), x.impressions, x.gap, x.source]))}
+
+## Cannibalization
+
+One query, several pages each taking at least ${pct(DEFAULTS.splitShare)} of its impressions. Pick one page for the
+query; merge, differentiate or canonicalize the others.
+
+${table(["Query", "Impressions", "Pages (share, position)", "Source"], r.cannibalization.map((x) => [x.query, x.total, x.pages.map((p) => `${p.page} (${pct(p.share)}, ${pos(p.position)})`).join("; "), x.source]))}
+
+## Decay
+
+Clicks fell by more than ${pct(1 - DEFAULTS.decayRatio)} between the periods. Check what changed: the page, the
+competition, the search result layout, or seasonality.
+
+${table(["Type", "Query or page", "Clicks before", "Clicks now", "Drop", "Source"], r.decay.map((x) => [x.type, x.key, x.before, x.after, x.drop, x.source]))}
+
+## Unmet intent (to judge)
+
+Queries with impressions but an average position beyond ${DEFAULTS.strikingTo}: possibly no page answers them
+directly. A person decides whether one should.
+
+${table(["Query", "Position", "Impressions", "Source"], r.unmet.map((x) => [x.key, pos(x.position), x.impressions, x.source]))}
+${r.notes.length ? `\n## Notes\n\n${r.notes.map((n) => `- ${n}`).join("\n")}\n` : ""}`;
+}
+
+// ---------- CLI ----------
+
+export function parseArgs(argv) {
+  const spec = { "--current": "s", "--previous": "s", "--out": "s", "--date": "s", "--min-impressions": "n", "--top": "n", "--json": "b" };
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const kind = spec[argv[i]];
+    if (!kind) throw new Error(`unknown argument: ${argv[i]}`);
+    const key = argv[i].slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (kind === "b") out[key] = true;
+    else {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${argv[i - 1]} needs a value`);
+      out[key] = kind === "n" ? Number(v) : v;
+    }
+  }
+  return out;
+}
+
+/** Runs as the CLI does. Returns { code, lines, file? }. */
+export function run(argv, cwd = process.cwd()) {
+  const args = parseArgs(argv);
+  if (!args.current) return { code: 2, lines: ["search-opportunities: --current <export file or folder> is required"] };
+  const date = args.date ?? new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { code: 2, lines: ["search-opportunities: --date must be YYYY-MM-DD"] };
+  const current = loadExports(join(cwd, args.current));
+  if (!current.length) return { code: 2, lines: [`search-opportunities: no query or page table found in ${args.current} (expected columns such as Top queries or Top pages, Clicks, Impressions, Position)`] };
+  const previous = args.previous ? loadExports(join(cwd, args.previous)) : [];
+  const opts = { ...(args.minImpressions != null ? { minImpressions: args.minImpressions } : {}), ...(args.top != null ? { top: args.top } : {}) };
+  const result = analyse(current, previous, opts);
+  if (args.json) return { code: 0, lines: [JSON.stringify(result, null, 2)] };
+  const sources = [...current.map((t) => ({ ...t, period: t.compare ? "current and previous" : "current" })), ...previous.map((t) => ({ ...t, period: "previous" }))].map((t) => ({ file: t.file, period: t.period, kind: t.kind, rows: t.rows.length }));
+  const md = toMarkdown(result, { date, minImpressions: opts.minImpressions ?? DEFAULTS.minImpressions, sources });
+  const out = join(cwd, args.out ?? `docs/growth/opportunities-${date}.md`);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, md);
+  const counts = ["striking", "lowCtr", "cannibalization", "decay", "unmet"].map((k) => `${k} ${result[k].length}`).join(", ");
+  return { code: 0, lines: [`search-opportunities: wrote ${out} (${counts})`, ...result.notes.map((n) => `  note  ${n}`)], file: out };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const r = run(process.argv.slice(2));
+    for (const l of r.lines) console.log(l);
+    process.exit(r.code);
+  } catch (e) {
+    console.error(`search-opportunities: ${e.message}`);
+    process.exit(2);
+  }
+}

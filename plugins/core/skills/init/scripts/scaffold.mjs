@@ -16,7 +16,7 @@ const DEFAULT_REPO = "Nunoguz/ideal-agentic-env";
 const ALWAYS = ["core", "governance", "work-github"];
 const KNOWN_PLUGINS = new Set([
   ...ALWAYS, "design", "data-sql", "stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile",
-  "devops-selfhosted",
+  "devops-selfhosted", "growth",
 ]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "bin", "obj", "target", "dist", "build", ".venv", "venv", ".next", "Pods", ".gradle"]);
 const GITIGNORE_LINES = [".claude/settings.local.json", ".claude/audit/"];
