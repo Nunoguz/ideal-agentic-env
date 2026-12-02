@@ -29,7 +29,7 @@ The native-platform review (PLAN §8.5) left two gaps in how a set-up project me
 ## Considered and not done
 
 - **Loading this marketplace's plugins in the review workflow.** core's hooks would run in CI (including the Stop hook's `verify --fast`). The review only needs the rules, and those live in `CLAUDE.md`.
-- **A sandbox profile in `/core:init`.** It needs per-stack registry domains in `stack.json` (ADR-0006). It is tracked separately.
+- **A sandbox profile in `/core:init`.** Claude Code's own `/sandbox` command already turns the OS sandbox on, per developer, in local settings. A shared profile would break these stacks: Docker and therefore Testcontainers do not work inside the sandbox, so `verify --full` fails in Java and .NET projects, and native Windows has no sandbox at all. The getting-started guide documents `/sandbox`, the hosts each stack needs and the Docker caveat instead. This follows the "stay native" rule.
 
 ## Consequences
 

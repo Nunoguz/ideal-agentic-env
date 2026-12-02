@@ -387,7 +387,7 @@ A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events 
 
 - Optional Claude review workflow (`/work-github:setup --review`, work-github 1.1.0) and a "Trusted environment" section in the scaffolded `CLAUDE.md` for auto mode's classifier (core 1.3.1) ([ADR-0016](adr/0016-optional-claude-review-workflow.md)).
 
-Next candidates from the same review: an optional sandbox profile in `/core:init` (registry domains per stack in `stack.json`), and `context: fork` for heavy skills once it can be tried in a live session.
+Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs (ADR-0016). Next candidate: `context: fork` for heavy skills, once it can be tried in a live session.
 
 ---
 
