@@ -12,6 +12,10 @@
 - Touch targets are at least 44×44 pt (iOS) and 48×48 dp (Android).
 - Text scales with the system font size. Keep `allowFontScaling` on and make layouts survive 200% text.
 
+## Testability
+- Interactive elements in core journeys (sign in, sign up, the main action, checkout, settings) get a stable `testID`, named `<screen>-<element>` (`login-submit`). End-to-end flows select by it (`/stack-mobile:e2e-flow`). Component tests still query by role and label.
+- A `testID` is never built from data that changes (an index, a name, a translated string).
+
 ## Security and privacy
 - Tokens live in the Keychain or Keystore (`expo-secure-store`), never in AsyncStorage, unencrypted storage or logs.
 - Everything in the JS bundle, including `EXPO_PUBLIC_*` values, is readable by anyone who has the app. Secret keys stay on the server.

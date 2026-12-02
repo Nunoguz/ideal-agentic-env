@@ -43,6 +43,31 @@ test("expo verify steps follow the root scripts; a missing secure store is a hin
   assert.ok(plan.notes.some((n) => /no "lint" script/.test(n)));
 });
 
+test("the EAS and Maestro guards land in the project config; e2e runs only with an e2e script and skips in CI", () => {
+  const without = buildStackPlan(PLUGIN_ROOT, plugin, contract, repo({ expo: "58.0.23", "react-native": "0.83.0" }, { test: "jest" }));
+  const cfg0 = JSON.parse(without.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
+  assert.deepEqual(cfg0.guardedCommands, contract.config.guardedCommands);
+  assert.ok(cfg0.guardedCommands.length === 6 && cfg0.guardedCommands.every((g) => g.decision === "ask"));
+  assert.ok(!cfg0.verify.full.some((s) => s.name === "e2e"));
+  assert.ok(without.notes.some((n) => /no "e2e" script/.test(n)));
+  assert.ok(without.notes.some((n) => /official Claude Code plugin.*paid EAS plan/.test(n)), "the optional Expo plugin is recommended");
+
+  const withE2e = buildStackPlan(PLUGIN_ROOT, plugin, contract, repo({ expo: "58.0.23", "react-native": "0.83.0" }, { e2e: "maestro test .maestro --include-tags smoke" }));
+  const step = JSON.parse(withE2e.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content).verify.full.find((s) => s.name === "e2e");
+  assert.match(step.run.posix, /\$CI.*E2E_IN_CI.*npm run e2e/);
+  assert.match(step.run.win32, /defined CI.*E2E_IN_CI.*npm run e2e/);
+});
+
+test("the e2e step's POSIX command skips in CI and runs locally", { skip: process.platform === "win32" }, () => {
+  const root = project({ "package.json": { name: "app", scripts: { e2e: "echo ran-e2e" } } });
+  const run = contract.verify.full.find((s) => s.name === "e2e").run.posix;
+  const env = (extra) => ({ PATH: process.env.PATH, HOME: process.env.HOME, ...extra });
+  const out = (extra) => spawnSync(run, { cwd: root, shell: true, encoding: "utf8", env: env(extra) }).stdout; // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- runs the plugin-owned verify command from stack.json, as scripts/verify.mjs does
+  assert.match(out({ CI: "true" }), /e2e skipped/);
+  assert.match(out({ CI: "true", E2E_IN_CI: "1" }), /ran-e2e/);
+  assert.match(out({}), /ran-e2e/);
+});
+
 test("a project without React Native changes nothing", () => {
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": { name: "site", dependencies: { next: "16.0.0" } } }));
   assert.deepEqual(plan.actions, []);

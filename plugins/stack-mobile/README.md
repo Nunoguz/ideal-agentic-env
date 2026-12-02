@@ -1,33 +1,48 @@
 # stack-mobile
 
-> **Durum:** Deneysel, 0.1.1. React Native ve Expo. Giriş sonrası ekranlar simulator'da ve native iOS/Android build doğrulanmadı; davranış ve dosyalar 1.0'a kadar haber verilmeden değişebilir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). Native iOS (Swift/SwiftUI) ve Android (Kotlin/Compose) profilleri bir proje isteyince gelecek.
+> **Status:** Experimental, 0.2.0. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run and a real EAS release. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):** `/stack-mobile:setup`, algıladığı uygulama paketleri için kuralları `.claude/rules/stack-mobile/` altına yazar.
-  - `react-native.md`: büyüyen veri için `FlatList`, design token'larından tema ve dark mode, dört veri durumu ve çevrimdışı hal, erişilebilirlik (rol, etiket, 44/48 dokunma alanı, büyük yazı), token'ların Keychain/Keystore'da tutulması, bundle'a giren her şeyin herkese açık olması, deep link'lerin güvenilmeyen girdi sayılması.
-  - `expo.md`: native paketlerin sürümüne SDK karar verir (`npx expo install`), typed `app.config.ts`, yalnız `EXPO_PUBLIC_*`, EAS secret'ları, OTA güncellemelerinin sınırı (`runtimeVersion` fingerprint), izin açıklamaları, gizlilik manifesti, Play veri güvenliği, uygulama içinden hesap silme.
-  - `npm-dependencies.md`: stack-node ve stack-web ile ortak.
-- **Verify:** `fast`'te `typecheck`, `lint`, `test:unit`; `full`'da `test`, `expo:check` (`expo install --check`) ve `expo:export` (iOS ve Android bundle'ları native build olmadan, ubuntu'da ucuz). Adımlar kök `package.json`'da o script varsa eklenir.
-- **Cihaz doğrulaması:** `device-verify` skill'i ve `device-shots.mjs`. iOS simulator'da ve Android emulator'da her ekranı deep link'le açar, light ve dark modda ekran görüntüsü alır. CI'da native build yok; cihaz doğrulaması yereldir.
-- **İpucu:** Expo projesinde güvenli depolama kütüphanesi yoksa setup bunu söyler.
+- **Path-scoped rules:** `/stack-mobile:setup` writes rules for the app packages it detects into `.claude/rules/stack-mobile/`.
+  - `react-native.md`: `FlatList` for data that grows, theme and dark mode from the design tokens, the four data states and offline, accessibility (role, label, 44/48 touch targets, large text), a stable `testID` on interactive elements in core journeys, tokens in the Keychain or Keystore, everything in the bundle is public, deep links are untrusted input.
+  - `expo.md`: the SDK decides native package versions (`npx expo install`), a typed `app.config.ts`, only `EXPO_PUBLIC_*`, EAS secrets, the limits of over-the-air updates (`runtimeVersion` fingerprint), permission purpose strings, the privacy manifest, Play data safety, in-app account deletion.
+  - `npm-dependencies.md`: shared with stack-node and stack-web.
+- **Verify:** `fast` runs `typecheck`, `lint` and `test:unit`; `full` runs `test`, `expo:check` (`expo install --check`), `expo:export` (iOS and Android bundles without a native build, cheap on ubuntu) and `e2e`. Each step is added only when the root `package.json` has that script.
+  - `e2e` (for example `maestro test .maestro --include-tags smoke`) needs a running simulator. It runs locally and is skipped in CI, unless the runner has a simulator and sets `E2E_IN_CI=1` (a macOS runner the project pays for). This repository's CI templates have no native build.
+- **Guarded commands:** setup writes these into `.claude/ideal-agentic-env.json`, and core's shell guard asks before any of them runs:
 
-## Skill'ler
+  | Command | Why it asks |
+  | --- | --- |
+  | `eas submit` | submits a build to an app store |
+  | `eas update` with `--branch`, `--channel` or `--environment` `production` (also `update:republish`) | the update reaches production users |
+  | `eas build --auto-submit` | the build submits itself |
+  | `eas secret:*` / `eas env:*` with `create`, `update`, `delete`, `push` | changes the project's secrets |
+  | `eas credentials` | changes signing credentials |
+  | `maestro cloud` | uploads the app to a third-party device cloud |
 
-| Skill | Nasıl çağrılır | Ne yapar |
+  The patterns also match `npx`, `bunx`, `pnpm dlx`, `yarn` and `eas-cli@<version>`. Preview builds, non-production updates and read-only commands (`eas build:list`, `eas env:list`) do not ask.
+- **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator and take light and dark screenshots. Device checks are local.
+- **Hints:** setup says when an Expo app has no secure storage library. It also notes that Expo publishes an official Claude Code plugin: it is optional, nothing here depends on it, and its MCP part needs a paid EAS plan and SDK 54+.
+
+## Skills
+
+| Skill | How it runs | What it does |
 | --- | --- | --- |
-| `setup` | `/stack-mobile:setup` | Sözleşmeyi projeye add-only uygular. |
-| `scaffold` | `/stack-mobile:scaffold` | `create-expo-app` (pinli sürüm) ile expo-router uygulaması kurar ve sertleştirir. |
-| `upgrade-deps` | `/stack-mobile:upgrade-deps` | Expo SDK'yı major major, diğer paketleri 14 gün cooldown'la yükseltir. |
-| `test` | Otomatik | jest-expo ve Testing Library ile bileşen testleri. |
-| `device-verify` | Otomatik | Simulator ve emulator'da light/dark ekran görüntüleri ve inceleme. |
+| `setup` | `/stack-mobile:setup` | Applies the contract to the project, add-only. |
+| `scaffold` | `/stack-mobile:scaffold` | Creates an expo-router app with `create-expo-app` (pinned version) and hardens it. |
+| `upgrade-deps` | `/stack-mobile:upgrade-deps` | Upgrades the Expo SDK one major at a time, other packages with a 14-day cooldown. |
+| `test` | Automatic | Component tests with jest-expo and Testing Library. |
+| `device-verify` | Automatic | Light and dark screenshots on the simulator and the emulator, then a review. |
+| `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row. Needs the `maestro` CLI and Java 17; it never installs them. |
+| `release` | Automatic | Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
 
-## Kurulum
+## Install
 
-Önce `/core:init` ve `/governance:setup`.
+Run `/core:init` and `/governance:setup` first.
 
 ```bash
 claude plugin install stack-mobile@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/stack-mobile:setup` çalıştır.
+Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `/stack-mobile:setup --refresh` to update the rules; setup adds the guarded commands and the `e2e` step on its next run.
