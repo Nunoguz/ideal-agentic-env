@@ -1,5 +1,9 @@
 # Changelog — stack-mobile
 
+## 0.3.1
+
+- `react-native.md` gains a "Rating prompts" section: `requestReview()` only after a success moment, never on launch, after an error, mid-flow or from a button; no questions, routing or rewards around the prompt (both stores forbid review gating; [ADR-0022](../../docs/adr/0022-growth-plugin.md)). Run `/stack-mobile:setup --refresh` to update the copy in your project.
+
 ## 0.3.0
 
 - New rule `game.md` in a new profile `game` ([ADR-0018](../../docs/adr/0018-turn-based-games.md)): a pure, seeded engine shared by app and server, a UI that never decides legality and rolls back rejected optimistic moves, UI-thread animation and per-piece memoization (60 fps on a mid-range Android device), feedback within 100 ms, optional haptics and sound, reduced motion, accessible cells and cards with tap-to-move, store and gambling rules, licences (no GPL engine inside a closed-source app). The profile is repo-scoped, so the shared engine package gets the rules too. It is detected from `chess.js`, `boardgame.io` or `react-native-game-engine`, or from engine files under a `game` path in a React Native repository; opt in by hand with `/stack-mobile:setup --profiles game`.

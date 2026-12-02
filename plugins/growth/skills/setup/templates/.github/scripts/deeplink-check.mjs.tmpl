@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+// Deep link check (ideal-agentic-env/growth). Runs as the `deeplinks` verify step. Zero dependencies (Node >= 20).
+//
+// Universal Links (iOS) and App Links (Android) work only when the site's association files match the app. This
+// check compares the app config (Expo's public config, or app.json) with /.well-known/apple-app-site-association and
+// /.well-known/assetlinks.json, read from the site's public folder (--dir) or from the live hosts (--live), and fails
+// when a file is missing, redirected or not JSON, when it lacks the app (TEAMID.bundleId, package name, signing
+// certificate fingerprint), or when a path the project declares linkable (growth.deepLinks.paths) is not covered.
+// The SHA-256 fingerprint comes from the user (Play Console, App signing); this script never reads signing keys.
+//
+//   npx expo config --type public --json > app-config.json
+//   node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir public [--sha256 AB:CD:...] [--team-id X]
+//   node .github/scripts/deeplink-check.mjs --app-config app-config.json --live
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const FACTS = {
+  verifiedOn: "2026-12-02",
+  aasa: "/.well-known/apple-app-site-association",
+  assetlinks: "/.well-known/assetlinks.json",
+  aasaMaxBytes: 128 * 1024,
+  relation: "delegate_permission/common.handle_all_urls",
+};
+const CONFIG_FILE = ".claude/ideal-agentic-env.json";
+
+// ---------- app config ----------
+
+/** { bundleId, teamId, iosHosts, pkg, androidFilters: [{ host, paths: [{ kind, value }] }] } from Expo's config. */
+export function appInfo(config) {
+  const c = config?.expo ?? config ?? {};
+  const iosHosts = (c.ios?.associatedDomains ?? []).filter((d) => d.startsWith("applinks:")).map((d) => d.slice(9).split("?")[0].toLowerCase());
+  const androidFilters = [];
+  for (const f of c.android?.intentFilters ?? []) {
+    if (!f.autoVerify) continue;
+    for (const d of [f.data ?? []].flat()) {
+      if (d.scheme && d.scheme !== "https") continue;
+      if (!d.host) continue;
+      const paths = ["path", "pathPrefix", "pathPattern"].filter((k) => d[k]).map((k) => ({ kind: k, value: d[k] }));
+      androidFilters.push({ host: d.host.toLowerCase(), paths });
+    }
+  }
+  return { bundleId: c.ios?.bundleIdentifier ?? null, teamId: c.ios?.appleTeamId ?? null, iosHosts, pkg: c.android?.package ?? null, androidFilters };
+}
+
+// ---------- matching ----------
+
+const globRe = (p) => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- association file pattern with every metacharacter but * and ? escaped
+
+/** Whether an AASA details entry covers a path: `components` (first match decides) or legacy `paths` ("NOT " excludes). */
+export function aasaCovers(detail, path) {
+  if (Array.isArray(detail.components)) {
+    for (const c of detail.components) {
+      if (c["/"] === undefined) continue;
+      if (globRe(c["/"]).test(path)) return !c.exclude;
+    }
+    return false;
+  }
+  for (const p of detail.paths ?? []) {
+    const not = p.startsWith("NOT ");
+    if (globRe(not ? p.slice(4) : p).test(path)) return !not;
+  }
+  return false;
+}
+
+/** Android intent filter data: no path attribute covers everything; pathPattern uses .* and . like Android's simple glob. */
+export function filterCovers(filter, path) {
+  if (!filter.paths.length) return true;
+  return filter.paths.some(({ kind, value }) => {
+    if (kind === "path") return path === value;
+    if (kind === "pathPrefix") return path.startsWith(value);
+    return new RegExp(`^${value.replace(/[+^${}()|[\]\\]/g, "\\$&")}$`).test(path); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- Android pathPattern from the project's own app config; only . and * keep their meaning
+  });
+}
+
+export const normalizeFingerprint = (fp) =>
+  fp
+    .replace(/[^0-9a-f]/gi, "")
+    .toUpperCase()
+    .replace(/(..)(?=.)/g, "$1:");
+
+// ---------- fetching ----------
+
+/** Reads a well-known file: { status, body, type, redirect }. */
+async function fetchFile(host, path, opts) {
+  if (opts.dir) {
+    const f = join(opts.dir, path);
+    return existsSync(f) && statSync(f).isFile() ? { status: 200, body: readFileSync(f, "utf8"), type: "application/json" } : { status: 404, body: "" };
+  }
+  const base = opts.baseUrl ?? `https://${host}`;
+  try {
+    const r = await fetch(new URL(path, base), { redirect: "manual", signal: AbortSignal.timeout(15000) });
+    return { status: r.status, body: r.status === 200 ? await r.text() : "", type: r.headers.get("content-type") ?? "", redirect: r.headers.get("location") };
+  } catch (e) {
+    return { status: 0, body: "", error: e.message };
+  }
+}
+
+// ---------- checks ----------
+
+export async function check(app, opts = {}) {
+  const errors = [];
+  const warnings = [];
+  const notes = [];
+  const err = (rule, where, message) => errors.push({ rule, where, message });
+  const warn = (rule, where, message) => warnings.push({ rule, where, message });
+  const configHosts = (opts.hosts ?? []).map((h) => h.toLowerCase());
+  const linkable = opts.paths ?? [];
+  if (!linkable.length) notes.push("growth.deepLinks.paths is empty, so path coverage is not checked; list the routes that links must open");
+
+  const readJson = async (host, path, label) => {
+    const r = await fetchFile(host, path, opts);
+    const where = `${host}${path}`;
+    if (r.status >= 300 && r.status < 400) return err("redirect", where, `redirects${r.redirect ? ` to ${r.redirect}` : ""}; ${label} must be served directly, without redirects`), null;
+    if (r.status !== 200) return err("missing", where, r.error ? `could not be fetched (${r.error})` : `returns ${r.status}`), null;
+    if (opts.live && !/json/i.test(r.type ?? "")) warn("content-type", where, `served as ${r.type || "no content type"}; serve it as application/json`);
+    try {
+      return { data: JSON.parse(r.body), size: Buffer.byteLength(r.body), where };
+    } catch (e) {
+      return err("not-json", where, `is not valid JSON (${e.message})`), null;
+    }
+  };
+
+  // iOS: Universal Links
+  if (app.bundleId) {
+    for (const h of configHosts) if (!app.iosHosts.includes(h)) err("host", "ios.associatedDomains", `growth.deepLinks.hosts lists ${h}, but the app has no applinks:${h}`);
+    if (!app.teamId) warn("team-id", "ios.appleTeamId", "the Apple team id is unknown (set ios.appleTeamId or pass --team-id), so only the bundle id is matched");
+    const appID = app.teamId ? `${app.teamId}.${app.bundleId}` : null;
+    for (const host of app.iosHosts) {
+      const f = await readJson(host, FACTS.aasa, "apple-app-site-association");
+      if (!f) continue;
+      if (f.size > FACTS.aasaMaxBytes) err("size", f.where, `is ${f.size} bytes; iOS reads at most ${FACTS.aasaMaxBytes}`);
+      const details = Array.isArray(f.data?.applinks?.details) ? f.data.applinks.details : [];
+      const ids = (d) => [d.appID, ...(d.appIDs ?? [])].filter(Boolean);
+      const mine = details.filter((d) => ids(d).some((id) => (appID ? id === appID : id.endsWith(`.${app.bundleId}`))));
+      if (!mine.length) {
+        err("app-missing", f.where, `applinks.details has no entry for ${appID ?? `<team>.${app.bundleId}`}`);
+        continue;
+      }
+      for (const p of linkable) if (!mine.some((d) => aasaCovers(d, p))) err("path", f.where, `${p} is declared linkable but not covered for ${appID ?? app.bundleId}`);
+    }
+  }
+
+  // Android: App Links
+  if (app.pkg) {
+    const androidHosts = [...new Set(app.androidFilters.map((f) => f.host))];
+    for (const h of configHosts) if (!androidHosts.includes(h)) err("host", "android.intentFilters", `growth.deepLinks.hosts lists ${h}, but no intent filter with autoVerify handles https://${h}`);
+    const fps = (opts.sha256 ?? []).map(normalizeFingerprint);
+    if (androidHosts.length && !fps.length) warn("fingerprint", "--sha256", "no signing certificate fingerprint given (Play Console, App signing), so fingerprints are not checked");
+    for (const host of androidHosts) {
+      const f = await readJson(host, FACTS.assetlinks, "assetlinks.json");
+      if (!f) continue;
+      const statements = (Array.isArray(f.data) ? f.data : []).filter((s) => (s.relation ?? []).includes(FACTS.relation) && s.target?.namespace === "android_app" && s.target?.package_name === app.pkg);
+      if (!statements.length) {
+        err("app-missing", f.where, `no ${FACTS.relation} statement for android_app ${app.pkg}`);
+        continue;
+      }
+      const listed = new Set(statements.flatMap((s) => s.target.sha256_cert_fingerprints ?? []).map(normalizeFingerprint));
+      for (const fp of fps) if (!listed.has(fp)) err("fingerprint", f.where, `does not list the signing certificate ${fp}`);
+      const filters = app.androidFilters.filter((x) => x.host === host);
+      for (const p of linkable) if (!filters.some((x) => filterCovers(x, p))) err("path", `android.intentFilters (${host})`, `${p} is declared linkable but no autoVerify intent filter covers it`);
+    }
+  }
+  if (!app.bundleId && !app.pkg) notes.push("the app config has neither ios.bundleIdentifier nor android.package; nothing to check");
+  return { errors, warnings, notes };
+}
+
+// ---------- CLI ----------
+
+export function parseArgs(argv) {
+  const out = { sha256: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const val = () => {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${a} needs a value`);
+      return v;
+    };
+    if (a === "--app-config") out.appConfig = val();
+    else if (a === "--dir") out.dir = val();
+    else if (a === "--live") out.live = true;
+    else if (a === "--base-url") out.baseUrl = val();
+    else if (a === "--sha256") out.sha256.push(val());
+    else if (a === "--team-id") out.teamId = val();
+    else if (a === "--config") out.config = val();
+    else if (a === "--json") out.json = true;
+    else throw new Error(`unknown argument: ${a}`);
+  }
+  return out;
+}
+
+export function format(r) {
+  const lines = [`deeplink-check: ${r.errors.length} errors, ${r.warnings.length} warnings`];
+  for (const [level, list] of [["error", r.errors], ["warning", r.warnings]]) for (const f of list) lines.push(`${level.padEnd(8)} ${f.rule.padEnd(12)} ${f.where}  ${f.message}`);
+  for (const n of r.notes) lines.push(`note     ${n}`);
+  return lines;
+}
+
+export async function run(argv, cwd = process.cwd()) {
+  const args = parseArgs(argv);
+  const file = args.appConfig ?? (existsSync(join(cwd, "app.json")) ? "app.json" : null);
+  if (!file) return { code: 2, lines: ["deeplink-check: pass --app-config <file> (npx expo config --type public --json > app-config.json)"] };
+  if (!existsSync(join(cwd, file))) return { code: 2, lines: [`deeplink-check: ${file} does not exist; for app.config.ts run npx expo config --type public --json > app-config.json first`] };
+  if (!args.dir && !args.live) return { code: 2, lines: ["deeplink-check: pass --dir <the site's public folder> or --live"] };
+  const app = appInfo(JSON.parse(readFileSync(join(cwd, file), "utf8")));
+  if (args.teamId) app.teamId = args.teamId;
+  let cfg = {};
+  try {
+    cfg = JSON.parse(readFileSync(join(cwd, args.config ?? CONFIG_FILE), "utf8")).growth?.deepLinks ?? {};
+  } catch {
+    /* defaults */
+  }
+  const r = await check(app, { dir: args.dir ? join(cwd, args.dir) : null, live: Boolean(args.live), baseUrl: args.baseUrl, sha256: args.sha256, hosts: cfg.hosts, paths: cfg.paths });
+  return { code: r.errors.length ? 1 : 0, lines: args.json ? [JSON.stringify(r, null, 2)] : format(r), result: r };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  run(process.argv.slice(2))
+    .then((r) => {
+      for (const l of r.lines) console.log(l);
+      process.exit(r.code);
+    })
+    .catch((e) => {
+      console.error(`deeplink-check: ${e.message}`);
+      process.exit(2);
+    });
+}

@@ -3,8 +3,22 @@
   "profiles": {
     "site": {
       "detect": {
-        "dependencies": ["react", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "solid-js", "vite", "@angular/core", "astro"],
-        "notDependencies": ["react-native", "expo"]
+        "dependencies": [
+          "react",
+          "next",
+          "vue",
+          "nuxt",
+          "svelte",
+          "@sveltejs/kit",
+          "solid-js",
+          "vite",
+          "@angular/core",
+          "astro"
+        ],
+        "notDependencies": [
+          "react-native",
+          "expo"
+        ]
       },
       "paths": [
         "app/**/*.{tsx,jsx,ts,js,mdx}",
@@ -23,7 +37,80 @@
         "**/sitemap*.{xml,ts,js,mjs}",
         "{next,astro,nuxt,svelte,vite}.config.*"
       ],
-      "rules": ["seo.md"]
+      "rules": [
+        "seo.md"
+      ],
+      "config": {
+        "growth": {
+          "site": {
+            "outDir": "out",
+            "baseUrl": "",
+            "locales": [],
+            "duplicateThreshold": 0.9
+          },
+          "aiCrawlers": {
+            "search": "allow",
+            "training": "decide"
+          }
+        }
+      }
+    },
+    "store": {
+      "detect": [
+        {
+          "dependencies": [
+            "expo",
+            "react-native"
+          ]
+        },
+        {
+          "files": [
+            "store.config.json",
+            "store.config.js",
+            "fastlane/Fastfile",
+            "fastlane/metadata/**"
+          ]
+        }
+      ],
+      "paths": [
+        "store.config.{json,js}",
+        "fastlane/**",
+        "app.config.*",
+        "app.json",
+        ".maestro/screenshots/**",
+        "store.extras.json"
+      ],
+      "rules": [
+        "store-listing.md"
+      ],
+      "config": {
+        "growth": {
+          "store": {
+            "metadata": [
+              "store.config.json",
+              "fastlane/metadata"
+            ],
+            "extras": "store.extras.json",
+            "locales": []
+          },
+          "deepLinks": {
+            "hosts": [],
+            "paths": []
+          }
+        },
+        "guardedCommands": [
+          {
+            "pattern": "^(bundle exec )?fastlane (\\S+ )?(deliver|supply|upload_to_app_store|upload_to_play_store)\\b",
+            "decision": "ask",
+            "reason": "publishing store metadata or a build to a public store listing"
+          },
+          {
+            "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? metadata:push\\b",
+            "decision": "ask",
+            "reason": "publishing App Store metadata (EAS Metadata)"
+          }
+        ]
+      }
     }
   },
   "verify": {
@@ -31,15 +118,63 @@
       {
         "name": "seo",
         "script": "seo:check",
-        "recommended": "build the site, then node .github/scripts/seo-check.mjs (reads growth.site.outDir; or pass --dir <static export>)"
+        "recommended": "build the site, then node .github/scripts/seo-check.mjs (reads growth.site.outDir; or pass --dir <static export>)",
+        "profiles": [
+          "site"
+        ]
+      },
+      {
+        "name": "deeplinks",
+        "script": "deeplinks:check",
+        "recommended": "node .github/scripts/deeplink-check.mjs --dir <the site's public folder> (or --url https://<host>) with the app config from npx expo config --type public --json",
+        "profiles": [
+          "store"
+        ]
+      }
+    ],
+    "fast": [
+      {
+        "name": "store-lint",
+        "run": "node .github/scripts/store-lint.mjs",
+        "when": {
+          "files": [
+            "store.config.json",
+            "fastlane/metadata/**"
+          ]
+        },
+        "profiles": [
+          "store"
+        ]
       }
     ]
   },
-  "config": {
-    "growth": {
-      "site": { "outDir": "out", "baseUrl": "", "locales": [], "duplicateThreshold": 0.9 },
-      "aiCrawlers": { "search": "allow", "training": "decide" }
-    }
+  "templates": true,
+  "templateProfiles": {
+    ".github/scripts/seo-check.mjs": [
+      "site"
+    ],
+    ".github/scripts/search-opportunities.mjs": [
+      "site"
+    ],
+    ".github/scripts/store-lint.mjs": [
+      "store"
+    ],
+    ".github/scripts/deeplink-check.mjs": [
+      "store"
+    ]
   },
-  "templates": true
+  "hints": [
+    {
+      "when": {
+        "dependencies": [
+          "expo"
+        ],
+        "notFiles": [
+          "fastlane/Fastfile",
+          "fastlane/metadata/**"
+        ]
+      },
+      "note": "EAS Metadata covers the App Store only; Google Play metadata as code needs fastlane supply (Ruby). Install fastlane yourself if you want Play listings in the repository (https://docs.fastlane.tools); growth never installs Ruby or fastlane"
+    }
+  ]
 }

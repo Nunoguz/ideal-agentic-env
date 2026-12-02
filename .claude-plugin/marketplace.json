@@ -33,7 +33,7 @@
     {
       "name": "growth",
       "source": "./plugins/growth",
-      "description": "[experimental] Being found and chosen: crawlable, indexable and citable sites checked in CI, Search Console export analysis, evidence-based keyword maps.",
+      "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, Search Console analysis, keyword maps and launch plans.",
       "category": "marketing"
     },
     {

@@ -16,6 +16,10 @@
 - Interactive elements in core journeys (sign in, sign up, the main action, checkout, settings) get a stable `testID`, named `<screen>-<element>` (`login-submit`). End-to-end flows select by it (`/stack-mobile:e2e-flow`). Component tests still query by role and label.
 - A `testID` is never built from data that changes (an index, a name, a translated string).
 
+## Rating prompts
+- Ask for a rating with `expo-store-review`'s `requestReview()` only after a success moment (a completed task or game), never on launch, after an error, mid-flow or from a button: the stores limit how often the prompt shows and may skip it silently.
+- No questions before or around the prompt ("Do you like the app?"), no routing of unhappy users elsewhere, no rewards for reviews. Both stores forbid it. The `growth` plugin's `store-listing.md` rule has the fuller version.
+
 ## Security and privacy
 - Tokens live in the Keychain or Keystore (`expo-secure-store`), never in AsyncStorage, unencrypted storage or logs.
 - Everything in the JS bundle, including `EXPO_PUBLIC_*` values, is readable by anyone who has the app. Secret keys stay on the server.

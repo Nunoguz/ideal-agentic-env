@@ -163,3 +163,24 @@ test("stack-mobile's guard list: store submissions, production updates, secrets,
   for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
   for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
 });
+
+test("growth's guard list: publishing store metadata asks; reading or testing does not", () => {
+  // Read from the marketplace checkout: setup copies the store profile's list into the project config unchanged.
+  const contract = JSON.parse(readFileSync(new URL("../../../growth/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.profiles.store.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const ask = [
+    "fastlane deliver",
+    "bundle exec fastlane deliver --skip_binary_upload",
+    "fastlane supply --track production",
+    "fastlane ios deliver",
+    "fastlane run upload_to_app_store",
+    "bundle exec fastlane run upload_to_play_store",
+    "eas metadata:push",
+    "npx eas metadata:push --profile production",
+    "cd apps/mobile && npx eas metadata:push",
+  ];
+  const allow = ["eas metadata:pull", "fastlane test", "fastlane deliver_docs_lint", "bundle exec fastlane screenshots", "echo fastlane deliver"];
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
+});

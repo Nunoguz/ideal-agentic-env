@@ -252,10 +252,15 @@ function validateStackContract(dir, rel, name, version, err) {
     for (const s of c.verify?.[stage] ?? []) {
       const platformRun = s?.run && typeof s.run === "object" && typeof s.run.posix === "string" && typeof s.run.win32 === "string";
       if (typeof s?.name !== "string" || (typeof s.run !== "string" && !platformRun && typeof s.script !== "string")) err(where, `verify.${stage} entries need name and run (a string or { posix, win32 }) or script`);
+      if (s?.profiles !== undefined && (!Array.isArray(s.profiles) || s.profiles.some((n) => !(n in (c.profiles ?? {}))))) err(where, `verify.${stage} ${s?.name}: profiles must list profiles of this contract`);
     }
   for (const d of Array.isArray(c.dependabot) ? c.dependabot : c.dependabot ? [c.dependabot] : [])
     if (typeof d?.ecosystem !== "string" || !Array.isArray(d.lockfiles)) err(where, "dependabot entries need ecosystem and lockfiles");
   if (c.templates && !existsSync(join(dir, "skills", "setup", "templates"))) err(where, "templates is set but skills/setup/templates/ does not exist");
+  for (const [rel, names] of Object.entries(c.templateProfiles ?? {})) {
+    if (!existsSync(join(dir, "skills", "setup", "templates", `${rel}.tmpl`))) err(where, `templateProfiles names ${rel}, but skills/setup/templates/${rel}.tmpl does not exist`);
+    if (!Array.isArray(names) || !names.length || names.some((n) => !(n in (c.profiles ?? {})))) err(where, `templateProfiles.${rel} must list profiles of this contract`);
+  }
   validateCiFragments(dir, rel, where, c.ci, err);
   for (const h of c.hints ?? []) if (typeof h?.note !== "string" || !h.when || typeof h.when !== "object") err(where, "hints entries need when (a condition) and note");
   validateGuards(c.config?.guardedCommands, where, err);

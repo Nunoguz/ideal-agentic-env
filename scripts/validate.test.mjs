@@ -243,6 +243,17 @@ test("stack contract errors: missing rule file, orphan rule, missing skills, mod
   assert.match(text, /set disable-model-invocation: true/);
 });
 
+test("templateProfiles must name existing templates and profiles of the contract", () => {
+  const contract = (templateProfiles) => ({ profiles: { base: { paths: ["**/*.ts"], rules: ["base.md"] } }, lsp: { binary: "x-ls" }, templates: true, templateProfiles });
+  const files = (tp) => stackPlugin("stack-t", { "stack.json": contract(tp), "skills/setup/templates/.github/scripts/a.mjs.tmpl": "// a\n" });
+  assert.deepEqual(runOne("stack-t", files({ ".github/scripts/a.mjs": ["base"] })).errors, []);
+  const text = runOne("stack-t", files({ ".github/scripts/a.mjs": ["web"], ".github/scripts/b.mjs": ["base"] })).errors.join("\n");
+  assert.match(text, /templateProfiles\.\.github\/scripts\/a\.mjs must list profiles of this contract/);
+  assert.match(text, /templates\/\.github\/scripts\/b\.mjs\.tmpl does not exist/);
+  const verify = stackPlugin("stack-t", { "stack.json": { ...contract(undefined), verify: { full: [{ name: "x", script: "x", profiles: ["web"] }] } } });
+  assert.match(runOne("stack-t", verify).errors.join("\n"), /verify\.full x: profiles must list profiles of this contract/);
+});
+
 test("guardedCommands are checked in any plugin's stack.json, contract-wide and per profile", () => {
   const withGuards = (config, profileConfig) =>
     stackPlugin("stack-g", { "stack.json": { profiles: { base: { paths: ["**/*.ts"], rules: ["base.md"], ...(profileConfig ? { config: profileConfig } : {}) } }, lsp: { binary: "x-ls" }, config } });

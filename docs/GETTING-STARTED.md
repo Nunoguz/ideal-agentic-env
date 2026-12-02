@@ -60,7 +60,10 @@ in `/core:plugins`, then run `/growth:setup`. It installs `seo-check`, which fai
 orphan and near-duplicate pages. Setup asks once whether AI vendors may train on the site; search crawlers stay allowed
 either way.
 
-Then ask Claude "SEO kontrolü yap" or "which keywords should we target". It works from your own Search Console exports
+For a mobile app it installs `store-lint`, which checks the store listings kept in the repository against the store
+limits, and `deeplink-check` for Universal Links and App Links; pushing listings to the stores asks first.
+
+Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
 (you download them; no credentials) and never estimates search volume or promises rankings. See the
 [growth README](../plugins/growth/README.md).
 
