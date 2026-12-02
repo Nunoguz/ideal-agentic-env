@@ -267,7 +267,7 @@ test("guardedCommands are checked in any plugin's stack.json, contract-wide and 
     ),
   ).errors.join("\n");
   assert.match(text, /\(\[ is not a valid regular expression/);
-  assert.match(text, /need pattern, decision \(ask or deny\) and reason/);
+  assert.match(text, /need pattern, decision \(ask, confirm or deny\) and reason/);
   assert.match(text, /longer than 300 characters/);
   assert.match(text, /profiles\.base: config\.guardedCommands must be an array/);
 });

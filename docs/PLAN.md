@@ -398,6 +398,13 @@ A new `growth` plugin for search, AI search, app stores, launch, activation, mon
 - **G3, growth 0.3.0:** profile `ux` and the `growth-ux.md` rule; `experiment.mjs` (`size`, `lint` as the `experiments` verify step, `result`); skills `growth-loop` and `experiment`; stack-node 1.2.0 adds the `billing` profile and `billing.md`. Facts re-checked: no US federal click-to-cancel rule in force; the EU Digital Fairness Act was proposed on 2026-11-11; EUR-Lex could not be read.
 - G4 (routines) waits for the product plan's PR 4 routine pattern.
 
+### 8.7 Backend and database safety (2026-12-02)
+
+PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md), [ADR-0019](adr/0019-read-only-database-access-and-confirmation.md):
+- core 1.4.0: guard decision `confirm` and the `confirm-gate` hook. A destructive command against a production-looking target is blocked with a danger notice and runs only after the user types `I understand and confirm this operation: <code>` (or the Turkish phrase), once, for that exact command.
+- data-sql 1.1.0: `db-explore` (read-only role only, branch or staging first, personal data aggregated or masked), guards on destructive SQL and migration tools, README in English.
+- stack-node 1.3.0: `api-contract.md` and the `contract` verify step.
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)

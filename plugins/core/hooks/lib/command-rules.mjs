@@ -188,7 +188,9 @@ export function checkCommand(command, ctx = {}) {
   for (const seg of splitSegments(command)) {
     const f = checkSegment(seg, ctx);
     if (f) findings.push(f);
-    const text = [seg.program, ...seg.args].join(" ");
+    // Leading environment assignments (DATABASE_URL=... prisma migrate reset) go at the end, so a pattern still starts
+    // at the program and can look ahead at the target the assignment names.
+    const text = [seg.program, ...seg.args, ...(seg.env ?? [])].join(" ");
     for (const g of guards) if (g.re.test(text)) findings.push(g.finding);
   }
   return findings;

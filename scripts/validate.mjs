@@ -298,8 +298,8 @@ function validateGuards(guards, where, err) {
   if (guards === undefined) return;
   if (!Array.isArray(guards)) return err(where, "config.guardedCommands must be an array");
   for (const g of guards) {
-    if (typeof g?.pattern !== "string" || !["ask", "deny"].includes(g?.decision) || typeof g?.reason !== "string") {
-      err(where, "guardedCommands entries need pattern, decision (ask or deny) and reason");
+    if (typeof g?.pattern !== "string" || !["ask", "confirm", "deny"].includes(g?.decision) || typeof g?.reason !== "string") {
+      err(where, "guardedCommands entries need pattern, decision (ask, confirm or deny) and reason");
       continue;
     }
     if (g.pattern.length > 300) err(where, `guardedCommands pattern ${g.pattern.slice(0, 40)}… is longer than 300 characters; core's config loader drops it`);

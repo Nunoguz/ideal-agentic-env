@@ -1,5 +1,11 @@
 # Changelog — data-sql
 
+## 1.1.0
+
+- New skill `db-explore`: looks at real data only through a read-only role (`DATABASE_URL_READONLY`, named in `dataSql.readonlyUrlEnv`), prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role (PostgreSQL, MySQL, SQL Server; `references/readonly-roles.md`) and stops ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
+- Guarded commands, written by `/data-sql:setup`: SQL clients changing data, schema or permissions and migration tools (`prisma migrate deploy|reset`, `prisma db push`, `drizzle-kit push`, `flyway`, `liquibase`, `dotnet ef database update|drop`) ask first. Against a production-looking target, those SQL commands, SQL script files and the commands that wipe a database need the user's typed confirmation (core 1.4.0). Re-run `/data-sql:setup` to add them to an existing project.
+- The README is now in English.
+
 ## 1.0.1
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.

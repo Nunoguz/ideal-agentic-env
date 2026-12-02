@@ -137,7 +137,8 @@ test("data-sql setup writes the dialect, the check script and the verify step", 
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
   assert.deepEqual(plan.profiles, ["sql", "postgres", "drizzle"]);
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.dataSql, { dialect: "postgres" });
+  assert.deepEqual(cfg.dataSql, { dialect: "postgres", readonlyUrlEnv: "DATABASE_URL_READONLY" });
+  assert.ok(cfg.guardedCommands.some((g) => g.decision === "confirm"), "the destructive-command guards are written");
   assert.deepEqual(cfg.migrations, ["**/drizzle/**"]);
   assert.deepEqual(cfg.verify.fast, [{ name: "migrations", run: "node .github/scripts/migration-check.mjs" }]);
   assert.ok(plan.actions.some((a) => a.rel === ".github/scripts/migration-check.mjs" && a.action === "create"));
@@ -152,7 +153,7 @@ test("data-sql setup on an EF Core solution: SQL Server dialect, EF rules and th
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
   assert.deepEqual(plan.profiles, ["sql", "sqlserver", "efcore"]);
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.dataSql, { dialect: "sqlserver" });
+  assert.deepEqual(cfg.dataSql, { dialect: "sqlserver", readonlyUrlEnv: "DATABASE_URL_READONLY" });
   assert.ok(plan.actions.some((a) => a.rel === ".claude/rules/data-sql/efcore.md"));
   const workflow = plan.actions.find((a) => a.rel === ".github/workflows/ci.yml").content;
   assert.match(workflow, /    services:\n      # --- data-sql [\d.]+\n(      #.*\n)*      sqlserver:\n        image: mcr\.microsoft\.com\/mssql\/server:[^@]+@sha256:[0-9a-f]{64}/);

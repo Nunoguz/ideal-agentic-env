@@ -176,3 +176,15 @@ test("billing is detected per package from a server billing SDK; client SDKs and
   const optIn = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(api), { profiles: ["billing"] });
   assert.match(optIn.profiles.join(", "), /^billing \(apps\/api/, "a RevenueCat backend opts in with --profiles billing");
 });
+
+test("node packages get the API contract rule; the contract step needs a contract:check script", () => {
+  const api = { "apps/api/package.json": { name: "api", dependencies: { fastify: "5.6.1" } } };
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(api));
+  assert.match(plan.actions.find((a) => a.rel === ".claude/rules/stack-node/api-contract.md").content, /oasdiff breaking/);
+  const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
+  assert.ok(!(cfg.verify.full ?? []).some((s) => s.name === "contract"));
+  const withScript = monorepo({ ...api, "package.json": { name: "root", private: true, workspaces: ["apps/*"], scripts: { "contract:check": "node scripts/contract-check.mjs" } } });
+  const cfg2 = JSON.parse(buildStackPlan(PLUGIN_ROOT, plugin, contract, withScript).actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
+  assert.ok(cfg2.verify.full.some((s) => s.name === "contract" && s.run === "npm run contract:check"));
+});
+

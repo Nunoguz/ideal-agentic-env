@@ -1,6 +1,6 @@
 # Plan: mobile, turn-based games, backend data safety and product work
 
-- **Status:** In progress (PRs 1 and 2 done)
+- **Status:** In progress (PRs 1 to 3 done)
 - **Date:** 2026-12-02
 - **Audience:** a Claude Code session that implements this plan in this repository
 - **Scope:** five pull requests, in the order below. Each one is self-contained and mergeable on its own.
@@ -210,6 +210,6 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 1. PR 1: can someone run Maestro and an EAS preview build on a real app before 1.0? If not, ship 0.2.0.
 2. PR 1: is the Expo MCP's paid-plan requirement acceptable to mention, or should the note leave the MCP out?
 3. PR 2: is multiplayer server-authoritative from day one, or local and hot-seat first? The rules support both; the server rule matters only for online play.
-4. PR 3: should destructive SQL against a production-looking URL be `deny` or `ask`?
+4. PR 3: should destructive SQL against a production-looking URL be `deny` or `ask`? **Answered 2026-12-02:** `ask`, but one click is not enough: the command is blocked with a danger notice and runs only after the user types a confirmation phrase with a one-time code (decision `confirm`, ADR-0019).
 5. PR 4: which analytics tool do the teams use? This affects only the optional recommendation, not the tracking-plan skill.
 6. PR 5: when may the floor move to 2.1.332? It needs an announcement to users.

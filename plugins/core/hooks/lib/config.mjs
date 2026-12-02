@@ -40,7 +40,7 @@ export const DEFAULTS = Object.freeze({
 
 // A project rule for shell-guard (added by a plugin's setup, for example a cloud plugin's destructive CLI
 // commands): a case-insensitive regular expression over one command segment ("program arg arg").
-const isGuard = (g) => g && typeof g.pattern === "string" && g.pattern.length <= 300 && ["ask", "deny"].includes(g.decision) && typeof g.reason === "string";
+const isGuard = (g) => g && typeof g.pattern === "string" && g.pattern.length <= 300 && ["ask", "confirm", "deny"].includes(g.decision) && typeof g.reason === "string";
 
 export function loadConfig(root) {
   const file = join(root, CONFIG_PATH);

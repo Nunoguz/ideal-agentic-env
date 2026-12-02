@@ -312,5 +312,37 @@
       },
       "note": "a JVM database driver without Testcontainers: integration tests have no database in CI. Add Testcontainers with @ServiceConnection (stack-java-spring testing rules); no CI service is added for JVM drivers"
     }
-  ]
+  ],
+  "config": {
+    "guardedCommands": [
+      {
+        "pattern": "^(psql|pgcli|mysql|mariadb|mycli|sqlcmd|sqlite3)\\b(?=.*(?:^|[^a-z])prod(uction)?(?:[^a-z]|$)).*(drop\\s+(table|database|schema|index|view|role|user|column)|truncate\\b|alter\\s+(table|database|schema|role|user|system)|delete\\s+from|update\\s+[\\w.\\\"`\\[\\]]+\\s+set|insert\\s+into|grant\\s|revoke\\s)",
+        "decision": "confirm",
+        "reason": "SQL that changes data, schema or permissions against a production-looking database"
+      },
+      {
+        "pattern": "^(psql|pgcli|mysql|mariadb|mycli|sqlcmd|sqlite3)\\b(?=.*(?:^|[^a-z])prod(uction)?(?:[^a-z]|$)).*\\s(-f|--file|-i|--input-file)\\s",
+        "decision": "confirm",
+        "reason": "running a SQL script file against a production-looking database"
+      },
+      {
+        "pattern": "^(psql|pgcli|mysql|mariadb|mycli|sqlcmd|sqlite3)\\b.*(drop\\s+(table|database|schema|index|view|role|user|column)|truncate\\b|alter\\s+(table|database|schema|role|user|system)|delete\\s+from|update\\s+[\\w.\\\"`\\[\\]]+\\s+set|insert\\s+into|grant\\s|revoke\\s)",
+        "decision": "ask",
+        "reason": "SQL that changes data, schema or permissions"
+      },
+      {
+        "pattern": "^(npx |pnpm |yarn |bunx )?(flyway\\b.*\\bclean\\b|prisma migrate reset\\b|prisma db push\\b.*--force-reset|liquibase\\b.*\\bdrop-all\\b|dotnet ef database drop\\b)(?=.*(?:^|[^a-z])prod(uction)?(?:[^a-z]|$))",
+        "decision": "confirm",
+        "reason": "wiping a production-looking database"
+      },
+      {
+        "pattern": "^(npx |pnpm |yarn |bunx )?(prisma (migrate (deploy|reset)|db push)|drizzle-kit push|flyway\\b.*\\b(migrate|clean|repair|undo)\\b|liquibase\\b.*\\b(update|rollback|drop-all)\\b|dotnet ef database (update|drop))\\b",
+        "decision": "ask",
+        "reason": "applying, resetting or wiping database migrations"
+      }
+    ],
+    "dataSql": {
+      "readonlyUrlEnv": "DATABASE_URL_READONLY"
+    }
+  }
 }
