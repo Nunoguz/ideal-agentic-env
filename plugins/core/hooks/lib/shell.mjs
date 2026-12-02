@@ -65,10 +65,11 @@ function parseSegment(raw) {
   const tokens = tokenize(raw);
   let i = 0;
   let elevated = false;
+  const env = [];
   while (i < tokens.length) {
     const t = tokens[i];
     const base = programName(t);
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) i++;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t)) env.push(tokens[i++]);
     else if (WRAPPERS.has(base)) {
       if (base === "sudo" || base === "doas") elevated = true;
       i++;
@@ -76,7 +77,7 @@ function parseSegment(raw) {
     } else break;
   }
   const program = i < tokens.length ? programName(tokens[i]) : "";
-  return { raw, tokens, program, args: tokens.slice(i + 1), elevated };
+  return { raw, tokens, program, args: tokens.slice(i + 1), elevated, env };
 }
 
 export function programName(token) {

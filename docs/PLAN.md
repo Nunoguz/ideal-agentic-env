@@ -389,6 +389,26 @@ A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events 
 
 Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs (ADR-0016). Next candidate: `context: fork` for heavy skills, once it can be tried in a live session.
 
+### 8.6 growth plugin (2026-12-02)
+
+A new `growth` plugin for search, AI search, app stores, launch, activation, monetization and experiments, in four PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (accepted with G1).
+
+- **G1, growth 0.1.0 (experimental):** profile `site` and the `seo.md` rule; `seo-check.mjs` as the `seo` verify step (production `noindex`, robots that block everything, missing title, description or canonical, duplicate titles, broken `hreflang`, invalid JSON-LD, bad sitemap URLs, orphan and near-duplicate pages); `search-opportunities.mjs` for Search Console exports; skills `seo-audit` and `keyword-map`. core 1.3.2 offers `growth` in its checklist. The G1 facts were re-checked on 2026-12-02: FAQ rich results are gone (May 2026), so `FAQPage` markup is a warning, not an error.
+- **G2, growth 0.2.0:** profile `store` and the `store-listing.md` rule; `store-lint.mjs` (`verify.fast`: store limits, Apple keyword bytes, repeated keywords, required fields, Firebase Dynamic Links) and `deeplink-check.mjs` (association files against the app config, declared linkable paths); `ask` guards on `fastlane deliver`/`supply` and `eas metadata:push`; skills `store-listing` and `launch`; shared setup `templateProfiles`; stack-mobile 0.3.1 adds the rating-prompt rule. Facts re-checked: Play Instant is shut down, Apple's keyword limit is 100 bytes, Play release notes 500 characters.
+- **G3, growth 0.3.0:** profile `ux` and the `growth-ux.md` rule; `experiment.mjs` (`size`, `lint` as the `experiments` verify step, `result`); skills `growth-loop` and `experiment`; stack-node 1.2.0 adds the `billing` profile and `billing.md`. Facts re-checked: no US federal click-to-cancel rule in force; the EU Digital Fairness Act was proposed on 2026-11-11; EUR-Lex could not be read.
+- **G4, growth 0.4.0:** `/growth:setup --optional routines` (search opportunities, mentions digest, review digest, App Store watch, facts refresh; read-only, one issue each, `gh api`); shared setup gains opt-in template sets.
+
+### 8.7 Backend and database safety (2026-12-02)
+
+PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md), [ADR-0019](adr/0019-read-only-database-access-and-confirmation.md):
+- core 1.4.0: guard decision `confirm` and the `confirm-gate` hook. A destructive command against a production-looking target is blocked with a danger notice and runs only after the user types `I understand and confirm this operation: <code>` (or the Turkish phrase), once, for that exact command.
+- data-sql 1.1.0: `db-explore` (read-only role only, branch or staging first, personal data aggregated or masked), guards on destructive SQL and migration tools, README in English.
+- stack-node 1.3.0: `api-contract.md` and the `contract` verify step.
+
+### 8.8 Product owners (2026-12-02)
+
+PR 4 of the same plan, [ADR-0020](adr/0020-product-skills-spec-tracking-plan-routines.md): work-github 1.2.0 adds the `spec` skill and `/work-github:setup --routines` (weekly backlog digest, release notes draft, stale sweep; read-only, one issue each, `gh api` so they work in cloud runs); governance 1.1.0 adds `tracking-plan` and an English README. This is the routine pattern the growth plan's G4 waits for.
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)

@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// Store listing lint (ideal-agentic-env/growth). Runs as the `store-lint` verify step, so Claude's Stop hook, the
+// developer's terminal and CI run the same check. Zero dependencies (Node >= 20).
+//
+// It reads the listings kept in the repository: EAS Metadata (store.config.json, App Store), fastlane deliver
+// (fastlane/metadata/<locale>/, App Store) and fastlane supply (fastlane/metadata/android/<locale>/, Google Play),
+// plus planned custom pages and in-app events (store.extras.json). It fails on fields over the store limits, words
+// repeated across name, subtitle and keywords, spaces after keyword commas, keywords of two characters or fewer, empty
+// required fields in a configured locale, and Firebase Dynamic Links (*.page.link) anywhere in the app source.
+// Settings come from growth.store in .claude/ideal-agentic-env.json.
+//
+//   node .github/scripts/store-lint.mjs [--json] [--config <file>]
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Store limits in one table, verified on the date below against Apple's and Google's own pages. The growth plugin's
+// store-listing references (aso.md) list the sources.
+export const LIMITS = {
+  verifiedOn: "2026-12-02",
+  apple: { name: 30, subtitle: 30, keywordsBytes: 100, promoText: 170, description: 4000, releaseNotes: 4000, minKeyword: 3 },
+  play: { title: 30, shortDescription: 80, fullDescription: 4000, changelog: 500 },
+  event: { name: 30, shortDescription: 50, longDescription: 120 },
+};
+const REQUIRED = { apple: ["name", "description", "keywords"], play: ["title", "shortDescription", "fullDescription"] };
+const CONFIG_FILE = ".claude/ideal-agentic-env.json";
+const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})*$/;
+// Words that carry no search meaning and may repeat (English and Turkish).
+const STOP = new Set(["a", "an", "and", "the", "for", "of", "to", "in", "on", "with", "by", "your", "you", "&", "ve", "ile", "için", "bir", "en"]);
+const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|kt|java|swift|m|mm|plist|xml|gradle|kts)$/;
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".expo", "Pods", ".gradle", "coverage", ".next", "out", "fastlane", "docs"]);
+
+const chars = (s) => [...(s ?? "")].length;
+const bytes = (s) => Buffer.byteLength(s ?? "", "utf8");
+const read = (f) => (existsSync(f) && statSync(f).isFile() ? readFileSync(f, "utf8").replace(/\r\n/g, "\n").replace(/\n$/, "") : null);
+const dirs = (d) => (existsSync(d) && statSync(d).isDirectory() ? readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []);
+const files = (d) => (existsSync(d) && statSync(d).isDirectory() ? readdirSync(d).filter((f) => !f.startsWith(".")) : []);
+export const words = (s, locale = "en") =>
+  (s ?? "")
+    .toLocaleLowerCase(locale.split("-")[0])
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w && !STOP.has(w));
+
+// ---------- loading ----------
+
+/** Listings: [{ store, locale, source, fields, screenshots? }]. */
+export function loadListings(root, cfg = {}) {
+  const out = [];
+  const notes = [];
+  const eas = read(join(root, "store.config.json"));
+  if (eas !== null) {
+    let data;
+    try {
+      data = JSON.parse(eas);
+    } catch (e) {
+      return { listings: [], notes, fatal: `store.config.json is not valid JSON (${e.message})` };
+    }
+    for (const [locale, info] of Object.entries(data?.apple?.info ?? {})) {
+      const kw = Array.isArray(info.keywords) ? info.keywords : info.keywords == null ? [] : [String(info.keywords)];
+      out.push({ store: "apple", locale, source: `store.config.json apple.info.${locale}`, keywordList: Array.isArray(info.keywords), fields: { name: info.title, subtitle: info.subtitle, keywords: kw.join(","), promoText: info.promoText, description: info.description, releaseNotes: info.releaseNotes } });
+    }
+  } else if (existsSync(join(root, "store.config.js"))) notes.push("store.config.js is evaluated JavaScript and is not linted; keep App Store metadata in store.config.json to have it checked");
+  const meta = join(root, "fastlane", "metadata");
+  for (const locale of dirs(meta).filter((d) => LOCALE.test(d) && d !== "android")) {
+    const f = (n) => read(join(meta, locale, `${n}.txt`));
+    out.push({ store: "apple", locale, source: `fastlane/metadata/${locale}`, keywordList: false, fields: { name: f("name"), subtitle: f("subtitle"), keywords: f("keywords"), promoText: f("promotional_text"), description: f("description"), releaseNotes: f("release_notes") }, screenshots: files(join(root, "fastlane", "screenshots", locale)).length });
+  }
+  const android = join(meta, "android");
+  for (const locale of dirs(android).filter((d) => LOCALE.test(d))) {
+    const base = join(android, locale);
+    const changelogs = files(join(base, "changelogs")).map((f) => ({ file: `changelogs/${f}`, text: read(join(base, "changelogs", f)) ?? "" }));
+    const shots = ["phoneScreenshots", "sevenInchScreenshots", "tenInchScreenshots"].reduce((n, d) => n + files(join(base, "images", d)).length, 0);
+    out.push({ store: "play", locale, source: `fastlane/metadata/android/${locale}`, fields: { title: read(join(base, "title.txt")), shortDescription: read(join(base, "short_description.txt")), fullDescription: read(join(base, "full_description.txt")) }, changelogs, screenshots: shots });
+  }
+  return { listings: out, notes };
+}
+
+function* walk(root, rel = "") {
+  for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const child = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (!SKIP_DIRS.has(e.name) && !e.name.startsWith(".")) yield* walk(root, child);
+    } else if (SOURCE_EXT.test(e.name) && !/lock/i.test(e.name)) yield child;
+  }
+}
+
+// ---------- checks ----------
+
+export function lint(root, opts = {}) {
+  const errors = [];
+  const warnings = [];
+  const err = (rule, where, message) => errors.push({ rule, where, message });
+  const warn = (rule, where, message) => warnings.push({ rule, where, message });
+  const { listings, notes, fatal } = loadListings(root, opts);
+  if (fatal) err("invalid", "store.config.json", fatal);
+
+  for (const l of listings) {
+    const f = l.fields;
+    const lim = LIMITS[l.store];
+    const where = l.source;
+    for (const [field, max] of Object.entries(lim)) {
+      if (!(field in f) || f[field] == null) continue;
+      if (chars(f[field]) > max) err("limit", where, `${field} is ${chars(f[field])} characters (limit ${max})`);
+    }
+    for (const c of l.changelogs ?? []) if (chars(c.text) > LIMITS.play.changelog) err("limit", `${where}/${c.file}`, `release notes are ${chars(c.text)} characters (limit ${LIMITS.play.changelog})`);
+    if (l.store === "apple") {
+      const kw = f.keywords ?? "";
+      if (bytes(kw) > LIMITS.apple.keywordsBytes) err("limit", where, `keywords are ${bytes(kw)} bytes (limit ${LIMITS.apple.keywordsBytes} bytes; non-ASCII letters take two or more)`);
+      if (!l.keywordList && /,\s|\s,/.test(kw)) err("keyword-spacing", where, "spaces around keyword commas waste characters; use commas only");
+      const items = kw.split(",").map((k) => k.trim()).filter(Boolean);
+      if (l.keywordList && items.some((k, i) => k !== kw.split(",")[i])) err("keyword-spacing", where, "keyword entries with leading or trailing spaces");
+      for (const k of items) if (chars(k) < LIMITS.apple.minKeyword) err("keyword-short", where, `keyword "${k}" has fewer than ${LIMITS.apple.minKeyword} characters`);
+      const seen = new Map();
+      const add = (field, text) => {
+        for (const w of words(text, l.locale)) {
+          const first = seen.get(w);
+          if (first && first !== field) err("repeat", where, `"${w}" appears in both ${first} and ${field}; each word counts once, so use the space for another word`);
+          else if (first === field && field === "keywords") err("repeat", where, `"${w}" appears twice in keywords`);
+          if (!first) seen.set(w, field);
+        }
+      };
+      add("name", f.name);
+      add("subtitle", f.subtitle);
+      for (const k of items) add("keywords", k);
+      const promo = words(f.promoText, l.locale);
+      const kwWords = new Set(items.flatMap((k) => words(k, l.locale)));
+      if (promo.length >= 3 && promo.filter((w) => kwWords.has(w)).length / promo.length >= 0.8) warn("promo-keywords", where, "promotional text mostly repeats keywords; it does not rank, so write it for conversion");
+    }
+    if (l.screenshots === 0) warn("screenshots", where, "no screenshots for this locale in the repository");
+  }
+
+  const locales = opts.locales ?? [];
+  for (const store of ["apple", "play"]) {
+    const mine = listings.filter((l) => l.store === store);
+    if (!mine.length) continue;
+    for (const locale of locales.length ? locales : [...new Set(mine.map((l) => l.locale))]) {
+      const l = mine.find((x) => x.locale === locale);
+      if (!l) {
+        err("required", `${store} ${locale}`, `no ${store === "apple" ? "App Store" : "Google Play"} listing for configured locale ${locale}`);
+        continue;
+      }
+      for (const field of REQUIRED[store]) if (!String(l.fields[field] ?? "").trim()) err("required", l.source, `${field} is empty`);
+    }
+  }
+
+  // planned custom pages and in-app events
+  const extrasFile = opts.extras ?? "store.extras.json";
+  const extrasText = read(join(root, extrasFile));
+  if (extrasText !== null) {
+    let extras = null;
+    try {
+      extras = JSON.parse(extrasText);
+    } catch (e) {
+      err("invalid", extrasFile, `not valid JSON (${e.message})`);
+    }
+    for (const [i, e] of (extras?.events ?? []).entries())
+      for (const [field, max] of Object.entries(LIMITS.event)) if (chars(e[field]) > max) warn("extras-limit", `${extrasFile} events[${i}]`, `${field} is ${chars(e[field])} characters (limit ${max})`);
+    for (const [i, p] of (extras?.customPages ?? []).entries()) {
+      const lim = p.store === "play" ? { title: LIMITS.play.title, shortDescription: LIMITS.play.shortDescription, fullDescription: LIMITS.play.fullDescription } : { promoText: LIMITS.apple.promoText };
+      for (const [field, max] of Object.entries(lim)) if (chars(p[field]) > max) warn("extras-limit", `${extrasFile} customPages[${i}]`, `${field} is ${chars(p[field])} characters (limit ${max})`);
+    }
+  }
+
+  // Firebase Dynamic Links shut down on 2025-08-25.
+  for (const rel of walk(root)) {
+    if (rel.endsWith("store-lint.mjs")) continue;
+    const text = readFileSync(join(root, rel), "utf8");
+    const m = /[a-z0-9-]+\.page\.link\b/i.exec(text);
+    if (m) err("dynamic-links", rel, `${m[0]}: Firebase Dynamic Links shut down in 2025; use Universal Links and App Links`);
+  }
+
+  if (!listings.length && !fatal) notes.push("no store metadata found (store.config.json, fastlane/metadata); only the source check ran");
+  return { listings: listings.length, errors, warnings, notes };
+}
+
+// ---------- CLI ----------
+
+export function format(r) {
+  const lines = [`store-lint: ${r.listings} listings, ${r.errors.length} errors, ${r.warnings.length} warnings (limits verified on ${LIMITS.verifiedOn})`];
+  for (const [level, list] of [["error", r.errors], ["warning", r.warnings]]) for (const f of list) lines.push(`${level.padEnd(8)} ${f.rule.padEnd(16)} ${f.where}  ${f.message}`);
+  for (const n of r.notes) lines.push(`note     ${n}`);
+  return lines;
+}
+
+export function run(argv, cwd = process.cwd()) {
+  let json = false;
+  let config = CONFIG_FILE;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--json") json = true;
+    else if (argv[i] === "--config" && argv[i + 1]) config = argv[++i];
+    else throw new Error(`unknown argument: ${argv[i]}`);
+  }
+  let store = {};
+  try {
+    store = JSON.parse(readFileSync(join(cwd, config), "utf8")).growth?.store ?? {};
+  } catch {
+    /* defaults */
+  }
+  const r = lint(cwd, { locales: store.locales ?? [], extras: store.extras });
+  return { code: r.errors.length ? 1 : 0, lines: json ? [JSON.stringify(r, null, 2)] : format(r), result: r };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const r = run(process.argv.slice(2));
+    for (const l of r.lines) console.log(l);
+    process.exit(r.code);
+  } catch (e) {
+    console.error(`store-lint: ${e.message}`);
+    process.exit(2);
+  }
+}

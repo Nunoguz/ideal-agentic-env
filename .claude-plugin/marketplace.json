@@ -31,6 +31,12 @@
       "category": "design"
     },
     {
+      "name": "growth",
+      "source": "./plugins/growth",
+      "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, keyword maps, launch plans, honest growth loops and A/B experiments.",
+      "category": "marketing"
+    },
+    {
       "name": "data-sql",
       "source": "./plugins/data-sql",
       "description": "Relational database discipline: safe migrations (SQL and EF Core), indexing, row-level security, query review (PostgreSQL, SQL Server, MySQL).",
@@ -45,7 +51,7 @@
     {
       "name": "stack-node",
       "source": "./plugins/stack-node",
-      "description": "TypeScript/JavaScript backend: Node, NestJS, Fastify rules, scaffolding and testing.",
+      "description": "TypeScript/JavaScript backend: Node, NestJS, Fastify rules, authoritative game servers, scaffolding and testing.",
       "category": "stack"
     },
     {
@@ -63,7 +69,7 @@
     {
       "name": "stack-mobile",
       "source": "./plugins/stack-mobile",
-      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators.",
+      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, turn-based game engines.",
       "category": "stack"
     },
     {

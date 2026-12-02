@@ -52,6 +52,32 @@ When it changed files, one person commits them in a pull request; everyone else 
 
 Stable plugins never break a project in a minor or patch update. A breaking change comes only in a major version, with a migration note that `/core:update` shows you.
 
+## For product owners
+
+- **From an idea to issues:** ask Claude to "write a spec for offline mode" (or "bu özellik için PRD yaz"). The
+  `spec` skill writes `docs/specs/<slug>.md` with the problem, the users, the outcome and how it is measured, and the
+  open questions, then breaks it into issues after you agree.
+- **What to measure:** "what events should we track" runs governance's `tracking-plan` skill. It writes
+  `docs/analytics/tracking-plan.md` and keeps personal data out of analytics by default.
+- **Reports without asking:** `/work-github:setup --routines` writes prompts for a weekly backlog digest, a release
+  notes draft and a monthly stale sweep. Create each with `/schedule` (or a desktop scheduled task); a routine only
+  reads and opens or updates one issue. See the [work-github README](../plugins/work-github/README.md).
+
+## Being found
+
+A website that works can still be invisible. The experimental `growth` plugin makes search part of the build: tick it
+in `/core:plugins`, then run `/growth:setup`. It installs `seo-check`, which fails CI on a production `noindex`, a
+`robots.txt` that blocks everything, missing titles, descriptions or canonicals, broken `hreflang`, invalid JSON-LD,
+orphan and near-duplicate pages. Setup asks once whether AI vendors may train on the site; search crawlers stay allowed
+either way.
+
+For a mobile app it installs `store-lint`, which checks the store listings kept in the repository against the store
+limits, and `deeplink-check` for Universal Links and App Links; pushing listings to the stores asks first.
+
+Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
+(you download them; no credentials) and never estimates search volume or promises rankings. See the
+[growth README](../plugins/growth/README.md).
+
 ## Optional extras
 
 **Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).

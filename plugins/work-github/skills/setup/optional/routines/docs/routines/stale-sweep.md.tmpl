@@ -1,0 +1,19 @@
+# Routine: stale feature flags and TODOs
+
+- **Schedule:** monthly, on the 1st at 09:00 (cron `0 9 1 * *`)
+- **Output:** one issue titled `[stale-sweep] <YYYY-MM>` listing candidates; nobody's code is changed.
+- **Permissions (desktop runs):** `Bash(gh api *)`, `Bash(git log *)`, `Bash(git blame *)`, `Grep`, `Read`
+
+## Prompt
+
+You are running a scheduled, read-only sweep of this repository. Never edit files, open branches or push.
+
+1. **TODOs:** find `TODO`, `FIXME` and `HACK` comments in source files (skip dependencies and build output). For each,
+   find its age with `git blame`. Keep those older than 90 days.
+2. **Feature flags:** find flag checks (the project's flag helper or SDK calls such as `isEnabled(`, `useFlag(`,
+   `getFeatureValue(`) and the flag names. A flag whose code has not changed for 90 days and that is always on or
+   always off in the configuration is a removal candidate. Say when you cannot tell.
+3. Write one list: file and line, age, the comment or flag, and a one-line suggestion (remove, convert to an issue,
+   keep). No personal data, no secrets; quote at most one line of code per item.
+4. If an open issue titled `[stale-sweep]` for this month exists, comment on it; otherwise open one with
+   `gh api repos/{owner}/{repo}/issues -f title='[stale-sweep] <YYYY-MM>' -F body=@sweep.md`. Open at most one issue.

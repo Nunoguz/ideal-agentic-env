@@ -243,6 +243,37 @@ test("stack contract errors: missing rule file, orphan rule, missing skills, mod
   assert.match(text, /set disable-model-invocation: true/);
 });
 
+test("templateProfiles must name existing templates and profiles of the contract", () => {
+  const contract = (templateProfiles) => ({ profiles: { base: { paths: ["**/*.ts"], rules: ["base.md"] } }, lsp: { binary: "x-ls" }, templates: true, templateProfiles });
+  const files = (tp) => stackPlugin("stack-t", { "stack.json": contract(tp), "skills/setup/templates/.github/scripts/a.mjs.tmpl": "// a\n" });
+  assert.deepEqual(runOne("stack-t", files({ ".github/scripts/a.mjs": ["base"] })).errors, []);
+  const text = runOne("stack-t", files({ ".github/scripts/a.mjs": ["web"], ".github/scripts/b.mjs": ["base"] })).errors.join("\n");
+  assert.match(text, /templateProfiles\.\.github\/scripts\/a\.mjs must list profiles of this contract/);
+  assert.match(text, /templates\/\.github\/scripts\/b\.mjs\.tmpl does not exist/);
+  const verify = stackPlugin("stack-t", { "stack.json": { ...contract(undefined), verify: { full: [{ name: "x", script: "x", profiles: ["web"] }] } } });
+  assert.match(runOne("stack-t", verify).errors.join("\n"), /verify\.full x: profiles must list profiles of this contract/);
+  const optional = stackPlugin("stack-t", { "stack.json": { ...contract(undefined), optional: { routines: { dir: "skills/setup/optional/routines" } } } });
+  assert.match(runOne("stack-t", optional).errors.join("\n"), /optional\.routines needs a dir that exists/);
+});
+
+test("guardedCommands are checked in any plugin's stack.json, contract-wide and per profile", () => {
+  const withGuards = (config, profileConfig) =>
+    stackPlugin("stack-g", { "stack.json": { profiles: { base: { paths: ["**/*.ts"], rules: ["base.md"], ...(profileConfig ? { config: profileConfig } : {}) } }, lsp: { binary: "x-ls" }, config } });
+  const good = [{ pattern: "^eas submit\\b", decision: "ask", reason: "submitting to a store" }];
+  assert.deepEqual(runOne("stack-g", withGuards({ guardedCommands: good })).errors, []);
+  const text = runOne(
+    "stack-g",
+    withGuards(
+      { guardedCommands: [{ pattern: "([", decision: "ask", reason: "r" }, { pattern: "^x", decision: "block", reason: "r" }, { pattern: `^${"a".repeat(300)}`, decision: "ask", reason: "r" }] },
+      { guardedCommands: "^eas" },
+    ),
+  ).errors.join("\n");
+  assert.match(text, /\(\[ is not a valid regular expression/);
+  assert.match(text, /need pattern, decision \(ask, confirm or deny\) and reason/);
+  assert.match(text, /longer than 300 characters/);
+  assert.match(text, /profiles\.base: config\.guardedCommands must be an array/);
+});
+
 test("the always-on budget counts model-invocable skills and agents only", () => {
   const long = "x".repeat(1020);
   const files = okPlugin("big", {

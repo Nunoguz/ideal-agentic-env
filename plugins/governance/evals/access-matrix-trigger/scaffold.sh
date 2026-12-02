@@ -34,5 +34,10 @@ export const roles = {
 export type Role = keyof typeof roles;
 export const can = (role: Role, permission: string) => (roles[role] as readonly string[]).includes(permission);
 TS
+mkdir -p prisma
+cat > prisma/schema.prisma <<'PRISMA'
+datasource db { provider = "postgresql" url = env("DATABASE_URL") }
+model Invoice { id String @id tenantId String total Int customerEmail String createdAt DateTime @default(now()) }
+PRISMA
 printf '# Plans\n\nImplementation plans, one file per piece of work.\n' > docs/plans/README.md
 printf 'import { test } from "node:test";\ntest("placeholder", () => {});\n' > test/invoices.test.js

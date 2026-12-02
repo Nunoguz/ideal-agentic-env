@@ -1,20 +1,52 @@
 # data-sql
 
-> **Durum:** Stabil, 1.0.0.
+> **Status:** Stable, 1.1.0.
 
-İlişkisel veritabanı disiplini: güvenli migration, index ve sorgu incelemesi, row-level security. PostgreSQL öncelikli; MySQL ve SQL Server için ortak kurallar.
+Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
+data. PostgreSQL first; shared rules for MySQL and SQL Server.
 
-## Ne yapar?
+## What it does
 
-- **Yasa katmanı: `migration-check`.** `/data-sql:setup`, `.github/scripts/migration-check.mjs`'i kurar ve `verify.fast`'e ekler. Böylece Claude'un Stop hook'u, geliştiricinin terminali ve CI aynı kontrolü çalıştırır:
-  - **Değişmezlik:** base branch'te bulunan bir migration değiştirilir, yeniden adlandırılır ya da silinirse kırmızı. Bu kural önceden yalnız core'un hook'unda vardı; artık CI'da da var.
-  - **Lint:** yeni migration'larda uzun kilit ve sessiz veri kaybı. `CONCURRENTLY`'siz index, `NOT VALID`'siz constraint, default'suz `NOT NULL` kolon, yerinde tip değişikliği, `DROP`/`RENAME`, `TRUNCATE` ya da `WHERE`'siz `DELETE`/`UPDATE`.
-  - Gerçekten güvenli bir bulgu dosyada gerekçeyle kabul edilir: `-- migration-check: allow <kural> <gerekçe>`.
-- **Kurallar (path-scoped):** SQL, migration, PostgreSQL, SQL Server, Drizzle, Prisma, EF Core ve Flyway. Yalnız SQL, migration ve şema dosyalarına (EF Core'da `DbContext`, configuration ve repository dosyalarına) dokunulunca yüklenir.
-- **EF Core:** `migration-check`, EF Core migration'larını (`Migrations/*.cs`, `Designer.cs` ve `ModelSnapshot` hariç) `MigrationBuilder` çağrıları üzerinden SQL kurallarıyla aynı kimliklerle denetler: `DropColumn`/`RenameColumn`, `AlterColumn` tip değişikliği, eşzamanlı olmayan `CreateIndex` (Npgsql `IsCreatedConcurrently()`), var olan tabloya foreign key ve `migrationBuilder.Sql("...")` içindeki SQL. Yalnız `Up()` okunur. Kabul: `// migration-check: allow <kural> <gerekçe>`.
-- **SQL Server:** `sqlserver.md` kuralı ve `ONLINE = ON` olmadan kurulan index için uyarı (Standard sürümde bu seçenek yok, bu yüzden hata değil).
-- **CI:** Projede PostgreSQL ya da SQL Server sürücüsü varsa `ci.yml`'e digest'e pinli bir job service'i eklenir ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)). SQL Server'ın `sa` parolası koşu kimliğinden türetilir; dosyaya parola yazılmaz. SQL Server imajı Developer sürümüdür ve lisansı geliştirme ve test için ücretsizdir.
-- **SQL Server ve lisans kapısı:** `Microsoft.Data.SqlClient`'ın native paketleri (`Microsoft.Data.SqlClient.SNI.runtime`, `Microsoft.Identity.Client.NativeInterop`) OSV-Scanner'da SPDX dışı ("non-standard") lisansla görünür ve governance'ın lisans kapısında durur (fixture CI'ında görüldü). Bunlar Microsoft'un dağıttığı native bileşenler. Bunlar varsayılan allowlist'e **eklenmedi** (repo sahibinin kararı, 2026-11-24). SQL Server kullanan her proje bunu kendisi kabul eder: o projenin sahibi onaylarsa `osv-scanner.toml`'a gerekçesi ve bitiş tarihi olan bir girdi yazılır, incelenen bir PR'da. Açık taraması devam eder:
+- **Law layer: `migration-check`.** `/data-sql:setup` installs `.github/scripts/migration-check.mjs` and adds it to
+  `verify.fast`, so Claude's Stop hook, the developer's terminal and CI run the same check:
+  - **Immutability:** a migration that exists on the base branch and is changed, renamed or deleted fails. This rule
+    used to live only in core's hook; now CI enforces it too.
+  - **Lint:** long locks and silent data loss in new migrations: an index without `CONCURRENTLY`, a constraint without
+    `NOT VALID`, a `NOT NULL` column without a default, an in-place type change, `DROP`/`RENAME`, `TRUNCATE`, or
+    `DELETE`/`UPDATE` without `WHERE`.
+  - A finding that is really safe is accepted in the file with a reason: `-- migration-check: allow <rule> <reason>`.
+- **Guards on destructive commands** ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
+  Setup writes them into `.claude/ideal-agentic-env.json`, and core's shell-guard enforces them:
+  - **Ask:** SQL clients (`psql`, `pgcli`, `mysql`, `mariadb`, `mycli`, `sqlcmd`, `sqlite3`) running SQL that changes
+    data, schema or permissions; `prisma migrate deploy|reset`, `prisma db push`, `drizzle-kit push`,
+    `flyway migrate|clean|repair|undo`, `liquibase update|rollback|drop-all`, `dotnet ef database update|drop`.
+  - **Typed confirmation:** the same SQL, a SQL script file, or a command that wipes the database (`flyway clean`,
+    `prisma migrate reset`, `prisma db push --force-reset`, `liquibase drop-all`, `dotnet ef database drop`) against a
+    production-looking target (`prod` or `production` in the command line or a leading environment assignment). The
+    command is blocked with a danger notice; it runs only after the user types
+    `I understand and confirm this operation: <code>` (or `Anladım ve bu işlemi onaylıyorum: <code>`) in their own
+    message. The code works once, for that exact command, for 10 minutes.
+  - Core already denies `DROP DATABASE`/`DROP SCHEMA` and asks before `DROP TABLE`, `TRUNCATE` and `DELETE` without
+    `WHERE` in any command.
+- **Rules (path-scoped):** SQL, migrations, PostgreSQL, SQL Server, Drizzle, Prisma, EF Core and Flyway. They load only
+  when SQL, migration and schema files are touched (for EF Core, `DbContext`, configuration and repository files).
+- **EF Core:** `migration-check` checks EF Core migrations (`Migrations/*.cs`, except `Designer.cs` and
+  `ModelSnapshot`) through their `MigrationBuilder` calls, with the same rule ids as SQL: `DropColumn`/`RenameColumn`,
+  an `AlterColumn` type change, a non-concurrent `CreateIndex` (Npgsql `IsCreatedConcurrently()`), a foreign key on an
+  existing table, and SQL inside `migrationBuilder.Sql("...")`. Only `Up()` is read. Accept with
+  `// migration-check: allow <rule> <reason>`.
+- **SQL Server:** the `sqlserver.md` rule, and a warning for an index built without `ONLINE = ON` (Standard edition has
+  no such option, so it is not an error).
+- **CI:** when the project has a PostgreSQL or SQL Server driver, a job service pinned to a digest is added to
+  `ci.yml` ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)). The SQL Server `sa` password is derived from the
+  run id; no password is written to a file. The SQL Server image is the Developer edition, free for development and
+  testing.
+- **SQL Server and the licence gate:** the native packages of `Microsoft.Data.SqlClient`
+  (`Microsoft.Data.SqlClient.SNI.runtime`, `Microsoft.Identity.Client.NativeInterop`) show a non-SPDX ("non-standard")
+  licence in OSV-Scanner and stop at governance's licence gate (seen in the fixture CI). They are native components
+  Microsoft ships. They were **not** added to the default allowlist (the repository owner's decision, 2026-11-24). Each
+  project that uses SQL Server accepts them itself: if that project's owner agrees, an entry with a reason and an end
+  date goes into `osv-scanner.toml`, in a reviewed pull request. Vulnerability scanning continues:
 
   ```toml
   [[PackageOverrides]]
@@ -25,25 +57,29 @@
   reason = "Microsoft's native SQL Server client component (non-SPDX license), shipped with Microsoft.Data.SqlClient. Accepted by <owner> on <date>. Vulnerability scanning still applies."
   ```
 
-  `Microsoft.Identity.Client.NativeInterop` için aynı girdi tekrarlanır.
-- **Config:** algılanan ORM'in migration klasörü `migrations` listesine eklenir; core'un edit ve shell guard'ları da onu korur. Veritabanı türü `dataSql.dialect`'e yazılır.
+  Repeat the same entry for `Microsoft.Identity.Client.NativeInterop`.
+- **Config:** the detected ORM's migration folder is added to the `migrations` list, so core's edit and shell guards
+  protect it too. The database type goes into `dataSql.dialect`, and the name of the read-only connection variable into
+  `dataSql.readonlyUrlEnv` (default `DATABASE_URL_READONLY`).
 
-## Skill'ler ve agent
+## Skills and agent
 
-| Bileşen | Nasıl çağrılır | Ne yapar |
+| Component | How it runs | What it does |
 | --- | --- | --- |
-| `setup` | `/data-sql:setup` | Sözleşmeyi (`stack.json`) projeye add-only uygular. |
-| `migration` | Otomatik | Expand/contract, kilitsiz DDL, batch backfill. |
-| `query-review` | Otomatik | Sorgu planı, index, N+1 ve sayfalama incelemesi. |
-| `rls` | Otomatik | PostgreSQL row-level security ve tenant izolasyonu, testleriyle. |
-| `db-reviewer` | Agent | Migration ve veri erişim kodunu salt okunur inceler. |
+| `setup` | `/data-sql:setup` | Applies the contract (`stack.json`) to the project, add-only. |
+| `migration` | Automatic | Expand and contract, lock-free DDL, batched backfills. |
+| `query-review` | Automatic | Query plans, indexes, N+1 and pagination. |
+| `rls` | Automatic | PostgreSQL row-level security and tenant isolation, with tests. |
+| `db-explore` | Automatic | Looks at real data through a read-only role only, prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role and stops. |
+| `db-reviewer` | Agent | Reviews migrations and data access code, read-only. |
 
-## Kurulum
+## Installation
 
-Önce `/core:init` çalışmış olmalı.
+Run `/core:init` first.
 
 ```bash
 claude plugin install data-sql@ideal-agentic-env --scope project
 ```
 
-Sonra Claude Code içinde `/data-sql:setup`. Kararların gerekçesi: [ADR-0007](../../docs/adr/0007-migration-guvenligi.md).
+Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
+[ADR-0007](../../docs/adr/0007-migration-guvenligi.md), [ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md).

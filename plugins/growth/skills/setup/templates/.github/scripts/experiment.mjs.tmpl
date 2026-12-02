@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+// Experiments (ideal-agentic-env/growth). Zero dependencies (Node >= 20).
+//
+//   size    sample size per arm for a two-proportion test, and the days it takes at a given daily traffic
+//   lint    the experiment registry (docs/growth/experiments/*.md): required fields, one primary metric, and no
+//           experiment marked decided before its stop rule was met (the `experiments` verify step runs this)
+//   result  a two-proportion z-test with a confidence interval, with a warning when the planned sample was not reached
+//
+//   node .github/scripts/experiment.mjs size --baseline 0.04 --mde 0.10 [--absolute] [--alpha 0.05] [--power 0.8] [--daily 2000] [--arms 2]
+//   node .github/scripts/experiment.mjs lint [dir]
+//   node .github/scripts/experiment.mjs result --a 120/2400 --b 150/2410 [--alpha 0.05] [--planned 3000]
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const DEFAULT_DIR = "docs/growth/experiments";
+export const REQUIRED = ["id", "hypothesis", "segment", "variants", "primary_metric", "guardrail_metrics", "baseline", "mde", "sample_per_arm", "duration_days", "stop_rule", "owner", "status"];
+export const STATUSES = ["draft", "running", "stopped", "decided"];
+
+// ---------- statistics ----------
+
+/** Standard normal CDF (Abramowitz and Stegun 7.1.26 erf, absolute error below 1.5e-7). */
+export function normCdf(z) {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+
+/** Inverse standard normal CDF (Acklam's rational approximation, relative error below 1.2e-9). */
+export function normInv(p) {
+  if (!(p > 0 && p < 1)) throw new Error(`probability must be between 0 and 1, got ${p}`);
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  if (p < lo) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > 1 - lo) return -normInv(1 - p);
+  const q = p - 0.5;
+  const r = q * q;
+  return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/**
+ * Sample size per arm to detect p1 -> p2 with a two-sided test at `alpha` and `power` (normal approximation, pooled
+ * variance under the null; Fleiss without continuity correction).
+ */
+export function sampleSize({ baseline, mde, absolute = false, alpha = 0.05, power = 0.8 }) {
+  const p1 = baseline;
+  const p2 = absolute ? baseline + mde : baseline * (1 + mde);
+  if (!(p1 > 0 && p1 < 1) || !(p2 > 0 && p2 < 1) || p1 === p2) throw new Error("baseline and the effect must give two different rates between 0 and 1");
+  const za = normInv(1 - alpha / 2);
+  const zb = normInv(power);
+  const pbar = (p1 + p2) / 2;
+  const n = (za * Math.sqrt(2 * pbar * (1 - pbar)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p2 - p1) ** 2;
+  return { p1, p2, perArm: Math.ceil(n) };
+}
+
+/** Two-proportion z-test (pooled) and a confidence interval for the difference (unpooled). */
+export function twoProportion(a, b, alpha = 0.05) {
+  const pa = a.conversions / a.n;
+  const pb = b.conversions / b.n;
+  const pooled = (a.conversions + b.conversions) / (a.n + b.n);
+  const se0 = Math.sqrt(pooled * (1 - pooled) * (1 / a.n + 1 / b.n));
+  const z = se0 ? (pb - pa) / se0 : 0;
+  const p = 2 * (1 - normCdf(Math.abs(z)));
+  const se = Math.sqrt((pa * (1 - pa)) / a.n + (pb * (1 - pb)) / b.n);
+  const zc = normInv(1 - alpha / 2);
+  const diff = pb - pa;
+  return { pa, pb, diff, relative: pa ? diff / pa : null, z, p, ci: [diff - zc * se, diff + zc * se], significant: p < alpha };
+}
+
+// ---------- registry ----------
+
+/** A small YAML subset: `key: value`, `key: [a, b]`, and `key:` followed by `- item` lines. Quotes are stripped. */
+export function frontmatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!m) return null;
+  const out = {};
+  let list = null;
+  const unquote = (v) => v.trim().replace(/^(['"])(.*)\1$/, "$2");
+  for (const line of m[1].split(/\r?\n/)) {
+    const item = /^\s+-\s+(.*)$/.exec(line);
+    if (item && list) {
+      out[list].push(unquote(item[1]));
+      continue;
+    }
+    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const [, key, raw] = kv;
+    const v = raw.replace(/\s+#.*$/, "").trim();
+    if (v === "") {
+      out[key] = [];
+      list = key;
+    } else {
+      list = null;
+      out[key] = /^\[.*\]$/.test(v) ? v.slice(1, -1).split(",").map(unquote).filter(Boolean) : unquote(v);
+    }
+  }
+  return out;
+}
+
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? "")) && !Number.isNaN(Date.parse(s));
+const num = (s) => (s === undefined || s === "" || Array.isArray(s) ? NaN : Number(String(s).replace(/%$/, "")) / (String(s).endsWith("%") ? 100 : 1));
+const empty = (v) => v === undefined || v === "" || (Array.isArray(v) && !v.length);
+
+export function lint(dir) {
+  const errors = [];
+  const err = (where, message) => errors.push({ where, message });
+  if (!existsSync(dir)) return { experiments: 0, errors, notes: [`${dir} does not exist; nothing to check`] };
+  const files = readdirSync(dir).filter((f) => f.endsWith(".md") && f.toLowerCase() !== "readme.md").sort();
+  const ids = new Map();
+  for (const f of files) {
+    const where = `${dir}/${f}`;
+    const fm = frontmatter(readFileSync(join(dir, f), "utf8"));
+    if (!fm) {
+      err(where, "no frontmatter (--- at the top); copy the template from the experiment skill");
+      continue;
+    }
+    for (const k of REQUIRED) if (empty(fm[k])) err(where, `${k} is missing`);
+    if (fm.id) {
+      if (ids.has(fm.id)) err(where, `id ${fm.id} is also used by ${ids.get(fm.id)}`);
+      ids.set(fm.id, f);
+      if (basename(f, ".md") !== fm.id) err(where, `the file name should be ${fm.id}.md`);
+    }
+    if (Array.isArray(fm.primary_metric) || /[,;]| and /.test(fm.primary_metric ?? "")) err(where, "one primary metric only; move the others to guardrail_metrics or secondary_metrics");
+    if (fm.variants && (!Array.isArray(fm.variants) || fm.variants.length < 2)) err(where, "variants needs at least two entries (control and one treatment)");
+    for (const k of ["baseline", "mde"]) if (!empty(fm[k]) && !(num(fm[k]) > 0)) err(where, `${k} must be a positive number or percentage`);
+    for (const k of ["sample_per_arm", "duration_days"]) if (!empty(fm[k]) && !(Number.isInteger(Number(fm[k])) && Number(fm[k]) > 0)) err(where, `${k} must be a positive whole number`);
+    if (fm.status && !STATUSES.includes(fm.status)) err(where, `status must be one of ${STATUSES.join(", ")}`);
+    if (["running", "stopped", "decided"].includes(fm.status) && !isDate(fm.started_on)) err(where, `a ${fm.status} experiment needs started_on (YYYY-MM-DD)`);
+    if (fm.status === "stopped" && empty(fm.early_stop_reason)) err(where, "a stopped experiment records early_stop_reason");
+    if (fm.status === "decided") {
+      for (const k of ["result", "decision"]) if (empty(fm[k])) err(where, `a decided experiment records ${k}`);
+      if (!isDate(fm.decided_on)) err(where, "a decided experiment needs decided_on (YYYY-MM-DD)");
+      const sampleReached = Number(fm.actual_sample_per_arm) >= Number(fm.sample_per_arm);
+      const days = isDate(fm.started_on) && isDate(fm.decided_on) ? (Date.parse(fm.decided_on) - Date.parse(fm.started_on)) / 86400000 : -1;
+      const durationReached = days >= Number(fm.duration_days);
+      if (!sampleReached && !durationReached && empty(fm.early_stop_reason))
+        err(where, `decided before the stop rule was met (actual_sample_per_arm ${fm.actual_sample_per_arm ?? "missing"} of ${fm.sample_per_arm}, ${Math.max(0, Math.floor(days))} of ${fm.duration_days} days); record early_stop_reason or keep it running`);
+    }
+  }
+  return { experiments: files.length, errors, notes: [] };
+}
+
+// ---------- CLI ----------
+
+function flags(argv, spec) {
+  const out = {};
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("--")) {
+      rest.push(a);
+      continue;
+    }
+    const kind = spec[a];
+    if (!kind) throw new Error(`unknown argument: ${a}`);
+    const key = a.slice(2);
+    if (kind === "b") out[key] = true;
+    else {
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`${a} needs a value`);
+      out[key] = kind === "n" ? Number(v) : v;
+    }
+  }
+  return { ...out, rest };
+}
+
+const fraction = (s, name) => {
+  const m = /^(\d+)\/(\d+)$/.exec(s ?? "");
+  if (!m || Number(m[2]) === 0 || Number(m[1]) > Number(m[2])) throw new Error(`--${name} must be <conversions>/<users>, for example 120/2400`);
+  return { conversions: Number(m[1]), n: Number(m[2]) };
+};
+const pct = (x, d = 2) => `${(x * 100).toFixed(d)}%`;
+
+export function run(argv, cwd = process.cwd()) {
+  const [cmd, ...args] = argv;
+  if (cmd === "size") {
+    const f = flags(args, { "--baseline": "n", "--mde": "n", "--absolute": "b", "--alpha": "n", "--power": "n", "--daily": "n", "--arms": "n" });
+    if (f.baseline === undefined || f.mde === undefined) return { code: 2, lines: ["experiment size: --baseline and --mde are required"] };
+    const arms = f.arms ?? 2;
+    const s = sampleSize({ baseline: f.baseline, mde: f.mde, absolute: Boolean(f.absolute), alpha: f.alpha ?? 0.05, power: f.power ?? 0.8 });
+    const lines = [
+      `baseline ${pct(s.p1)} -> ${pct(s.p2)} (${f.absolute ? "absolute" : "relative"} effect ${f.absolute ? pct(f.mde) : pct(f.mde, 0)}), alpha ${f.alpha ?? 0.05}, power ${f.power ?? 0.8}`,
+      `sample per arm: ${s.perArm}; total for ${arms} arms: ${s.perArm * arms}`,
+    ];
+    if (f.daily) lines.push(`days at ${f.daily} eligible users a day: ${Math.ceil((s.perArm * arms) / f.daily)} (run whole weeks to cover weekday effects)`);
+    if (arms > 2) lines.push("more than two arms: each comparison with control uses this size; correct alpha for multiple comparisons (Bonferroni: alpha / comparisons)");
+    return { code: 0, lines, result: { ...s, arms } };
+  }
+  if (cmd === "result") {
+    const f = flags(args, { "--a": "s", "--b": "s", "--alpha": "n", "--planned": "n" });
+    const a = fraction(f.a, "a");
+    const b = fraction(f.b, "b");
+    const alpha = f.alpha ?? 0.05;
+    const r = twoProportion(a, b, alpha);
+    const lines = [
+      `A ${pct(r.pa)} (${a.conversions}/${a.n}), B ${pct(r.pb)} (${b.conversions}/${b.n})`,
+      `difference ${pct(r.diff)}${r.relative === null ? "" : ` (${r.relative >= 0 ? "+" : ""}${pct(r.relative, 1)} relative)`}, ${Math.round((1 - alpha) * 100)}% CI [${pct(r.ci[0])}, ${pct(r.ci[1])}]`,
+      `z ${r.z.toFixed(2)}, p ${r.p < 0.0001 ? "< 0.0001" : r.p.toFixed(4)}: ${r.significant ? "significant" : "not significant"} at alpha ${alpha}`,
+    ];
+    if (f.planned && Math.min(a.n, b.n) < f.planned) lines.push(`warning: the planned sample (${f.planned} per arm) is not reached; a result read now inflates false positives. Decide only when the stop rule is met.`);
+    return { code: 0, lines, result: r };
+  }
+  if (cmd === "lint") {
+    const dir = args[0] ?? DEFAULT_DIR;
+    const r = lint(join(cwd, dir));
+    const lines = [`experiment lint: ${r.experiments} experiments, ${r.errors.length} errors`, ...r.errors.map((e) => `error    ${e.where.replace(`${cwd}/`, "")}  ${e.message}`), ...r.notes.map((n) => `note     ${n}`)];
+    return { code: r.errors.length ? 1 : 0, lines, result: r };
+  }
+  return { code: 2, lines: ["usage: experiment.mjs size|lint|result (see the header of this file)"] };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const r = run(process.argv.slice(2));
+    for (const l of r.lines) console.log(l);
+    process.exit(r.code);
+  } catch (e) {
+    console.error(`experiment: ${e.message}`);
+    process.exit(2);
+  }
+}

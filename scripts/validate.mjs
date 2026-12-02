@@ -252,12 +252,21 @@ function validateStackContract(dir, rel, name, version, err) {
     for (const s of c.verify?.[stage] ?? []) {
       const platformRun = s?.run && typeof s.run === "object" && typeof s.run.posix === "string" && typeof s.run.win32 === "string";
       if (typeof s?.name !== "string" || (typeof s.run !== "string" && !platformRun && typeof s.script !== "string")) err(where, `verify.${stage} entries need name and run (a string or { posix, win32 }) or script`);
+      if (s?.profiles !== undefined && (!Array.isArray(s.profiles) || s.profiles.some((n) => !(n in (c.profiles ?? {}))))) err(where, `verify.${stage} ${s?.name}: profiles must list profiles of this contract`);
     }
   for (const d of Array.isArray(c.dependabot) ? c.dependabot : c.dependabot ? [c.dependabot] : [])
     if (typeof d?.ecosystem !== "string" || !Array.isArray(d.lockfiles)) err(where, "dependabot entries need ecosystem and lockfiles");
   if (c.templates && !existsSync(join(dir, "skills", "setup", "templates"))) err(where, "templates is set but skills/setup/templates/ does not exist");
+  for (const [n, o] of Object.entries(c.optional ?? {}))
+    if (typeof o?.dir !== "string" || !existsSync(join(dir, o.dir))) err(where, `optional.${n} needs a dir that exists in the plugin`);
+  for (const [rel, names] of Object.entries(c.templateProfiles ?? {})) {
+    if (!existsSync(join(dir, "skills", "setup", "templates", `${rel}.tmpl`))) err(where, `templateProfiles names ${rel}, but skills/setup/templates/${rel}.tmpl does not exist`);
+    if (!Array.isArray(names) || !names.length || names.some((n) => !(n in (c.profiles ?? {})))) err(where, `templateProfiles.${rel} must list profiles of this contract`);
+  }
   validateCiFragments(dir, rel, where, c.ci, err);
   for (const h of c.hints ?? []) if (typeof h?.note !== "string" || !h.when || typeof h.when !== "object") err(where, "hints entries need when (a condition) and note");
+  validateGuards(c.config?.guardedCommands, where, err);
+  for (const [p, prof] of profiles) validateGuards(prof?.config?.guardedCommands, `${where} profiles.${p}`, err);
 
   const setup = join(dir, "skills", "setup", "SKILL.md");
   if (!existsSync(setup)) err(rel, "a plugin with stack.json needs skills/setup");
@@ -281,15 +290,26 @@ function validateCloudContract(dir, rel, name, version, err) {
     return err(rel, "cloud plugins need a stack.json with the guarded commands");
   }
   const guards = contract?.config?.guardedCommands;
-  if (!Array.isArray(guards) || !guards.length) return err(`${rel}/stack.json`, "a released cloud plugin lists its provider's destructive commands in config.guardedCommands");
+  if (!Array.isArray(guards) || !guards.length) err(`${rel}/stack.json`, "a released cloud plugin lists its provider's destructive commands in config.guardedCommands");
+}
+
+// guardedCommands (any plugin's stack.json, contract-wide or per profile): setup copies them into the project config and
+// core's shell-guard compiles each pattern case-insensitively. loadConfig drops a pattern longer than 300 characters, and
+// shell-guard skips an invalid one, so either mistake would silently remove the guard in every project.
+function validateGuards(guards, where, err) {
+  if (guards === undefined) return;
+  if (!Array.isArray(guards)) return err(where, "config.guardedCommands must be an array");
   for (const g of guards) {
-    if (typeof g?.pattern !== "string" || !["ask", "deny"].includes(g?.decision) || typeof g?.reason !== "string") err(`${rel}/stack.json`, "guardedCommands entries need pattern, decision (ask or deny) and reason");
-    else
-      try {
-        new RegExp(g.pattern, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- validating a repo-owned pattern
-      } catch {
-        err(`${rel}/stack.json`, `guardedCommands pattern ${g.pattern} is not a valid regular expression`);
-      }
+    if (typeof g?.pattern !== "string" || !["ask", "confirm", "deny"].includes(g?.decision) || typeof g?.reason !== "string") {
+      err(where, "guardedCommands entries need pattern, decision (ask, confirm or deny) and reason");
+      continue;
+    }
+    if (g.pattern.length > 300) err(where, `guardedCommands pattern ${g.pattern.slice(0, 40)}… is longer than 300 characters; core's config loader drops it`);
+    try {
+      new RegExp(g.pattern, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- validating a repo-owned pattern
+    } catch {
+      err(where, `guardedCommands pattern ${g.pattern} is not a valid regular expression`);
+    }
   }
 }
 

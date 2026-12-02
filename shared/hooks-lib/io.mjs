@@ -18,17 +18,20 @@ export function write(obj) {
   process.stdout.write(JSON.stringify(obj));
 }
 
-const RANK = { allow: 0, ask: 1, deny: 2 };
+// confirm: a guard that needs the user's typed confirmation phrase (core's confirm-gate, ADR-0019). It is stricter
+// than ask and looser than deny; core's shell-guard turns it into deny-until-confirmed.
+const RANK = { allow: 0, ask: 1, confirm: 2, deny: 3 };
 
-/** Pick the strictest of several {decision, reason} findings (deny > ask). */
+/** Pick the strictest of several {decision, reason} findings (deny > confirm > ask). */
 export function strictest(findings) {
   return findings
     .filter(Boolean)
     .reduce((best, f) => (!best || RANK[f.decision] > RANK[best.decision] ? f : best), null);
 }
 
-export function preToolUse(decision, reason) {
+export function preToolUse(decision, reason, systemMessage) {
   return {
+    ...(systemMessage ? { systemMessage } : {}),
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecision: decision,
@@ -42,7 +45,8 @@ export async function guard(name, fn) {
   try {
     const input = await readInput();
     const finding = await fn(input);
-    if (finding) write(preToolUse(finding.decision, `[${pluginName()}:${name}] ${finding.reason}`));
+    // A finding may carry systemMessage: text shown to the user directly, not only to Claude.
+    if (finding) write(preToolUse(finding.decision, `[${pluginName()}:${name}] ${finding.reason}`, finding.systemMessage));
   } catch (err) {
     write(preToolUse("deny", `[${pluginName()}:${name}] guard failed, blocking for safety: ${err?.message ?? err}`));
   }

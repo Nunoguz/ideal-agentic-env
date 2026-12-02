@@ -1,0 +1,62 @@
+# Changelog: growth
+
+## 0.4.0
+
+- **`/growth:setup --optional routines`** writes routine prompts to `docs/routines/` (the routine pattern of
+  [ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)): monthly search opportunities from the
+  newest Search Console export, a weekly mentions digest (Hacker News Algolia API, GitHub search, Reddit only through
+  its official API with the user's own credentials), a monthly store review digest from exports, a monthly App Store
+  watch through the iTunes Lookup API (competitors and the app's own rating; Play is not watched), and a quarterly
+  facts refresh listing "verified on" dates older than 90 days. Each only reads and opens or comments on one issue,
+  through `gh api`; the user creates the schedule.
+- `search-opportunities.mjs` accepts absolute paths for `--current`, `--previous` and `--out`.
+- Shared setup: opt-in template sets (`optional` in `stack.json`, `--optional <name>`).
+
+## 0.3.0
+
+- New profile `ux` (React, React Native, Vue, Svelte, Angular and Solid UI packages) with the path-scoped rule
+  `growth-ux.md`: onboarding to the first value moment, honest progress, optional streaks with recovery, notifications
+  with a preference centre, value-moment paywalls with full price and renewal terms, cancellation never harder than
+  subscribing, share cards without personal data, invites at real moments, guardrail metrics.
+- `experiment.mjs`: `size` (two-proportion sample size per arm and days at a given traffic), `lint` (the experiment
+  registry in `docs/growth/experiments/`; verify step `experiments` in `verify.fast` when the registry exists; fails on
+  missing fields, more than one primary metric, and experiments decided before their stop rule was met without a
+  recorded reason) and `result` (z-test with a confidence interval, warning before the planned sample).
+- Skills `growth-loop` (first value moment, activation audit with Maestro or Playwright, retention diagnosis,
+  `docs/growth/loops.md`) and `experiment`, with trigger evals; references `retention.md`, `referral.md`,
+  `monetization.md`, `messaging.md`, `sources.md` and `tools.md`.
+- `stack-node` 1.2.0 adds the server-side `billing.md` rule.
+
+## 0.2.0
+
+- New profile `store` (Expo or React Native apps, or `store.config.json` and fastlane metadata) with the path-scoped rule
+  `store-listing.md`: metadata as code, keyword fields, quality before listing work, screenshots, custom pages, events,
+  rating prompts (no gating, no buttons), reviews, deep links, funnel judgement.
+- `store-lint.mjs` (verify step `store-lint` in `verify.fast` when store metadata exists): reads EAS Metadata and fastlane
+  deliver and supply; fails on fields over the store limits (Apple keywords in bytes, Play release notes at 500),
+  words repeated across name, subtitle and keywords, spaces after keyword commas, keywords under three characters,
+  empty required fields in a configured locale, and Firebase Dynamic Links in the source.
+- `deeplink-check.mjs` (verify step `deeplinks` when the project defines `deeplinks:check`): compares the app config with
+  `apple-app-site-association` and `assetlinks.json` from the site folder or the live hosts; fails on missing,
+  redirected or invalid files, a missing app id, package or certificate fingerprint, and declared linkable paths
+  (`growth.deepLinks.paths`) that are not covered.
+- Publishing asks first: `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and
+  `eas metadata:push` are guarded commands.
+- Skills `store-listing` and `launch`, with trigger evals; references `aso.md`, `external-purchases.md`, `press-kit.md`,
+  `channels.md` and `game-marketing.md`.
+- Setup installs the site scripts only for websites and the store scripts only for apps (shared setup:
+  `templateProfiles`). Expo projects without fastlane get a hint: Play metadata needs `fastlane supply`.
+
+## 0.1.0
+
+- First release, experimental ([ADR-0022](../../docs/adr/0022-growth-plugin.md)): websites, search and AI search.
+- `setup` (user-only): profile `site` for web framework packages (Astro included, React Native and Expo excluded), the
+  path-scoped rule `seo.md`, the `growth` settings, and the AI training crawler decision (`allow`, `block` or
+  `decide`).
+- `seo-check.mjs` (installed under `.github/scripts/`, verify step `seo` in `verify.full` when the project has a
+  `seo:check` script): fails on a production `noindex`, a `robots.txt` that blocks everything, missing titles,
+  descriptions or canonicals, canonicals to another host, duplicate titles, broken `hreflang`, invalid JSON-LD, bad
+  sitemap URLs, orphan pages and near-duplicate pages. Reads a static export or crawls a running preview.
+- `search-opportunities.mjs`: Search Console exports to striking distance, low CTR, cannibalization, decay and unmet
+  intent lists. No search volume estimates.
+- Skills `seo-audit` and `keyword-map`, with trigger evals.

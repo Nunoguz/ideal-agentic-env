@@ -4,12 +4,13 @@
 // .claude/ideal-agentic-env.json, a Dependabot entry, and the plugin's setup templates.
 // Shared file: the source of truth is shared/stack-setup.mjs in the marketplace repo (npm run sync).
 //
-//   node setup.mjs [--target <dir>] [--dry-run] [--json] [--refresh] [--adopt a,b] [--print <path>] [--profiles a,b]
+//   node setup.mjs [--target <dir>] [--dry-run] [--json] [--refresh] [--adopt a,b] [--print <path>] [--profiles a,b] [--optional a,b]
 //
 //   --refresh   update the rule files and managed CI scripts this plugin wrote, where they are unedited
 //   --adopt     also replace these managed paths although setup cannot prove they are unedited (ADR-0008)
 //   --print     print what setup would write to <path> (to compare with the project's copy), write nothing
 //   --profiles  use these profiles instead of detecting them
+//   --optional  also write these opt-in template sets from the contract's `optional` (for example routines)
 import { existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,7 @@ if (isMain(import.meta.url)) {
       "--adopt": "list",
       "--print": "string",
       "--profiles": "list",
+      "--optional": "list",
     });
     const { plugin, contract } = loadPlugin();
     name = plugin.name;

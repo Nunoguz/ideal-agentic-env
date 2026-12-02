@@ -2,7 +2,7 @@
 name: setup
 description: Set up work intake for the current project - the GitHub issue form in the shared work-item schema, the local PBI folder, the default work source and the label set. Never overwrites existing files. Use only when the user runs /work-github:setup or explicitly asks to set up issue templates, labels or the backlog.
 disable-model-invocation: true
-argument-hint: "[--source github|pbi] [--review]"
+argument-hint: "[--source github|pbi] [--review] [--routines]"
 ---
 
 # Set up work intake
@@ -29,7 +29,19 @@ Only when the user passed `--review` or asks for automatic PR reviews by Claude.
 - every run is billed to that account. Draft pull requests and forks are skipped;
 - the review follows `CLAUDE.md`, so project rules belong there.
 
-## 4. Hand over
+## 4. Optional: routines (`--routines`)
 
-- New work starts with the `write-issue` skill and is picked up with `take-issue`.
+Only when the user passed `--routines` or asks for scheduled reports. Add `--routines` to both runs in step 1. It
+creates `docs/routines/` with a README and three prompts (weekly backlog digest, release notes draft, monthly stale
+sweep). Tell the user that:
+- each routine only reads and opens or comments on one issue; none edits code, pushes, labels or closes anything;
+- they create the schedule themselves: `/schedule` for a cloud run (shortest interval one hour; the prompt is stored in
+  their claude.ai account) or a desktop scheduled task;
+- cloud runs do not install this project's plugins (add them at claude.ai/customize/plugins if a routine should use a
+  skill), and desktop runs need the routine's `permissions.allow` entries in `.claude/settings.json`. That file is
+  protected: propose the entries and add them only after a yes.
+
+## 5. Hand over
+
+- A larger idea starts with the `spec` skill; new work starts with `write-issue` and is picked up with `take-issue`.
 - The default source is stored in the config. Any item can still name its source explicitly: `#42` or `PBI-0007`.

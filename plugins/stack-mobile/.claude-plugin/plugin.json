@@ -1,7 +1,7 @@
 {
   "name": "stack-mobile",
-  "version": "0.1.2",
-  "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators.",
+  "version": "0.3.1",
+  "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, turn-based game engines.",
   "author": {
     "name": "Nunoguz"
   },

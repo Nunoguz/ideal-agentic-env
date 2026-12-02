@@ -1,5 +1,9 @@
 # Changelog — design
 
+## 1.0.2
+
+- `ui.md` gains a "Motion and touch feedback" section for every app: motion tokens, reduced motion on the web and in React Native, visible feedback within 100 ms of every touch, haptics and sound as options that can be turned off ([ADR-0018](../../docs/adr/0018-turn-based-games.md)). It replaces the one-line motion rule. Run `/design:setup --refresh` to update the copy in your project.
+
 ## 1.0.1
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.

@@ -1,0 +1,28 @@
+# Growth routines
+
+Written by `/growth:setup --optional routines` ([ADR-0020](https://github.com/Nunoguz/ideal-agentic-env/blob/main/docs/adr/0020-product-skills-spec-tracking-plan-routines.md),
+the growth plan's G4). Each file is a self-contained prompt. A routine **only reads and opens or comments on one
+issue**; it never edits code, publishes, replies, posts or pushes.
+
+| File | Schedule | Output |
+| --- | --- | --- |
+| `growth-search-opportunities.md` | monthly | one `[search-opportunities]` issue from the newest Search Console export |
+| `growth-mentions-digest.md` | weekly | one `[mentions]` issue: questions, complaints, praise, comparisons |
+| `growth-review-digest.md` | monthly | one `[reviews]` issue from store review exports, with proposed backlog items |
+| `growth-store-watch.md` | monthly | one `[store-watch]` issue: changes in competitors' and your own App Store listings |
+| `growth-facts-refresh.md` | quarterly | one `[facts-refresh]` issue listing "verified on" dates older than 90 days |
+
+## Create one
+
+You create the schedule: `/schedule` in Claude Code (cloud; shortest interval one hour; the prompt is stored in your
+claude.ai account) or a desktop scheduled task. Paste the prompt, or write "Run the routine in
+`docs/routines/<file>`". Cloud runs do not install this project's plugins, so the prompts work without them, and they
+use `gh api` (REST) because the cloud GitHub proxy blocks GraphQL.
+
+## Data the routines read
+
+- **Search Console and store review exports** are CSV files you download (no credentials, owner decision 7). A cloud
+  run sees only what is committed: either commit the exports to the folder the routine names (they hold aggregated
+  query data; Google omits rare queries), or run that routine as a desktop task that reads a local, git-ignored folder.
+- **Public APIs:** the Hacker News Algolia API, GitHub search and Apple's iTunes Lookup API, called a few times per
+  run, never scraped. Reddit only through its official API with your own credentials.

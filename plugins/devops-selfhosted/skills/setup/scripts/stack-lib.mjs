@@ -311,13 +311,17 @@ function verifyRun(s, ctx) {
 // `dependabot` is one entry or a list of entries with `when` (Maven or Gradle); the first that holds applies.
 const dependabotOf = (contract, ctx) => (Array.isArray(contract.dependabot) ? contract.dependabot.find((d) => holds(d.when, ctx, null)) ?? null : contract.dependabot ?? null);
 
+// A verify step with `profiles: [..]` applies only when one of those profiles of the plugin is detected.
+const forProfiles = (step, names) => !step.profiles || step.profiles.some((n) => names.has(n));
+
 /** Format entries and verify steps whose conditions hold, plus config list entries from the contract and profiles. */
 export function configAdditions(contract, profiles, ctx) {
   const format = (contract.format ?? []).filter((f) => holds(f.when, ctx, null)).map(({ glob, run }) => ({ glob, run }));
   const verify = {};
+  const names = new Set(profiles.map((p) => p.name));
   for (const stage of ["fast", "full"]) {
     verify[stage] = (contract.verify?.[stage] ?? [])
-      .filter((s) => holds({ ...s.when, ...(s.script ? { script: s.script } : {}) }, ctx, null))
+      .filter((s) => forProfiles(s, names) && holds({ ...s.when, ...(s.script ? { script: s.script } : {}) }, ctx, null))
       .map((s) => ({ name: s.name, run: verifyRun(s, ctx) }))
       .filter((s) => s.run);
   }
@@ -639,8 +643,9 @@ export function notes(contract, profiles, ctx, additions) {
   // hints: project-specific advice that applies `when` its condition holds (for example a missing tool).
   for (const h of contract.hints ?? []) if (holds(h.when, ctx, null)) out.push(h.note);
   if (contract.format?.length && !additions.format.length) out.push(`no formatter found; ${contract.formatHint ?? "add one and re-run setup"}`);
+  const names = new Set(profiles.map((p) => p.name));
   for (const stage of ["fast", "full"]) {
-    for (const s of contract.verify?.[stage] ?? []) {
+    for (const s of (contract.verify?.[stage] ?? []).filter((x) => forProfiles(x, names))) {
       if (s.script && s.recommended && !ctx.rootPkg?.scripts?.[s.script]) out.push(`root package.json has no "${s.script}" script (${s.recommended})`);
       if (JSON.stringify(s.run ?? "").includes("{solution}") && !ctx.solution && holds(s.when, ctx, null))
         out.push(`no solution file at the repository root, so "${s.name}" was not added; create one (dotnet new sln, then dotnet sln add for each project) and re-run setup`);
@@ -655,20 +660,31 @@ export function buildStackPlan(pluginRoot, plugin, contract, target, opts = {}) 
   const profiles = detectProfiles(contract, ctx, opts.profiles?.length ? opts.profiles : null);
   const unknown = (opts.profiles ?? []).filter((p) => !(p in (contract.profiles ?? {})));
   if (unknown.length) throw new Error(`unknown profile(s): ${unknown.join(", ")}; use ${Object.keys(contract.profiles ?? {}).join(", ")}`);
+  // optional: { "<name>": { "dir": "<folder under the plugin>", "note": "..." } } are opt-in template sets
+  // (`--optional routines`): created when missing, never overwritten.
+  const extras = opts.optional ?? [];
+  const unknownExtra = extras.filter((n) => !(n in (contract.optional ?? {})));
+  if (unknownExtra.length) throw new Error(`unknown optional set(s): ${unknownExtra.join(", ")}; use ${Object.keys(contract.optional ?? {}).join(", ") || "none"}`);
+  const optionalActions = extras.flatMap((n) => planTemplates(ctx.root, join(pluginRoot, contract.optional[n].dir), {}, undefined, {}));
+  const optionalNotes = extras.map((n) => contract.optional[n].note).filter(Boolean);
   if (!profiles.length) return { root: ctx.root, profiles: [], actions: [], notes: ["no matching profile detected; pass --profiles to choose one"] };
   const additions = configAdditions(contract, profiles, ctx);
   const ci = planCi(pluginRoot, plugin, contract, ctx, opts);
+  // templateProfiles: { "<installed path>": [profile..] } installs a template only when one of those profiles applies.
+  const detected = new Set(profiles.map((p) => p.name));
+  const includeTemplate = (rel) => !contract.templateProfiles?.[rel] || contract.templateProfiles[rel].some((n) => detected.has(n));
   const actions = [
     ...planRules(pluginRoot, plugin, profiles, ctx, opts),
     planConfig(ctx, additions),
     ci.action,
     planDependabot(contract, ctx),
-    ...(contract.templates ? planTemplates(ctx.root, join(pluginRoot, "skills", "setup", "templates"), { DEFAULT_BRANCH: defaultBranch(ctx.root), ...(contract.templateVars ?? {}) }, undefined, { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] }) : []),
+    ...(contract.templates ? planTemplates(ctx.root, join(pluginRoot, "skills", "setup", "templates"), { DEFAULT_BRANCH: defaultBranch(ctx.root), ...(contract.templateVars ?? {}) }, includeTemplate, { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] }) : []),
+    ...optionalActions,
   ].filter(Boolean);
   return {
     root: ctx.root,
     profiles: profiles.map((p) => `${p.name}${p.dirs.some(Boolean) ? ` (${p.dirs.map((d) => d || ".").join(", ")})` : ""}`),
     actions,
-    notes: [...notes(contract, profiles, ctx, additions), ...ci.notes],
+    notes: [...notes(contract, profiles, ctx, additions), ...ci.notes, ...optionalNotes],
   };
 }

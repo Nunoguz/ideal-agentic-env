@@ -1,0 +1,142 @@
+# growth
+
+> **Status:** Experimental, 0.4.0. Becomes stable after a real project has used it through one release (ADR-0012).
+
+Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
+discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
+first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plugin.md) and
+[the growth plan](../../docs/plans/2026-12-growth.md).
+
+It covers websites (search and AI search), app stores, deep links, launches, activation, retention and monetization
+with experiments, and read-only routines that report on all of it.
+
+## What it does
+
+- **`/growth:setup`** (user-only): installs the rules, scripts and settings below for what it detects. Websites (any web
+  framework, including Astro) get the `site` profile; Expo and React Native apps, or projects with store metadata, get
+  the `store` profile. It asks once whether AI vendors may use the site for **training**; search crawlers stay allowed
+  either way.
+- **Law layer: `seo-check`** (`.github/scripts/seo-check.mjs`, verify step `seo` in `verify.full` when the project
+  defines a `seo:check` script). It reads the static export (`--dir`) or crawls a running preview (`--url`, optionally
+  started with `--serve`) and fails on:
+  - a production `noindex` on the home page or on a page listed in the sitemap;
+  - a `robots.txt` that blocks the whole site;
+  - a missing title, description or canonical; a canonical to another host; duplicate titles;
+  - `hreflang` links to pages that do not exist or do not link back;
+  - JSON-LD that is not valid JSON or has no `@type`;
+  - sitemap URLs that are missing, redirected, not canonical, `noindex` or on another host;
+  - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages.
+
+  It warns about missing share images, title and description lengths, a missing `lang` or a missing or extra `<h1>`,
+  `hreflang` without `x-default`, articles without a visible date, `FAQPage` and `HowTo` markup (no rich result any
+  more), an undecided training-crawler policy, and an AI search crawler blocked together with its vendor's training
+  crawler.
+- **`search-opportunities`** (`.github/scripts/search-opportunities.mjs`): turns Search Console exports (CSV or JSON,
+  downloaded by the user; English or Turkish headers) into `docs/growth/opportunities-<date>.md`: striking distance,
+  low CTR for the position, cannibalization, decay and unmet intent. No search volume is estimated; every row names its
+  export.
+- **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
+  a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
+- **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
+  page or store field that targets it.
+- **Law layer: `store-lint`** (`.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
+  `store.config.json` or `fastlane/metadata` exists). It reads EAS Metadata and fastlane deliver and supply and fails
+  on fields over the store limits (Apple's keyword field counts bytes), words repeated across name, subtitle and
+  keywords, spaces after keyword commas, keywords under three characters, empty required fields in a configured
+  locale, and Firebase Dynamic Links (`*.page.link`) in the source. It warns about locales without screenshots,
+  promotional text that only repeats keywords, and custom pages or events in `store.extras.json` over their limits.
+- **Law layer: `deeplink-check`** (`.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
+  defines `deeplinks:check`). It compares the app config (`npx expo config --type public --json`) with
+  `apple-app-site-association` and `assetlinks.json` from the site folder (`--dir`) or the live hosts (`--live`) and
+  fails on missing, redirected or invalid files, a missing `TEAMID.bundleId`, package name or certificate fingerprint
+  (`--sha256`, from Play Console; it never reads signing keys), and linkable paths (`growth.deepLinks.paths`) that are
+  not covered.
+- **Guards:** `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and `eas metadata:push` ask
+  before they run: they publish a public listing. A custom fastlane lane that calls them internally is not caught.
+- **`store-listing`** skill: metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
+  map, review exports turned into reply drafts and backlog proposals.
+- **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
+  beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
+  drafts, and picks channels by fit with their rules. Drafts only.
+- **Law layer: `experiment`** (`.github/scripts/experiment.mjs`, verify step `experiments` in `verify.fast` when
+  `docs/growth/experiments/` exists). `lint` fails on incomplete experiment records, more than one primary metric, and
+  experiments marked decided before their sample or duration was reached without a recorded reason. `size` gives the
+  sample per arm and the days needed; `result` runs a two-proportion z-test with a confidence interval.
+- **`growth-loop`** skill: defines the first value moment and its events, audits the first run with a Maestro or
+  Playwright flow (screens, taps, fields, prompts), diagnoses retention, writes `docs/growth/loops.md` with guardrail
+  metrics, and implements referral (server-side, idempotent rewards), paywall and messaging changes by the rules.
+- **`experiment`** skill: the experiment record, sizing before starting, a stable assignment through the project's flag
+  tool, and a decision only when the stop rule is met.
+- **Rule (path-scoped): `growth-ux.md`**, loaded for UI files: honest onboarding, progress, streaks, notifications,
+  paywalls, cancellation, sharing and invites. These are rules, not CI checks: no static check finds a dark pattern
+  reliably. `stack-node`'s `billing.md` covers the server side of subscriptions.
+- **Rule (path-scoped): `store-listing.md`**, loaded for store metadata, fastlane, app config and screenshot flows.
+- **Rule (path-scoped): `seo.md`**, loaded for pages, layouts, routes, `robots.txt`, sitemap sources and framework
+  configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
+  share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
+
+## Routines (optional)
+
+`/growth:setup --optional routines` writes self-contained prompts to `docs/routines/` (index: `docs/routines/growth.md`).
+You create each schedule with `/schedule` (cloud) or a desktop scheduled task.
+
+| Routine | Schedule | Output |
+| --- | --- | --- |
+| Search opportunities | monthly | one issue from the newest Search Console export (none if no new export) |
+| Mentions digest | weekly | one issue: questions, complaints, praise, comparisons from Hacker News, GitHub and, with your own credentials, Reddit |
+| Review digest | monthly | one issue from store review exports, with proposed backlog items and reply drafts |
+| App Store watch | monthly | one issue with changes in competitors' and your own listings, through the iTunes Lookup API |
+| Facts refresh | quarterly | one issue listing "verified on" dates older than 90 days |
+
+Every routine only reads and opens or comments on one issue; none edits code, replies, posts or publishes. Apple
+documents the iTunes Search and Lookup API for promoting store content; whether internal monitoring is covered is for
+you to judge before scheduling the store watch. Google Play has no official public listing API, so Play is not
+watched. A cloud run sees only committed files, so commit the exports a routine reads or run it as a desktop task.
+
+## Settings
+
+`.claude/ideal-agentic-env.json`:
+
+```json
+{
+  "growth": {
+    "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9 },
+    "aiCrawlers": { "search": "allow", "training": "decide" },
+    "store": { "metadata": ["store.config.json", "fastlane/metadata"], "extras": "store.extras.json", "locales": ["en-US", "tr"] },
+    "deepLinks": { "hosts": ["example.com"], "paths": ["/invite/abc", "/games/42"] }
+  }
+}
+```
+
+`training` is `allow`, `block` or `decide` (not decided yet; `seo-check` warns).
+
+Add the script that the verify step runs:
+
+```json
+{ "scripts": { "seo:check": "node .github/scripts/seo-check.mjs" } }
+```
+
+For a server-rendered site: `node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve "npm run start"`.
+
+For an app with a website in the same repository, a `deeplinks:check` script such as
+`npx expo config --type public --json > app-config.json && node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir apps/site/public`.
+
+Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta). Google Play metadata as code needs
+`fastlane supply` (Ruby); setup prints a hint when fastlane is missing and never installs it.
+
+## What it does not do or promise
+
+- It cannot verify rankings, AI citations or traffic, and no skill promises them.
+- It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.
+- It never handles Search Console credentials: you download the exports.
+- It never publishes, posts or sends: generated pages, listings, pitches and posts end in a pull request or a draft
+  file, and the publish commands ask first.
+- It cannot verify a real metadata push, a live association file, featuring or store rankings.
+- `llms.txt` and special "AI" markup are not ranking levers; the rule says so.
+
+## Facts with dates
+
+Crawler names, rich result status and other changing facts are in
+[`skills/seo-audit/references/seo-facts.md`](skills/seo-audit/references/seo-facts.md); store limits and features in
+[`skills/store-listing/references/aso.md`](skills/store-listing/references/aso.md). Both were verified on 2026-12-02,
+and each script keeps its own facts in one table (`FACTS` or `LIMITS`).

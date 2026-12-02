@@ -1,5 +1,29 @@
 # Changelog — stack-mobile
 
+## 0.3.1
+
+- `react-native.md` gains a "Rating prompts" section: `requestReview()` only after a success moment, never on launch, after an error, mid-flow or from a button; no questions, routing or rewards around the prompt (both stores forbid review gating; [ADR-0022](../../docs/adr/0022-growth-plugin.md)). Run `/stack-mobile:setup --refresh` to update the copy in your project.
+
+## 0.3.0
+
+- New rule `game.md` in a new profile `game` ([ADR-0018](../../docs/adr/0018-turn-based-games.md)): a pure, seeded engine shared by app and server, a UI that never decides legality and rolls back rejected optimistic moves, UI-thread animation and per-piece memoization (60 fps on a mid-range Android device), feedback within 100 ms, optional haptics and sound, reduced motion, accessible cells and cards with tap-to-move, store and gambling rules, licences (no GPL engine inside a closed-source app). The profile is repo-scoped, so the shared engine package gets the rules too. It is detected from `chess.js`, `boardgame.io` or `react-native-game-engine`, or from engine files under a `game` path in a React Native repository; opt in by hand with `/stack-mobile:setup --profiles game`.
+- New skill `game-engine`: scaffolds `packages/game-engine` (or `src/game/engine/`) with `initialState`, `applyMove`, `legalMoves`, `isTerminal`, `score` and `viewFor`, a seeded sfc32 PRNG kept in the state, `fast-check` property tests and replay fixtures. Patterns in `skills/game-engine/references/engine-patterns.md`.
+- `e2e-flow`: how to play a whole game in a Maestro flow with a fixed seed, set through a debug-only deep link or launch argument that production builds never contain; in online games the local test server owns the seed.
+
+**Migration note.** Nothing changes for an app that is not a game. In a game project, re-run `/stack-mobile:setup` to add `game.md` (or pass `--profiles game` when it is not detected). Skills and their references update with the plugin.
+
+## 0.2.0
+
+- New skill `e2e-flow`: Maestro flows through the `maestro` CLI, one journey per `.maestro/<journey>.yaml`, `testID` selectors, no sleeps, seeded data, `smoke` and `regression` tags; a flow must pass twice in a row. Rules in `skills/e2e-flow/references/maestro.md` ([ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md)).
+- New skill `release`: over-the-air update or store build from the runtime fingerprint (a store build when it cannot tell), version bump, release notes from merged PRs, the store checklist in `skills/release/references/store-checklist.md`, then the guarded EAS command.
+- Rule change in `react-native.md`: interactive elements in core journeys get a stable `testID`. Run `/stack-mobile:setup --refresh` to update the copy in your project.
+- Verify: a new `e2e` step in `full`, added only when the root `package.json` has an `e2e` script. It is skipped in CI unless `E2E_IN_CI=1` is set on a runner with a simulator.
+- Guarded commands (all `ask`), written into `.claude/ideal-agentic-env.json` by setup: `eas submit`, `eas update` to `production` (including `update:republish`), `eas build --auto-submit`, `eas secret:*` and `eas env:*` changes, `eas credentials`, `maestro cloud`.
+- Setup notes that Expo's official Claude Code plugin exists. It is optional, and its MCP part needs a paid EAS plan.
+- README translated to English.
+
+**Migration note.** Re-run `/stack-mobile:setup` to add the guards and the `e2e` step, and `/stack-mobile:setup --refresh` for the rule change. After that, the commands above ask before they run, where they ran without a question before. A session that ran them unattended now stops for a yes.
+
 ## 0.1.2
 
 - Needs Claude Code 2.1.323 or newer (`engines` in `plugin.json`). Older versions ignore the field and still load the plugin.
@@ -7,19 +31,18 @@
 
 ## 0.1.1
 
-- Deneysel olarak etiketlendi (marketplace açıklaması `[experimental]`, README durum satırı); [ADR-0012](../../docs/adr/0012-v1-surum-sozu.md).
-
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Labelled experimental (the marketplace description starts with `[experimental]`, and the README has a status line); [ADR-0012](../../docs/adr/0012-v1-surum-sozu.md).
+- The shared setup library (`stack-lib.mjs`) was updated: Maven and Gradle manifests, a `dependencyPrefixes` condition, per-platform verify commands, conditional Dependabot entries. The LSP check now looks the binary up on PATH instead of running it. No behavior change in this plugin.
 
 ## 0.1.0
 
-- İlk sürüm: React Native ve Expo profilleri, `react-native.md` ve `expo.md` kuralları, ortak `npm-dependencies.md`.
-- `setup`: formatter, verify adımları (`expo:check`, `expo:export` dahil), `npm` Dependabot girdisi, güvenli depolama ipucu, `typescript-language-server` kontrolü.
-- Skill'ler: `scaffold` (create-expo-app), `test` (jest-expo), `upgrade-deps` (SDK major major), `device-verify` (iOS simulator ve Android emulator ekran görüntüleri, `device-shots.mjs`).
-- `expo:check` `EXPO_OFFLINE=1` ile çalışır: çevrimiçi `expo install --check` her paketin en yeni yamasını istiyor ve 14 günlük cooldown'u bozuyor; çevrimdışı mod kurulu SDK'nın listesine bakıyor (örnek repoda bulundu).
-- `device-shots.mjs` iOS'ta alınan görüntüleri doğru sayar (gerçek simulator'da denendi: Expo Go, iOS 17.5, light ve dark).
-- Native iOS ve Android profilleri Faz 5'e bırakıldı.
+- First release: React Native and Expo profiles, the `react-native.md` and `expo.md` rules, the shared `npm-dependencies.md`.
+- `setup`: formatter, verify steps (including `expo:check` and `expo:export`), the `npm` Dependabot entry, the secure storage hint, the `typescript-language-server` check.
+- Skills: `scaffold` (create-expo-app), `test` (jest-expo), `upgrade-deps` (one SDK major at a time), `device-verify` (iOS simulator and Android emulator screenshots, `device-shots.mjs`).
+- `expo:check` runs with `EXPO_OFFLINE=1`: online, `expo install --check` demands the newest patch of every package and breaks the 14-day cooldown; offline it compares against the installed SDK's list (found in the sample repository).
+- `device-shots.mjs` counts the screenshots taken on iOS correctly (tried on a real simulator: Expo Go, iOS 17.5, light and dark).
+- Native iOS and Android profiles were deferred to Phase 5.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (Phase 0).

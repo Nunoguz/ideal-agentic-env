@@ -1,6 +1,6 @@
 ---
 name: data-inventory
-description: Maintain the personal data inventory (docs/compliance/data-inventory.md; VERBİS / GDPR Art. 30). Use when a change adds or changes personal data fields, a processing purpose, a third party receiving data or a transfer abroad; when the inventory-check hook or CI compliance gate asks; or for questions about KVKK, VERBİS or "what personal data do we keep".
+description: Maintain the personal data inventory (docs/compliance/data-inventory.md; VERBİS / GDPR Art. 30). Use first, before writing code, when a planned change adds or changes personal data fields (phone, birth date, address, ID numbers), a processing purpose, a third party receiving data (an SMS, email or analytics provider) or a transfer abroad; when the inventory-check hook or CI compliance gate asks; or for questions about KVKK, VERBİS or "what personal data do we keep".
 argument-hint: "[scan | <table, entity or feature>]"
 ---
 

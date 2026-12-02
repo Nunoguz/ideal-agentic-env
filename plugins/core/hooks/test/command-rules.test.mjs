@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { checkCommand } from "../lib/command-rules.mjs";
 import { strictest } from "../lib/io.mjs";
@@ -125,4 +126,103 @@ test("project guardedCommands add ask/deny rules per segment; invalid patterns a
   assert.equal(run("helm template api ./chart"), null);
   assert.equal(run("echo aws s3 rb"), null, "a pattern anchored at the program does not match an argument");
   assert.equal(strictest(checkCommand("aws s3 rb s3://b", {})), null, "without project rules nothing extra applies");
+});
+
+test("stack-mobile's guard list: store submissions, production updates, secrets, credentials and device clouds ask", () => {
+  // Read from the marketplace checkout: setup copies this list into the project config unchanged (stack-mobile's setup test).
+  const contract = JSON.parse(readFileSync(new URL("../../../stack-mobile/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const ask = [
+    "eas submit --platform ios",
+    "npx eas submit -p android --latest",
+    "npx -y eas-cli@latest submit",
+    "pnpm dlx eas submit",
+    "eas update --channel production --message fix",
+    "eas update --branch=production --auto",
+    "npx eas update --environment production",
+    "eas update:republish --branch production",
+    "eas build --profile production --auto-submit",
+    "eas build -p ios --auto-submit-with-profile store",
+    "eas env:create --name API_KEY --value x",
+    "eas secret:delete --name SENTRY_TOKEN",
+    "eas env:push --environment production",
+    "eas credentials -p ios",
+    "maestro cloud app.apk .maestro",
+    "cd apps/mobile && npx eas submit",
+  ];
+  const allow = [
+    "eas build --profile preview",
+    "eas update --channel preview --message fix",
+    "eas update --branch production-candidate",
+    "eas build:list --platform ios --channel production --json --non-interactive",
+    "eas env:list --environment production",
+    "maestro test .maestro --include-tags smoke",
+    "echo eas submit",
+  ];
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
+});
+
+test("growth's guard list: publishing store metadata asks; reading or testing does not", () => {
+  // Read from the marketplace checkout: setup copies the store profile's list into the project config unchanged.
+  const contract = JSON.parse(readFileSync(new URL("../../../growth/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.profiles.store.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const ask = [
+    "fastlane deliver",
+    "bundle exec fastlane deliver --skip_binary_upload",
+    "fastlane supply --track production",
+    "fastlane ios deliver",
+    "fastlane run upload_to_app_store",
+    "bundle exec fastlane run upload_to_play_store",
+    "eas metadata:push",
+    "npx eas metadata:push --profile production",
+    "cd apps/mobile && npx eas metadata:push",
+  ];
+  const allow = ["eas metadata:pull", "fastlane test", "fastlane deliver_docs_lint", "bundle exec fastlane screenshots", "echo fastlane deliver"];
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
+});
+
+test("data-sql's guard list: destructive SQL and migration commands ask; against production they need typed confirmation", () => {
+  // Read from the marketplace checkout: setup copies this list into the project config unchanged.
+  const contract = JSON.parse(readFileSync(new URL("../../../data-sql/stack.json", import.meta.url), "utf8"));
+  const guarded = contract.config.guardedCommands;
+  const decideIn = (cmd) => strictest(checkCommand(cmd, { guarded }))?.decision ?? "allow";
+  const confirm = [
+    'psql "$PROD_DATABASE_URL" -c "UPDATE users SET plan = \'free\'"',
+    "psql postgres://app@db-prod.example.com/app -c 'DELETE FROM sessions WHERE created_at < now()'",
+    'mysql -h production-db -e "ALTER TABLE orders ADD COLUMN note text"',
+    "sqlcmd -S sql-prod -Q \"GRANT SELECT ON dbo.users TO reporter\"",
+    "psql -h db.prod.internal -f cleanup.sql",
+    "flyway clean -url=jdbc:postgresql://db-prod/app",
+    "DATABASE_URL=postgres://u@prod-db/app npx prisma migrate reset --force",
+    "npx prisma db push --force-reset --schema prisma/schema.prisma # production",
+    "dotnet ef database drop --connection 'Server=sql-production;Database=app'",
+  ];
+  const ask = [
+    "psql -c 'INSERT INTO plans (name) VALUES (1)'",
+    "psql $DATABASE_URL -c \"UPDATE users SET name = 'x' WHERE id = 1\"",
+    "npx prisma migrate deploy",
+    "prisma migrate reset",
+    "npx drizzle-kit push",
+    "flyway migrate",
+    "flyway -url=jdbc:postgresql://localhost/app clean",
+    "liquibase update",
+    "dotnet ef database update",
+  ];
+  const allow = [
+    "psql -c 'SELECT * FROM updates WHERE status = \\'deleted\\''",
+    "psql $PROD_DATABASE_URL_READONLY -c 'SELECT count(*) FROM users'",
+    "psql -h db-prod -c 'SELECT id FROM products WHERE name ILIKE \\'%drop%\\''",
+    "npx prisma generate",
+    "npx prisma migrate dev --name add_users",
+    "npx drizzle-kit generate",
+    "flyway info",
+    "echo psql -c 'UPDATE t SET a = 1 WHERE id = 2'",
+  ];
+  for (const cmd of confirm) assert.equal(decideIn(cmd), "confirm", cmd);
+  for (const cmd of ask) assert.equal(decideIn(cmd), "ask", cmd);
+  for (const cmd of allow) assert.equal(decideIn(cmd), "allow", cmd);
 });
