@@ -62,7 +62,7 @@ test("the e2e step's POSIX command skips in CI and runs locally", { skip: proces
   const root = project({ "package.json": { name: "app", scripts: { e2e: "echo ran-e2e" } } });
   const run = contract.verify.full.find((s) => s.name === "e2e").run.posix;
   const env = (extra) => ({ PATH: process.env.PATH, HOME: process.env.HOME, ...extra });
-  const out = (extra) => spawnSync(run, { cwd: root, shell: true, encoding: "utf8", env: env(extra) }).stdout;
+  const out = (extra) => spawnSync(run, { cwd: root, shell: true, encoding: "utf8", env: env(extra) }).stdout; // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- runs the plugin-owned verify command from stack.json, as scripts/verify.mjs does
   assert.match(out({ CI: "true" }), /e2e skipped/);
   assert.match(out({ CI: "true", E2E_IN_CI: "1" }), /ran-e2e/);
   assert.match(out({}), /ran-e2e/);
