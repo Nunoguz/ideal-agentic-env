@@ -2,7 +2,7 @@
 name: setup
 description: Wire the growth plugin into the current project - path-scoped search and store listing rules for the websites and apps it detects, the seo-check, store-lint and deeplink-check verify steps, guards on store publishing commands and the growth settings, including the AI training crawler decision. Add-only. Use only when the user runs /growth:setup or explicitly asks to set up growth, SEO or search checks.
 disable-model-invocation: true
-argument-hint: "[--refresh] [--adopt a,b] [--profiles site,store,ux]"
+argument-hint: "[--refresh] [--adopt a,b] [--profiles site,store,ux] [--optional routines]"
 ---
 
 # Set up growth checks
@@ -69,6 +69,15 @@ Run each once and show the result. Fixing what they report is the `seo-audit` an
   the Search Console "Search generative AI" setting checked.
 - Search Console exports contain queries. Keep the raw files out of git (for example an `exports/` folder in
   `.gitignore`); the generated `docs/growth/opportunities-<date>.md` is the reviewed artifact.
+
+## Optional: routines
+
+Only when the user asks for scheduled growth reports. Add `--optional routines` to both runs in step 1. It writes
+`docs/routines/growth.md` and five prompts (search opportunities, mentions digest, review digest, App Store watch,
+facts refresh). Tell the user that each routine only reads and opens or comments on one issue, that they create the
+schedule with `/schedule` or a desktop scheduled task, that a cloud run sees only committed exports, and that the App
+Store watch uses Apple's iTunes Lookup API, whose terms describe promoting store content: whether internal monitoring
+is covered is their call.
 
 ## Updating after a plugin upgrade
 

@@ -1,0 +1,20 @@
+# Routine: quarterly facts refresh
+
+- **Schedule:** quarterly, on the 5th of January, April, July and October at 08:00 (cron `0 8 5 1,4,7,10 *`)
+- **Output:** one issue titled `[facts-refresh] <YYYY>-Q<n>`.
+- **Permissions (desktop runs):** `Grep`, `Read`, `Bash(gh api *)`
+
+## Prompt
+
+You are running a scheduled, read-only check. Never edit files.
+
+1. Collect every dated fact: `verifiedOn` in `.github/scripts/seo-check.mjs`, `store-lint.mjs` and
+   `deeplink-check.mjs` (the `FACTS` and `LIMITS` tables); "verified on" or "Verified on" dates and `(checked YYYY-MM-DD)`
+   notes in `docs/growth/**/*.md`, including `docs/growth/facts.md` (prices, platforms, integrations).
+2. List each fact older than 90 days: file, line, the fact in a few words, its date, and the official source to
+   re-check (the vendor's documentation named next to it).
+3. Note that the growth plugin's own references are refreshed by updating the plugin (`/core:update`), and the
+   scripts by `/growth:setup --refresh`.
+4. If nothing is older than 90 days, open nothing and say so in the run log. Otherwise open one issue with
+   `gh api repos/{owner}/{repo}/issues -f title='[facts-refresh] <YYYY>-Q<n>' -F body=@facts.md`, or comment on this
+   quarter's open one.

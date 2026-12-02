@@ -207,5 +207,11 @@
       },
       "note": "EAS Metadata covers the App Store only; Google Play metadata as code needs fastlane supply (Ruby). Install fastlane yourself if you want Play listings in the repository (https://docs.fastlane.tools); growth never installs Ruby or fastlane"
     }
-  ]
+  ],
+  "optional": {
+    "routines": {
+      "dir": "skills/setup/optional/routines",
+      "note": "routine prompts written to docs/routines/; each runs only after you create it with /schedule (cloud) or a desktop scheduled task (see docs/routines/growth.md)"
+    }
+  }
 }

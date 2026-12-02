@@ -1,14 +1,14 @@
 # growth
 
-> **Status:** Experimental, 0.3.0. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.4.0. Becomes stable after a real project has used it through one release (ADR-0012).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
 first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plugin.md) and
 [the growth plan](../../docs/plans/2026-12-growth.md).
 
-It covers websites (search and AI search), app stores, deep links, launches, and activation, retention and
-monetization with experiments. Read-only routines follow in a later release.
+It covers websites (search and AI search), app stores, deep links, launches, activation, retention and monetization
+with experiments, and read-only routines that report on all of it.
 
 ## What it does
 
@@ -74,6 +74,24 @@ monetization with experiments. Read-only routines follow in a later release.
 - **Rule (path-scoped): `seo.md`**, loaded for pages, layouts, routes, `robots.txt`, sitemap sources and framework
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
   share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
+
+## Routines (optional)
+
+`/growth:setup --optional routines` writes self-contained prompts to `docs/routines/` (index: `docs/routines/growth.md`).
+You create each schedule with `/schedule` (cloud) or a desktop scheduled task.
+
+| Routine | Schedule | Output |
+| --- | --- | --- |
+| Search opportunities | monthly | one issue from the newest Search Console export (none if no new export) |
+| Mentions digest | weekly | one issue: questions, complaints, praise, comparisons from Hacker News, GitHub and, with your own credentials, Reddit |
+| Review digest | monthly | one issue from store review exports, with proposed backlog items and reply drafts |
+| App Store watch | monthly | one issue with changes in competitors' and your own listings, through the iTunes Lookup API |
+| Facts refresh | quarterly | one issue listing "verified on" dates older than 90 days |
+
+Every routine only reads and opens or comments on one issue; none edits code, replies, posts or publishes. Apple
+documents the iTunes Search and Lookup API for promoting store content; whether internal monitoring is covered is for
+you to judge before scheduling the store watch. Google Play has no official public listing API, so Play is not
+watched. A cloud run sees only committed files, so commit the exports a routine reads or run it as a desktop task.
 
 ## Settings
 

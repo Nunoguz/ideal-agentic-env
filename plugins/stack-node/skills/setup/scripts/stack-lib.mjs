@@ -660,6 +660,13 @@ export function buildStackPlan(pluginRoot, plugin, contract, target, opts = {}) 
   const profiles = detectProfiles(contract, ctx, opts.profiles?.length ? opts.profiles : null);
   const unknown = (opts.profiles ?? []).filter((p) => !(p in (contract.profiles ?? {})));
   if (unknown.length) throw new Error(`unknown profile(s): ${unknown.join(", ")}; use ${Object.keys(contract.profiles ?? {}).join(", ")}`);
+  // optional: { "<name>": { "dir": "<folder under the plugin>", "note": "..." } } are opt-in template sets
+  // (`--optional routines`): created when missing, never overwritten.
+  const extras = opts.optional ?? [];
+  const unknownExtra = extras.filter((n) => !(n in (contract.optional ?? {})));
+  if (unknownExtra.length) throw new Error(`unknown optional set(s): ${unknownExtra.join(", ")}; use ${Object.keys(contract.optional ?? {}).join(", ") || "none"}`);
+  const optionalActions = extras.flatMap((n) => planTemplates(ctx.root, join(pluginRoot, contract.optional[n].dir), {}, undefined, {}));
+  const optionalNotes = extras.map((n) => contract.optional[n].note).filter(Boolean);
   if (!profiles.length) return { root: ctx.root, profiles: [], actions: [], notes: ["no matching profile detected; pass --profiles to choose one"] };
   const additions = configAdditions(contract, profiles, ctx);
   const ci = planCi(pluginRoot, plugin, contract, ctx, opts);
@@ -672,11 +679,12 @@ export function buildStackPlan(pluginRoot, plugin, contract, target, opts = {}) 
     ci.action,
     planDependabot(contract, ctx),
     ...(contract.templates ? planTemplates(ctx.root, join(pluginRoot, "skills", "setup", "templates"), { DEFAULT_BRANCH: defaultBranch(ctx.root), ...(contract.templateVars ?? {}) }, includeTemplate, { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] }) : []),
+    ...optionalActions,
   ].filter(Boolean);
   return {
     root: ctx.root,
     profiles: profiles.map((p) => `${p.name}${p.dirs.some(Boolean) ? ` (${p.dirs.map((d) => d || ".").join(", ")})` : ""}`),
     actions,
-    notes: [...notes(contract, profiles, ctx, additions), ...ci.notes],
+    notes: [...notes(contract, profiles, ctx, additions), ...ci.notes, ...optionalNotes],
   };
 }

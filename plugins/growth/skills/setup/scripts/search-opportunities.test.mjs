@@ -136,6 +136,15 @@ test("the CLI writes a dated report with every section, its sources and no volum
   assert.doesNotMatch(md, /search volume: \d|monthly searches/i);
 });
 
+test("absolute paths for the export folder and the report are used as given", () => {
+  const root = mkdtempSync(join(tmpdir(), "iae-so-abs-"));
+  const exports = exportDir({ "Queries.csv": csv(QUERIES) });
+  const out = join(mkdtempSync(join(tmpdir(), "iae-so-out-")), "report.md");
+  const r = so.run(["--current", exports, "--out", out, "--date", "2026-12-02"], root);
+  assert.equal(r.file, out);
+  assert.match(readFileSync(out, "utf8"), /## Striking distance/);
+});
+
 test("usage problems exit 2", () => {
   const root = mkdtempSync(join(tmpdir(), "iae-so-usage-"));
   assert.equal(so.run([], root).code, 2);

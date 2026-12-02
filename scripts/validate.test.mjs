@@ -252,6 +252,8 @@ test("templateProfiles must name existing templates and profiles of the contract
   assert.match(text, /templates\/\.github\/scripts\/b\.mjs\.tmpl does not exist/);
   const verify = stackPlugin("stack-t", { "stack.json": { ...contract(undefined), verify: { full: [{ name: "x", script: "x", profiles: ["web"] }] } } });
   assert.match(runOne("stack-t", verify).errors.join("\n"), /verify\.full x: profiles must list profiles of this contract/);
+  const optional = stackPlugin("stack-t", { "stack.json": { ...contract(undefined), optional: { routines: { dir: "skills/setup/optional/routines" } } } });
+  assert.match(runOne("stack-t", optional).errors.join("\n"), /optional\.routines needs a dir that exists/);
 });
 
 test("guardedCommands are checked in any plugin's stack.json, contract-wide and per profile", () => {

@@ -257,6 +257,8 @@ function validateStackContract(dir, rel, name, version, err) {
   for (const d of Array.isArray(c.dependabot) ? c.dependabot : c.dependabot ? [c.dependabot] : [])
     if (typeof d?.ecosystem !== "string" || !Array.isArray(d.lockfiles)) err(where, "dependabot entries need ecosystem and lockfiles");
   if (c.templates && !existsSync(join(dir, "skills", "setup", "templates"))) err(where, "templates is set but skills/setup/templates/ does not exist");
+  for (const [n, o] of Object.entries(c.optional ?? {}))
+    if (typeof o?.dir !== "string" || !existsSync(join(dir, o.dir))) err(where, `optional.${n} needs a dir that exists in the plugin`);
   for (const [rel, names] of Object.entries(c.templateProfiles ?? {})) {
     if (!existsSync(join(dir, "skills", "setup", "templates", `${rel}.tmpl`))) err(where, `templateProfiles names ${rel}, but skills/setup/templates/${rel}.tmpl does not exist`);
     if (!Array.isArray(names) || !names.length || names.some((n) => !(n in (c.profiles ?? {})))) err(where, `templateProfiles.${rel} must list profiles of this contract`);
