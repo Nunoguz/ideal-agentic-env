@@ -58,6 +58,10 @@
       "plugins/stack-mobile/rules/npm-dependencies.md",
       "plugins/stack-node/rules/npm-dependencies.md",
       "plugins/stack-web/rules/npm-dependencies.md"
+    ],
+    "evals/scaffold-service.sh": [
+      "plugins/core/evals/plan-trigger/scaffold.sh",
+      "plugins/governance/evals/access-matrix-trigger/scaffold.sh"
     ]
   }
 }

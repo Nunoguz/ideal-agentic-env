@@ -1,0 +1,61 @@
+name: evals
+
+# Runs the plugins' eval suites (plugins/<name>/evals/) with `claude plugin eval` (ADR-0015).
+# Every run is a real model call billed to the ANTHROPIC_API_KEY secret, so this workflow runs only on demand.
+# The free structural check (every model-invocable skill has an eval case) runs in validate.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      plugins:
+        description: "Comma-separated plugin names (empty: every plugin with an evals/ directory)"
+        required: false
+        default: ""
+      runs:
+        description: "Runs per case"
+        required: false
+        default: "1"
+      max_cost_usd:
+        description: "Spending ceiling for the whole run, in USD"
+        required: false
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    name: plugin evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PLUGINS: ${{ inputs.plugins }}
+      RUNS: ${{ inputs.runs }}
+      MAX_COST_USD: ${{ inputs.max_cost_usd }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Require the API key secret
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Set the ANTHROPIC_API_KEY repository secret to run evals."
+            exit 1
+          fi
+      # Same pin as validate.yml.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.326
+      - name: Run eval suites
+        run: |
+          set -o pipefail
+          args=(--runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
+          if [ -n "$PLUGINS" ]; then args+=(--plugins "$PLUGINS"); fi
+          node scripts/evals.mjs "${args[@]}" | tee evals-summary.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo '```'; cat evals-summary.txt 2>/dev/null || echo "no summary"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

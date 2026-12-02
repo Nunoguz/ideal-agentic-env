@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Runs every plugin's eval suite (plugins/<name>/evals/) with `claude plugin eval` and prints one summary.
+// Every run is a real model call billed to your account or API key (ADR-0015). Zero dependencies (Node >= 20).
+//
+//   node scripts/evals.mjs [--plugins core,governance] [--runs 1] [--threshold 1] [--max-cost-usd 10] [--model <id>] [--out <dir>]
+//
+// Exit 0 when every plugin's suite passes, 1 when a case is below the threshold or a suite fails to run,
+// 2 when a run stopped early (cost ceiling, credentials). The per-plugin JSON results go to --out.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+export function parseArgs(argv) {
+  const opts = { plugins: null, runs: 1, threshold: 1, maxCostUsd: 10, model: null, out: join(REPO, "evals-results") };
+  for (let i = 0; i < argv.length; i++) {
+    const [flag, value] = [argv[i], argv[i + 1]];
+    const take = () => {
+      if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value`);
+      i++;
+      return value;
+    };
+    if (flag === "--plugins") opts.plugins = take().split(",").map((s) => s.trim()).filter(Boolean);
+    else if (flag === "--runs") opts.runs = Number(take());
+    else if (flag === "--threshold") opts.threshold = Number(take());
+    else if (flag === "--max-cost-usd") opts.maxCostUsd = Number(take());
+    else if (flag === "--model") opts.model = take();
+    else if (flag === "--out") opts.out = resolve(take());
+    else throw new Error(`unknown option ${flag}`);
+  }
+  if (!Number.isInteger(opts.runs) || opts.runs < 1 || opts.runs > 50) throw new Error("--runs must be 1..50");
+  if (!(opts.threshold >= 0 && opts.threshold <= 1)) throw new Error("--threshold must be 0..1");
+  if (!(opts.maxCostUsd > 0)) throw new Error("--max-cost-usd must be positive");
+  return opts;
+}
+
+/** Plugins with an evals/ directory, in catalog order, optionally limited to `only`. */
+export function suites(root, only = null) {
+  const mp = JSON.parse(readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8"));
+  const names = mp.plugins.map((p) => p.name).filter((n) => existsSync(join(root, "plugins", n, "evals")));
+  if (!only) return names;
+  const unknown = only.filter((n) => !names.includes(n));
+  if (unknown.length) throw new Error(`no eval suite for: ${unknown.join(", ")}`);
+  return names.filter((n) => only.includes(n));
+}
+
+function caseCount(root, name) {
+  return readdirSync(join(root, "plugins", name, "evals"), { withFileTypes: true }).filter(
+    (e) => e.isDirectory() && existsSync(join(root, "plugins", name, "evals", e.name, "prompt.md")),
+  ).length;
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const names = suites(REPO, opts.plugins);
+  mkdirSync(opts.out, { recursive: true });
+  // Split the ceiling by case count, so one plugin cannot spend the whole budget.
+  const counts = Object.fromEntries(names.map((n) => [n, caseCount(REPO, n)]));
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const rows = [];
+  let worst = 0;
+  for (const name of names) {
+    const json = join(opts.out, `${name}.json`);
+    const budget = Math.max(0.5, (opts.maxCostUsd * counts[name]) / total).toFixed(2);
+    // The target is plugins/, so a case can load its plugin and core ("plugins": ["../..", "../../../core"]):
+    // an eval session loads only the listed plugins, and a plugin whose dependency is missing does not load.
+    // --scaffold runs a case's own scaffold_script (case.yaml), which builds a small codebase: in an empty folder
+    // Claude reasonably answers a feature request without planning, so planning skills need a real project.
+    // One arm: trigger graders on Skill only score with the plugin, so a no-plugin baseline would double the cost for nothing.
+    const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/evals`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", join(opts.out, name)];
+    if (opts.model) args.push("--model", opts.model);
+    args.push("--json", json);
+    process.stderr.write(`[evals] ${name}: ${counts[name]} case(s), ceiling $${budget}\n`);
+    const r = spawnSync("claude", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32" });
+    worst = Math.max(worst, r.status === 2 ? 2 : r.status === 0 ? 0 : 1);
+    let result = null;
+    try {
+      result = JSON.parse(readFileSync(json, "utf8"));
+    } catch {
+      /* the run failed before it wrote a result */
+    }
+    const failed = (result?.cases ?? []).filter((c) => (c.aggregates?.score ?? 0) < opts.threshold).map((c) => c.name);
+    rows.push({ name, exit: r.status, passed: result?.aggregates?.casesPassed ?? 0, cases: result?.aggregates?.casesTotal ?? counts[name], cost: result?.costUsd ?? 0, failed, partial: result?.partial ?? false });
+  }
+  let cost = 0;
+  for (const row of rows) {
+    cost += row.cost;
+    const status = row.exit === 0 ? "pass" : row.partial ? "partial" : "FAIL";
+    console.log(`${status.padEnd(7)} ${row.name.padEnd(20)} ${row.passed}/${row.cases}  $${row.cost.toFixed(2)}${row.failed.length ? `  below threshold: ${row.failed.join(", ")}` : ""}`);
+  }
+  console.log(`total   $${cost.toFixed(2)} (list-price estimate)`);
+  process.exitCode = worst;
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`[evals] ${err.message}`);
+    process.exitCode = 1;
+  }
+}

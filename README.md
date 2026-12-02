@@ -79,6 +79,7 @@ npm run check
 
 - `npm run validate` checks the marketplace and every plugin against the repository rules.
 - `npm test` runs the tests of the validator, hooks and setup scripts.
+- `npm run evals` runs every plugin's eval suite (`plugins/<name>/evals/`) with `claude plugin eval`: does each skill trigger for the requests it is meant for, and stay out of the way otherwise. It makes real model calls on your account; `--plugins`, `--runs` and `--max-cost-usd` limit it. The `evals` workflow runs the same on demand with the `ANTHROPIC_API_KEY` secret ([ADR-0015](docs/adr/0015-plugin-evals.md)).
 
 CI also runs `claude plugin validate . --strict` and dogfoods governance's `security`, `compliance` and `change-audit` workflows. Code that several plugins ship lives in `shared/`: edit it there, then run `npm run sync`. Contribution rules are in [CLAUDE.md](CLAUDE.md); decisions are recorded in [docs/adr/](docs/adr/).
 

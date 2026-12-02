@@ -212,6 +212,8 @@ const stackPlugin = (name, overrides = {}) =>
     "skills/scaffold/SKILL.md": skill("scaffold", "Scaffold.", "disable-model-invocation: true\n"),
     "skills/test/SKILL.md": skill("test", "Test."),
     "skills/upgrade-deps/SKILL.md": skill("upgrade-deps", "Upgrade.", "disable-model-invocation: true\n"),
+    "evals/test-trigger/prompt.md": '---\nplugins: ["../.."]\n---\n\nwrite tests\n',
+    "evals/test-trigger/graders/g.md": `---\ntype: tool_used\ntool: Skill\ninput_match: '"skill"\\s*:\\s*"(?:${name}:)?test"'\n---\n`,
     ...overrides,
   });
 const runOne = (name, files) => run({ marketplace: mp([{ name, source: `./plugins/${name}`, description: "d" }]), plugins: { [name]: files } });
@@ -249,6 +251,8 @@ test("the always-on budget counts model-invocable skills and agents only", () =>
     "skills/c/SKILL.md": skill("c", long),
     "skills/hidden/SKILL.md": skill("hidden", long, "disable-model-invocation: true\n"),
     "agents/r.md": `---\nname: r\ndescription: ${long}\n---\n`,
+    "evals/x/prompt.md": '---\nplugins: ["../.."]\n---\n\ngo\n',
+    "evals/x/graders/g.md": `---\ntype: tool_used\ntool: Skill\ninput_match: '"skill":"big:(a|b|c)"'\n---\n`,
   });
   const { errors, budget } = runOne("big", files);
   assert.equal(budget.big.descriptions, Math.ceil((4 * 1020 + 4) / 4));
@@ -292,4 +296,33 @@ test("with a core plugin in the catalog, every other plugin depends on core", ()
   assert.deepEqual(missing.errors, ['plugins/b/.claude-plugin/plugin.json: must list "core" in dependencies (ADR-0014)']);
   const b = okPlugin("b", { ".claude-plugin/plugin.json": { name: "b", version: "1.0.0", description: "d", engines: ENGINES, dependencies: ["core"] } });
   assert.deepEqual(run({ marketplace: mp(entries), plugins: { core: okPlugin("core"), b } }).errors, []);
+});
+
+// ---------- eval coverage (ADR-0015) ----------
+
+const CASE = '---\nplugins: ["../.."]\n---\n\ngo\n';
+const grader = (match, extra = "") => `---\ntype: tool_used\ntool: Skill\ninput_match: '${match}'\n${extra}---\n`;
+
+test("every model-invocable skill needs an eval case that proves it triggers", () => {
+  const base = {
+    "skills/plan/SKILL.md": skill("plan", "Plan."),
+    "skills/setup/SKILL.md": skill("setup", "Set up.", "disable-model-invocation: true\n"),
+  };
+  const missing = runOne("a", okPlugin("a", base));
+  assert.deepEqual(missing.errors, ['plugins/a/skills/plan: model-invocable skill has no eval case: add evals/<case>/ with a tool_used grader on Skill matching "a:plan" (ADR-0015)']);
+  const never = runOne("a", okPlugin("a", { ...base, "evals/x/prompt.md": CASE, "evals/x/graders/g.md": grader('"skill"\\s*:\\s*"(?:a:)?plan"', "min: 0\nmax: 0\n") }));
+  assert.equal(never.errors.length, 1, "a never-invoked check does not count as coverage");
+  const ok = runOne("a", okPlugin("a", { ...base, "evals/x/prompt.md": CASE, "evals/x/graders/g.md": grader('"skill"\\s*:\\s*"(?:a:)?plan"') }));
+  assert.deepEqual(ok.errors, []);
+});
+
+test("eval cases load their plugin, and core when the plugin depends on it", () => {
+  const files = (prompt, deps) => okPlugin("a", {
+    ".claude-plugin/plugin.json": { name: "a", version: "1.0.0", description: "d", engines: ENGINES, ...(deps && { dependencies: deps }) },
+    "evals/x/prompt.md": prompt,
+    "evals/x/graders/g.md": grader('"skill":"a:x"'),
+  });
+  assert.match(runOne("a", files("go\n")).errors.join("\n"), /set plugins: \["\.\.\/\.\."\]/);
+  assert.match(runOne("a", files(CASE, ["core"])).errors.join("\n"), /add "\.\.\/\.\.\/\.\.\/core" to plugins/);
+  assert.deepEqual(runOne("a", files('---\nplugins: ["../..", "../../../core"]\n---\n\ngo\n', ["core"])).errors, []);
 });

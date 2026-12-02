@@ -151,6 +151,8 @@ function validateEntry(root, entry, where, ctx) {
 
   validateHooks(dir, rel, err, warn);
   validateSkills(dir, rel, err);
+  const dependsOnCore = (manifest.dependencies ?? []).some((d) => (typeof d === "string" ? d.split("@")[0] : d?.name) === "core");
+  validateEvals(dir, rel, name, manifest.version, dependsOnCore, err);
   validateAgents(dir, rel, err);
   validateStackContract(dir, rel, name, manifest.version, err);
   validateCloudContract(dir, rel, name, manifest.version, err);
@@ -404,6 +406,60 @@ function validateSkills(dir, rel, err) {
     else if (fm.description.length > MAX_SKILL_DESCRIPTION)
       err(where, `description exceeds ${MAX_SKILL_DESCRIPTION} characters`);
     yamlScalarRisk(fm, where, err);
+  }
+}
+
+/** Skill names that a grader in evals/<case>/graders/ proves were invoked (tool_used on Skill, not a "never" check). */
+export function evaluatedSkills(dir, plugin) {
+  const evalsDir = join(dir, "evals");
+  const found = new Set();
+  if (!existsSync(evalsDir)) return found;
+  const skillsDir = join(dir, "skills");
+  const skills = existsSync(skillsDir) ? readdirSync(skillsDir) : [];
+  for (const c of readdirSync(evalsDir)) {
+    const graders = join(evalsDir, c, "graders");
+    if (c === "results" || !existsSync(graders) || !existsSync(join(evalsDir, c, "prompt.md"))) continue;
+    for (const g of readdirSync(graders).filter((f) => f.endsWith(".md"))) {
+      const fm = frontmatter(readFileSync(join(graders, g), "utf8")) ?? {};
+      if (fm.type !== "tool_used" || fm.tool !== "Skill" || !fm.input_match || fm.max === "0") continue;
+      let re;
+      try {
+        re = new RegExp(fm.input_match); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- the pattern comes from this repo's own eval files, matched against a short fixed string
+      } catch {
+        continue;
+      }
+      for (const s of skills) if (re.test(JSON.stringify({ skill: `${plugin}:${s}` }))) found.add(s);
+    }
+  }
+  return found;
+}
+
+// ADR-0015 (PLAN §5): no model-invocable skill ships without an eval case that proves it triggers.
+// Running the cases costs model calls (scripts/evals.mjs); this structural check is free and runs in CI.
+// Skeleton plugins (0.0.x) are exempt until their first release.
+function validateEvals(dir, rel, name, version, dependsOnCore, err) {
+  if (typeof name !== "string" || String(version).startsWith("0.0.")) return;
+  // An eval session loads only the plugins a case lists, and a plugin whose dependency is missing does not load
+  // at all: every case of a plugin that depends on core must load core too, or its skills silently never run.
+  const evalsDir = join(dir, "evals");
+  if (existsSync(evalsDir)) {
+    for (const c of readdirSync(evalsDir)) {
+      const prompt = join(evalsDir, c, "prompt.md");
+      if (!existsSync(prompt)) continue;
+      const listed = (frontmatter(readFileSync(prompt, "utf8")) ?? {}).plugins ?? "";
+      if (!listed.includes('"../.."')) err(`${rel}/evals/${c}/prompt.md`, 'set plugins: ["../.."] so the case loads this plugin when scripts/evals.mjs runs it from plugins/ (ADR-0015)');
+      if (dependsOnCore && !listed.includes('"../../../core"')) err(`${rel}/evals/${c}/prompt.md`, 'add "../../../core" to plugins: this plugin depends on core and does not load without it (ADR-0015)');
+    }
+  }
+  const skillsDir = join(dir, "skills");
+  if (!existsSync(skillsDir)) return;
+  const covered = evaluatedSkills(dir, name);
+  for (const skill of readdirSync(skillsDir)) {
+    const file = join(skillsDir, skill, "SKILL.md");
+    if (!existsSync(file)) continue;
+    const fm = frontmatter(readFileSync(file, "utf8")) ?? {};
+    if (fm["disable-model-invocation"] === "true") continue;
+    if (!covered.has(skill)) err(`${rel}/skills/${skill}`, `model-invocable skill has no eval case: add evals/<case>/ with a tool_used grader on Skill matching "${name}:${skill}" (ADR-0015)`);
   }
 }
 
