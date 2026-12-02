@@ -389,6 +389,10 @@ A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events 
 
 Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs (ADR-0016). Next candidate: `context: fork` for heavy skills, once it can be tried in a live session.
 
+### 8.6 Planned: growth plugin (2026-12-02)
+
+A new `growth` plugin for search, AI search, app stores and launch, in two PRs after the mobile, game, backend and product plan: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (proposed).
+
 ---
 
 ## 9. Açık sorular (Faz 0 öncesi)
