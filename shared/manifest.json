@@ -65,7 +65,8 @@
     "evals/scaffold-service.sh": [
       "plugins/core/evals/plan-trigger/scaffold.sh",
       "plugins/governance/evals/access-matrix-trigger/scaffold.sh",
-      "plugins/data-sql/evals/db-explore-trigger/scaffold.sh"
+      "plugins/data-sql/evals/db-explore-trigger/scaffold.sh",
+      "plugins/work-github/evals/spec-trigger/scaffold.sh"
     ],
     "evals/scaffold-expo-app.sh": [
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
@@ -73,7 +74,8 @@
       "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh",
       "plugins/growth/evals/launch-trigger/scaffold.sh",
       "plugins/growth/evals/store-listing-trigger/scaffold.sh",
-      "plugins/growth/evals/growth-loop-trigger/scaffold.sh"
+      "plugins/growth/evals/growth-loop-trigger/scaffold.sh",
+      "plugins/governance/evals/tracking-plan-trigger/scaffold.sh"
     ],
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",

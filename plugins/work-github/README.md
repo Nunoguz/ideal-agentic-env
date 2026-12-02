@@ -27,15 +27,34 @@ Then run `/work-github:setup` in the project. It:
 
 On Team and Enterprise plans, Anthropic's managed Code Review is an alternative that needs no workflow file.
 
+### Optional: routines
+
+`/work-github:setup --routines` writes `docs/routines/`: self-contained prompts for scheduled reports
+([ADR-0020](../../docs/adr/0020-product-skills-spec-tracking-plan-routines.md)).
+
+| Routine | Schedule | Output |
+| --- | --- | --- |
+| Weekly backlog digest | Mondays | one `[backlog-digest]` issue: counts, ready, blocked, oldest, incomplete, likely duplicates |
+| Release notes draft | before a release | one `[release-notes]` issue with user-facing notes since the last tag |
+| Stale sweep | monthly | one `[stale-sweep]` issue: TODOs and feature flags untouched for 90 days |
+
+- A routine only reads and opens or comments on one issue. It never edits code, pushes, labels or closes anything.
+- You create the schedule: `/schedule` (cloud, shortest interval one hour) or a desktop scheduled task. The prompt lives
+  in your claude.ai account; the files here are its source.
+- Cloud runs do not install the project's plugins, so the prompts work without them, and they use `gh api` (REST)
+  because the cloud GitHub proxy blocks GraphQL (`gh issue` and `gh pr` fail there).
+- Desktop runs need the listed `permissions.allow` entries in `.claude/settings.json`, added in a reviewed pull request.
+
 ## Flow
 
 ```
-write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (a person merges)
+spec → write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (a person merges)
 ```
 
 | Skill | When |
 | --- | --- |
 | `/work-github:setup` | When setting up the project (invoked by hand only) |
+| `spec` | "Write a spec for offline mode", "bu özellik için PRD yaz", "break this idea into issues": `docs/specs/<slug>.md` (problem, users, outcome and its measure, scope, risks, open questions), then work items after your yes |
 | `write-issue` | "Make this an issue", "record this bug", "add it to the backlog" |
 | `take-issue` | "Take #42", "work on PBI-0007", "pick up the next ready item" |
 | `pr` | "Open the PR", "push and create a pull request" |

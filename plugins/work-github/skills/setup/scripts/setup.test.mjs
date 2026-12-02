@@ -62,3 +62,20 @@ test("CLI dry run writes nothing", () => {
   assert.equal(JSON.parse(r.stdout).source, "pbi");
   assert.ok(!existsSync(join(root, "docs")));
 });
+
+test("--routines adds the read-only routine prompts; without it nothing is written", () => {
+  const plain = dir();
+  assert.ok(!buildPlan(plain, { source: "github" }).actions.some((a) => a.rel.startsWith("docs/routines/")));
+  const root = dir();
+  const plan = buildPlan(root, { source: "github", routines: true });
+  const rels = plan.actions.filter((a) => a.rel.startsWith("docs/routines/")).map((a) => a.rel).sort();
+  assert.deepEqual(rels, ["docs/routines/README.md", "docs/routines/release-notes-draft.md", "docs/routines/stale-sweep.md", "docs/routines/weekly-backlog-digest.md"]);
+  for (const a of plan.actions.filter((x) => x.rel.startsWith("docs/routines/") && x.rel !== "docs/routines/README.md")) {
+    assert.match(a.content, /## Prompt/, a.rel);
+    assert.match(a.content, /gh api repos\/\{owner\}\/\{repo\}\/issues /, `${a.rel} opens issues through the REST API, which works in cloud runs`);
+    assert.doesNotMatch(a.content, /gh issue |gh pr /, `${a.rel} avoids GraphQL commands, which the cloud proxy blocks`);
+    assert.match(a.content, /\*\*Permissions \(desktop runs\):\*\*/, a.rel);
+  }
+  apply(root, plan.actions);
+  assert.ok(buildPlan(root, { source: "github", routines: true }).actions.filter((a) => a.rel.startsWith("docs/routines/")).every((a) => a.action === "skip"), "existing routine files are never overwritten");
+});

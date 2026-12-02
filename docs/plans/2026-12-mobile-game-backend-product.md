@@ -41,10 +41,10 @@ Teams that build with this marketplace and asked for more support. Their project
 | Fact | Source |
 | --- | --- |
 | Latest Claude Code is 2.1.334. Plugins currently require `>=2.1.323`; CI pins 2.1.326. | code.claude.com/docs/en/changelog |
-| `optionalDependencies` in `plugin.json` exists since 2.1.331. | changelog |
+| `optionalDependencies` in `plugin.json` exists since 2.1.331. **Not confirmed on 2026-12-02:** the plugin dependency docs name only `dependencies` (strings or `{ name, version, marketplace }`); a 2.1.333 fix mentions "optional dependencies" without a key. Read the raw changelog before PR 5. | changelog |
 | `PreSkillShellCommand` hook event exists since 2.1.332. It can refuse a skill's or command's inline shell commands as the skill loads. | changelog |
 | Skills from MCP servers are beta (2.1.332). Not used by this plan. | changelog |
-| Cloud scheduled tasks run one-time or on cron (2.1.334). Recurring tasks and `/loop` last up to 30 days (2.1.330). Scheduled tasks ask before running a skill that declares `allowed-tools` or hooks, unless `Skill(name)` is in `permissions.allow` (2.1.325). | changelog |
+| Cloud scheduled tasks run one-time or on cron (2.1.334). Recurring tasks and `/loop` last up to 30 days (2.1.330). Scheduled tasks ask before running a skill that declares `allowed-tools` or hooks, unless `Skill(name)` is in `permissions.allow` (2.1.325). **Re-checked 2026-12-02:** cloud tasks have a one-hour minimum interval, store the prompt in the claude.ai account (not the repository), start in auto mode, do not install the repository's plugins, and cannot use `gh issue`/`gh pr` (GraphQL is blocked; `gh api` works). The 30-day expiry applies to `/loop` and session tasks. | changelog; code.claude.com/docs/en/routines, cloud-environments |
 | Expo ships an official Claude Code plugin (Expo skills plus a remote Expo MCP server). The MCP part needs a paid EAS plan and SDK 54+ for local capabilities. | docs.expo.dev/agents/claude, docs.expo.dev/eas/ai/mcp |
 | Maestro's CLI ships an MCP server (`maestro mcp`). Flows are YAML under `.maestro/`, run deterministically in CI. Needs Java 17+. Expo recommends Maestro for E2E. | docs.maestro.dev/get-started/maestro-mcp |
 | Neon and Supabase both recommend read-only database access for agents (read-only role or mode) plus branches. Branching does not replace read-only. | neon.com/docs/ai/mcp |
@@ -193,7 +193,7 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 
 - [x] PR 1: stack-mobile 1.0 (or 0.2.0 if not trialled on a real app). Shipped as 0.2.0 in #7; 1.0 waits for a real-app trial of `e2e-flow` and `release`.
 - [x] PR 2: turn-based games. Shipped in #8 (stack-mobile 0.3.0, stack-node 1.1.0, design 1.0.2). The owner chose server-authoritative multiplayer from day one (§11 question 3, ADR-0018).
-- [ ] PR 3: backend and database safety
+- [x] PR 3: backend and database safety. Shipped in #14 (core 1.4.0, data-sql 1.1.0, stack-node 1.3.0). The owner chose `ask` plus a typed confirmation phrase for production targets (§11 question 4, ADR-0019).
 - [ ] PR 4: product owners
 - [ ] PR 5: platform floor 2.1.332
 

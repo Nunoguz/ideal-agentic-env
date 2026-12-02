@@ -52,6 +52,17 @@ When it changed files, one person commits them in a pull request; everyone else 
 
 Stable plugins never break a project in a minor or patch update. A breaking change comes only in a major version, with a migration note that `/core:update` shows you.
 
+## For product owners
+
+- **From an idea to issues:** ask Claude to "write a spec for offline mode" (or "bu özellik için PRD yaz"). The
+  `spec` skill writes `docs/specs/<slug>.md` with the problem, the users, the outcome and how it is measured, and the
+  open questions, then breaks it into issues after you agree.
+- **What to measure:** "what events should we track" runs governance's `tracking-plan` skill. It writes
+  `docs/analytics/tracking-plan.md` and keeps personal data out of analytics by default.
+- **Reports without asking:** `/work-github:setup --routines` writes prompts for a weekly backlog digest, a release
+  notes draft and a monthly stale sweep. Create each with `/schedule` (or a desktop scheduled task); a routine only
+  reads and opens or updates one issue. See the [work-github README](../plugins/work-github/README.md).
+
 ## Being found
 
 A website that works can still be invisible. The experimental `growth` plugin makes search part of the build: tick it

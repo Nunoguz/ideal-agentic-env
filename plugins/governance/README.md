@@ -1,104 +1,128 @@
 # governance
 
-> **Durum:** Stabil, 1.0.0. Her projede zorunlu.
+> **Status:** Stable, 1.1.0. Required in every project.
 
-Uyumun mühendislik tarafını ve kanıtını üretir: KVKK/GDPR, SOC 2 ve ISO 27001. Uyumu kendisi **sağlamaz**. Sertifikasyon, hukuki sebep seçimi ve risk kabulü insanın (DPO, denetçi, yönetim) kararıdır. Plugin bu kararlar için gerçekleri ve kanıtı hazırlar.
+Produces the engineering side of compliance and its evidence: KVKK/GDPR, SOC 2 and ISO 27001. It does **not** make a
+project compliant on its own. Certification, the choice of a legal basis and risk acceptance are human decisions (the
+DPO, the auditor, management). The plugin prepares the facts and the evidence for those decisions.
 
-## Kurulum
+## Installation
 
 ```bash
 claude plugin install governance@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/core:init`'ten sonra `/governance:setup` çalıştır.
+Then run `/governance:setup` in the project, after `/core:init`.
 
-## Katmanlar
+## Layers
 
-| Katman | Ne yapar |
+| Layer | What it does |
 | --- | --- |
-| **Tavsiye** (skill'ler) | Kayıtları tutar ve kodun bu kayıtlara uymasını sağlar. |
-| **Kural** (hook) | `inventory-check`: şema dosyasına (migration, model, entity, şema) kişisel veri gibi görünen bir alan yazılınca Claude'a envanteri hatırlatır. Fail-open çalışır, engellemez. |
-| **Yasa** (CI) | `security`, `compliance` ve `change-audit` workflow'ları. İnsan için de geçerlidir. |
+| **Advice** (skills) | Keeps the records and makes the code follow them. |
+| **Rule** (hook) | `inventory-check`: when a field that looks like personal data is written to a schema file (migration, model, entity, schema), it reminds Claude of the inventory. It fails open and does not block. |
+| **Law** (CI) | The `security`, `compliance` and `change-audit` workflows. They apply to people too. |
 
-## CI (Yasa katmanı)
+## CI (law layer)
 
-`/governance:setup` üç workflow ve bunların script'lerini kurar. Hepsi tek ubuntu job'ıyla çalışır ve GitHub Advanced Security gerektirmez. Bu yüzden Free planda private repoda da çalışırlar.
+`/governance:setup` installs three workflows and their scripts. Each runs as one ubuntu job and needs no GitHub
+Advanced Security, so they also work in a private repository on the Free plan.
 
-- **`security`:** gitleaks, Semgrep CE, bağımlılık kapısı (OSV-Scanner) ve Syft (SBOM).
-  - PR'da secret ve SAST taramasında yalnız yeni bulgular kırmızıya çevirir.
-  - PR `security.yml`'i ya da istisna dosyalarını (`.gitleaks.toml`, `.gitleaksignore`, `.semgrepignore`, `osv-scanner.toml`) değiştiriyorsa bütün repo ve geçmişi taranır. Böylece governance'ı kuran PR, eski bulguları merge'den önce gösterir.
-  - `main`'de ve haftalık zamanlanmış çalışmada bütün repo taranır.
-- **Bağımlılık kapısı** (`.github/scripts/dependency-gate.mjs`, [ADR-0009](../../docs/adr/0009-bagimlilik-kapisi-onem-politikasi.md)): Politika projenin `.claude/ideal-agentic-env.json` dosyasında, `governance` altında durur.
-  - **Kırmızı:** CVSS 7.0 ve üstü (`vulnerabilities.blockAtOrAbove`), kötü niyetli paket (`MAL-*`), önemi yayımlanmamış bulgu ve allowlist dışı lisans (`licenses.allow`).
-  - **Yalnız rapor:** daha düşük önemdeki açıklar. Job özetinde listelenir; haftalık çalışma bunlar için tek bir `[vulnerability-report]` issue'sunu açık tutar ve hepsi kapanınca issue'yu kapatır.
-  - **Birinci taraf paketler** (npm workspace üyeleri, Maven build'in kendi modülleri) lisans kontrolünden kendiliğinden çıkar. İstisna dosyasına girmeleri gerekmez.
-  - **Maven:** lockfile olmadığı ve OSV-Scanner parent pom/BOM'un yönettiği sürümleri çözemediği için kapı, Maven'a çözülmüş ağacı CycloneDX SBOM olarak ürettirir ve onu tarar. Compile ve runtime kapsamı taranır, test kapsamı taranmaz. Bunun için runner'da Java gerekir; GitHub'ın `ubuntu-latest` imajında hazır gelir. Ağaç çözülemezse kapı kırmızıdır. Lisanslar paketlerin kendi pom'larından okunur. Bir pom birden çok lisans listeliyorsa bunlar seçim sayılır, biri allowlist'teyse yeter (repo sahibinin kararı, 2026-11-24).
-  - Rapor kaç paketi hangi kaynaktan taradığını yazar. Hiçbir şey görmeyen bir tarama böylece fark edilir.
-- **`compliance`:** Şema dosyalarına kişisel veri gibi görünen alan ekleyen bir PR'ı kırmızıya çevirir. Bunu önlemenin iki yolu var:
-  - `docs/compliance/data-inventory.md` güncellenir.
-  - PR açıklamasında envanter checkbox'ı işaretlenir ya da `Inventory: not needed — <gerekçe>` satırı yazılır. Bu bir insan beyanıdır ve kayıtta kalır.
+- **`security`:** gitleaks, Semgrep CE, the dependency gate (OSV-Scanner) and Syft (SBOM).
+  - On a pull request, only new secret and SAST findings fail.
+  - When a pull request changes `security.yml` or an exception file (`.gitleaks.toml`, `.gitleaksignore`,
+    `.semgrepignore`, `osv-scanner.toml`), the whole repository and its history are scanned. The pull request that
+    installs governance therefore shows old findings before it merges.
+  - On `main` and in the weekly scheduled run, the whole repository is scanned.
+- **Dependency gate** (`.github/scripts/dependency-gate.mjs`,
+  [ADR-0009](../../docs/adr/0009-bagimlilik-kapisi-onem-politikasi.md)): the policy lives in the project's
+  `.claude/ideal-agentic-env.json`, under `governance`.
+  - **Fails:** CVSS 7.0 or higher (`vulnerabilities.blockAtOrAbove`), a malicious package (`MAL-*`), a finding without a
+    published severity, and a licence outside the allowlist (`licenses.allow`).
+  - **Report only:** lower-severity vulnerabilities. They are listed in the job summary; the weekly run keeps one
+    `[vulnerability-report]` issue open for them and closes it when all are fixed.
+  - **First-party packages** (npm workspace members, the Maven build's own modules) are left out of the licence check
+    automatically. They need no exception.
+  - **Maven:** there is no lockfile, and OSV-Scanner cannot resolve versions managed by a parent pom or BOM, so the gate
+    has Maven produce the resolved tree as a CycloneDX SBOM and scans that. Compile and runtime scopes are scanned, test
+    scope is not. This needs Java on the runner; GitHub's `ubuntu-latest` image has it. If the tree cannot be resolved,
+    the gate fails. Licences are read from the packages' own poms. When a pom lists several licences, they count as a
+    choice, and one on the allowlist is enough (the repository owner's decision, 2026-11-24).
+  - The report says how many packages it scanned from which source, so a scan that saw nothing stands out.
+- **`compliance`:** fails a pull request that adds a field that looks like personal data to a schema file. Two ways to
+  pass:
+  - update `docs/compliance/data-inventory.md`;
+  - tick the inventory checkbox in the pull request description, or write `Inventory: not needed — <reason>`. That is a
+    human statement and stays on record.
 
-  Her PR için job özetine bir **compliance raporu** yazılır.
-- **`change-audit`:** `main`'e gelen her push'tan sonra çalışır. Her commit'in yeşil kontrollü, merge edilmiş bir PR'dan geldiğini doğrular. Gelmediyse job kırmızıya döner ve `[change-control]` issue'su açılır. Branch protection olmayan planda değişiklik yönetiminin ana kontrolü budur ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)).
+  A **compliance report** goes into the job summary of every pull request.
+- **`change-audit`:** runs after every push to `main`. It checks that every commit came from a merged pull request with
+  green checks. If not, the job fails and a `[change-control]` issue is opened. Where the plan has no branch
+  protection, this is the main change-management control ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)).
 
-### Tarayıcıları güncellemek
+### Updating the scanners
 
-Sürümler ve sha256 değerleri `security.yml`'deki `env:` bloğundadır ([ADR-0004](../../docs/adr/0004-ci-guvenlik-araclari.md)):
+Versions and sha256 values are in the `env:` block of `security.yml`
+([ADR-0004](../../docs/adr/0004-ci-guvenlik-araclari.md)):
 
-1. En az 14 gün önce yayınlanmış bir sürüm seç.
-2. Resmî release'in checksum dosyasından `linux` asset'inin sha256 değerini al.
-3. Değerleri güncelle ve bir PR aç.
+1. Pick a version released at least 14 days ago.
+2. Take the sha256 of the `linux` asset from the official release's checksum file.
+3. Update the values and open a pull request.
 
-### Kurulu bir projeyi güncellemek
+### Updating an installed project
 
-`setup`'ın kurduğu CI script'leri ve workflow'lar **yönetilen dosyadır** ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)): ilk satırlarında `Managed by governance <sürüm>` işareti ve içeriğin hash'i vardır. Plugin'i yükselttikten sonra:
+The CI scripts and workflows that `setup` installs are **managed files**
+([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)): their first lines carry a
+`Managed by governance <version>` marker and a hash of the content. After upgrading the plugin:
 
-1. `/governance:setup --refresh` çalıştır. Dry run, elle değiştirilmemiş dosyalar için `update` gösterir.
-2. Elle değiştirilmiş ya da işaretsiz (0.1.x'ten kalma) bir dosya `skip` olur. Farkı `--print <yol>` ile gör. Değiştirmeyi kabul edersen `--adopt <yol>` ile yeniden çalıştır.
-3. Değişikliği bir PR ile gönder.
+1. Run `/governance:setup --refresh`. The dry run shows `update` for files nobody edited.
+2. A file edited by hand, or one without a marker (left from 0.1.x), shows as `skip`. See the difference with
+   `--print <path>`. If you accept the change, re-run with `--adopt <path>`.
+3. Send the change in a pull request.
 
-Kayıtlar (`docs/`) ve `dependabot.yml` projenin dosyasıdır. `setup` onların üzerine hiç yazmaz.
+The records (`docs/`) and `dependabot.yml` belong to the project. `setup` never overwrites them.
 
-### İstisnalar
+### Exceptions
 
-Her istisna gerekçeli bir PR ile eklenir. Kontrol asla kapatılmaz.
+Every exception is added in a pull request with a reason. A check is never switched off.
 
-| Tarayıcı | İstisna nasıl eklenir |
+| Scanner | How to add an exception |
 | --- | --- |
-| gitleaks | Önce secret döndürülür, sonra bulgunun fingerprint'i `.gitleaksignore`'a eklenir. |
-| Semgrep | Satıra `// nosemgrep: <rule-id> <gerekçe>` yazılır. |
-| OSV-Scanner | `osv-scanner.toml` içinde `[[IgnoredVulns]]` (`ignoreUntil` ile) ya da `[[PackageOverrides]]` (`effectiveUntil` ile) kullanılır, `reason` zorunlu. Yalnız kırmızı bulgular için gerekir; rapora düşen açıklar istisna istemez. |
+| gitleaks | Rotate the secret first, then add the finding's fingerprint to `.gitleaksignore`. |
+| Semgrep | Write `// nosemgrep: <rule-id> <reason>` on the line. |
+| OSV-Scanner | Use `[[IgnoredVulns]]` (with `ignoreUntil`) or `[[PackageOverrides]]` (with `effectiveUntil`) in `osv-scanner.toml`; `reason` is required. Only failing findings need one; reported vulnerabilities do not. |
 
-İstisna eklemek, allowlist'i ve eşiği değiştirmek repo sahibinin kararıdır. Claude bulguyu ve seçenekleri sunar, sahibin onayı olmadan istisna yazmaz.
+Adding an exception, or changing the allowlist or the threshold, is the repository owner's decision. Claude presents
+the finding and the options and never writes an exception without the owner's approval.
 
-## Skill'ler
+## Skills
 
-| Skill | Ne zaman | Kayıt |
+| Skill | When | Record |
 | --- | --- | --- |
-| `/governance:setup` | Projeye kurarken (yalnız elle çağrılır) | — |
-| `data-inventory` | Kişisel veri, yeni amaç, yeni işleyen ya da yurt dışına aktarım eklendiğinde | `docs/compliance/data-inventory.md` |
-| `retention-and-erasure` | Saklama süresi, silme, imha ve "verimi silin" talepleri için | `docs/compliance/retention-policy.md` |
-| `access-matrix` | Yeni rol, yetki, endpoint ya da admin yeteneği eklendiğinde; üç aylık erişim gözden geçirmesinde | `docs/compliance/access-matrix.md` |
-| `audit-logging` | Hassas bir aksiyon eklendiğinde (giriş, yetki değişikliği, dışa aktarım, admin işlemi) | `docs/security/audit-logging.md` |
-| `threat-model` | Bir güven sınırı (trust boundary) değiştiğinde | `docs/security/threat-model.md` |
-| `dpia` | Yüksek riskli işleme olduğunda (özel nitelikli veri, profilleme, izleme, yapay zekâ) | `docs/compliance/dpia/` |
-| `incident-response` | Olay ya da veri ihlali anında (72 saat), olay sonrası değerlendirmede ve tatbikatta | `docs/security/incident-response.md` |
-| `control-map` | Bir kontrol eklendiğinde ya da zayıfladığında; denetim öncesi kanıt toplarken | `docs/compliance/control-map.md` |
+| `/governance:setup` | When installing in a project (user-only) | — |
+| `data-inventory` | Personal data, a new purpose, a new processor or a transfer abroad is added | `docs/compliance/data-inventory.md` |
+| `tracking-plan` | Analytics events are planned or added: `object_action` names, typed properties, no personal data by default, consent where required, personal properties into the inventory | `docs/analytics/tracking-plan.md` |
+| `retention-and-erasure` | Retention periods, deletion, destruction and "delete my data" requests | `docs/compliance/retention-policy.md` |
+| `access-matrix` | A new role, permission, endpoint or admin capability; the quarterly access review | `docs/compliance/access-matrix.md` |
+| `audit-logging` | A sensitive action is added (sign-in, permission change, export, admin operation) | `docs/security/audit-logging.md` |
+| `threat-model` | A trust boundary changes | `docs/security/threat-model.md` |
+| `dpia` | High-risk processing (special categories, profiling, monitoring, AI) | `docs/compliance/dpia/` |
+| `incident-response` | During an incident or a data breach (72 hours), in the post-incident review and in drills | `docs/security/incident-response.md` |
+| `control-map` | A control is added or weakened; collecting evidence before an audit | `docs/compliance/control-map.md` |
 
 ## Agent
 
-**`compliance-auditor`** salt okunurdur. Bir diff'i bütün kayıtlara karşı denetler ve şunları döndürür:
+**`compliance-auditor`** is read-only. It checks a diff against all the records and returns:
 
-- bulgu tablosu,
-- PR'ın kanıt ürettiği kontroller,
-- insanın vermesi gereken kararlar,
-- PR'a konacak tek paragraflık özet.
+- a table of findings,
+- the controls the pull request produces evidence for,
+- the decisions a person has to make,
+- a one-paragraph summary for the pull request.
 
-`core`'un `pre-pr` skill'i bu agent'ı otomatik çağırır.
+`core`'s `pre-pr` skill calls this agent automatically.
 
-## Proje ayarı
+## Project settings
 
-İsteğe bağlı. `.claude/ideal-agentic-env.json` içinde:
+Optional. In `.claude/ideal-agentic-env.json`:
 
 ```json
 {
@@ -110,4 +134,4 @@ Her istisna gerekçeli bir PR ile eklenir. Kontrol asla kapatılmaz.
 }
 ```
 
-Hook ve CI kapısı bu ayarı aynı şekilde okur.
+The hook and the CI gate read these settings the same way.
