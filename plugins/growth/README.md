@@ -10,6 +10,16 @@ first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plu
 It covers websites (search and AI search), app stores, deep links, launches, activation, retention and monetization
 with experiments, and read-only routines that report on all of it.
 
+## Installation
+
+Tick `growth` in `/core:plugins`, or install it by hand after `/core:init`:
+
+```bash
+claude plugin install growth@ideal-agentic-env --scope project
+```
+
+Then run `/growth:setup` in Claude Code.
+
 ## What it does
 
 - **`/growth:setup`** (user-only): installs the rules, scripts and settings below for what it detects. Websites (any web
