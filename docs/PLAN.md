@@ -391,7 +391,7 @@ Not adopted: a shared sandbox profile. The native `/sandbox` command is document
 
 ### 8.6 Planned: growth plugin (2026-12-02)
 
-A new `growth` plugin for search, AI search, app stores and launch, in two PRs after the mobile, game, backend and product plan: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (proposed).
+A new `growth` plugin for search, AI search, app stores, launch, activation, monetization and experiments, in four PRs after the mobile, game, backend and product plan: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (proposed).
 
 ---
 
