@@ -30,5 +30,14 @@ Uncited percentages ("+40% ratings", "+300% traffic") are never repeated in docs
 
 ## Practitioners worth reading (still graded per claim)
 
-Search, store and growth practitioners who publish methods and data; game marketing surveys such as Chris Zukowski's
-(howtomarketagame.com). Read the original before quoting; a summary of a summary is not a source.
+Read the original before quoting; a summary of a summary is not a source. Their case studies are hypotheses to test in
+your own product, not recipes.
+
+- **Growth models and loops:** Reforge; Lenny Rachitsky (Lenny's Newsletter and podcast); Elena Verna (product-led
+  growth); Andrew Chen (network effects); Sean Ellis and Brian Balfour (growth foundations and loops).
+- **Product flows:** Growth.design case studies.
+- **Subscriptions:** RevenueCat's documentation and Sub Club (benchmarks are averages across very different apps).
+- **Early-stage practice:** the Y Combinator Startup Library (user interviews, product-market fit, founder-led sales),
+  Indie Hackers and Hacker News teardowns (anecdotal).
+- **Games:** Chris Zukowski's surveys (howtomarketagame.com; self-reported data).
+- **Research:** the GEO paper (KDD 2024) and later studies, read as hypotheses about presentation, not as tactics.
