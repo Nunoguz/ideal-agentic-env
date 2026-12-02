@@ -61,12 +61,17 @@ completely and keeping them correct, which this marketplace already does with ru
 
 - Projects that install `growth` get CI failures for indexing, listing, deep link and experiment mistakes they could
   previously ship.
-- Expo projects that want Play metadata as code need Ruby for `fastlane` (open question 3 in the plan).
+- Expo projects that want Play metadata as code need Ruby for `fastlane`; the owner accepted this, and setup prints a
+  hint when it is missing.
+- The rule against review gating also goes into `stack-mobile`, so every mobile project gets it.
+- Search Console data comes from the user's CSV exports only; the plugin never handles Search Console credentials.
 - The plugin cannot verify rankings, citations, featuring or revenue effects. Its README says so, and no skill promises
   outcomes or repeats uncited percentages.
 - Store, search and consumer-law facts go stale. The plan requires re-checking its §3 before each PR; the references
   carry dates.
-- Six model-invocable skills are close to the always-on budget; the plan names the merges to make if they do not fit.
+- Six model-invocable skills are close to the always-on budget. If they do not fit, `experiment` merges into
+  `growth-loop`; the limit is not raised.
+- Training crawlers have no default: the owner of each project decides once, and `seo-check` warns until they do.
 
 ## Considered and not done
 
