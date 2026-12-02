@@ -13,7 +13,7 @@
 //   node .github/scripts/seo-check.mjs --url http://localhost:3000 [--serve "npm run start"] [--max-pages 500]
 //   flags: --base-url <production origin>  --preview (a staging or preview build: noindex is expected)
 //          --threshold <0..1> (near-duplicate similarity)  --config <file>
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -556,7 +556,8 @@ export async function run(argv, cwd = process.cwd()) {
   } finally {
     if (server) {
       try {
-        if (process.platform === "win32") server.kill();
+        // The command runs in a shell; stop the whole tree, not only the shell.
+        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
         else process.kill(-server.pid, "SIGTERM");
       } catch {
         /* already gone */
