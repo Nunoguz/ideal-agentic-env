@@ -35,7 +35,7 @@ const dl = await load(".github/scripts/deeplink-check.mjs");
 // ---------- setup contract ----------
 
 test("an Expo app gets the store profile: rule, store scripts only, store settings, publish guards, store-lint step", () => {
-  assert.deepEqual(expoPlan.profiles, ["store"]);
+  assert.deepEqual(expoPlan.profiles, ["store", "ux"]);
   const rels = expoPlan.actions.map((a) => a.rel);
   assert.ok(rels.includes(".claude/rules/growth/store-listing.md"));
   assert.ok(rels.includes(".github/scripts/store-lint.mjs") && rels.includes(".github/scripts/deeplink-check.mjs"));
@@ -50,7 +50,7 @@ test("an Expo app gets the store profile: rule, store scripts only, store settin
 
 test("a website gets no store scripts; a store-lint step needs store metadata; a fastlane project gets no hint", () => {
   const site = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": { dependencies: { next: "16.0.0" } } }));
-  assert.deepEqual(site.profiles, ["site"]);
+  assert.deepEqual(site.profiles, ["site", "ux"]);
   assert.ok(!site.actions.some((a) => a.rel === ".github/scripts/store-lint.mjs"));
   assert.ok(!site.notes.some((n) => n.includes("deeplinks:check")));
   const bare = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": EXPO, "fastlane/Fastfile": "lane :x do\nend\n" }));

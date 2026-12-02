@@ -4,51 +4,184 @@
     "npm": {
       "scope": "repo",
       "companion": true,
-      "detect": { "files": ["package.json"] },
-      "paths": ["**/package.json", "**/.npmrc"],
-      "rules": ["npm-dependencies.md"]
+      "detect": {
+        "files": [
+          "package.json"
+        ]
+      },
+      "paths": [
+        "**/package.json",
+        "**/.npmrc"
+      ],
+      "rules": [
+        "npm-dependencies.md"
+      ]
     },
     "node": {
       "detect": [
-        { "dependencies": ["fastify", "@nestjs/core", "express", "koa", "hono", "@hapi/hapi"] },
-        { "notDependencies": ["react", "react-dom", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "@angular/core", "vite", "solid-js", "react-native", "expo"] }
+        {
+          "dependencies": [
+            "fastify",
+            "@nestjs/core",
+            "express",
+            "koa",
+            "hono",
+            "@hapi/hapi"
+          ]
+        },
+        {
+          "notDependencies": [
+            "react",
+            "react-dom",
+            "next",
+            "vue",
+            "nuxt",
+            "svelte",
+            "@sveltejs/kit",
+            "@angular/core",
+            "vite",
+            "solid-js",
+            "react-native",
+            "expo"
+          ]
+        }
       ],
-      "paths": ["**/*.{ts,mts,cts,js,mjs,cjs}"],
-      "rules": ["node.md"]
+      "paths": [
+        "**/*.{ts,mts,cts,js,mjs,cjs}"
+      ],
+      "rules": [
+        "node.md"
+      ]
     },
     "fastify": {
-      "detect": { "dependencies": ["fastify"] },
-      "paths": ["**/*.{ts,mts,js,mjs}"],
-      "rules": ["fastify.md"]
+      "detect": {
+        "dependencies": [
+          "fastify"
+        ]
+      },
+      "paths": [
+        "**/*.{ts,mts,js,mjs}"
+      ],
+      "rules": [
+        "fastify.md"
+      ]
     },
     "nest": {
-      "detect": { "dependencies": ["@nestjs/core"] },
-      "paths": ["**/*.ts"],
-      "rules": ["nest.md"]
+      "detect": {
+        "dependencies": [
+          "@nestjs/core"
+        ]
+      },
+      "paths": [
+        "**/*.ts"
+      ],
+      "rules": [
+        "nest.md"
+      ]
     },
     "game-server": {
       "$comment": "A WebSocket server next to a shared game engine package (ADR-0018).",
-      "detect": { "dependencies": ["ws", "socket.io", "@fastify/websocket", "@nestjs/websockets"], "files": ["**/game-engine/**/*.ts", "**/game/engine/**/*.ts", "**/game/**/engine*.ts"] },
-      "paths": ["**/*.{ts,mts,js,mjs}"],
-      "rules": ["game-server.md"]
+      "detect": {
+        "dependencies": [
+          "ws",
+          "socket.io",
+          "@fastify/websocket",
+          "@nestjs/websockets"
+        ],
+        "files": [
+          "**/game-engine/**/*.ts",
+          "**/game/engine/**/*.ts",
+          "**/game/**/engine*.ts"
+        ]
+      },
+      "paths": [
+        "**/*.{ts,mts,js,mjs}"
+      ],
+      "rules": [
+        "game-server.md"
+      ]
+    },
+    "billing": {
+      "$comment": "Server-side billing: provider SDKs that verify webhooks and manage subscriptions (ADR-0022).",
+      "detect": {
+        "dependencies": [
+          "stripe",
+          "@paddle/paddle-node-sdk",
+          "@lemonsqueezy/lemonsqueezy.js"
+        ],
+        "notDependencies": [
+          "react-native",
+          "expo"
+        ]
+      },
+      "paths": [
+        "**/*.{ts,mts,js,mjs}"
+      ],
+      "rules": [
+        "billing.md"
+      ]
     }
   },
   "format": [
-    { "glob": "**/*.{ts,mts,cts,js,mjs,cjs,json}", "run": "npx --no-install prettier --write --log-level warn {file}", "when": { "dependencies": ["prettier"] } },
-    { "glob": "**/*.{ts,mts,cts,js,mjs,cjs,json}", "run": "npx --no-install biome format --write {file}", "when": { "dependencies": ["@biomejs/biome"] } }
+    {
+      "glob": "**/*.{ts,mts,cts,js,mjs,cjs,json}",
+      "run": "npx --no-install prettier --write --log-level warn {file}",
+      "when": {
+        "dependencies": [
+          "prettier"
+        ]
+      }
+    },
+    {
+      "glob": "**/*.{ts,mts,cts,js,mjs,cjs,json}",
+      "run": "npx --no-install biome format --write {file}",
+      "when": {
+        "dependencies": [
+          "@biomejs/biome"
+        ]
+      }
+    }
   ],
   "formatHint": "add prettier (or @biomejs/biome) as a devDependency and re-run setup",
   "verify": {
     "fast": [
-      { "name": "typecheck", "script": "typecheck", "recommended": "tsc --noEmit for every package" },
-      { "name": "lint", "script": "lint", "recommended": "eslint or biome lint" },
-      { "name": "test:unit", "script": "test:unit" }
+      {
+        "name": "typecheck",
+        "script": "typecheck",
+        "recommended": "tsc --noEmit for every package"
+      },
+      {
+        "name": "lint",
+        "script": "lint",
+        "recommended": "eslint or biome lint"
+      },
+      {
+        "name": "test:unit",
+        "script": "test:unit"
+      }
     ],
     "full": [
-      { "name": "test", "script": "test", "recommended": "every test, including integration tests" },
-      { "name": "build", "script": "build" }
+      {
+        "name": "test",
+        "script": "test",
+        "recommended": "every test, including integration tests"
+      },
+      {
+        "name": "build",
+        "script": "build"
+      }
     ]
   },
-  "dependabot": { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] },
-  "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" }
+  "dependabot": {
+    "ecosystem": "npm",
+    "lockfiles": [
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "yarn.lock"
+    ]
+  },
+  "lsp": {
+    "binary": "typescript-language-server",
+    "install": "npm install -g typescript-language-server typescript"
+  }
 }

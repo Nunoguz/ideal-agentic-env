@@ -1,14 +1,14 @@
 # growth
 
-> **Status:** Experimental, 0.2.0. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.3.0. Becomes stable after a real project has used it through one release (ADR-0012).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
 first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plugin.md) and
 [the growth plan](../../docs/plans/2026-12-growth.md).
 
-This release covers websites (search and AI search), app stores, deep links and launches. Activation, monetization
-and experiments follow in a later release.
+It covers websites (search and AI search), app stores, deep links, launches, and activation, retention and
+monetization with experiments. Read-only routines follow in a later release.
 
 ## What it does
 
@@ -58,6 +58,18 @@ and experiments follow in a later release.
 - **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
   beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
   drafts, and picks channels by fit with their rules. Drafts only.
+- **Law layer: `experiment`** (`.github/scripts/experiment.mjs`, verify step `experiments` in `verify.fast` when
+  `docs/growth/experiments/` exists). `lint` fails on incomplete experiment records, more than one primary metric, and
+  experiments marked decided before their sample or duration was reached without a recorded reason. `size` gives the
+  sample per arm and the days needed; `result` runs a two-proportion z-test with a confidence interval.
+- **`growth-loop`** skill: defines the first value moment and its events, audits the first run with a Maestro or
+  Playwright flow (screens, taps, fields, prompts), diagnoses retention, writes `docs/growth/loops.md` with guardrail
+  metrics, and implements referral (server-side, idempotent rewards), paywall and messaging changes by the rules.
+- **`experiment`** skill: the experiment record, sizing before starting, a stable assignment through the project's flag
+  tool, and a decision only when the stop rule is met.
+- **Rule (path-scoped): `growth-ux.md`**, loaded for UI files: honest onboarding, progress, streaks, notifications,
+  paywalls, cancellation, sharing and invites. These are rules, not CI checks: no static check finds a dark pattern
+  reliably. `stack-node`'s `billing.md` covers the server side of subscriptions.
 - **Rule (path-scoped): `store-listing.md`**, loaded for store metadata, fastlane, app config and screenshot flows.
 - **Rule (path-scoped): `seo.md`**, loaded for pages, layouts, routes, `robots.txt`, sitemap sources and framework
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,

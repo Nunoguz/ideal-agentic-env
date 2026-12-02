@@ -33,7 +33,7 @@ const sc = await import(pathToFileURL(SCRIPT).href);
 // ---------- setup contract ----------
 
 test("growth setup adds the seo rule, the seo verify step, the growth settings and both scripts", () => {
-  assert.deepEqual(plan.profiles, ["site"]);
+  assert.deepEqual(plan.profiles, ["site", "ux"]);
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.deepEqual(cfg.verify.full, [{ name: "seo", run: "npm run seo:check" }]);
   assert.equal(cfg.growth.aiCrawlers.training, "decide");

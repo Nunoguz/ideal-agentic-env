@@ -163,3 +163,16 @@ test("a shared rule another npm plugin already installed is not installed twice"
   assert.equal(a.action, "skip");
   assert.match(a.note, /already installed by stack-web/);
 });
+
+test("billing is detected per package from a server billing SDK; client SDKs and apps are not servers", () => {
+  const api = { "apps/api/package.json": { name: "api", dependencies: { fastify: "5.6.1", stripe: "23.2.0" } } };
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(api));
+  assert.ok(plan.profiles.includes("billing (apps/api)"), plan.profiles.join(", "));
+  const rule = plan.actions.find((a) => a.rel === ".claude/rules/stack-node/billing.md");
+  assert.match(rule.content, /^---\npaths:\n {2}- "apps\/api\/\*\*\/\*\.ts"\n/);
+  assert.match(rule.content, /single source of truth/);
+  const web = monorepo({ "apps/web/package.json": { name: "web", dependencies: { "@revenuecat/purchases-js": "1.79.0", react: "19.2.0" } } });
+  assert.ok(!buildStackPlan(PLUGIN_ROOT, plugin, contract, web).profiles.some((p) => p.startsWith("billing")));
+  const optIn = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(api), { profiles: ["billing"] });
+  assert.match(optIn.profiles.join(", "), /^billing \(apps\/api/, "a RevenueCat backend opts in with --profiles billing");
+});

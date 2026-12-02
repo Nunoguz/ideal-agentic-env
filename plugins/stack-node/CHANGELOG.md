@@ -1,5 +1,9 @@
 # Changelog — stack-node
 
+## 1.2.0
+
+- New rule `billing.md` in a new profile `billing` ([ADR-0022](../../docs/adr/0022-growth-plugin.md)): one entitlement state per user as the single source of truth, webhook signatures verified on the raw body, events processed idempotently and never ordered by arrival (the current state is fetched from the provider), a queue with retries and a dead-letter path, server-side validation of receipts and purchase tokens, prices from configuration, an audit log without card data, refunds that move the entitlement, replay tests. Detected in a package that uses `stripe`, `@paddle/paddle-node-sdk` or `@lemonsqueezy/lemonsqueezy.js` (not in React Native or Expo apps); a RevenueCat backend opts in with `/stack-node:setup --profiles billing`.
+
 ## 1.1.0
 
 - New rule `game-server.md` in a new profile `game-server` ([ADR-0018](../../docs/adr/0018-turn-based-games.md)): the server validates every move with the engine package the client uses, sends each player only their filtered view, takes the player id from the authenticated connection, ignores duplicate sequence numbers and rejects out-of-order ones, runs turn timers and reconnects on the server, rate-limits moves and chat, and keeps an audit log when results are worth something. It is detected in a package that uses `ws`, `socket.io`, `@fastify/websocket` or `@nestjs/websockets` in a repository with a shared game engine; opt in by hand with `/stack-node:setup --profiles game-server`.

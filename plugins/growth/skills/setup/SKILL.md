@@ -2,7 +2,7 @@
 name: setup
 description: Wire the growth plugin into the current project - path-scoped search and store listing rules for the websites and apps it detects, the seo-check, store-lint and deeplink-check verify steps, guards on store publishing commands and the growth settings, including the AI training crawler decision. Add-only. Use only when the user runs /growth:setup or explicitly asks to set up growth, SEO or search checks.
 disable-model-invocation: true
-argument-hint: "[--refresh] [--adopt a,b] [--profiles site,store]"
+argument-hint: "[--refresh] [--adopt a,b] [--profiles site,store,ux]"
 ---
 
 # Set up growth checks
@@ -14,7 +14,7 @@ you own. Run `/core:init` first.
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user:
 - the detected profiles: `site` for website packages, `store` for Expo or React Native apps and projects with
-  store metadata,
+  store metadata, `ux` for UI packages,
 - every `create`, `merge`, `update` and `skip` line,
 - the notes.
 
@@ -31,6 +31,10 @@ Run the same command without `--dry-run`. It installs:
   `store-lint` step in `verify.fast` when store metadata exists, the `deeplinks` step in `verify.full` when a
   `deeplinks:check` script exists, and guarded commands: `fastlane deliver` / `supply` and `eas metadata:push` ask
   first.
+- **UI (`ux`):** the rule `.claude/rules/growth/growth-ux.md` for UI files (honest onboarding, paywalls, cancellation,
+  notifications, sharing).
+- **Experiments (any profile):** `.github/scripts/experiment.mjs`, and the `experiments` step in `verify.fast` once
+  `docs/growth/experiments/` has a record (re-run setup after the first one).
 
 ## 3. Settings (one question at a time; `.claude/ideal-agentic-env.json` is protected, so ask before each edit)
 

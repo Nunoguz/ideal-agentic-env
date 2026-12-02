@@ -1,5 +1,20 @@
 # Changelog: growth
 
+## 0.3.0
+
+- New profile `ux` (React, React Native, Vue, Svelte, Angular and Solid UI packages) with the path-scoped rule
+  `growth-ux.md`: onboarding to the first value moment, honest progress, optional streaks with recovery, notifications
+  with a preference centre, value-moment paywalls with full price and renewal terms, cancellation never harder than
+  subscribing, share cards without personal data, invites at real moments, guardrail metrics.
+- `experiment.mjs`: `size` (two-proportion sample size per arm and days at a given traffic), `lint` (the experiment
+  registry in `docs/growth/experiments/`; verify step `experiments` in `verify.fast` when the registry exists; fails on
+  missing fields, more than one primary metric, and experiments decided before their stop rule was met without a
+  recorded reason) and `result` (z-test with a confidence interval, warning before the planned sample).
+- Skills `growth-loop` (first value moment, activation audit with Maestro or Playwright, retention diagnosis,
+  `docs/growth/loops.md`) and `experiment`, with trigger evals; references `retention.md`, `referral.md`,
+  `monetization.md`, `messaging.md`, `sources.md` and `tools.md`.
+- `stack-node` 1.2.0 adds the server-side `billing.md` rule.
+
 ## 0.2.0
 
 - New profile `store` (Expo or React Native apps, or `store.config.json` and fastlane metadata) with the path-scoped rule
