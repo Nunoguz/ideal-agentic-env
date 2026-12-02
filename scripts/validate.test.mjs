@@ -22,7 +22,7 @@ function fixture({ marketplace, plugins = {} }) {
   return root;
 }
 
-const ENGINES = { "claude-code": ">=2.1.323" };
+const ENGINES = { "claude-code": ">=2.1.332" };
 
 const okPlugin = (name, extra = {}) => ({
   ".claude-plugin/plugin.json": { name, version: "1.0.0", description: "d", engines: ENGINES },
@@ -308,8 +308,8 @@ test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the REA
 test("engines: required, >=X.Y.Z, not below the floor, not above the CI pin", () => {
   const withEngines = (engines) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "1.0.0", description: "d", ...(engines && { engines }) } });
   assert.match(runOne("a", withEngines(null)).errors.join("\n"), /engines\["claude-code"\] must be ">=X.Y.Z"/);
-  assert.match(runOne("a", withEngines({ "claude-code": "^2.1.323" })).errors.join("\n"), /must be ">=X.Y.Z"/);
-  assert.match(runOne("a", withEngines({ "claude-code": ">=2.1.290" })).errors.join("\n"), /below 2\.1\.323/);
+  assert.match(runOne("a", withEngines({ "claude-code": "^2.1.332" })).errors.join("\n"), /must be ">=X.Y.Z"/);
+  assert.match(runOne("a", withEngines({ "claude-code": ">=2.1.290" })).errors.join("\n"), /below 2\.1\.332/);
   const root = fixture({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: withEngines({ "claude-code": ">=2.1.400" }) } });
   try {
     assert.deepEqual(validateRepo(root).errors, []);

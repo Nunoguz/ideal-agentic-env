@@ -1,6 +1,6 @@
 # data-sql
 
-> **Status:** Stable, 1.1.0.
+> **Status:** Stable, 1.1.1.
 
 Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
 data. PostgreSQL first; shared rules for MySQL and SQL Server.

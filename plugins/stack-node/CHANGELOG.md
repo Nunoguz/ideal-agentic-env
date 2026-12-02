@@ -1,5 +1,9 @@
 # Changelog — stack-node
 
+## 1.3.1
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 1.3.0
 
 - New rule `api-contract.md` for Node server packages ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)): the OpenAPI document is generated from the route schemas (or written first), committed, and checked; clients are generated from it, never hand-written; breaking changes are versioned; one error shape. Run `/stack-node:setup --refresh` to install it.

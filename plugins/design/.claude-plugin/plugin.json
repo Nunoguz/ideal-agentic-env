@@ -1,6 +1,6 @@
 {
   "name": "design",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Per-project design language, design tokens, UI quality rules, accessibility and visual verification.",
   "author": {
     "name": "Nunoguz"
@@ -13,7 +13,7 @@
     "design-tokens"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   },
   "dependencies": [
     "core"

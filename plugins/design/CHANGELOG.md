@@ -1,5 +1,9 @@
 # Changelog — design
 
+## 1.0.3
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+
 ## 1.0.2
 
 - `ui.md` gains a "Motion and touch feedback" section for every app: motion tokens, reduced motion on the web and in React Native, visible feedback within 100 ms of every touch, haptics and sound as options that can be turned off ([ADR-0018](../../docs/adr/0018-turn-based-games.md)). It replaces the one-line motion rule. Run `/design:setup --refresh` to update the copy in your project.

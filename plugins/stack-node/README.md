@@ -1,6 +1,6 @@
 # stack-node
 
-> **Status:** Stable, 1.1.0.
+> **Status:** Stable, 1.3.1.
 
 The stack plugin for Node.js and TypeScript backends: Node, Fastify and NestJS.
 

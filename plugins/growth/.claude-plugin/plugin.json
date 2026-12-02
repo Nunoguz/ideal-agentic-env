@@ -1,6 +1,6 @@
 {
   "name": "growth",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Being found and chosen: crawlable, indexable and citable sites and store listings checked in CI, verified deep links, Search Console analysis, keyword maps, launch plans, honest growth loops and experiments that cannot be peeked.",
   "author": {
     "name": "Nunoguz"
@@ -13,7 +13,7 @@
     "keywords"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   },
   "dependencies": [
     "core"

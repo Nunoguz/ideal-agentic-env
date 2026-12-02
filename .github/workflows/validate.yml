@@ -44,5 +44,5 @@ jobs:
         with:
           node-version: 22
       # Pinned for reproducible validation; bump deliberately.
-      - run: npm install -g @anthropic-ai/claude-code@2.1.326
+      - run: npm install -g @anthropic-ai/claude-code@2.1.334
       - run: claude plugin validate . --strict

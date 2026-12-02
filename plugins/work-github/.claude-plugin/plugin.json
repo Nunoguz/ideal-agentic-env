@@ -1,6 +1,6 @@
 {
   "name": "work-github",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Work intake on GitHub Issues/Projects and local PBI files with one shared schema, through to the pull request.",
   "author": {
     "name": "Nunoguz"
@@ -13,7 +13,7 @@
     "backlog"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   },
   "dependencies": [
     "core"

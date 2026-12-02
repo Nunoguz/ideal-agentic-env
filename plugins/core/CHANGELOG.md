@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.5.0
+
+- Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
+- New safety hook **`skill-shell-guard`** (PreSkillShellCommand, fail closed). A skill or command can inject shell commands that run as it loads, and PreToolUse hooks never saw them. They now get shell-guard's rules: a command shell-guard denies, asks about or wants typed confirmation for is not run, because this event can block but cannot ask; Claude is told to run it as a normal command, where the user is asked. Safe commands run as before.
+
 ## 1.4.0
 
 - **Typed confirmation for irreversible commands** ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)). `guardedCommands` accept a third decision, `confirm`. shell-guard blocks such a command and shows the user a danger notice (what will run, why it is stopped, a backup and target checklist) with a one-time code; Claude is told to show it, ask, and never type the phrase. The new **`confirm-gate`** hook (UserPromptSubmit) reads the user's own message: `I understand and confirm this operation: <code>` or `Anladım ve bu işlemi onaylıyorum: <code>` approves exactly that command once, within 10 minutes, in that session, with no further prompt. A deny rule still wins.

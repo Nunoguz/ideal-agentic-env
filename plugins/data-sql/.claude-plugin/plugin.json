@@ -1,6 +1,6 @@
 {
   "name": "data-sql",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Relational database discipline: safe migrations (SQL and EF Core), indexing, row-level security, query review (PostgreSQL, SQL Server, MySQL).",
   "author": {
     "name": "Nunoguz"
@@ -13,7 +13,7 @@
     "migrations"
   ],
   "engines": {
-    "claude-code": ">=2.1.323"
+    "claude-code": ">=2.1.332"
   },
   "dependencies": [
     "core"

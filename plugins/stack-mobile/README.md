@@ -1,6 +1,6 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.3.0. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
+> **Status:** Experimental, 0.3.2. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
 
 ## What it does
 

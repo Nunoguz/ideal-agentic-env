@@ -1,6 +1,6 @@
 # growth
 
-> **Status:** Experimental, 0.4.0. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.4.1. Becomes stable after a real project has used it through one release (ADR-0012).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
@@ -9,6 +9,16 @@ first-party data only, and honest. See [ADR-0022](../../docs/adr/0022-growth-plu
 
 It covers websites (search and AI search), app stores, deep links, launches, activation, retention and monetization
 with experiments, and read-only routines that report on all of it.
+
+## Installation
+
+Tick `growth` in `/core:plugins`, or install it by hand after `/core:init`:
+
+```bash
+claude plugin install growth@ideal-agentic-env --scope project
+```
+
+Then run `/growth:setup` in Claude Code.
 
 ## What it does
 

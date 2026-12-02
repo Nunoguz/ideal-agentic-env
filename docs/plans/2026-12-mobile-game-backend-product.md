@@ -181,7 +181,7 @@ Acceptance: `npm run check` green; both eval suites pass; `docs/GETTING-STARTED.
 Work:
 1. Raise `ENGINES_FLOOR` in `scripts/validate.mjs` to `2.1.332`, the CI pin in `.github/workflows/validate.yml` (and `evals.yml`) to the newest released version with a full SHA where applicable, and every `plugin.json` `engines` to `>=2.1.332`.
 2. **core:** add a `PreSkillShellCommand` hook that runs the same command rules as `shell-guard` (`plugins/core/hooks/lib/command-rules.mjs`) on a skill's inline shell commands. **Fail closed** (`onFailure: "block"`). Read the hook's input and output schema from the official hooks docs first; do not guess field names. Add tests for the block and allow paths.
-3. **`optionalDependencies`:** use them only where a plugin genuinely improves with another (e.g. `stack-mobile` with `design`, `stack-node` with `data-sql`). Validate the field in `scripts/validate.mjs` (names exist in the catalog; never `core`, which stays a hard dependency).
+3. **`optionalDependencies`:** *As built: not adopted; the docs do not describe the key's schema yet (ADR-0021).* Use them only where a plugin genuinely improves with another (e.g. `stack-mobile` with `design`, `stack-node` with `data-sql`). Validate the field in `scripts/validate.mjs` (names exist in the catalog; never `core`, which stays a hard dependency).
 4. Bump every plugin (patch for the engines change; core minor for the hook). Each CHANGELOG gets a migration note: "Requires Claude Code 2.1.332 or newer. Update Claude Code, then run `/core:update`."
 5. Update README, `docs/GETTING-STARTED.md` (requirement line) and `docs/PLAN.md` §8 with a new section for this whole plan.
 
@@ -212,4 +212,4 @@ Tell the owner before merging: users on Claude Code below 2.1.332 stop receiving
 3. PR 2: is multiplayer server-authoritative from day one, or local and hot-seat first? The rules support both; the server rule matters only for online play.
 4. PR 3: should destructive SQL against a production-looking URL be `deny` or `ask`? **Answered 2026-12-02:** `ask`, but one click is not enough: the command is blocked with a danger notice and runs only after the user types a confirmation phrase with a one-time code (decision `confirm`, ADR-0019).
 5. PR 4: which analytics tool do the teams use? This affects only the optional recommendation, not the tracking-plan skill.
-6. PR 5: when may the floor move to 2.1.332? It needs an announcement to users.
+6. PR 5: when may the floor move to 2.1.332? It needs an announcement to users. **Answered 2026-12-02:** now (ADR-0021).

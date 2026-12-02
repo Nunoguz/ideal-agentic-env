@@ -1,6 +1,6 @@
 # core
 
-> **Status:** Stable, 1.2.0. Every project needs it.
+> **Status:** Stable, 1.5.0. Every project needs it.
 
 The foundation of the environment. It brings:
 
@@ -45,6 +45,7 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
   - **Blocks:** deleting the root or home directory, piping a download into a shell (`curl | sh`), force-pushing a protected branch, `DROP DATABASE`, reading secret files.
   - **Asks first:** a direct push to a protected branch (also `git push` while on `main`), `reset --hard`, force push, `TRUNCATE` and `DELETE` without `WHERE`, `kubectl delete`, `terraform destroy`, `publish`, `gh pr merge`, `sudo`.
   - **Typed confirmation:** a project rule with `"decision": "confirm"` (for example data-sql's rules for destructive commands against a production-looking database) blocks the command and shows a danger notice with a one-time code. It runs only after the user types `I understand and confirm this operation: <code>` (or `Anladım ve bu işlemi onaylıyorum: <code>`) in their own message, once, for that exact command, within 10 minutes. No further prompt follows the typed phrase ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
+- **`skill-shell-guard`** (PreSkillShellCommand, Bash and PowerShell): the shell commands a skill or command injects as it loads get the same rules. This event can block but cannot ask, so anything shell-guard would block, ask about or want typed confirmation for is not run; Claude runs it as a normal command instead, where you are asked ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
 - **`confirm-gate`** (UserPromptSubmit): reads the user's own message for that phrase and approves the matching command. Claude cannot write the user's message, so it cannot approve itself. A crash approves nothing.
 - **`read-guard`** (PreToolUse, Read and Grep): blocks reading secret files such as `.env`, `*.pem` and SSH keys; `.env.example` is allowed.
 - **`edit-guard`** (PreToolUse, edit tools):
