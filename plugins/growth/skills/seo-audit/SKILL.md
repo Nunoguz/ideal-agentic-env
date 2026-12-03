@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, or which pages to improve.
+description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, track the target queries' positions month over month, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, which pages to improve, or how its keywords rank over time.
 ---
 
 # SEO and AI-search audit
@@ -36,6 +36,22 @@ Facts that change (crawler names, rich result status, limits) are in `references
    merging cannibalizing pages), one pull request at a time. Name the row and the export each change comes from.
 4. Unmet-intent rows are candidates only: say whether an existing page should answer the query or a new page is worth
    it. A new page goes through the rule's "pages at scale" and "AI-assisted content" bullets.
+
+## 2b. Track the target queries
+
+When the user asks how their keywords rank or move over time:
+
+1. The queries to track are in `docs/growth/tracked-queries.csv` (`query,cluster,page`), written by the `keyword-map`
+   skill. If it is missing, offer to build the keyword map first, or write the file from the queries the user names.
+2. Keep one export per month in a dated folder (`exports/search-console/2026-11-30/` with `Queries.csv`; a query and
+   page export also checks that the intended page is the one ranking). Commit them if a cloud routine reads them.
+3. Run `node .github/scripts/search-opportunities.mjs --history exports/search-console --tracked
+   docs/growth/tracked-queries.csv`. It writes `docs/growth/rankings-<date>.md` next to the opportunities report:
+   average position, change since the previous export, a trend and a status per query.
+4. Start from "Needs attention". Say what the numbers are: Search Console's average position over a period, not a live
+   rank. A query missing from an export may still rank (the UI export keeps 1,000 rows). Never fetch result pages or
+   rank trackers to fill gaps.
+5. For a monthly report, point to the search opportunities routine (`/growth:setup --optional routines`).
 
 ## 3. AI-answer visibility
 

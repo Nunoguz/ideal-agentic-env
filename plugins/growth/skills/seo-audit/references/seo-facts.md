@@ -14,6 +14,7 @@ Facts that change. Re-check any row older than 90 days before relying on it, and
 | Generating many query-variant pages to manipulate AI answers is scaled content abuse, whoever or whatever writes them. | 2026-12-02 | the AI optimization guide; Google spam policies |
 | Search Console's generative AI performance reports show clicks, CTR, AI query groups with impression share, and platform properties. Individual queries are not shown. | 2026-12-02 | developers.google.com/search/blog/2026/12/search-generative-ai-insights |
 | FAQ rich results are no longer shown (since 2026-05-07; documentation removed 2026-06-15). HowTo rich results were removed in September 2023. Practice problem was removed (documentation gone 2026-01-06); Dataset is being phased out of Search results. | 2026-12-02 | developers.google.com/search/updates; Search Central blog, Aug and Sep 2023 |
+| A Performance report export from the Search Console UI keeps at most 1,000 rows (totals are not truncated). Anonymized queries are left out of query rows. The Search Analytics API and the BigQuery bulk export return more rows. | 2026-12-03 | support.google.com/webmasters/answer/12919797; developers.google.com/search/blog/2022/10/performance-data-deep-dive |
 | Core Web Vitals "good" at the 75th percentile: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1. | 2026-12-02 | web.dev/articles/vitals |
 
 ## Crawlers

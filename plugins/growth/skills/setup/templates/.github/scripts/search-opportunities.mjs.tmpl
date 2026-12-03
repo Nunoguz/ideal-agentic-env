@@ -8,18 +8,24 @@
 //   cannibalization    one query whose impressions are split across several pages (needs a query + page export)
 //   decay              queries and pages whose clicks fell between two periods (needs a previous period)
 //   unmet intent       queries with impressions and no page ranking for them, for a person to judge
+// With --tracked docs/growth/tracked-queries.csv it also writes docs/growth/rankings-<date>.md: each tracked query's
+// average position, its change since the previous period, a trend over the last periods and a status.
 // No search volume is estimated. Every number comes from the exports, and every row names its file.
 //
 //   node .github/scripts/search-opportunities.mjs --current <file|dir> [--previous <file|dir>]
-//        [--out <file>] [--min-impressions 100] [--top 25] [--date YYYY-MM-DD] [--json]
+//        [--tracked <csv>] [--out <file>] [--rankings-out <file>] [--min-impressions 100] [--top 25]
+//        [--date YYYY-MM-DD] [--json]
+//   node .github/scripts/search-opportunities.mjs --history <dir> [--periods 6] [--tracked <csv>] ...
 //
 // A directory is read as an unzipped Search Console export (Queries.csv, Pages.csv; other tables are ignored).
-// A "compare" export (two date ranges in one file) gives the previous period too.
+// A "compare" export (two date ranges in one file) gives the previous period too. --history reads a folder of dated
+// exports (2026-11-30/, 2026-12-31/ ...): the newest is current, the one before is previous, the last --periods give
+// the trend.
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const DEFAULTS = { minImpressions: 100, top: 25, strikingFrom: 4, strikingTo: 15, lowCtrRatio: 0.5, minBucket: 5, decayRatio: 0.7, minDecayClicks: 10, splitShare: 0.1 };
+export const DEFAULTS = { minImpressions: 100, top: 25, strikingFrom: 4, strikingTo: 15, lowCtrRatio: 0.5, minBucket: 5, decayRatio: 0.7, minDecayClicks: 10, splitShare: 0.1, moveBy: 3, periods: 6 };
 
 // ---------- reading ----------
 
@@ -105,6 +111,7 @@ function rowsFrom(headers, records, file) {
         row.prevClicks = count(r[m.prevClicks]);
         row.prevImpressions = "prevImpressions" in m ? count(r[m.prevImpressions]) : null;
       }
+      if ("prevPosition" in m) row.prevPosition = decimal(r[m.prevPosition]) || null;
       return row;
     })
     .filter((r) => r.query || r.page);
@@ -156,12 +163,18 @@ function byKey(tables, key) {
       const k = r[key];
       if (!k) continue;
       const cur = out.get(k);
-      if (!cur) out.set(k, { ...r, key: k, weighted: (r.position ?? 0) * r.impressions });
+      const prevWeight = r.prevImpressions ?? 1;
+      if (!cur) out.set(k, { ...r, key: k, weighted: (r.position ?? 0) * r.impressions, prevWeighted: r.prevPosition != null ? r.prevPosition * prevWeight : 0, prevWeight: r.prevPosition != null ? prevWeight : 0 });
       else {
         cur.clicks += r.clicks;
         cur.impressions += r.impressions;
         cur.weighted += (r.position ?? 0) * r.impressions;
         if (r.prevClicks != null) cur.prevClicks = (cur.prevClicks ?? 0) + r.prevClicks;
+        if (r.prevPosition != null) {
+          cur.prevWeighted += r.prevPosition * prevWeight;
+          cur.prevWeight += prevWeight;
+          cur.prevPosition = cur.prevWeighted / cur.prevWeight;
+        }
         cur.position = cur.impressions ? cur.weighted / cur.impressions : cur.position;
       }
     }
@@ -233,6 +246,94 @@ export function analyse(current, previous = [], opts = {}) {
   return { striking, lowCtr: lowCtr.slice(0, o.top), cannibalization: cannibalization.slice(0, o.top), decay: decay.slice(0, o.top), unmet, notes };
 }
 
+// ---------- tracked queries ----------
+
+/** Queries compare case- and space-insensitively; a dotted capital I ("İ") lowercases without its combining dot. */
+export const normQuery = (q) => String(q ?? "").normalize("NFC").toLowerCase().replace(/̇/g, "").replace(/\s+/g, " ").trim();
+
+/** A page compares by its path, without a trailing slash, so "/features/x" matches "https://example.com/features/x/". */
+export function normPage(p) {
+  const s = String(p ?? "").trim();
+  if (!s) return "";
+  let path = s;
+  try {
+    path = new URL(s, "https://placeholder.invalid").pathname;
+  } catch {}
+  return path.replace(/\/+$/, "").toLowerCase() || "/";
+}
+
+/** docs/growth/tracked-queries.csv: a `query` column, optional `cluster` and `page` (the asset meant to rank). */
+export function readTracked(path) {
+  const [headers, ...records] = parseCsv(readFileSync(path, "utf8"));
+  const names = (headers ?? []).map((h) => String(h).toLowerCase().trim());
+  const col = (re) => names.findIndex((n) => re.test(n));
+  const qi = col(/^(query|sorgu|keyword)$/);
+  if (qi < 0) throw new Error(`${path} needs a header row with a "query" column (query,cluster,page)`);
+  const ci = col(/^(cluster|küme)$/);
+  const pi = col(/^(page|sayfa|asset)$/);
+  const seen = new Set();
+  const out = [];
+  for (const r of records) {
+    const query = String(r[qi] ?? "").trim();
+    if (!query || query.startsWith("#") || seen.has(normQuery(query))) continue;
+    seen.add(normQuery(query));
+    out.push({ query, cluster: ci >= 0 ? String(r[ci] ?? "").trim() : "", page: pi >= 0 ? String(r[pi] ?? "").trim() : "" });
+  }
+  return out;
+}
+
+/** Dated export folders (YYYY-MM-DD, one per download) under a folder, oldest first. */
+export function loadHistory(dir) {
+  if (!existsSync(dir)) throw new Error(`${dir} does not exist`);
+  return readdirSync(dir)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && statSync(join(dir, d)).isDirectory())
+    .sort()
+    .map((d) => ({ label: d, tables: loadExports(join(dir, d)) }))
+    .filter((p) => p.tables.length);
+}
+
+const PAGE_ONE = 10.5;
+const ATTENTION = new Set(["dropped off page 1", "down", "gone from export"]);
+
+/**
+ * Each tracked query across periods (oldest first; the last one is current). The change compares the current period
+ * with the one before it, or with a compare export's previous columns when there is no earlier period.
+ */
+export function track(tracked, periods, opts = {}) {
+  const o = { ...DEFAULTS, ...opts };
+  const maps = periods.map((p) => new Map(byKey(p.tables, "query").map((r) => [normQuery(r.key), r])));
+  const now = maps.at(-1) ?? new Map();
+  const before = maps.length > 1 ? maps.at(-2) : null;
+  const pairs = (periods.at(-1)?.tables ?? []).filter((t) => t.kind === "query-page").flatMap((t) => t.rows);
+  const rows = tracked.map((t) => {
+    const k = normQuery(t.query);
+    const cur = now.get(k);
+    const prevRow = before?.get(k);
+    const prevPosition = before ? (prevRow?.position ?? null) : (cur?.prevPosition ?? null);
+    const seenBefore = before ? Boolean(prevRow) : prevPosition != null;
+    const row = { ...t, position: cur?.position ?? null, prevPosition, impressions: cur?.impressions ?? 0, clicks: cur?.clicks ?? 0, ctr: cur ? ctr(cur) : null, trend: maps.map((m) => m.get(k)?.position ?? null), source: cur?.source ?? null, rankingPage: null };
+    row.change = row.position != null && prevPosition != null ? prevPosition - row.position : null;
+    if (!cur) row.status = seenBefore ? "gone from export" : "not in export";
+    else if (prevPosition == null) row.status = maps.length > 1 || before ? "new" : "first period";
+    else if (prevPosition >= PAGE_ONE && row.position < PAGE_ONE) row.status = "reached page 1";
+    else if (prevPosition < PAGE_ONE && row.position >= PAGE_ONE) row.status = "dropped off page 1";
+    else if (row.change <= -o.moveBy) row.status = "down";
+    else if (row.change >= o.moveBy) row.status = "up";
+    else row.status = "steady";
+    if (cur && t.page && pairs.length) {
+      const top = pairs.filter((r) => normQuery(r.query) === k).sort((a, b) => b.impressions - a.impressions)[0];
+      if (top?.page && normPage(top.page) !== normPage(t.page)) row.rankingPage = top.page;
+    }
+    return row;
+  });
+  const attention = rows.filter((r) => ATTENTION.has(r.status) || r.rankingPage);
+  const notes = [];
+  if (periods.length < 2 && !rows.some((r) => r.prevPosition != null)) notes.push("change: only one period; pass --previous or --history with an earlier export, or use a compare export");
+  if (tracked.some((t) => t.page) && !pairs.length) notes.push("ranking page: not checked; it needs an export with both a query and a page column");
+  if (rows.some((r) => r.status.endsWith("export"))) notes.push("a query missing from an export may still rank: the Search Console UI export keeps at most 1,000 rows and leaves out anonymized queries");
+  return { rows, attention, notes };
+}
+
 // ---------- report ----------
 
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
@@ -289,10 +390,40 @@ ${table(["Query", "Position", "Impressions", "Source"], r.unmet.map((x) => [x.ke
 ${r.notes.length ? `\n## Notes\n\n${r.notes.map((n) => `- ${n}`).join("\n")}\n` : ""}`;
 }
 
+const change = (x) => (x == null ? "" : Math.abs(x) < 0.05 ? "0.0" : x > 0 ? `up ${x.toFixed(1)}` : `down ${(-x).toFixed(1)}`);
+const trendCell = (xs) => xs.map((x) => (x == null ? "-" : x.toFixed(1))).join(" → ");
+const statusCell = (r) => (r.rankingPage ? `${r.status}; ranks with ${r.rankingPage}, not ${r.page}` : r.status);
+
+export function toRankingsMarkdown(result, meta) {
+  const head = ["Query", "Cluster", "Position", "Change", "Impressions", "Clicks", "CTR", `Trend (${meta.periods.join(" → ")})`, "Status"];
+  const line = (r) => [r.query, r.cluster || "-", pos(r.position), change(r.change), r.impressions, r.clicks, r.ctr == null ? "-" : pct(r.ctr), trendCell(r.trend), statusCell(r)];
+  return `# Tracked queries, ${meta.date}
+
+Generated by \`search-opportunities.mjs\` from Google Search Console exports for the queries in \`${meta.trackedFile}\`.
+**Position** is Search Console's impression-weighted average position over each export's period, not a live rank.
+**Change** compares it with the period before (up = better). No search volume is estimated, and no ranking is promised.
+
+## Periods
+
+${table(["Period", "Files"], meta.sources.map((s) => [s.period, s.files]))}
+
+## Needs attention
+
+Dropped off page one, down ${DEFAULTS.moveBy} or more positions, gone from the export, or ranking with another page than
+the one meant to. Check what changed on the page, in the results layout and among competitors before changing anything.
+
+${table(head, result.attention.map(line))}
+
+## All tracked queries
+
+${table(head, result.rows.map(line))}
+${result.notes.length ? `\n## Notes\n\n${result.notes.map((n) => `- ${n}`).join("\n")}\n` : ""}`;
+}
+
 // ---------- CLI ----------
 
 export function parseArgs(argv) {
-  const spec = { "--current": "s", "--previous": "s", "--out": "s", "--date": "s", "--min-impressions": "n", "--top": "n", "--json": "b" };
+  const spec = { "--current": "s", "--previous": "s", "--history": "s", "--tracked": "s", "--out": "s", "--rankings-out": "s", "--date": "s", "--min-impressions": "n", "--top": "n", "--periods": "n", "--json": "b" };
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     const kind = spec[argv[i]];
@@ -308,25 +439,47 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** Runs as the CLI does. Returns { code, lines, file? }. */
+/** Runs as the CLI does. Returns { code, lines, file?, rankingsFile? }. */
 export function run(argv, cwd = process.cwd()) {
   const args = parseArgs(argv);
-  if (!args.current) return { code: 2, lines: ["search-opportunities: --current <export file or folder> is required"] };
+  if (args.history && (args.current || args.previous)) return { code: 2, lines: ["search-opportunities: --history picks the newest export and the one before it; leave out --current and --previous"] };
+  if (!args.current && !args.history) return { code: 2, lines: ["search-opportunities: --current <export file or folder> (or --history <folder of dated exports>) is required"] };
   const date = args.date ?? new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { code: 2, lines: ["search-opportunities: --date must be YYYY-MM-DD"] };
-  const current = loadExports(resolve(cwd, args.current));
-  if (!current.length) return { code: 2, lines: [`search-opportunities: no query or page table found in ${args.current} (expected columns such as Top queries or Top pages, Clicks, Impressions, Position)`] };
-  const previous = args.previous ? loadExports(resolve(cwd, args.previous)) : [];
+  let periods;
+  if (args.history) {
+    periods = loadHistory(resolve(cwd, args.history));
+    if (!periods.length) return { code: 2, lines: [`search-opportunities: no dated export folder (YYYY-MM-DD) with a query or page table in ${args.history}`] };
+  } else {
+    const current = loadExports(resolve(cwd, args.current));
+    if (!current.length) return { code: 2, lines: [`search-opportunities: no query or page table found in ${args.current} (expected columns such as Top queries or Top pages, Clicks, Impressions, Position)`] };
+    const previous = args.previous ? loadExports(resolve(cwd, args.previous)) : [];
+    periods = [...(previous.length ? [{ label: "previous", tables: previous }] : []), { label: "current", tables: current }];
+  }
+  const current = periods.at(-1).tables;
+  const previous = periods.length > 1 ? periods.at(-2).tables : [];
   const opts = { ...(args.minImpressions != null ? { minImpressions: args.minImpressions } : {}), ...(args.top != null ? { top: args.top } : {}) };
   const result = analyse(current, previous, opts);
-  if (args.json) return { code: 0, lines: [JSON.stringify(result, null, 2)] };
-  const sources = [...current.map((t) => ({ ...t, period: t.compare ? "current and previous" : "current" })), ...previous.map((t) => ({ ...t, period: "previous" }))].map((t) => ({ file: t.file, period: t.period, kind: t.kind, rows: t.rows.length }));
+  const tracked = args.tracked ? readTracked(resolve(cwd, args.tracked)) : null;
+  if (tracked && !tracked.length) return { code: 2, lines: [`search-opportunities: ${args.tracked} lists no queries`] };
+  const window = periods.slice(-Math.max(2, args.periods ?? DEFAULTS.periods));
+  const ranks = tracked ? track(tracked, window) : null;
+  if (args.json) return { code: 0, lines: [JSON.stringify(ranks ? { ...result, tracked: ranks } : result, null, 2)] };
+  const label = (i) => periods[i].label;
+  const sources = [...current.map((t) => ({ ...t, period: t.compare ? `${label(periods.length - 1)} and previous` : label(periods.length - 1) })), ...previous.map((t) => ({ ...t, period: label(periods.length - 2) }))].map((t) => ({ file: t.file, period: t.period, kind: t.kind, rows: t.rows.length }));
   const md = toMarkdown(result, { date, minImpressions: opts.minImpressions ?? DEFAULTS.minImpressions, sources });
   const out = resolve(cwd, args.out ?? `docs/growth/opportunities-${date}.md`);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, md);
   const counts = ["striking", "lowCtr", "cannibalization", "decay", "unmet"].map((k) => `${k} ${result[k].length}`).join(", ");
-  return { code: 0, lines: [`search-opportunities: wrote ${out} (${counts})`, ...result.notes.map((n) => `  note  ${n}`)], file: out };
+  const lines = [`search-opportunities: wrote ${out} (${counts})`, ...result.notes.map((n) => `  note  ${n}`)];
+  if (!ranks) return { code: 0, lines, file: out };
+  const rankingsFile = resolve(cwd, args.rankingsOut ?? `docs/growth/rankings-${date}.md`);
+  const rmd = toRankingsMarkdown(ranks, { date, trackedFile: args.tracked, periods: window.map((p) => p.label), sources: window.map((p) => ({ period: p.label, files: p.tables.map((t) => t.file).join(", ") })) });
+  mkdirSync(dirname(rankingsFile), { recursive: true });
+  writeFileSync(rankingsFile, rmd);
+  lines.push(`search-opportunities: wrote ${rankingsFile} (tracked ${ranks.rows.length}, needs attention ${ranks.attention.length})`, ...ranks.notes.map((n) => `  note  ${n}`));
+  return { code: 0, lines, file: out, rankingsFile };
 }
 
 const isMain = (() => {

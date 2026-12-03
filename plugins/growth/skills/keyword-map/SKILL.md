@@ -48,6 +48,11 @@ page truly answers both; one cluster never has two competing pages.
 
 Below the table: competitors read (URL and date), clusters dropped and why, and open questions for the user.
 
+Then write or update `docs/growth/tracked-queries.csv`, the queries whose positions the `seo-audit` skill tracks month
+over month: a header `query,cluster,page`, then one row per query worth following (the main phrase of each web cluster
+and its strongest long-tail phrases, taken from the evidence), with the cluster name and the page path that should
+rank. Keep rows the user added; never track a phrase with no evidence. Store fields are not tracked here.
+
 ## 5. Next
 
 Propose the page or listing changes the map implies, one at a time. Store listings follow the plugin's store-listing

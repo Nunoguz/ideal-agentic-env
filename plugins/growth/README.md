@@ -44,7 +44,11 @@ Then run `/growth:setup` in Claude Code.
 - **`search-opportunities`** (`.github/scripts/search-opportunities.mjs`): turns Search Console exports (CSV or JSON,
   downloaded by the user; English or Turkish headers) into `docs/growth/opportunities-<date>.md`: striking distance,
   low CTR for the position, cannibalization, decay and unmet intent. No search volume is estimated; every row names its
-  export.
+  export. With `--tracked docs/growth/tracked-queries.csv` (written by `keyword-map`) and `--history` (a folder of
+  monthly exports in dated subfolders) it also writes `docs/growth/rankings-<date>.md`: each target query's average
+  position, its change since the previous export, a trend and a status (up, down, steady, reached or dropped off page
+  one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
+  rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank.
 - **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
@@ -92,7 +96,7 @@ You create each schedule with `/schedule` (cloud) or a desktop scheduled task.
 
 | Routine | Schedule | Output |
 | --- | --- | --- |
-| Search opportunities | monthly | one issue from the newest Search Console export (none if no new export) |
+| Search opportunities | monthly | one issue from the newest Search Console export (none if no new export), led by the tracked queries that dropped |
 | Mentions digest | weekly | one issue: questions, complaints, praise, comparisons from Hacker News, GitHub and, with your own credentials, Reddit |
 | Review digest | monthly | one issue from store review exports, with proposed backlog items and reply drafts |
 | App Store watch | monthly | one issue with changes in competitors' and your own listings, through the iTunes Lookup API |

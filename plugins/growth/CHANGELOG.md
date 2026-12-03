@@ -1,5 +1,21 @@
 # Changelog: growth
 
+## 0.5.0
+
+- **Tracked queries.** `search-opportunities.mjs` takes `--tracked docs/growth/tracked-queries.csv` (`query,cluster,page`)
+  and writes `docs/growth/rankings-<date>.md`: each target query's Search Console average position, its change since
+  the previous export, a trend over the last periods (`--periods`, default 6) and a status (up, down, steady, reached
+  or dropped off page one, gone from the export, not in the export, ranking with another page than intended). A
+  "Needs attention" table comes first. `--history <folder>` reads monthly exports in dated subfolders: the newest is
+  current, the one before is previous. Compare exports now keep the previous period's position too.
+- `keyword-map` also writes `docs/growth/tracked-queries.csv`; `seo-audit` has a tracking step and triggers on "how do
+  my keywords rank over time"; a new trigger eval covers it.
+- The monthly search opportunities routine uses `--history`, and its issue starts with the tracked queries that need
+  attention. Setup never overwrites an existing routine file: delete `docs/routines/growth-search-opportunities.md`
+  and re-run `/growth:setup --optional routines`, or copy steps 2 and 3 from the plugin's template.
+- `seo-facts.md` records the Search Console UI export limit (1,000 rows; anonymized queries left out).
+- No rank tracker, result page scraping or search volume: positions come only from your own exports.
+
 ## 0.4.2
 
 - References name the tools and sources from the plan's research inputs that were covered only in general terms:

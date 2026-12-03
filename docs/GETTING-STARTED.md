@@ -75,7 +75,8 @@ For a mobile app it installs `store-lint`, which checks the store listings kept 
 limits, and `deeplink-check` for Universal Links and App Links; pushing listings to the stores asks first.
 
 Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
-(you download them; no credentials) and never estimates search volume or promises rankings. See the
+(you download them; no credentials) and never estimates search volume or promises rankings. Keep one export a month
+and ask "how are our keywords doing": it compares each target query's average position with the month before. See the
 [growth README](../plugins/growth/README.md).
 
 ## Optional extras

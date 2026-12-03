@@ -154,3 +154,101 @@ test("usage problems exit 2", () => {
   assert.throws(() => so.run(["--current", "missing"], root), /does not exist/);
   assert.throws(() => so.run(["--nope"], root), /unknown argument/);
 });
+
+// ---------- tracked queries ----------
+
+const TRACKED = csv([
+  ["query", "cluster", "page"],
+  ["habit tracker", "solution", "/"],
+  ["Habit Tracker With Streak Freeze", "streak freeze", "/features/streak-freeze"],
+  ["streak app", "solution", ""],
+  ["routine planner", "planning", ""],
+  ["old feature", "legacy", ""],
+  ["never seen", "new idea", ""],
+  ["# a comment line", "", ""],
+  ["habit tracker", "duplicate", ""],
+]);
+const month = (rows) => csv([["Top queries", "Clicks", "Impressions", "CTR", "Position"], ...rows]);
+
+function history() {
+  const root = mkdtempSync(join(tmpdir(), "iae-so-hist-"));
+  put(root, "exports/2026-09-30/Queries.csv", month([["habit tracker", 20, 900, "2%", "9.0"], ["streak app", 30, 700, "4%", "6.0"]]));
+  put(root, "exports/2026-10-31/Queries.csv", month([["habit tracker", 30, 1000, "3%", "8.0"], ["habit tracker with streak freeze", 2, 300, "0.7%", "14.0"], ["streak app", 35, 800, "4%", "6.1"], ["routine planner", 40, 900, "4%", "5.0"], ["old feature", 25, 400, "6%", "4.0"]]));
+  put(root, "exports/2026-11-30/Queries.csv", month([["habit tracker", 40, 1100, "3.6%", "12.5"], ["habit tracker with streak freeze", 9, 350, "2.6%", "8.6"], ["streak app", 36, 820, "4.4%", "6.4"], ["routine planner", 50, 950, "5.3%", "1.5"]]));
+  put(root, "exports/notes/readme.txt", "not a period");
+  put(root, "docs/growth/tracked-queries.csv", TRACKED);
+  return root;
+}
+
+test("readTracked keeps the first of each query, skips comments and needs a query column", () => {
+  const root = history();
+  const t = so.readTracked(join(root, "docs/growth/tracked-queries.csv"));
+  assert.deepEqual(t.map((x) => x.query), ["habit tracker", "Habit Tracker With Streak Freeze", "streak app", "routine planner", "old feature", "never seen"]);
+  assert.equal(t[1].page, "/features/streak-freeze");
+  put(root, "bad.csv", "keywords only\nx");
+  assert.throws(() => so.readTracked(join(root, "bad.csv")), /"query" column/);
+  assert.equal(so.normQuery("  İstanbul   Habit "), "istanbul habit");
+  assert.equal(so.normPage("https://example.com/features/streak-freeze/"), "/features/streak-freeze");
+  assert.equal(so.normPage("https://example.com"), "/");
+});
+
+test("track gives position, change, trend and status for each tracked query", () => {
+  const root = history();
+  const periods = so.loadHistory(join(root, "exports"));
+  assert.deepEqual(periods.map((p) => p.label), ["2026-09-30", "2026-10-31", "2026-11-30"]);
+  const r = so.track(so.readTracked(join(root, "docs/growth/tracked-queries.csv")), periods);
+  const by = Object.fromEntries(r.rows.map((x) => [x.query, x]));
+  assert.equal(by["habit tracker"].status, "dropped off page 1");
+  assert.equal(by["habit tracker"].change, 8 - 12.5);
+  assert.deepEqual(by["habit tracker"].trend, [9, 8, 12.5]);
+  assert.equal(by["Habit Tracker With Streak Freeze"].status, "reached page 1", "matched case-insensitively");
+  assert.equal(by["streak app"].status, "steady");
+  assert.equal(by["routine planner"].status, "up");
+  assert.equal(by["old feature"].status, "gone from export");
+  assert.equal(by["never seen"].status, "not in export");
+  assert.deepEqual(r.attention.map((x) => x.query), ["habit tracker", "old feature"]);
+  assert.ok(r.notes.some((n) => n.includes("1,000 rows")));
+  assert.ok(r.notes.some((n) => n.startsWith("ranking page: not checked")));
+});
+
+test("track uses a compare export's previous position, and flags a query that ranks with another page", () => {
+  const cmp = exportDir({ "Queries.csv": csv([["Top queries", "Last 28 days Clicks", "Previous 28 days Clicks", "Last 28 days Impressions", "Previous 28 days Impressions", "Last 28 days Position", "Previous 28 days Position"], ["streak app", 10, 30, 500, 600, "9.0", "4.0"]]) });
+  const one = so.track([{ query: "streak app", cluster: "", page: "" }], [{ label: "current", tables: so.loadExports(cmp) }]);
+  assert.equal(one.rows[0].prevPosition, 4);
+  assert.equal(one.rows[0].status, "down");
+  assert.ok(!one.notes.some((n) => n.startsWith("change: only one period")));
+  const pairs = exportDir({ "query-page.csv": csv([["Query", "Landing Page", "Clicks", "Impressions", "Position"], ["habit tracker", "https://example.com/blog/habit-trackers/", 30, 900, "6.0"], ["habit tracker", "https://example.com/", 5, 100, "9.0"]]) });
+  const p = so.track([{ query: "habit tracker", cluster: "", page: "/" }], [{ label: "current", tables: so.loadExports(pairs) }]);
+  assert.equal(p.rows[0].status, "first period");
+  assert.equal(p.rows[0].rankingPage, "https://example.com/blog/habit-trackers/");
+  assert.equal(p.attention.length, 1);
+  assert.ok(p.notes.some((n) => n.startsWith("change: only one period")));
+});
+
+test("the CLI with --history and --tracked writes both reports from the newest two periods", () => {
+  const root = history();
+  const r = so.run(["--history", "exports", "--tracked", "docs/growth/tracked-queries.csv", "--date", "2026-12-02", "--periods", "2"], root);
+  assert.equal(r.code, 0);
+  assert.equal(r.rankingsFile, join(root, "docs/growth/rankings-2026-12-02.md"));
+  const md = readFileSync(r.rankingsFile, "utf8");
+  for (const h of ["## Periods", "## Needs attention", "## All tracked queries", "## Notes"]) assert.ok(md.includes(h), h);
+  assert.match(md, /Trend \(2026-10-31 → 2026-11-30\)/);
+  assert.match(md, /\| habit tracker \| solution \| 12\.5 \| down 4\.5 \| 1100 \| 40 \| 3\.6% \| 8\.0 → 12\.5 \| dropped off page 1 \|/);
+  assert.match(md, /\| never seen \| new idea \| unknown \|  \| 0 \| 0 \| - \| - → - \| not in export \|/);
+  assert.match(md, /not a live rank/);
+  const opp = readFileSync(r.file, "utf8");
+  assert.match(opp, /\| Queries\.csv \| 2026-11-30 \| query \| 4 \|/);
+  assert.match(opp, /\| Queries\.csv \| 2026-10-31 \| query \| 5 \|/);
+  assert.ok(r.lines.some((l) => /tracked 6, needs attention 2/.test(l)));
+});
+
+test("tracking usage problems exit 2", () => {
+  const root = history();
+  assert.equal(so.run(["--history", "exports", "--current", "exports/2026-11-30"], root).code, 2);
+  put(root, "empty-hist/notes/x.txt", "");
+  assert.match(so.run(["--history", "empty-hist"], root).lines[0], /no dated export folder/);
+  put(root, "none.csv", "query\n# only a comment\n");
+  assert.match(so.run(["--history", "exports", "--tracked", "none.csv"], root).lines[0], /lists no queries/);
+  const json = JSON.parse(so.run(["--history", "exports", "--tracked", "docs/growth/tracked-queries.csv", "--json"], root).lines[0]);
+  assert.equal(json.tracked.rows.length, 6);
+});
