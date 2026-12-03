@@ -32,7 +32,7 @@ const so = await import(pathToFileURL(render(".github/scripts/search-opportuniti
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const SA = JSON.stringify({ type: "service_account", client_email: "reader@demo.iam.gserviceaccount.com", private_key: privateKey });
-const TOKEN = "ya29.secret-token-value";
+const TOKEN = "fake-test-access-token-0001";
 const NOW = new Date("2026-12-03T10:00:00Z");
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
