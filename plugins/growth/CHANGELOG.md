@@ -1,5 +1,20 @@
 # Changelog: growth
 
+## 0.6.0
+
+- **Search Console API fetch** ([ADR-0023](../../docs/adr/0023-search-console-api-read-only.md)). New managed script
+  `.github/scripts/gsc-fetch.mjs` for websites: reads the query, page and query + page tables of one period through
+  the Search Analytics API, read-only (`webmasters.readonly`), paging past the UI export's 1,000 rows (up to
+  `--max-rows`, default 50,000 per table), and writes `exports/search-console/<end date>/` for
+  `search-opportunities.mjs --history`. Credentials only from `GSC_ACCESS_TOKEN`, `GSC_SERVICE_ACCOUNT_JSON` or
+  `GOOGLE_APPLICATION_CREDENTIALS`; never written or printed. Retries quota and server errors; a refused query says
+  the likely cause.
+- New setting `growth.searchConsole.property`. Run `/growth:setup --refresh` (or `/core:update`) to install the script
+  and the setting; nothing calls Google until you set a credential.
+- `seo-audit` fetches through the API when a credential is set; `setup` explains the one-time Google Cloud steps; the
+  monthly search opportunities routine fetches first when its environment has the script and a credential.
+- `seo-facts.md` records the API's row and quota limits.
+
 ## 0.5.0
 
 - **Tracked queries.** `search-opportunities.mjs` takes `--tracked docs/growth/tracked-queries.csv` (`query,cluster,page`)

@@ -76,7 +76,8 @@ limits, and `deeplink-check` for Universal Links and App Links; pushing listings
 
 Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
 (you download them; no credentials) and never estimates search volume or promises rankings. Keep one export a month
-and ask "how are our keywords doing": it compares each target query's average position with the month before. See the
+and ask "how are our keywords doing": it compares each target query's average position with the month before. The
+optional Search Console API fetch replaces the download and lifts the export's 1,000-row limit (growth README). See the
 [growth README](../plugins/growth/README.md).
 
 ## Optional extras

@@ -65,6 +65,8 @@ completely and keeping them correct, which this marketplace already does with ru
   hint when it is missing.
 - The rule against review gating also goes into `stack-mobile`, so every mobile project gets it.
 - Search Console data comes from the user's CSV exports only; the plugin never handles Search Console credentials.
+  *Amended by [ADR-0023](0023-search-console-api-read-only.md):* an optional read-only API fetch takes a credential
+  from the environment.
 - The plugin cannot verify rankings, citations, featuring or revenue effects. Its README says so, and no skill promises
   outcomes or repeats uncited percentages.
 - Store, search and consumer-law facts go stale. The plan requires re-checking its §3 before each PR; the references

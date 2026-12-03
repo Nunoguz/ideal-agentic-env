@@ -6,14 +6,18 @@
 - **Tracked queries:** `docs/growth/tracked-queries.csv` (written by the keyword-map skill; the routine skips tracking
   when the file does not exist).
 - **Output:** one issue titled `[search-opportunities] <YYYY-MM>`.
-- **Permissions (desktop runs):** `Bash(node .github/scripts/search-opportunities.mjs *)`, `Bash(gh api *)`
+- **Permissions (desktop runs):** `Bash(node .github/scripts/search-opportunities.mjs *)`, `Bash(gh api *)`, and
+  `Bash(node .github/scripts/gsc-fetch.mjs *)` when the run fetches from the Search Console API
 
 ## Prompt
 
 You are running a scheduled, read-only report for this repository. Never edit tracked files, push or publish.
 
-1. In the exports folder named above, find the newest dated subfolder and the one before it. If there is no export
-   newer than 25 days, open nothing: write "no new Search Console export" in the run log and stop.
+1. If `.github/scripts/gsc-fetch.mjs` exists and one of `GSC_ACCESS_TOKEN`, `GSC_SERVICE_ACCOUNT_JSON` or
+   `GOOGLE_APPLICATION_CREDENTIALS` is set in this run's environment, run `node .github/scripts/gsc-fetch.mjs
+   --out-dir <exports folder>` (last complete month; exit 2 "already holds an export" is fine). Never print, copy or
+   commit a credential. Then, in the exports folder, find the newest dated subfolder and the one before it. If there
+   is no export newer than 25 days, open nothing: write "no new Search Console export" in the run log and stop.
 2. Run `node .github/scripts/search-opportunities.mjs --history <exports folder> [--tracked docs/growth/tracked-queries.csv]
    --out /tmp/opportunities.md --rankings-out /tmp/rankings.md`. Pass `--tracked` only when that file exists. It
    estimates no search volume; keep it that way and never add numbers it did not produce.

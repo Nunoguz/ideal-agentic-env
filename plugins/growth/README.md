@@ -48,7 +48,8 @@ Then run `/growth:setup` in Claude Code.
   monthly exports in dated subfolders) it also writes `docs/growth/rankings-<date>.md`: each target query's average
   position, its change since the previous export, a trend and a status (up, down, steady, reached or dropped off page
   one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
-  rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank.
+  rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
+  below has no such limit).
 - **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
@@ -89,6 +90,41 @@ Then run `/growth:setup` in Claude Code.
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
   share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
 
+## Search Console API (optional)
+
+The UI export keeps 1,000 rows, so long-tail queries fall off it. `.github/scripts/gsc-fetch.mjs` (installed for
+websites) reads the same report through the Search Analytics API, read-only, and writes the query, page and query +
+page tables of one period to `exports/search-console/<end date>/`, the folder layout `search-opportunities.mjs
+--history` reads. It is free; Google's quotas (1,200 queries a minute per site, about 50,000 rows a day per site and
+search type) are far above a monthly fetch. See [ADR-0023](../../docs/adr/0023-search-console-api-read-only.md).
+
+One-time setup, done by the property owner:
+
+1. In a Google Cloud project, enable the **Google Search Console API**.
+2. Create a **service account** (no roles needed) and a JSON key for it. Keep the key outside the repository.
+3. In Search Console, **Settings, Users and permissions, Add user**: the service account's email, permission
+   **Restricted**.
+4. Set `growth.searchConsole.property` to the property exactly as Search Console names it: `sc-domain:example.com`
+   for a domain property, `https://example.com/` for a URL-prefix property.
+
+Then:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=~/keys/gsc-reader.json
+node .github/scripts/gsc-fetch.mjs --dry-run
+node .github/scripts/gsc-fetch.mjs              # last complete month; or --month 2026-11, --start/--end
+node .github/scripts/search-opportunities.mjs --history exports/search-console --tracked docs/growth/tracked-queries.csv
+```
+
+Credentials are read from the environment only, in this order: `GSC_ACCESS_TOKEN` (a short-lived OAuth token with
+the `webmasters.readonly` scope), `GSC_SERVICE_ACCOUNT_JSON` (the key's JSON itself, for a CI secret),
+`GOOGLE_APPLICATION_CREDENTIALS` (a key file, or an `authorized_user` file from
+`gcloud auth application-default login --client-id-file=<your OAuth client> --scopes=https://www.googleapis.com/auth/webmasters.readonly`;
+gcloud's default client may be blocked for this scope). The script never writes or prints them. Options:
+`--max-rows` (default 50,000 per table), `--no-pairs` (skip the query + page table, the most expensive query),
+`--type` (`web`, `image`, `video`, `news`, `discover`, `googleNews`), `--force` (replace an existing folder).
+Anonymized queries are not returned by the API either.
+
 ## Routines (optional)
 
 `/growth:setup --optional routines` writes self-contained prompts to `docs/routines/` (index: `docs/routines/growth.md`).
@@ -116,6 +152,7 @@ watched. A cloud run sees only committed files, so commit the exports a routine 
   "growth": {
     "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9 },
     "aiCrawlers": { "search": "allow", "training": "decide" },
+    "searchConsole": { "property": "sc-domain:example.com" },
     "store": { "metadata": ["store.config.json", "fastlane/metadata"], "extras": "store.extras.json", "locales": ["en-US", "tr"] },
     "deepLinks": { "hosts": ["example.com"], "paths": ["/invite/abc", "/games/42"] }
   }
@@ -142,7 +179,8 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
 
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
 - It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.
-- It never handles Search Console credentials: you download the exports.
+- It never asks for, stores or prints Search Console credentials. You download the exports, or put a read-only
+  credential in the environment for `gsc-fetch.mjs`.
 - It never publishes, posts or sends: generated pages, listings, pitches and posts end in a pull request or a draft
   file, and the publish commands ask first.
 - It cannot verify a real metadata push, a live association file, featuring or store rankings.

@@ -70,6 +70,19 @@ Run each once and show the result. Fixing what they report is the `seo-audit` an
 - Search Console exports contain queries. Keep the raw files out of git (for example an `exports/` folder in
   `.gitignore`); the generated `docs/growth/opportunities-<date>.md` is the reviewed artifact.
 
+## Optional: Search Console API
+
+Only when the user wants more than the UI export's 1,000 rows, or monthly data without downloading it (ADR-0023).
+`.github/scripts/gsc-fetch.mjs` is already installed for websites. Walk the user through it; do not create cloud resources yourself:
+1. Set `growth.searchConsole.property` in `.claude/ideal-agentic-env.json` (`sc-domain:example.com` or
+   `https://example.com/`).
+2. A credential in the environment, never in the repository or the chat: a service account key
+   (`GOOGLE_APPLICATION_CREDENTIALS` pointing to a file outside the repository, or `GSC_SERVICE_ACCOUNT_JSON` as a CI
+   secret) whose email is a restricted user of the property, with the Search Console API enabled in its Google Cloud
+   project; or a short-lived `GSC_ACCESS_TOKEN`. The plugin README has the steps.
+3. Run `node .github/scripts/gsc-fetch.mjs --dry-run`, then without it. It writes
+   `exports/search-console/<end date>/`, which `search-opportunities.mjs --history exports/search-console` reads.
+
 ## Optional: routines
 
 Only when the user asks for scheduled growth reports. Add `--optional routines` to both runs in step 1. It writes
