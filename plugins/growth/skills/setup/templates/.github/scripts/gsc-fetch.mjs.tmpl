@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+// Search Console fetch (ideal-agentic-env/growth, ADR-0023). Zero dependencies (Node >= 20).
+//
+// Reads the site's performance data through the Search Console Search Analytics API, read-only (scope
+// webmasters.readonly), and writes it as an export folder that search-opportunities.mjs reads, without the 1,000-row
+// limit of the Search Console UI export:
+//   <out-dir>/<end date>/Queries.csv, Pages.csv, QueryPages.csv and fetch.json (what was fetched, no credentials)
+//
+// Credentials come from the environment only. They are never written to a file, printed or put in a report:
+//   GSC_ACCESS_TOKEN                an OAuth access token with the webmasters.readonly scope
+//   GSC_SERVICE_ACCOUNT_JSON        a service account key's JSON itself (for example a CI secret)
+//   GOOGLE_APPLICATION_CREDENTIALS  the path of a service account key or of an authorized_user ADC file
+// The service account (or the signed-in user) must be a user of the Search Console property.
+//
+//   node .github/scripts/gsc-fetch.mjs [--site sc-domain:example.com] [--month YYYY-MM | --start YYYY-MM-DD --end YYYY-MM-DD]
+//        [--out-dir exports/search-console] [--type web] [--max-rows 50000] [--no-pairs] [--force] [--dry-run]
+//
+// Without --site it reads growth.searchConsole.property from .claude/ideal-agentic-env.json. Without a period it
+// fetches the last complete calendar month. Exit codes: 0 written, 1 Google refused or failed, 2 usage.
+import { createSign } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
+export const TOKEN_URL = "https://oauth2.googleapis.com/token";
+export const API = "https://www.googleapis.com/webmasters/v3/sites";
+export const PAGE_SIZE = 25000; // the API's largest rowLimit
+export const DEFAULTS = { outDir: "exports/search-console", type: "web", maxRows: 50000, retries: 3 };
+const TYPES = new Set(["web", "image", "video", "news", "discover", "googleNews"]);
+
+// ---------- arguments and period ----------
+
+export function parseArgs(argv) {
+  const spec = { "--site": "s", "--month": "s", "--start": "s", "--end": "s", "--out-dir": "s", "--type": "s", "--max-rows": "n", "--no-pairs": "b", "--force": "b", "--dry-run": "b" };
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const kind = spec[argv[i]];
+    if (!kind) throw new UsageError(`unknown argument: ${argv[i]}`);
+    const key = argv[i].slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (kind === "b") out[key] = true;
+    else {
+      const v = argv[++i];
+      if (v === undefined) throw new UsageError(`${argv[i - 1]} needs a value`);
+      out[key] = kind === "n" ? Number(v) : v;
+    }
+  }
+  return out;
+}
+
+export class UsageError extends Error {}
+
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s ?? "") && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const iso = (d) => d.toISOString().slice(0, 10);
+
+/** { startDate, endDate }: --start/--end, a --month, or the last complete calendar month before `today`. */
+export function resolvePeriod(args, today = new Date()) {
+  if (args.month && (args.start || args.end)) throw new UsageError("use --month or --start/--end, not both");
+  if (args.start || args.end) {
+    if (!isDate(args.start) || !isDate(args.end)) throw new UsageError("--start and --end must both be YYYY-MM-DD");
+    if (args.start > args.end) throw new UsageError("--start is after --end");
+    return { startDate: args.start, endDate: args.end };
+  }
+  let y, m;
+  if (args.month) {
+    const hit = /^(\d{4})-(\d{2})$/.exec(args.month);
+    if (!hit || +hit[2] < 1 || +hit[2] > 12) throw new UsageError("--month must be YYYY-MM");
+    [y, m] = [+hit[1], +hit[2] - 1];
+  } else {
+    y = today.getUTCFullYear();
+    m = today.getUTCMonth() - 1;
+    if (m < 0) [y, m] = [y - 1, 11];
+  }
+  return { startDate: iso(new Date(Date.UTC(y, m, 1))), endDate: iso(new Date(Date.UTC(y, m + 1, 0))) };
+}
+
+/** The property from --site or growth.searchConsole.property in the project settings. */
+export function resolveSite(args, cwd) {
+  if (args.site) return args.site;
+  const file = join(cwd, ".claude/ideal-agentic-env.json");
+  if (existsSync(file)) {
+    try {
+      const p = JSON.parse(readFileSync(file, "utf8"))?.growth?.searchConsole?.property;
+      if (typeof p === "string" && p.trim()) return p.trim();
+    } catch {}
+  }
+  throw new UsageError("no Search Console property: pass --site (sc-domain:example.com or https://example.com/) or set growth.searchConsole.property in .claude/ideal-agentic-env.json");
+}
+
+// ---------- credentials ----------
+
+export class AuthError extends Error {}
+
+const parseKey = (text, where) => {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new AuthError(`${where} is not valid JSON`); // never echo the content: it holds a private key
+  }
+  if (data?.type === "service_account" && data.client_email && data.private_key) return { kind: "service_account", clientEmail: data.client_email, privateKey: data.private_key, where };
+  if (data?.type === "authorized_user" && data.client_id && data.client_secret && data.refresh_token) return { kind: "authorized_user", clientId: data.client_id, clientSecret: data.client_secret, refreshToken: data.refresh_token, where };
+  throw new AuthError(`${where} is neither a service account key nor an authorized_user credentials file`);
+};
+
+/** Which credential the environment provides, in this order: access token, service account JSON, credentials file. */
+export function readCredentials(env, cwd = process.cwd()) {
+  if (env.GSC_ACCESS_TOKEN?.trim()) return { kind: "token", token: env.GSC_ACCESS_TOKEN.trim(), where: "GSC_ACCESS_TOKEN" };
+  if (env.GSC_SERVICE_ACCOUNT_JSON?.trim()) return parseKey(env.GSC_SERVICE_ACCOUNT_JSON, "GSC_SERVICE_ACCOUNT_JSON");
+  const file = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+  if (file) {
+    const path = resolve(cwd, file.replace(/^~(?=\/)/, env.HOME ?? "~"));
+    if (!existsSync(path)) throw new AuthError(`GOOGLE_APPLICATION_CREDENTIALS points to a file that does not exist`);
+    return parseKey(readFileSync(path, "utf8"), "GOOGLE_APPLICATION_CREDENTIALS");
+  }
+  throw new AuthError("no credentials: set GSC_ACCESS_TOKEN, GSC_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS (see the growth README, Search Console API)");
+}
+
+const b64url = (b) => Buffer.from(b).toString("base64url");
+
+/** A signed JWT (RS256) that asks Google's token endpoint for a read-only Search Console token. */
+export function signJwt(sa, nowSeconds = Math.floor(Date.now() / 1000)) {
+  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = b64url(JSON.stringify({ iss: sa.clientEmail, scope: SCOPE, aud: TOKEN_URL, iat: nowSeconds, exp: nowSeconds + 3600 }));
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${header}.${claims}`);
+  return `${header}.${claims}.${signer.sign(sa.privateKey).toString("base64url")}`;
+}
+
+/** An access token for the credential. Only Google's token endpoint is ever called. */
+export async function accessToken(creds, { fetch = globalThis.fetch, now } = {}) {
+  if (creds.kind === "token") return creds.token;
+  const body = creds.kind === "service_account" ? new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: signJwt(creds, now) }) : new URLSearchParams({ grant_type: "refresh_token", client_id: creds.clientId, client_secret: creds.clientSecret, refresh_token: creds.refreshToken });
+  const res = await fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || typeof data.access_token !== "string") throw new AuthError(`Google's token endpoint refused the ${creds.kind} credentials from ${creds.where} (${res.status}${data.error ? ` ${data.error}` : ""})`);
+  return data.access_token;
+}
+
+// ---------- Search Analytics ----------
+
+export class ApiError extends Error {}
+
+const hint = (status, site) =>
+  status === 401
+    ? "the token is invalid or expired"
+    : status === 403
+      ? `the credentials have no access to ${site}: add the service account's email (or your account) as a user of that Search Console property, check the property name (sc-domain:example.com or https://example.com/), and enable the Search Console API in the Google Cloud project`
+      : status === 429
+        ? "quota exceeded; wait 15 minutes, or fetch fewer rows (--max-rows, --no-pairs)"
+        : "";
+
+/** Every row for one dimension set, paged by 25,000 up to maxRows. Retries 429 and 5xx with a backoff. */
+export async function queryAll({ site, token, period, dimensions, type = DEFAULTS.type, maxRows = DEFAULTS.maxRows, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), retries = DEFAULTS.retries }) {
+  const url = `${API}/${encodeURIComponent(site)}/searchAnalytics/query`;
+  const rows = [];
+  let truncated = false;
+  for (let startRow = 0; startRow < maxRows; ) {
+    const rowLimit = Math.min(PAGE_SIZE, maxRows - startRow);
+    const body = JSON.stringify({ startDate: period.startDate, endDate: period.endDate, dimensions, type, rowLimit, startRow, dataState: "final" });
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body });
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await sleep(2000 * 2 ** attempt);
+        continue;
+      }
+      break;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = typeof data?.error?.message === "string" ? data.error.message.split(token).join("[token]").trim().replace(/\.+$/, "") : "";
+      throw new ApiError(`Search Console refused the ${dimensions.join(" + ")} table (${res.status})${msg ? `: ${msg}` : ""}${hint(res.status, site) ? `. Likely cause: ${hint(res.status, site)}` : ""}`);
+    }
+    const page = Array.isArray(data.rows) ? data.rows : [];
+    rows.push(...page);
+    startRow += page.length;
+    if (page.length < rowLimit) break;
+    if (startRow >= maxRows) truncated = true;
+  }
+  return { rows, truncated };
+}
+
+// ---------- files ----------
+
+const cell = (v) => {
+  const s = String(v ?? "");
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const csv = (header, rows) => `${[header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;
+const metrics = (r) => [r.clicks ?? 0, r.impressions ?? 0, `${((r.ctr ?? 0) * 100).toFixed(2)}%`, (r.position ?? 0).toFixed(2)];
+
+/** The three tables in the layout of a Search Console UI export, plus a query + page table. Empty keys are dropped. */
+export function toTables({ queries, pages, pairs }) {
+  const keep = (r, n) => Array.isArray(r.keys) && r.keys.length === n && r.keys.every((k) => String(k).trim());
+  const tables = {
+    "Queries.csv": csv(["Top queries", "Clicks", "Impressions", "CTR", "Position"], queries.filter((r) => keep(r, 1)).map((r) => [r.keys[0], ...metrics(r)])),
+    "Pages.csv": csv(["Top pages", "Clicks", "Impressions", "CTR", "Position"], pages.filter((r) => keep(r, 1)).map((r) => [r.keys[0], ...metrics(r)])),
+  };
+  if (pairs) tables["QueryPages.csv"] = csv(["Query", "Landing Page", "Clicks", "Impressions", "CTR", "Position"], pairs.filter((r) => keep(r, 2)).map((r) => [r.keys[0], r.keys[1], ...metrics(r)]));
+  return tables;
+}
+
+// ---------- CLI ----------
+
+/** Runs as the CLI does. Returns { code, lines, dir? }. */
+export async function run(argv, { cwd = process.cwd(), env = process.env, fetch = globalThis.fetch, sleep, now = new Date() } = {}) {
+  let args, site, period;
+  try {
+    args = parseArgs(argv);
+    period = resolvePeriod(args, now);
+    site = resolveSite(args, cwd);
+    if (args.type && !TYPES.has(args.type)) throw new UsageError(`--type must be one of ${[...TYPES].join(", ")}`);
+    if (args.maxRows != null && !(Number.isInteger(args.maxRows) && args.maxRows > 0)) throw new UsageError("--max-rows must be a positive whole number");
+  } catch (e) {
+    if (e instanceof UsageError) return { code: 2, lines: [`gsc-fetch: ${e.message}`] };
+    throw e;
+  }
+  const type = args.type ?? DEFAULTS.type;
+  const maxRows = args.maxRows ?? DEFAULTS.maxRows;
+  const dir = resolve(cwd, args.outDir ?? DEFAULTS.outDir, period.endDate);
+  const existing = existsSync(dir) && readdirSync(dir).some((f) => /\.(csv|json)$/i.test(f));
+  if (existing && !args.force) return { code: 2, lines: [`gsc-fetch: ${dir} already holds an export; pass --force to replace it`] };
+
+  let creds;
+  try {
+    creds = readCredentials(env, cwd);
+  } catch (e) {
+    if (e instanceof AuthError) return { code: 2, lines: [`gsc-fetch: ${e.message}`] };
+    throw e;
+  }
+  const plan = `${site}, ${period.startDate} to ${period.endDate}, ${type}, up to ${maxRows} rows per table, credentials from ${creds.where}`;
+  if (args.dryRun) return { code: 0, lines: [`gsc-fetch: would fetch ${plan} into ${dir}`] };
+
+  try {
+    const token = await accessToken(creds, { fetch, now: Math.floor(now.getTime() / 1000) });
+    const q = { site, token, period, type, maxRows, fetch, ...(sleep ? { sleep } : {}) };
+    const queries = await queryAll({ ...q, dimensions: ["query"] });
+    const pages = await queryAll({ ...q, dimensions: ["page"] });
+    const pairs = args.noPairs ? null : await queryAll({ ...q, dimensions: ["query", "page"] });
+    const tables = toTables({ queries: queries.rows, pages: pages.rows, pairs: pairs?.rows ?? null });
+    mkdirSync(dir, { recursive: true });
+    for (const [name, content] of Object.entries(tables)) writeFileSync(join(dir, name), content);
+    const truncated = [queries.truncated && "queries", pages.truncated && "pages", pairs?.truncated && "query+page"].filter(Boolean);
+    const meta = { source: "Search Console API (searchAnalytics.query, dataState final)", property: site, startDate: period.startDate, endDate: period.endDate, type, fetchedAt: now.toISOString(), counts: { queries: queries.rows.length, pages: pages.rows.length, queryPages: pairs?.rows.length ?? null }, truncated, note: "Anonymized queries are not returned. Positions are averages over the period." };
+    writeFileSync(join(dir, "fetch.json"), `${JSON.stringify(meta, null, 2)}\n`);
+    const lines = [`gsc-fetch: wrote ${dir} (queries ${meta.counts.queries}, pages ${meta.counts.pages}${pairs ? `, query+page ${meta.counts.queryPages}` : ""})`];
+    if (truncated.length) lines.push(`  note  stopped at --max-rows ${maxRows} for ${truncated.join(", ")}; raise it to fetch more (Google returns at most about 50,000 rows per day and search type)`);
+    return { code: 0, lines, dir };
+  } catch (e) {
+    if (e instanceof AuthError || e instanceof ApiError) return { code: 1, lines: [`gsc-fetch: ${e.message}`] };
+    throw e;
+  }
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  run(process.argv.slice(2)).then(
+    (r) => {
+      for (const l of r.lines) (r.code ? console.error : console.log)(l);
+      process.exit(r.code);
+    },
+    (e) => {
+      console.error(`gsc-fetch: ${e.message}`);
+      process.exit(1);
+    },
+  );
+}

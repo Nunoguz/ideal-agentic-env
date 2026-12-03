@@ -51,6 +51,9 @@
           "aiCrawlers": {
             "search": "allow",
             "training": "decide"
+          },
+          "searchConsole": {
+            "property": ""
           }
         }
       }
@@ -185,6 +188,9 @@
       "site"
     ],
     ".github/scripts/search-opportunities.mjs": [
+      "site"
+    ],
+    ".github/scripts/gsc-fetch.mjs": [
       "site"
     ],
     ".github/scripts/store-lint.mjs": [

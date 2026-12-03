@@ -28,8 +28,11 @@ Facts that change (crawler names, rich result status, limits) are in `references
 
 ## 2. Work from the site's own search data
 
-1. Ask the user for Search Console exports: Performance, last 3 months, Export, CSV, unzipped into a folder that git
-   ignores; a "compare" export or an earlier period gives decay. Never ask for credentials.
+1. Get the site's Search Console data. If `growth.searchConsole.property` is set and a credential is in the
+   environment, run `node .github/scripts/gsc-fetch.mjs` (last complete month, no 1,000-row limit; `--dry-run` shows
+   what it would fetch). Otherwise ask for exports: Performance, last 3 months, Export, CSV, unzipped into a folder that
+   git ignores; a "compare" export or an earlier period gives decay. Never ask the user to paste a key or token into
+   the chat.
 2. Run `node .github/scripts/search-opportunities.mjs --current <folder> [--previous <folder>]`. It writes
    `docs/growth/opportunities-<date>.md`.
 3. For the top rows, propose concrete changes (title, description, an answer near the top of the page, internal links,
@@ -44,13 +47,14 @@ When the user asks how their keywords rank or move over time:
 1. The queries to track are in `docs/growth/tracked-queries.csv` (`query,cluster,page`), written by the `keyword-map`
    skill. If it is missing, offer to build the keyword map first, or write the file from the queries the user names.
 2. Keep one export per month in a dated folder (`exports/search-console/2026-11-30/` with `Queries.csv`; a query and
-   page export also checks that the intended page is the one ranking). Commit them if a cloud routine reads them.
+   page export also checks that the intended page is the one ranking). `gsc-fetch.mjs` writes exactly that folder.
+   Commit them if a cloud routine reads them.
 3. Run `node .github/scripts/search-opportunities.mjs --history exports/search-console --tracked
    docs/growth/tracked-queries.csv`. It writes `docs/growth/rankings-<date>.md` next to the opportunities report:
    average position, change since the previous export, a trend and a status per query.
 4. Start from "Needs attention". Say what the numbers are: Search Console's average position over a period, not a live
-   rank. A query missing from an export may still rank (the UI export keeps 1,000 rows). Never fetch result pages or
-   rank trackers to fill gaps.
+   rank. A query missing from a UI export may still rank (it keeps 1,000 rows); `gsc-fetch.mjs` closes that gap. Never
+   fetch result pages or rank trackers to fill gaps.
 5. For a monthly report, point to the search opportunities routine (`/growth:setup --optional routines`).
 
 ## 3. AI-answer visibility
