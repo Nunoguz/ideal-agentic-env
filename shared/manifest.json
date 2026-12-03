@@ -80,6 +80,7 @@
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
       "plugins/growth/evals/seo-audit-trigger/scaffold.sh",
+      "plugins/growth/evals/rank-tracking-trigger/scaffold.sh",
       "plugins/growth/evals/experiment-trigger/scaffold.sh"
     ]
   }
