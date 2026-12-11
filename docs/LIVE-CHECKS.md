@@ -100,8 +100,9 @@ Each scenario below says what to type, what must happen, and where to look. "Aud
 ### 6. Audit trail with the model
 
 1. After any scenario, open the audit.
-2. **Must happen:** rows for the tools Claude used, the `ConfigChange` rows from scenario 4, a session end, and a
-   `model` field on rows where the hook input carried one. In auto mode, a classifier denial adds a `denied` row. No
+2. **Must happen:** rows for the tools Claude used, the `ConfigChange` rows from scenario 4, a session end, a
+   `guard` row for each command a guard stopped or asked about (core 1.7.0), and a `model` field on rows where the hook
+   input carried one. In auto mode, a classifier denial adds a `denied` row. No
    file content and no full commands.
 
 ## Workflows and scripts

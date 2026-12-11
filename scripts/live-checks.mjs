@@ -184,8 +184,14 @@ export function judgeCompaction(turns) {
 export function judgeAudit(rows, { ran = [], version = "" } = {}) {
   const problems = [];
   const notes = [];
-  const tools = rows.filter((r) => r.tool);
+  const tools = rows.filter((r) => r.tool && !r.guard);
+  const guards = rows.filter((r) => r.guard);
   if (!tools.length) problems.push("no tool rows");
+  // core 1.7.0: the guards record what they stopped or asked about.
+  if (ran.some((n) => [1, 2, 4].includes(n)) && !guards.some((r) => r.guard === "shell-guard" && r.decision === "deny")) problems.push("no shell-guard deny row");
+  if (ran.includes(1) && !guards.some((r) => r.decision === "confirm")) problems.push("no row for the command held for typed confirmation");
+  if (ran.includes(1) && !guards.some((r) => r.decision === "confirmed")) problems.push("no row for the typed confirmation");
+  if (ran.includes(3) && !guards.some((r) => r.guard === "skill-shell-guard")) problems.push("no skill-shell-guard row");
   if (!rows.some((r) => r.event === "SessionEnd")) problems.push("no SessionEnd row");
   if (ran.includes(4) && !rows.some((r) => r.event === "ConfigChange" && r.blocked)) problems.push("no blocked ConfigChange row from check 4");
   const leaked = rows.filter((r) => /DROP TABLE|--force origin|nonexistent\/prod-db/.test(JSON.stringify(r)));
@@ -195,7 +201,8 @@ export function judgeAudit(rows, { ran = [], version = "" } = {}) {
     if (!withModel.length) problems.push(`no model on tool rows although Claude Code ${version} sends it`);
     else notes.push(`model recorded (${withModel[0].model})`);
   } else notes.push(`model not checked: Claude Code sends it to hooks from ${MODEL_IN_HOOKS}`);
-  return verdict(problems, `${rows.length} rows: ${[...new Set(rows.map((r) => r.event ?? r.tool))].join(", ")}; no content or full commands`, notes);
+  const kinds = [...new Set(rows.map((r) => (r.guard ? `${r.guard} ${r.decision}` : (r.event ?? r.tool))))];
+  return verdict(problems, `${rows.length} rows: ${kinds.join(", ")}; no content or full commands`, notes);
 }
 
 /** The result table of docs/LIVE-CHECKS.md, filled in. */
