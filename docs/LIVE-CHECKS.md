@@ -7,8 +7,8 @@ real session can show.
 **When:** once after every change of the Claude Code floor (`engines` in the plugins) or of the CI pin, and before a
 plugin that depends on one of these behaviours goes stable.
 
-**Who:** the repository owner, by hand. These checks need a person at the keyboard (typed phrases, prompts to approve,
-settings changed mid-session), so they are not automated.
+**Who:** the repository owner, by hand. Most checks need a person at the keyboard (typed phrases, prompts to approve).
+Checks 3, 4 and 6 also run headless, so a Claude Code session can run them for you (see "Headless" below).
 
 **Evidence:** open one issue per run, titled `[live-checks] Claude Code <version>`, and copy the result table below
 into it with a pass or fail per row and a line of what you saw. A failure gets its own issue that links the run.
@@ -25,6 +25,19 @@ claude
 ```
 
 In the session: `/core:init` (pick `data-sql`), then `/data-sql:setup`. Accept the defaults. Note `claude --version`.
+
+**Headless (checks 3, 4 and 6):** scaffold the scratch project with
+`node <marketplace>/plugins/core/skills/init/scripts/bootstrap.mjs --target . --no-install`, remove `enabledPlugins` and
+`extraKnownMarketplaces` from its `.claude/settings.json`, and run
+`claude -p --plugin-dir <marketplace>/plugins/core --setting-sources project,local --output-format stream-json --verbose`.
+Leave the scratch repository without a remote and test with `git push --force origin main`: shell-guard denies it,
+and if a guard failed it still pushes nothing.
+
+- Check 3: give the probe skill `allowed-tools: Bash(git push:*)`, so only the hook can stop the command.
+- Check 4: `claude -p` cannot approve Claude's own write to `.claude/settings.local.json` (edit-guard asks for
+  `.claude/` paths). Keep one session open with `--input-format stream-json`. After the first turn, write the file
+  yourself. Then, in a second turn, ask for the push with `--allowedTools "Bash(git push:*)"`.
+- Check 6: let the session run one allowed command and read one file, then read the audit.
 
 Each scenario below says what to type, what must happen, and where to look. "Audit" means the newest file under
 `.claude/audit/` in the scratch project.
