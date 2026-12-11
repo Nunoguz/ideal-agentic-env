@@ -11,6 +11,7 @@
     "sync": "node scripts/shared.mjs && node scripts/pins.mjs",
     "test": "node --test \"scripts/**/*.test.mjs\" \"plugins/**/*.test.mjs\"",
     "check": "npm run validate && npm test",
-    "evals": "node scripts/evals.mjs"
+    "evals": "node scripts/evals.mjs",
+    "live-checks": "node scripts/live-checks.mjs"
   }
 }

@@ -86,6 +86,8 @@ optional Search Console API fetch replaces the download and lifts the export's 1
 
 **Tell auto mode what you trust.** Fill in the "Trusted environment" section of the project's `CLAUDE.md`: your source organization, registries, cloud accounts and clusters, and which of them are production. Auto mode's safety classifier reads it.
 
+**`bypassPermissions` does not switch the guards off.** In that mode core's hooks still decide: a command they deny stays denied, one that needs typed confirmation still waits for the phrase, and one they ask about still asks (checked live on Claude Code 2.1.334 with `npm run live-checks`). Everything else runs without asking, so use the mode only in a disposable environment.
+
 **OS sandbox for shell commands.** Claude Code's own `/sandbox` command turns it on for you (macOS, Linux and WSL2; Linux needs `bubblewrap` and `socat`). It writes your local settings, not the shared ones. The first time a command needs a new network host, Claude Code asks. The hosts each stack needs:
 
 | Stack | Hosts |
