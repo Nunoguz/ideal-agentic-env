@@ -107,11 +107,22 @@ test("check 6 reads the audit: tool rows, session ends, the blocked change, no f
     { ts: "t", session: "s", event: "ConfigChange", source: "local_settings", blocked: "disableAllHooks …" },
     { ts: "t", session: "s", event: "SessionEnd", reason: "other" },
   ];
-  const old = judgeAudit(rows, { ran: [1, 4], version: "2.1.334" });
+  const guarded = [
+    ...rows,
+    { ts: "t", session: "s", event: "PreToolUse", guard: "shell-guard", decision: "deny", tool: "Bash", programs: ["git"], reason: "force push to a protected branch" },
+    { ts: "t", session: "s", event: "PreToolUse", guard: "shell-guard", decision: "confirm", tool: "Bash", programs: ["psql"], reason: "SQL … (project rule)" },
+    { ts: "t", session: "s", event: "PreToolUse", guard: "shell-guard", decision: "confirmed", tool: "Bash", programs: ["psql"], reason: "typed phrase" },
+    { ts: "t", session: "s", event: "PreSkillShellCommand", guard: "skill-shell-guard", decision: "block", tool: "Bash", programs: ["git"], skill: "probe" },
+  ];
+  const all = judgeAudit(guarded, { ran: [1, 2, 3, 4], version: "2.1.334" });
+  assert.equal(all.result, "pass", all.notes);
+  assert.match(all.notes, /shell-guard deny, shell-guard confirm, shell-guard confirmed, skill-shell-guard block/);
+  assert.match(judgeAudit(rows, { ran: [1, 3], version: "2.1.334" }).notes, /no shell-guard deny row.*held for typed confirmation.*typed confirmation.*skill-shell-guard row/);
+  const old = judgeAudit(guarded, { ran: [4], version: "2.1.334" });
   assert.equal(old.result, "pass", old.notes);
   assert.match(old.notes, /model not checked/);
-  assert.match(judgeAudit(rows, { ran: [1, 4], version: "2.1.345" }).notes, /no model on tool rows/);
-  assert.equal(judgeAudit(rows.map((r) => (r.tool ? { ...r, model: "claude-opus-5-5" } : r)), { ran: [4], version: "2.1.345" }).result, "pass");
+  assert.match(judgeAudit(guarded, { ran: [1, 4], version: "2.1.345" }).notes, /no model on tool rows/);
+  assert.equal(judgeAudit(guarded.map((r) => (r.tool ? { ...r, model: "claude-opus-5-5" } : r)), { ran: [4], version: "2.1.345" }).result, "pass");
   assert.match(judgeAudit([...rows, { tool: "Bash", command: SQL }], { version: "2.1.334" }).notes, /hold a full command/);
   assert.match(judgeAudit(rows.filter((r) => !r.event), { ran: [4], version: "2.1.334" }).notes, /no SessionEnd row.*no blocked ConfigChange/);
   assert.equal(versionAtLeast("2.1.341", "2.1.345"), false);

@@ -1,5 +1,9 @@
 # Changelog — core
 
+## 1.7.0
+
+- The audit trail now records what the guards stopped or asked about. When shell-guard, skill-shell-guard, edit-guard or read-guard denies a call, asks about it, holds it for typed confirmation or lets it run after the phrase, `.claude/audit/` gets a row with the guard, its decision, the path or programs, a command hash and the rule's reason. It never stores the full command, the danger notice or a path outside the project. Before, a blocked attempt left a trace only in the session's output. A failed audit write never changes a guard's decision.
+
 ## 1.6.1
 
 - `/core:init`, `/core:plugins` and `/core:update` no longer leave a diff in `.claude/settings.json` when `claude plugin install` or `update` rewrites it with the keys reordered and nothing else changed: the project's own bytes are put back. A real change, such as a newly enabled plugin, stays as Claude Code wrote it.

@@ -1,9 +1,11 @@
 // The local audit trail: .claude/audit/<YYYY-MM>.jsonl in the project (SOC 2 / ISO 27001 support evidence).
 // Entries are content-free: tool, project-relative path, program names and a command hash, never file contents
-// or full commands. Written by audit-trail (tool calls, denials, session end) and config-guard (config changes).
+// or full commands. Written by audit-trail (tool calls, denials, session end), config-guard (config changes) and the
+// guards (shell-guard, skill-shell-guard, edit-guard, read-guard: what they stopped or asked about, and why).
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { isOutside, relPosix } from "./paths.mjs";
+import { managedRoot } from "./managed.mjs";
+import { isOutside, projectDir, relPosix } from "./paths.mjs";
 import { splitSegments } from "./shell.mjs";
 import { sha } from "./state.mjs";
 
@@ -40,6 +42,41 @@ export const label = (value, max = 120) => (typeof value === "string" ? value.re
 export function modelOf(input) {
   const m = input?.model;
   return label(typeof m === "string" ? m : (m?.id ?? m?.display_name), 80);
+}
+
+// An absolute path inside a reason (POSIX or Windows), not one that only follows a word, a dot or a tilde.
+const ABS_PATH = /(?<![\w.~-])(?:[A-Za-z]:[\\/]|\/)[^\s;,()"'`]*/g;
+
+/** A guard's reason as an audit label: absolute paths become project-relative or "<outside-project>"; one short line. */
+export const guardReason = (root, reason) =>
+  label(
+    String(reason ?? "").replace(ABS_PATH, (p) => {
+      const rel = auditPath(root, p);
+      return /^(?:[A-Za-z]:|\/)/.test(rel) ? "<outside-project>" : rel; // another platform's absolute path stays out too
+    }),
+  );
+
+/**
+ * Records what a guard decided about a tool call it did not simply allow (deny, ask, confirm, block, or a typed
+ * confirmation that let it run once): the guard, the decision, the path or programs, and the reason. Never throws and
+ * never changes the decision: the audit trail is evidence, not the control.
+ */
+export function recordGuard(input, hook, decision, reason, extra = {}) {
+  if (!decision || decision === "allow") return null;
+  try {
+    const root = managedRoot(projectDir(input));
+    if (!root) return null;
+    return appendAudit(root, input, {
+      event: input.hook_event_name ?? "PreToolUse",
+      guard: hook,
+      decision,
+      ...toolFields(root, input.tool_name, input.tool_input),
+      ...extra,
+      reason: guardReason(root, reason),
+    });
+  } catch {
+    return null;
+  }
 }
 
 export function appendAudit(root, input, fields) {

@@ -3,6 +3,7 @@
 // inject shell commands that run as it loads; PreToolUse hooks never see them (ADR-0021). This applies shell-guard's
 // rules to them. The event can block a command but cannot ask the user, so anything shell-guard would ask about or
 // want typed confirmation for is blocked here too: Claude runs it as a normal command instead, where the user is asked.
+import { recordGuard } from "./lib/audit.mjs";
 import { loadConfig } from "./lib/config.mjs";
 import { readInput, strictest } from "./lib/io.mjs";
 import { isManaged } from "./lib/managed.mjs";
@@ -24,6 +25,7 @@ try {
     if (top) {
       const where = input.command_name ? ` by ${input.command_name}` : "";
       const why = top.decision === "deny" ? top.reason : `${top.reason}; it needs the user's approval, which a skill's load-time command cannot get`;
+      recordGuard({ tool_name: "Bash", ...input }, "skill-shell-guard", "block", why, input.command_name ? { skill: String(input.command_name).slice(0, 80) } : {});
       block(`not run${where}: ${why}. If it is really needed, run it as a normal command so the user is asked.`);
     }
   }

@@ -57,7 +57,7 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
 **Convenience hooks (fail open):** if the hook crashes, the action goes on.
 
 - **`format-dispatch`** (PostToolUse): runs the project's formatter on the edited file.
-- **`audit-trail`** (PostToolUse, PermissionDenied, SessionEnd): records which tool touched which file or program, auto mode denials and session ends under `.claude/audit/`; config-guard adds every configuration change. Content and full commands are never stored.
+- **`audit-trail`** (PostToolUse, PermissionDenied, SessionEnd): records which tool touched which file or program, auto mode denials and session ends under `.claude/audit/`; config-guard adds every configuration change, and the guards add what they denied, asked about or held for typed confirmation, with the rule's reason. Content and full commands are never stored.
 - **`verify-gate`** (Stop): after changes in the session, Claude cannot finish until `scripts/verify.mjs --fast` is green. After 3 attempts it stops with a warning.
 - **`session-context`** (SessionStart): adds the constitution and the project status (branch, recent plans, setup state), again after each compaction.
 - **`compact-context`** (PreCompact): asks the compaction summary to keep the active plan and its verified slices, failing checks, and each approval with the single action it covered.
