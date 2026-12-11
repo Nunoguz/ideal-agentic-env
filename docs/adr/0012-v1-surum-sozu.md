@@ -63,7 +63,7 @@ Göç notunun varlığı bugün metinle ve PR incelemesiyle korunuyor, CI ile de
   - stack-mobile (0.1.x),
   - devops-selfhosted'ın Kubernetes profili,
   - stack-java-spring'in Gradle desteği,
-  - bulut plugin şablonu ([YENI-BULUT-EKLEME.md](../YENI-BULUT-EKLEME.md)).
+  - bulut plugin şablonu ([ADDING-A-CLOUD.md](../ADDING-A-CLOUD.md)).
 - **Katalogdan çıkarıldı:** içi boş olan stack-python ve data-nosql. Bir proje isteyince `scripts/new-plugin.mjs` ile yeniden açılırlar ([PLAN §8.3](../PLAN.md)).
 
 ## Sonuçlar

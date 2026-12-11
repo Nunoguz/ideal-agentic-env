@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Creates a plugin skeleton from templates/<kind>-plugin/ and registers it: the marketplace entry and the shared
 // setup scripts (shared/manifest.json, then npm run sync). The skeleton is version 0.0.1, which validate exempts
-// from the kind's contract until the plugin is filled in and released (docs/YENI-BULUT-EKLEME.md).
+// from the kind's contract until the plugin is filled in and released (docs/ADDING-A-CLOUD.md).
 //
 //   node scripts/new-plugin.mjs --kind cloud --name cloud-aws --provider "AWS" --cli aws [--dry-run]
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -75,7 +75,7 @@ if (isMain) {
     for (const w of p.writes) console.log(`${opts.dryRun ? "would create" : "create"} ${relative(root, w.path)}`);
     if (!opts.dryRun) {
       apply(root, p, opts.name, opts.provider);
-      console.log(`\nRegistered ${opts.name} in .claude-plugin/marketplace.json and shared/manifest.json.\nNext: fill it in (docs/YENI-BULUT-EKLEME.md), then npm run check.`);
+      console.log(`\nRegistered ${opts.name} in .claude-plugin/marketplace.json and shared/manifest.json.\nNext: fill it in (docs/ADDING-A-CLOUD.md), then npm run check.`);
     }
   } catch (err) {
     console.error(`new-plugin: ${err.message}`);
