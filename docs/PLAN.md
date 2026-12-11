@@ -1,425 +1,500 @@
-# ideal-agentic-env — Nihai Plan (taslak v0.1)
+# ideal-agentic-env: plan of record
 
-> Durum: **Onaylandı. Faz 0–4 tamam; sırada Faz 5.** Son güncelleme: 2026-11-23.
-> Bu doküman insan içindir (Türkçe). Claude'un okuyacağı skill, rule, agent ve hook metinleri İngilizce yazılır.
+> **Status:** Phases 0–5 and both December plans are done; the open work is in
+> [plans/2026-12-next.md](plans/2026-12-next.md). Last updated: 2026-12-11.
+> This document is for people. Decisions are recorded in [adr/](adr/); work in progress lives in [plans/](plans/).
 
 ---
 
-## 1. Alınan kararlar
+## 1. Decisions
 
-| Konu | Karar | Sonucu |
+| Topic | Decision | Consequence |
 | --- | --- | --- |
-| Dağıtım | **Private GitHub reposunda Claude Code plugin marketplace** | Ücretsiz. Takım `/plugin marketplace add <org>/ideal-agentic-env` ile ekler; projeler kurulacak plugin'leri kendi `settings.json`'unda bildirir. |
-| Araç | **Yalnız Claude Code** | Eski yapıdaki çoklu araç üretimi (`sync_agent_docs.py`, parity check, copilot dosyası) tamamen kalkar. |
-| Stack | .NET/C#, Java/Spring, JS, TS/React/Next, Python, Mobil, SQL, NoSQL | Her biri **ayrı plugin**. Proje yalnız ihtiyacı olanı kurar, context şişmez. |
-| Ölçek | Küçük takım, ama **KVKK / SOC 2 / ISO 27001 her projede zorunlu** | Governance plugin'i her projede zorunlu kurulur. |
-| Claude planı | Bireysel Pro/Max | Managed settings yok → politikalar **proje ayarları + hook + git hook + CI + branch protection** ile uygulanır. |
-| GitHub planı | **Free** (private repo) | Branch protection, CodeQL ve dependency-review yok. Yerlerine telafi kontrolleri kullanılıyor: pre-push hook, `shell-guard` onayı, `change-audit` workflow'u ve açık kaynak tarayıcılar ([ADR-0003](adr/0003-free-planda-yasa-katmani.md), [ADR-0004](adr/0004-ci-guvenlik-araclari.md)). |
-| İş takibi | GitHub Issues/Projects **ve** repoda yerel PBI dosyaları | İkisi aynı şemayı kullanır; aynı skill ikisiyle de çalışır. |
-| Deploy | Self-hosted / VPS / K8s; diğerleri sonradan kolayca eklenebilmeli | `devops-selfhosted` plugin'i + bulut sağlayıcı eklemek için şablon ve rehber. |
-| Otonomi | **Auto mode + hook korkulukları** | Rutin iş sormadan yürür; tehlikeli işlemler hook'la deterministik engellenir; push/PR/merge/deploy her zaman insan onaylı. |
-| UI/UX | **Proje başına tasarım dili** | Her projede önce design direction + token sistemi; UI işleri ona bağlı; görsel ve erişilebilirlik doğrulaması zorunlu. |
-| Dil | Makineye İngilizce, insana Türkçe | — |
+| Distribution | **A Claude Code plugin marketplace in a public GitHub repository** (MIT) | Free. A team adds it once with `claude plugin marketplace add Nunoguz/ideal-agentic-env`; each project records the plugins it uses in its own `.claude/settings.json` ([ADR-0001](adr/0001-marketplace-mimarisi.md), [ADR-0013](adr/0013-one-step-onboarding.md)). |
+| Tool | **Claude Code only** | The old multi-tool generation (`sync_agent_docs.py`, parity checks, a Copilot file) is gone. Every plugin needs Claude Code 2.1.332 or newer ([ADR-0021](adr/0021-claude-code-floor-2-1-332.md)); CI runs 2.1.341 ([ADR-0024](adr/0024-platform-alignment-2.md)). |
+| Stacks | .NET/C#, Java/Spring, TypeScript/JavaScript (React, Next.js, Vue, Nuxt, Node), SQL, React Native/Expo; Python, NoSQL and native mobile when a project asks | **One plugin per stack.** A project installs only what it needs, so context stays small. Python, NoSQL and native iOS/Android were planned and are frozen until a real project proves them ([§8.3](#83-phase-5-closure-2026-11-24), [plans/2026-12-next.md](plans/2026-12-next.md) §9). |
+| Scale | A small team, but **KVKK, SOC 2 and ISO 27001 apply to every project** | `governance` is installed in every project. |
+| Claude plan | Individual Pro/Max | No managed settings, so policies are enforced by **project settings, hooks, git hooks, CI and branch protection**. |
+| GitHub plan | **Free**, public repository | `main` has branch protection ([ADR-0013](adr/0013-one-step-onboarding.md)). The compensating controls chosen while the repository was private stay as a second line: the pre-push hook, `shell-guard`'s approval, the `change-audit` workflow and open-source scanners ([ADR-0003](adr/0003-free-planda-yasa-katmani.md), [ADR-0004](adr/0004-ci-guvenlik-araclari.md)). |
+| Work tracking | GitHub Issues/Projects **and** local PBI files in the repository | Both use one schema; the same skills work with either. |
+| Deployment | Self-hosted, VPS or Kubernetes; other targets must be easy to add later | `devops-selfhosted`, plus a template and a guide for cloud plugins ([ADDING-A-CLOUD.md](ADDING-A-CLOUD.md)). |
+| Autonomy | **Auto mode plus hook guardrails** | Routine work runs without asking; dangerous operations are blocked deterministically by hooks; push, PR, merge and deploy always need a person. A destructive command against a production-looking target needs a typed confirmation ([ADR-0019](adr/0019-read-only-database-access-and-confirmation.md)). |
+| UI/UX | **A design language per project** | Every project starts with a design direction and tokens; UI work follows them; visual and accessibility checks are mandatory. |
+| Language | Everything in the repository in English | People talk to Claude in their own language; skills, rules, hooks, docs and ADRs are English. Older Turkish documents are translated (plan N4). |
 
 ---
 
-## 2. Temel ilke: "Tavsiye, Kural, Yasa" katmanları
+## 2. Principle: advice, rules, law
 
-Eski yapının en büyük zaafı: kuralların neredeyse tamamı **metindi** (CLAUDE.md, playbook). Model metni her zaman uygulamaz. Yeni yapıda her kural, kırıldığında ne kadar zarar verdiğine göre doğru katmana konur:
+The old setup's biggest weakness: nearly every rule was **text** (CLAUDE.md, playbooks), and a model does not always
+follow text. Here each rule goes into the layer that matches the damage done when it breaks:
 
-| Katman | Mekanizma | Ne konur | Atlatılabilir mi? |
+| Layer | Mechanism | What goes there | Can it be bypassed? |
 | --- | --- | --- | --- |
-| **Tavsiye** | CLAUDE.md, `.claude/rules/*.md`, skill metni | Stil, tercih, mimari yönelim, "nasıl yapılır" | Evet (model unutabilir) |
-| **Kural** | Claude Code hook'ları (PreToolUse, PostToolUse, Stop, SessionStart) | Secret okuma yasağı, tehlikeli komut, korumalı dosya, format, "test geçmeden bitti deme" | Yalnız Claude için bağlayıcı |
-| **Yasa** | Git hook + **CI** + branch protection + CODEOWNERS | Secret tarama, SAST, bağımlılık açığı, test, migration kuralları, lisans | **Hayır** — insan için de geçerli |
+| **Advice** | CLAUDE.md, `.claude/rules/*.md`, skill text | Style, preferences, architectural direction, how-tos | Yes (the model can forget) |
+| **Rule** | Claude Code hooks (PreToolUse, PostToolUse, Stop, SessionStart, …) | No reading secrets, dangerous commands, protected files, formatting, "not done until the tests pass" | Binding on Claude only |
+| **Law** | Git hooks, **CI**, branch protection, CODEOWNERS | Secret scanning, SAST, vulnerable dependencies, tests, migration rules, licenses | **No**: it binds people too |
 
-**Kural:** "Asla olmamalı" denen her şey en az bir **Yasa** katmanında da bulunmalı. CLAUDE.md'de yazıp CI'da kontrol etmediğimiz bir "bozulmaz kural" olamaz.
+**Rule of thumb:** anything described as "must never happen" lives in at least one **Law** layer as well. A rule we
+write in CLAUDE.md but never check in CI is not an unbreakable rule.
 
-**Tek doğrulama komutu:** Her projede `scripts/verify` (`--fast` / `--full`). Claude'un Stop hook'u, geliştiricinin terminali ve CI **aynı komutu** çağırır. Eski `verify.sh` fikrinin genelleştirilmiş hali.
+**One verify command:** every project has `scripts/verify.mjs` (`--fast` / `--full`). Claude's Stop hook, the
+developer's terminal and CI call **the same command**.
 
 ---
 
-## 3. Repo yapısı
+## 3. Repository layout
 
 ```
 ideal-agentic-env/
-├── .claude-plugin/marketplace.json      # marketplace kataloğu
+├── .claude-plugin/marketplace.json      # the catalog
 ├── plugins/
-│   ├── core/                            # ZORUNLU — anayasa, hook'lar, iş akışı, ana agent'lar
-│   ├── governance/                      # ZORUNLU — KVKK/GDPR, SOC 2, ISO 27001, audit
-│   ├── work-github/                     # GitHub Issues/Projects + yerel PBI
-│   ├── design/                          # tasarım dili, UI kalite, erişilebilirlik, görsel doğrulama
-│   ├── devops-selfhosted/               # Docker, Compose, K8s/Helm, gözlemlenebilirlik, yedek
+│   ├── core/                            # REQUIRED: constitution, hooks, workflow, core agents, project template
+│   ├── governance/                      # REQUIRED: KVKK/GDPR, SOC 2, ISO 27001, audit, compliance CI
+│   ├── work-github/                     # GitHub Issues/Projects and local PBIs
+│   ├── design/                          # design language, UI quality, accessibility, visual checks
+│   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
+│   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
-│   ├── data-nosql/                      # MongoDB, Redis, (Dynamo/Cosmos şablonu)
 │   ├── stack-dotnet/
 │   ├── stack-java-spring/
-│   ├── stack-web/                       # TS/JS frontend: React, Next
+│   ├── stack-web/                       # TS/JS frontend: React, Next.js, Vue, Nuxt
 │   ├── stack-node/                      # TS/JS backend: Node, Nest, Fastify
-│   ├── stack-python/
-│   └── stack-mobile/                    # iOS (Swift), Android (Kotlin), React Native
-├── templates/
-│   └── plugin-skeleton/                 # yeni plugin (ör. AWS/Azure/GCP) için başlangıç
-│                                        # (proje şablonu core'un içinde: plugins/core/skills/init/templates/
-│                                        #  — kurulan plugin yalnız kendi klasörünü taşır)
-├── evals/                               # plugin başına skill tetiklenme ve davranış testleri
-├── docs/                                # Türkçe insan dokümanları + ADR'ler
-├── .github/workflows/                   # plugin doğrulama, hook testleri, eval, release
-├── CODEOWNERS
-└── CLAUDE.md                            # BU repoyu geliştirmek için kurallar
+│   └── stack-mobile/                    # React Native and Expo
+├── shared/                              # files vendored into several plugins (npm run sync)
+├── templates/cloud-plugin/              # the skeleton for a cloud plugin (scripts/new-plugin.mjs)
+├── fixtures/                            # small projects CI sets up and verifies end to end
+├── scripts/                             # validate, sync, evals, new-plugin; zero dependencies
+├── docs/                                # plan of record, guides, ADRs, plans
+├── .github/workflows/                   # validation, tests, fixtures, security, change audit, evals
+└── CLAUDE.md                            # rules for working on this repository
 ```
 
-Her plugin'in iç yapısı aynı:
+The project template that `/core:init` scaffolds lives in `plugins/core/skills/init/templates/`, because an installed
+plugin ships only its own directory.
+
+Every plugin has the same shape:
 
 ```
 plugins/<name>/
-├── .claude-plugin/plugin.json           # ad, sürüm (semver), açıklama
+├── .claude-plugin/plugin.json           # name, version (semver), description, engines, dependencies
 ├── skills/<skill>/SKILL.md (+ references/, scripts/)
 ├── agents/<agent>.md
-├── hooks/hooks.json + scripts/
-├── rules/                               # init'in projeye kopyaladığı path-scoped kurallar
-├── .lsp.json / .mcp.json                # gerekiyorsa
-├── README.md                            # Türkçe: ne yapar, ne zaman kurulur
+├── hooks/hooks.json + scripts
+├── rules/                               # path-scoped rules that setup copies into the project
+├── stack.json                           # stack plugins: the stack contract (ADR-0006, ADR-0010)
+├── evals/                               # trigger cases for every model-invocable skill (ADR-0015)
+├── .lsp.json / .mcp.json                # when needed
+├── README.md                            # what it does, when to install it
 └── CHANGELOG.md
 ```
 
 ---
 
-## 4. Plugin'lerin içeriği
+## 4. What the plugins contain
 
-### 4.1 `core` (zorunlu)
+Each plugin's README is the reference; this section is the overview.
 
-**Anayasa (Engineering Constitution).** ~60 satırlık, değişmez mühendislik yasaları. SessionStart hook'u ile her oturuma enjekte edilir. Böylece merkezden sürümlenir, her projeye kopyalanmaz, güncellenince herkese yayılır. Başlıklar:
-- Doğruluk: uydurma yok, emin değilsen "bulamadım, şunu varsaydım" de; test geçmeden "bitti" yok.
-- Kapsam: istenmeyeni yapma, spekülatif soyutlama yok, TODO bırakıp geçme yok.
-- Güvenlik: secret'a dokunma, PII'yi log/trace/fixture'a koyma, kullanıcı girdisine güvenme.
-- Veri: geri alınamaz işlem (migration, delete, force push) yalnız açık onayla.
-- İletişim: büyük değişiklikten önce kısa plan, sonra neyi neden değiştirdiğini söyle.
+### 4.1 `core` (required)
 
-**Hook'lar** (zero-dependency Node.js scriptleri, exec-form, Windows/macOS/Linux; birim testli — [ADR-0002](adr/0002-cok-platformlu-hook-tasarimi.md)):
+**Engineering constitution.** A short set of engineering laws, injected into every session by the SessionStart hook,
+so it is versioned centrally, never copied into projects, and reaches everyone on update. Topics: correctness (no
+invention, nothing is done until it is verified), scope (no unrequested work, no speculative abstraction, no TODO left
+behind), security (no secrets, no personal data in logs or fixtures, untrusted input), data (irreversible operations
+only with explicit approval) and communication (a short plan before large changes).
 
-| Olay | Hook | Davranış |
+**Hooks** (zero-dependency Node scripts, exec form, Windows, macOS and Linux, each with tests;
+[ADR-0002](adr/0002-cok-platformlu-hook-tasarimi.md)). Safety hooks fail closed, convenience hooks fail open.
+
+| Event | Hook | Behaviour |
 | --- | --- | --- |
-| SessionStart | `context-inject` | Anayasa + branch, kirli dosyalar, aktif plan/issue özeti |
-| PreToolUse (Bash) | `command-guard` | `rm -rf` kökleri, `git push --force` ana dallara, `reset --hard`, `DROP/TRUNCATE`, `kubectl delete`, `curl \| sh`, prod context'i → engelle |
-| PreToolUse (Read/Bash) | `secret-guard` | `.env*`, `*.pem`, `id_*`, credential dosyaları → engelle |
-| PreToolUse (Edit/Write) | `protected-paths` | `.claude/**`, `.github/workflows/**`, `scripts/verify*`, **main'e merge edilmiş migration** → engelle, gerekçe döndür |
-| PreToolUse (Edit/Write) | `secret-scan` | Yazılan içerikte anahtar/token kalıbı → engelle |
-| PostToolUse (Edit/Write) | `format-dispatch` | Dosya uzantısına göre ilgili stack plugin'inin formatter'ını çalıştır |
-| PostToolUse (tümü) | `audit-trail` | Yerel JSONL: zaman, araç, dosya yolu (içerik yok) → SOC 2/ISO kanıtı |
-| Stop | `verify-gate` | Kod değiştiyse `scripts/verify --fast`; kırmızıysa durmayı engelle ve hatayı geri besle (döngü korumalı) |
-| PreCompact | `progress-note` | Plan dosyasına ilerleme notu düş *(Faz 5'e ertelendi)* |
+| SessionStart | `session-context` | The constitution and the project status (branch, recent plans, setup state), again after compaction |
+| PreToolUse (Bash, PowerShell) | `shell-guard` | Blocks or asks before dangerous commands (root deletes, `curl \| sh`, force pushes, `DROP`/`TRUNCATE`, `kubectl delete`, `terraform destroy`, …); project rules can require a typed confirmation |
+| PreSkillShellCommand | `skill-shell-guard` | The same rules for commands a skill injects as it loads |
+| UserPromptSubmit | `confirm-gate` | Approves one command when the user types the confirmation phrase with its one-time code |
+| PreToolUse (Read, Grep) | `read-guard` | Blocks reading secret files |
+| PreToolUse (edit tools) | `edit-guard` | Blocks edits to merged migrations and content with secrets; asks before protected paths |
+| ConfigChange | `config-guard` | A session cannot switch the guards off |
+| PostToolUse (edit tools) | `format-dispatch` | Runs the stack's formatter on the edited file |
+| PostToolUse, PermissionDenied, SessionEnd | `audit-trail` | A local, content-free JSONL trail (SOC 2 / ISO 27001 evidence) |
+| Stop | `verify-gate` | After changes, Claude cannot finish until `verify --fast` is green (loop-protected) |
+| PreCompact | `compact-context` | The compaction summary keeps the active plan, failing checks and approvals |
 
-**Skill'ler:**
-- `init` — projeye kendi `templates/` iskeletini kurar (mevcut dosyanın üzerine asla yazmaz), stack'i algılar, uygun plugin'leri `settings.json`'a yazar, eksik compliance dokümanlarını açar.
-- `plan` — işi analiz eder, `docs/plans/<id>.md` üretir (kabul kriterleri, riskler, test planı, etkilenen dosyalar).
-- `implement` — planı küçük dilimlerle uygular, her dilimde hızlı doğrulama.
-- `verify` — `scripts/verify` sonucunu yorumlar, kökü bulur.
-- `pre-pr` — tam kapı: verify --full, değişiklik özeti, compliance etkisi, PR metni.
-- `adr` — geri dönüşü zor kararı kaydeder.
-- `guardrail` — kalıcı tuzağı path-scoped rule olarak kaydeder (eski GUARDRAILS.md'nin yeni hali).
-- `env-request` — Claude korumalı bir yola dokunmak isterse değiştirmek yerine talep yazar.
+**Skills:** `init` (detect, pick, install, scaffold, set up and verify in one run), `plugins`, `update`, `plan`,
+`implement`, `verify`, `pre-pr`, `adr`, `guardrail` and `env-request`.
 
-**Agent'lar** (dar yetkili, çoğu salt okunur):
-- `architect` — salt okunur, güçlü model; tasarım alternatifleri ve trade-off.
-- `reviewer` — salt okunur; doğruluk ve proje kurallarına uygunluk.
-- `security-auditor` — salt okunur; OWASP, authz, injection, secret.
-- `test-engineer` — test yazar ve çalıştırır; prod koduna dokunmaz.
-- ~~`explorer`~~ — yazılmaz: Claude Code'un yerleşik `Explore` agent'ı bu işi zaten yapıyor.
+**Agents** (narrow tools, mostly read-only): `architect`, `reviewer` (the plan, the constitution and project rules),
+`security-auditor`, `test-engineer`. Claude Code's built-in `Explore` agent does broad searches.
 
-Built-in olanlar **yeniden yazılmaz**, yalnız projeye bağlanır: `/code-review`, `/security-review`, `/simplify`, `/init`, `/run`, `/fewer-permission-prompts`.
+Built-ins are **not re-implemented**, only wired to the project: `/code-review` and `/security-review` run inside
+pre-pr ([ADR-0024](adr/0024-platform-alignment-2.md)); `/simplify`, `/init`, `/run` and
+`/fewer-permission-prompts` stay as they are. `/core:plugins` offers Anthropic's own plugins that fit the project and
+repeat nothing here, never pre-ticked.
 
-### 4.2 `governance` (zorunlu)
+### 4.2 `governance` (required)
 
-Not: Bu plugin uyum **sağlamaz**, uyumun mühendislik tarafını ve kanıtını üretir. Sertifikasyon ve hukuki değerlendirme insan (DPO, denetçi) işidir.
+This plugin does not **make** a project compliant; it produces the engineering side of compliance and its evidence.
+Certification and legal judgement belong to people (the DPO, the auditor).
 
-- **Skill'ler:** `setup` (kayıt iskeleti ve CI'ı kurar), `data-inventory` (VERBİS'e hazır veri envanteri, amaç, hukuki dayanak, saklama süresi), `threat-model` (STRIDE, `docs/security/threat-model.md`), `dpia` (yüksek riskli işleme etki analizi), `access-matrix` (rol × yetki), `audit-logging` (uygulama içi audit log tasarımı), `retention-and-erasure` (imha akışı; soft delete ≠ silme), `incident-response`, `control-map` (yapılan işi SOC 2 CC ve ISO 27001 Ek-A kontrollerine eşler).
-- **Agent:** `compliance-auditor` — PR'ı veri envanteri ve kontrol haritasına karşı denetler.
-- **Hook:** `inventory-check`. Şema dosyasına kişisel veri gibi görünen bir alan yazılınca "envanter güncellendi mi?" diye hatırlatır.
-- **CI şablonları (Yasa katmanı):**
-  - `security`: gitleaks, Semgrep CE, OSV-Scanner (açık ve lisans) ve SBOM (Syft).
-  - `compliance`: veri envanteri kapısı ve PR başına compliance raporu.
-  - `change-audit`: değişiklik yönetimi için tespit edici kontrol.
-
-  CodeQL ve dependency review Free planda private repoda yok ([ADR-0004](adr/0004-ci-guvenlik-araclari.md)). Container tarama Faz 4'e, `devops-selfhosted`'a ertelendi. SOC 2 değişiklik yönetimi kanıtı = PR + yeşil CI + `change-audit`.
-- **AI izlenebilirliği:** commit trailer ile AI katkısı işaretlenir; yerel audit-trail; istenirse ISO 42001'e hazırlık notları.
+- **Skills:** `setup` (records skeleton and CI), `data-inventory` (a VERBİS-ready inventory: purpose, legal basis,
+  retention), `threat-model` (STRIDE), `dpia`, `access-matrix`, `audit-logging`, `retention-and-erasure`,
+  `incident-response`, `control-map` (maps the work to SOC 2 CC and ISO 27001 Annex A controls), `tracking-plan`.
+- **Agent:** `compliance-auditor` checks a PR against the data inventory and the control map.
+- **Hook:** `inventory-check` reminds Claude to update the inventory when a schema gains a personal-data-looking field.
+- **CI (the Law layer):** `security` (gitleaks, Semgrep CE, OSV-Scanner for vulnerabilities and licenses, an SBOM with
+  Syft), `compliance` (the data-inventory gate and a compliance report per PR) and `change-audit` (a detective control
+  for change management). The severity policy blocks CVSS 7.0 and above
+  ([ADR-0004](adr/0004-ci-guvenlik-araclari.md), [ADR-0009](adr/0009-bagimlilik-kapisi-onem-politikasi.md)).
+  Container images are scanned by devops-selfhosted (Trivy, [ADR-0011](adr/0011-container-tarama.md)). SOC 2 change-management evidence = a PR + green CI + `change-audit`.
+- **AI traceability:** commit trailers mark AI contributions; the local audit trail records which model acted.
 
 ### 4.3 `work-github`
 
-- Tek iş şeması: başlık, bağlam, kabul kriterleri, kapsam dışı, riskler, test planı, compliance etkisi.
-- Kaynak seçimi: GitHub Issue **veya** `docs/pbi/<id>.md`. Skill ikisini de aynı akışla işler.
-- Skill'ler: `setup` (issue formu, PBI klasörü, label'lar), `write-issue`, `take-issue` (sahiplenme → branch → plan → implement → pre-pr), `pr` (şablonlu PR, issue bağlama), `triage`.
-- `gh` CLI kullanılır, MCP gerekmez (daha az context, daha az saldırı yüzeyi).
+- One work schema: title, context, acceptance criteria, out of scope, risks, test plan, compliance impact.
+- Source: a GitHub issue **or** `docs/pbi/<id>.md`; the skills handle both the same way.
+- Skills: `setup` (issue forms, PBI folder, labels; optional Claude review workflow and read-only routines),
+  `write-issue`, `take-issue` (claim → branch → plan → implement → pre-pr), `pr`, `triage`, `spec`.
+- The `gh` CLI, not an MCP server: less context and a smaller attack surface.
 
 ### 4.4 `design`
 
-Amaç: hiçbir uygulama jenerik "AI yapımı" görünmesin.
-- `design-direction` — proje başında: hedef kitle, his, referanslar, **kaçınılacak klişeler**; çıktı `DESIGN.md` + token dosyası (renk, tipografi ölçeği, spacing, radius, motion, yoğunluk, dark mode).
-- `ui-build` — her UI işi DESIGN.md ve token'lara bağlı; hardcoded renk/ölçü yasak. Yasa katmanında `token-lint` (`/design:setup` kurar, verify ve CI'da çalışır) bunu yeni satırlar için zorlar.
-- `ui-verify` — tarayıcıda açar, ekran görüntüsü alır, mobil/desktop/dark kontrol eder, axe ile WCAG 2.2 AA taraması yapar.
-- `design-critic` agent — ekran görüntüsünü DESIGN.md'ye karşı eleştirir (hiyerarşi, ritim, kontrast, boş durumlar, hata durumları, mikro etkileşimler).
-- UX kuralları: boş/yükleniyor/hata/kısmi veri durumları zorunlu; klavye ile kullanım; `prefers-reduced-motion`.
+Goal: no app should look generically "AI-made".
+- `design-direction`: audience, feel, references and **clichés to avoid**; the output is `DESIGN.md` plus tokens
+  (colour, type scale, spacing, radius, motion, density, dark mode).
+- `ui-build`: every UI change follows DESIGN.md and the tokens; `token-lint` enforces it in verify and CI.
+- `ui-verify`: opens the app in a browser, captures mobile, desktop and dark views, and runs axe for WCAG 2.2 AA.
+- The `design-critic` agent reviews screenshots against DESIGN.md.
+- UX rules: empty, loading, error and partial states; keyboard use; `prefers-reduced-motion`.
 
-### 4.5 Stack plugin'leri (ortak sözleşme)
+### 4.5 Stack plugins (one contract)
 
-Her stack plugin'i aynı **sözleşmeyi** sağlar, böylece yeni stack eklemek mekanik olur. Sözleşme `stack.json` dosyasında tanımlıdır ve ortak `setup` script'i onu projeye uygular ([ADR-0006](adr/0006-stack-sozlesmesi.md)):
+Every stack plugin fulfils the same **contract**, so adding a stack is mechanical. The contract lives in `stack.json`,
+and one shared setup script applies it to the project ([ADR-0006](adr/0006-stack-sozlesmesi.md),
+[ADR-0010](adr/0010-stack-sozlesmesi-v2.md)):
 
-| Parça | İçerik |
+| Part | Content |
 | --- | --- |
-| `rules/` | Path-scoped kurallar (ör. `**/*.cs` düzenlenince yüklenir) |
-| Skill'ler | `scaffold`, `test`, `upgrade-deps`, stack'e özel 2–4 skill |
-| LSP | Dil sunucusu (gerçek tip/tanım bilgisi için) |
-| Hook | Formatter + linter (format-dispatch'e kayıt) |
-| `verify` katkısı | `scripts/verify`'a eklenecek komutlar |
-| Guardrail'ler | O stack'in sessiz bozan tuzakları |
+| `rules/` | Path-scoped rules, loaded when matching files are touched |
+| Skills | `setup`, `scaffold`, `test`, `upgrade-deps`, plus two to four stack-specific skills |
+| LSP | A language server for real type and definition information |
+| Formatter and linter | Registered with `format-dispatch` |
+| Verify steps | Commands added to `scripts/verify.mjs` |
+| CI fragments | Service containers, setup steps and checks for the project's `ci.yml` |
+| Guarded commands | The stack's destructive commands for shell-guard |
 
-Örnek odaklar:
-- **dotnet:** nullable açık, analyzers as errors, EF Core migration disiplini, minimal API/Clean Architecture seçimi ADR ile.
-- **java-spring:** Modulith sınırları, ArchUnit, Flyway forward-only, Testcontainers.
-- **web:** React Server Components sınırları, bundle bütçesi, Core Web Vitals, design plugin ile entegre.
-- **node:** strict TS, zod ile sınır doğrulama, Nest/Fastify desenleri.
-- **python:** uv, ruff, mypy/pyright strict, pytest.
-- **mobile:** Swift/SwiftUI, Kotlin/Compose, RN; simulator ile görsel doğrulama; mağaza ve gizlilik manifest kuralları.
-- **data-sql:** migration güvenliği (lock, backfill, expand/contract), index review, RLS, sorgu planı, `db-reviewer` agent.
-- **data-nosql:** şema sürümleme, erişim desenine göre modelleme, TTL ve indeks disiplini.
+Focus per stack:
+- **stack-dotnet:** nullable on, analyzers as errors, EF Core migration discipline, minimal API or Clean Architecture
+  chosen by ADR.
+- **stack-java-spring:** Modulith boundaries, ArchUnit, Flyway forward-only, Testcontainers.
+- **stack-web:** React Server Components boundaries, bundle budgets, Core Web Vitals, Vue and Nuxt profiles.
+- **stack-node:** strict TypeScript, zod at boundaries, Nest and Fastify patterns, API contracts, a game-server and a
+  billing profile.
+- **stack-mobile** (experimental): React Native and Expo, device checks, Maestro end-to-end flows, EAS releases,
+  turn-based games.
+- **data-sql:** migration safety (locks, backfills, expand/contract), index review, RLS, query plans, read-only
+  database exploration, the `db-reviewer` agent.
 
 ### 4.6 `devops-selfhosted`
 
-- Docker (çok aşamalı, non-root, distroless), Compose, Kubernetes/Helm, Coolify/VPS.
-- Gözlemlenebilirlik: OpenTelemetry, yapılandırılmış log (PII'siz), health/readiness.
-- Secret yönetimi (SOPS/sealed-secrets), yedek ve geri dönüş testi, sıfır kesintili deploy.
-- **Bulut eklenebilirliği:** `docs/YENI-BULUT-EKLEME.md` + `templates/plugin-skeleton/`. Bir bulut plugin'i (aws/azure/gcp) şu sözleşmeyi doldurur: `deploy`, `secrets`, `iac`, `observability`, `cost-guard` skill'leri + o bulutun tehlikeli komutlarını `command-guard`'a kaydeden hook.
+- Docker (multi-stage, non-root, minimal images), Compose, Kubernetes/Helm (experimental), Coolify/VPS.
+- Observability: OpenTelemetry, structured logs without personal data, health and readiness.
+- Secrets (SOPS, Sealed Secrets), backups with restore tests, zero-downtime deploys.
+- Container and deploy-file scanning with Trivy in CI ([ADR-0011](adr/0011-container-tarama.md)).
+- **Clouds as plugins:** [ADDING-A-CLOUD.md](ADDING-A-CLOUD.md) and `templates/cloud-plugin/`. A cloud plugin
+  (`cloud-aws`, `cloud-azure`, `cloud-gcp`) fulfils a contract: `setup`, `deploy`, `secrets`, `iac`,
+  `observability` and `cost-guard` skills, plus guarded commands for the provider's destructive CLI calls.
+
+### 4.7 `growth` (experimental)
+
+Search and AI search, app stores, launch, activation, monetization and experiments, with the same discipline as the
+rest: checks in verify, sources for every claim, drafts instead of automatic posting
+([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)).
 
 ---
 
-## 5. MCP ve "sosyal medyada gördüğüm şu skill" politikası
+## 5. Admission policy: MCP servers and "a skill I saw online"
 
-Her connector ve skill context harcar, saldırı yüzeyi açar ve prompt injection taşıyabilir. Bu yüzden **kabul politikası**:
+Every connector and skill costs context, widens the attack surface and can carry prompt injection. So:
 
-1. İhtiyaç yoksa ekleme. Bir CLI aynı işi yapıyorsa (ör. `gh`) MCP ekleme.
-2. Üçüncü taraf skill/plugin **doğrudan kurulmaz**; incelenir, gerekiyorsa bu repoya alınıp sahiplenilir (vendoring).
-3. Her ekleme bir PR + kısa ADR: ne çözüyor, ne pahasına, kim sahibi.
-4. Eval'i olmayan skill marketplace'e girmez.
+1. Do not add what is not needed. If a CLI does the job (for example `gh`), do not add an MCP server.
+2. A third-party skill or plugin is **never installed straight from the internet**. It is reviewed and, if worth it,
+   vendored into this repository under our ownership.
+3. Every addition is a PR plus a short ADR: what it solves, at what cost, who owns it.
+4. A skill without an eval does not enter the marketplace.
 
-Başlangıç önerisi (proje bazında, opsiyonel): tarayıcı otomasyonu (UI doğrulama için), güncel kütüphane dokümanı sağlayan bir docs MCP'si, yalnız **lokal dev veritabanına** salt okunur DB MCP'si. Hata izleme (ör. Sentry) ihtiyaç doğunca.
+Anthropic's own plugins from its official catalog may be **offered** without vendoring, and only installed on a
+user's choice ([ADR-0016](adr/0016-optional-claude-review-workflow.md), [ADR-0024](adr/0024-platform-alignment-2.md)).
+Vendor plugins listed in that catalog are third-party content.
+
+Optional per project: browser automation for UI checks, a documentation MCP server for current library docs, and a
+read-only database MCP server against a **local development database** only. Error tracking (for example Sentry)
+when a project needs it.
 
 ---
 
-## 6. Projeye kurulum akışı (takım arkadaşı gözünden)
+## 6. Setting up a project (as a teammate sees it)
 
-1. Bir kez: `gh auth login` + `gh auth setup-git`, sonra `claude plugin marketplace add Nunoguz/ideal-agentic-env`. Private repo için Claude Code makinedeki git kimlik bilgisini kullanır; tek başına `GITHUB_TOKEN` yetmez. Arka plan otomatik güncellemesi varsayılan kapalıdır (`/plugin` → Marketplaces).
-2. Yeni projede: `/core:init` → stack algılanır, iskelet kurulur, `.claude/settings.json`'a gerekli plugin'ler yazılır.
-3. Projeyi klonlayan diğer arkadaşlar klasöre güvenince eksik plugin'leri kurmaları istenir.
-4. `scripts/verify`, CI workflow'ları, PR şablonu, CODEOWNERS ve compliance doküman iskeleti hazırdır.
+[GETTING-STARTED.md](GETTING-STARTED.md) is the guide. In short:
 
-Projede kalan (plugin'e taşınamayan) dosyalar:
+1. Once per machine: `claude plugin marketplace add Nunoguz/ideal-agentic-env` and install `core` for the user.
+2. In a project: `/core:init` detects the stacks, lets you pick plugins, installs them at project scope, scaffolds,
+   runs every setup and verifies.
+3. Teammates who clone the project trust the folder and get the missing plugins installed.
+4. `scripts/verify.mjs`, the CI workflows, the PR template, CODEOWNERS and the compliance document skeleton are in place.
+
+Files that stay in the project (they cannot live in a plugin):
 
 ```
-CLAUDE.md                         # ≤120 satır, YALNIZ projeye özel: domain, mimari, komutlar
-.claude/settings.json             # izinler, plugin listesi, auto mode, sandbox
-.claude/rules/*.md                # path-scoped proje kuralları + guardrail'ler
+CLAUDE.md                         # project-specific only: domain, architecture, commands, trusted environment
+.claude/settings.json             # permissions, plugin list
+.claude/ideal-agentic-env.json    # the marketplace's project configuration
+.claude/rules/                    # path-scoped project rules and guardrails
 docs/{adr,plans,pbi,security,compliance}/
-scripts/verify
+scripts/verify.mjs
 .github/workflows/  .github/CODEOWNERS  .github/pull_request_template.md
-DESIGN.md                         # UI'lı projelerde
+DESIGN.md                         # projects with a UI
 ```
 
 ---
 
-## 7. Marketplace reposunun kendi kalitesi
+## 7. Quality of this repository
 
-- **CI:** plugin manifest doğrulama, hook birim testleri, skill eval'leri (`claude plugin eval`), markdown/link kontrolü.
-- **Sürümleme:** plugin başına semver + CHANGELOG; kırıcı değişiklik = major + göç notu.
-- **Sahiplik:** CODEOWNERS; `main` korumalı, her değişiklik PR ile.
-- **Context bütçesi:** her plugin'in sabit context maliyeti ölçülür (skill açıklamaları, anayasa, kurallar); bütçe aşılırsa CI uyarır.
-- **Dogfooding:** her faz sonunda örnek bir projede uçtan uca denenir.
+- **CI:** structural validation (`scripts/validate.mjs`) and the official `claude plugin validate . --strict`, unit
+  tests for every hook and script on Linux and Windows (macOS on `main`), fixture projects set up and verified end to
+  end, security scans, and the change audit. Evals run on demand ([ADR-0015](adr/0015-plugin-evals.md)).
+- **Versioning:** semver per plugin with a CHANGELOG; a breaking change is a major version with a migration note;
+  0.x is experimental ([ADR-0012](adr/0012-v1-surum-sozu.md)).
+- **Ownership:** CODEOWNERS; `main` is protected; every change goes through a PR.
+- **Context budget:** every plugin's always-on cost is measured (skill and agent descriptions, the constitution);
+  `validate.mjs` fails above the budget.
+- **Dogfooding:** every phase ends with an end-to-end trial in a sample project.
 
 ---
 
-## 8. Yol haritası
+## 8. Roadmap and history
 
-| Faz | İçerik | Bitti sayılır |
+| Phase | Content | Done when |
 | --- | --- | --- |
-| **0 — Temel** | Repo iskeleti, marketplace.json, bu reponun CLAUDE.md'si, ADR-001 (bu kararlar), repo CI'ı | `plugin validate` yeşil, boş plugin'ler kurulabiliyor |
-| **1 — Core** | Anayasa, tüm hook'lar (+ testleri), core skill ve agent'lar, `templates/project`, `init` | Boş bir projeye `init` → çalışan verify + hook'lar + CI |
-| **2 — Governance + İş** | `governance`, `work-github`, CI güvenlik şablonları, Free plan telafi kontrolleri | Örnek issue uçtan uca: plan → PR → yeşil CI + compliance raporu (bu repo üzerinde dogfood) |
-| **3 — İlk stack dalgası** | `stack-web` + `stack-node` + `data-sql` + `design`, stack sözleşmesi ([ADR-0006](adr/0006-stack-sozlesmesi.md)) | Ayrı private repoda örnek full-stack uygulama, görsel doğrulamalı ([iae-sample-fullstack](https://github.com/Nunoguz/iae-sample-fullstack) (private örnek repo); bkz. §8.1) |
-| **4 — İkinci dalga** | `stack-web`'e Vue ve Nuxt, `stack-dotnet` (`data-sql`'e EF Core ve SQL Server), `stack-mobile` (React Native/Expo), `devops-selfhosted`, bulut plugin şablonu; governance yenileme mekanizması ve önem politikası; stack sözleşmesi v2 ([ADR-0010](adr/0010-stack-sozlesmesi-v2.md)) | Fixture CI'ında setup + `verify --full` yeşil (Nuxt, .NET + SQL Server); ayrı repoda gerçek oturumlarla kurulmuş örnek uygulama, `verify --full` yeşil (.NET + PostgreSQL, Vue, Expo, devops) ([iae-sample-dotnet-vue](https://github.com/Nunoguz/iae-sample-dotnet-vue) (private örnek repo); bkz. §8.2) |
-| **5 — Sertleştirme** | Kapsam dondurma, olgunluk etiketi ve v1.0 ([ADR-0012](adr/0012-v1-surum-sozu.md)), takım onboarding'i ([GETTING-STARTED.md](GETTING-STARTED.md)), `stack-java-spring` | **Tamam** (bkz. §8.3). Rehber temiz ortamda baştan sona denendi; stabil plugin'ler 1.0.0'da |
+| **0: Foundation** | Repository skeleton, marketplace.json, this repository's CLAUDE.md, ADR-0001, repository CI | `plugin validate` green, empty plugins install |
+| **1: Core** | Constitution, hooks with tests, core skills and agents, the project template, `init` | `init` in an empty project gives working verify, hooks and CI |
+| **2: Governance and work** | `governance`, `work-github`, CI security templates, compensating controls for GitHub Free | A sample issue end to end: plan → PR → green CI + compliance report (dogfooded on this repository) |
+| **3: First stack wave** | `stack-web`, `stack-node`, `data-sql`, `design`, the stack contract ([ADR-0006](adr/0006-stack-sozlesmesi.md)) | A full-stack sample app in a separate private repository, visually verified ([§8.1](#81-phase-3-closure-2026-11-23)) |
+| **4: Second wave** | Vue and Nuxt, `stack-dotnet` (EF Core and SQL Server in `data-sql`), `stack-mobile` (React Native/Expo), `devops-selfhosted`, the cloud template; governance refresh and severity policy; stack contract v2 ([ADR-0010](adr/0010-stack-sozlesmesi-v2.md)) | Fixture CI green for Nuxt and .NET + SQL Server; a sample app set up in real sessions, `verify --full` green ([§8.2](#82-phase-4-closure-2026-11-23)) |
+| **5: Hardening** | Scope freeze, maturity labels and v1.0 ([ADR-0012](adr/0012-v1-surum-sozu.md)), team onboarding ([GETTING-STARTED.md](GETTING-STARTED.md)), `stack-java-spring` | **Done** ([§8.3](#83-phase-5-closure-2026-11-24)): the guide was tried end to end in a clean environment; stable plugins at 1.0.0 |
 
-### 8.1 Faz 3 kapanışı (2026-11-23)
+### 8.1 Phase 3 closure (2026-11-23)
 
-**Kanıt:**
-- **Örnek uygulama:** [iae-sample-fullstack](https://github.com/Nunoguz/iae-sample-fullstack) (private örnek repo). Next.js 16, Fastify 5, PostgreSQL ve Drizzle.
-- **Kurulum:** baştan sona marketplace'ten, gerçek Claude Code oturumlarında yapıldı. Sırasıyla:
-  - `/core:init`
-  - `/governance:setup`, `/work-github:setup`
-  - dört stack setup'ı
-  - `/design:design-direction`
-- **Doğrulama:** CI'da `verify --full`. Kapsamı:
-  - lint, typecheck, migration-check, token-lint;
-  - gerçek veritabanına karşı API testleri;
-  - build ve bundle bütçesi;
-  - Playwright akış testleri;
-  - `ui-verify`: 5 ekran ve durum × 375/1280 px × light/dark = 20 görüntü, axe WCAG 2.2 AA'da 0 ihlal. Görüntüler CI artifact'ı olarak saklanıyor (ilk yeşil koşu, private örnek repoda).
-- **İnceleme:** `design-critic` agent'ı ekran görüntülerini inceledi. "Must fix" bulgularının hepsi düzeltildi.
-- **Yasa katmanının gerçek bir projede çalıştığı görüldü:** lisans kapısı LGPL ve CC-BY bağımlılıklarını, tam tarama iki dev-bağımlılığı açığını durdurdu. Kararlar örnek repoda ADR-0001'e yazıldı.
+**Evidence:**
+- **Sample app:** [iae-sample-fullstack](https://github.com/Nunoguz/iae-sample-fullstack) (private sample
+  repository): Next.js 16, Fastify 5, PostgreSQL and Drizzle.
+- **Setup:** entirely from the marketplace, in real Claude Code sessions: `/core:init`, `/governance:setup`,
+  `/work-github:setup`, the four stack setups and `/design:design-direction`.
+- **Verification:** `verify --full` in CI: lint, typecheck, migration-check, token-lint; API tests against a real
+  database; build and bundle budget; Playwright flows; `ui-verify` with 5 screens and states × 375/1280 px ×
+  light/dark = 20 images and 0 axe WCAG 2.2 AA violations, kept as CI artifacts.
+- **Review:** the `design-critic` agent reviewed the screenshots; every "must fix" finding was fixed.
+- **The Law layer worked in a real project:** the license gate stopped LGPL and CC-BY dependencies, and the full scan
+  stopped two dev-dependency vulnerabilities. The decisions went into the sample repository's ADR-0001.
 
-**Dogfood'da bulunup düzeltilenler:**
-- **shell-guard:** korumalı yollara shell üzerinden yazmayı da yakalıyor (core 0.2.1).
-- **`core:init`:** monorepo'da her paketi algılıyor (core 0.3.1).
-- **verify-gate:** aynı hatayı tekrar tekrar engellemiyor (core 0.3.1).
-- **Stack setup:** formatter çakışmasını önlüyor (stack 0.1.1).
-- **migration-check:** lock_timeout uyarısındaki yanlış pozitif giderildi (data-sql 0.1.1).
-- **change-audit:** yerini yeni koşuya bırakmış iptal edilmiş koşuları saymıyor (governance 0.1.3).
+**Found and fixed while dogfooding:**
+- shell-guard also catches writes to protected paths through the shell (core 0.2.1).
+- `core:init` detects every package of a monorepo (core 0.3.1).
+- verify-gate no longer blocks on the same failure again and again (core 0.3.1).
+- Stack setup prevents formatter conflicts (stack 0.1.1).
+- migration-check: a false positive in the `lock_timeout` warning was fixed (data-sql 0.1.1).
+- change-audit no longer counts cancelled runs that a newer run replaced (governance 0.1.3).
 
-**Faz 4 ve 5'e devredilenler** (1–5 Faz 4'te kapandı, bkz. §8.2):
-1. **governance, monorepo lisans taraması:** workspace paketleri lisans taramasında `UNKNOWN` çıkıyor. `setup`, birinci taraf paketler için gerekçeli bir `osv-scanner.toml` istisnası üretmeli.
-2. **governance, güvenlik kapısının önem derecesi politikası:** Bugün orta seviye bir dev-bağımlılığı açığı bile PR'ı durduruyor. Kullanıcı geri bildirimi: "bize kesinti yaşatmasın". Öneri: yalnız High/Critical ve üretim bağımlılıkları kırmızı, diğerleri rapor ve bitiş tarihli istisna. ADR-0004'ü değiştirir.
-3. **Stack sözleşmesine CI katkısı:** Stack plugin'leri bugün CI'a service container (Postgres) ya da tarayıcı kurulumu ekleyemiyor; örnek repoda `ci.yml` elle genişletildi.
-4. **npm 11:** install script'lerini varsayılan olarak çalıştırmıyor (`allowScripts`). Bunun stack-node ve stack-web kurallarında belgelenmesi gerekiyor.
-5. **Örnek uygulamada eksik kalanlar:** ayrıntı ekranı ve "Ödünç alanı göster" (kişisel veri erişimi + audit log), kimlik doğrulama, periyodik imha işi. governance'ın `audit-logging` skill'ini gerçek bir akışla sınamak için iyi bir aday.
-6. **Faz 5'te yeniden değerlendirilecekler:** squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals otomasyonu, ~~Vue profili~~ (Faz 4'te geldi), Windows'ta gerçek bir Claude oturumu.
+**Handed on to phases 4 and 5** (1–5 closed in phase 4, see §8.2):
+1. governance: workspace packages showed as `UNKNOWN` in the license scan of a monorepo.
+2. governance: a severity policy for the security gate ("it must not stop us for a Medium dev dependency").
+3. Stack plugins could not add CI service containers or browser setup.
+4. npm 11 does not run install scripts by default (`allowScripts`); stack-node and stack-web rules needed it.
+5. Missing parts of the sample app: a detail screen, a "show the borrower" action with a reason and an audit log
+   entry, authentication, a periodic erasure job.
+6. To revisit in phase 5: squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals automation, a real
+   Claude session on Windows.
 
----
+### 8.2 Phase 4 closure (2026-11-23)
 
-### 8.2 Faz 4 kapanışı (2026-11-23)
+**Decisions (owner):**
+- Scope: Vue and Nuxt, .NET (PostgreSQL and SQL Server), React Native/Expo, devops-selfhosted, the cloud template.
+  `stack-java-spring`, `stack-python`, `data-nosql` and native mobile moved to phase 5.
+- One branch, one PR; hybrid evidence: fixture CI in this repository plus one new sample repository.
+- Security gate: CVSS 7.0 and above is red, below is reported ([ADR-0009](adr/0009-bagimlilik-kapisi-onem-politikasi.md)).
+  Container findings without a fix are reported ([ADR-0011](adr/0011-container-tarama.md)).
+- `MIT-0` and `PostgreSQL` joined the default license allowlist.
+- An official security patch in the same release line skips the 14-day cooldown when it fixes a red finding
+  (ADR-0009 amendment).
+- nginx was removed from the sample app (Critical findings without a published fixed image); the API serves the SPA.
 
-**Kararlar (repo sahibi):**
-- Kapsam: Vue ve Nuxt, .NET (PostgreSQL ve SQL Server), React Native/Expo, devops-selfhosted, bulut şablonu. `stack-java-spring`, `stack-python`, `data-nosql` ve native mobil Faz 5'e.
-- Tek branch, tek PR; kanıt hibrit: bu repoda fixture CI ve tek bir yeni örnek repo.
-- Güvenlik kapısı: CVSS 7.0 ve üstü kırmızı, altı rapor ([ADR-0009](adr/0009-bagimlilik-kapisi-onem-politikasi.md)). Container taramasında düzeltmesi olmayan açıklar rapor ([ADR-0011](adr/0011-container-tarama.md)).
-- Varsayılan lisans allowlist'ine `MIT-0` ve `PostgreSQL` eklendi.
-- Aynı sürüm hattındaki resmî güvenlik yaması, kırmızı bir bulguyu düzeltiyorsa 14 günlük cooldown'u beklemez (ADR-0009 eki). Örnek repoda ASP.NET runtime 10.0.14 → 10.0.15.
-- Örnek uygulamada nginx kaldırıldı: düzeltilmiş imajı henüz yayımlanmamış Critical açıklar yüzünden SPA'yı API sunuyor.
+**Evidence:**
+- **Fixture CI** (`.github/workflows/fixtures.yml`): Nuxt (stack-web) and .NET + SQL Server (stack-dotnet, data-sql,
+  EF Core migrations and integration tests against a SQL Server service container). Each fixture also proves a second
+  setup run changes nothing.
+- **Sample app:** [iae-sample-dotnet-vue](https://github.com/Nunoguz/iae-sample-dotnet-vue) (private sample
+  repository): a .NET 10 API (EF Core + PostgreSQL, Identity), a Vue 3 web app, an Expo mobile app, chiseled images.
+  `/core:init`, `/governance:setup` and `/stack-dotnet:setup` ran in real sessions; the rest through their scripts.
+  The phase 3 leftovers were built: detail screen, the audited "show the borrower" action, authentication (web
+  cookie, mobile bearer, no sign-up), the erasure job; API integration tests against real PostgreSQL. `verify --full`
+  green locally in 12 steps; web checked in the in-app browser (light/dark, 375 px) and mobile in the iOS simulator.
+- **iae-sample-fullstack** was updated with governance `--refresh`.
 
-**Kanıt:**
-- **Fixture CI** (`.github/workflows/fixtures.yml`): Nuxt (stack-web) ve .NET + SQL Server (stack-dotnet, data-sql; EF Core migration'ı ve SQL Server service container'ına karşı entegrasyon testleri). Her fixture'da setup'ların ikinci çalıştırmada hiçbir şey değiştirmediği de doğrulanır.
-- **Örnek uygulama:** [iae-sample-dotnet-vue](https://github.com/Nunoguz/iae-sample-dotnet-vue) (private örnek repo). .NET 10 API (EF Core + PostgreSQL, Identity), Vue 3 web, Expo mobil, chiseled ve nginx-unprivileged imajları.
-  - `/core:init`, `/governance:setup` ve `/stack-dotnet:setup` gerçek Claude Code oturumlarında (`--plugin-dir`), diğer setup'lar script'leriyle.
-  - Faz 3'ten devredilen B6: ayrıntı ekranı, gerekçe isteyen ve audit log'a yazan "Ödünç alanı göster", kimlik doğrulama (web cookie, mobil bearer, kayıt kapalı), periyodik imha işi. API entegrasyon testleri gerçek PostgreSQL'e karşı.
-  - `verify --full` yerelde 12 adımda yeşil. Web uygulama içi tarayıcıda (light/dark, 375 px) ve mobil iOS simulator'da (Expo Go, light/dark) görsel olarak kontrol edildi.
-- **iae-sample-fullstack:** governance `--refresh` ile güncellendi; hatalı 0.1.2 `change-audit.mjs` gitti, CI parçaları bölgelere taşındı.
+**Found and fixed while dogfooding:** OSV-Scanner's `--x-exclude` glob matches absolute paths; `expo install
+--check` broke the cooldown (now `EXPO_OFFLINE=1`); `vue-language-server` timed out (the TS server with
+`@vue/typescript-plugin` instead); TypeScript 6 and 7 changes went into the npm rule; `MapIdentityApi` with a
+fallback policy locked `/login`; EF Core migrations are written with a BOM; CA1707 allowed in test names; nginx
+`add_header` inside `location` drops security headers (Semgrep caught it); the container gate and the cooldown
+deadlocked (hence the security-patch exception).
 
-**Dogfood'da bulunup düzeltilenler:**
-- OSV-Scanner `--x-exclude` glob'u mutlak yola göre eşliyor; kapı göreli deseni düzeltiyor.
-- `expo install --check` çevrimiçi en yeni yamayı istiyor ve cooldown'u bozuyor; `expo:check` `EXPO_OFFLINE=1` ile çalışıyor.
-- `vue-language-server` Claude Code'da zaman aşımına düşüyor; `.vue` için TS dil sunucusu + `@vue/typescript-plugin`.
-- TypeScript 7'de JS API yok, TypeScript 6'da `@types` paketleri kendiliğinden yüklenmiyor; ortak npm kuralına yazıldı.
-- `MapIdentityApi` ile fallback authorization policy `/login`'i kilitliyor.
-- EF Core migration'ları BOM'la yazıyor; core'un `.editorconfig`'i onları üretilmiş kod sayıyor. Dockerfile'ın build aşaması `.editorconfig`'i de kopyalamalı.
-- `Directory.Build.props` şablonu test adlarındaki alt çizgiye (CA1707) izin veriyor.
-- nginx'te `location` içindeki `add_header` güvenlik başlıklarını siliyor (Semgrep yakaladı).
-- nginx-unprivileged'ın en yeni imajı düzeltilmiş High/Critical paketlerin eskilerini taşıyor. Alpine paketleri runtime aşamasında yükseltilebiliyor, ama nginx'in kendisi nginx.org deposundan geldiği için yükseltilemiyor; örnek uygulamada nginx kaldırıldı.
-- Container kapısı ile cooldown birbirini kilitledi; güvenlik yamaları için istisna kararı alındı.
+**Handed on to phase 5:**
+1. `stack-java-spring`, `stack-python`, `data-nosql` and native mobile profiles (Swift/SwiftUI, Kotlin/Compose).
+2. Mobile end to end: simulator input did not reach the app in Expo Go; no native iOS build (no CocoaPods); no
+   Android emulator run.
+3. `ui-verify` was not set up in the Vue sample.
+4. The Kubernetes/Helm profile was not tried in a real project; the cloud plugin exists only as a template.
+5. SQL Server's native client packages look "non-standard" to the license gate; the first real project decides.
+6. Two dev-dependency exceptions in iae-sample-fullstack became unnecessary under the new policy.
+7. `core:init` did not add a stack added later (for example devops after a Dockerfile) to `enabledPlugins`.
+8. squawk, Core Web Vitals automation, a real Claude session on Windows.
 
-**Faz 5'e devredilenler:**
-1. `stack-java-spring`, `stack-python`, `data-nosql` ve native mobil profilleri (Swift/SwiftUI, Kotlin/Compose).
-2. Mobil uçtan uca akış: simulator aracının dokunma ve yazma girdisi Expo Go'daki uygulamaya ulaşmadı; giriş sonrası ekranlar simulator'da görülemedi. CocoaPods kurulu olmadığı için native iOS build denenmedi; Android emulator denenmedi.
-3. Vue örneğinde `ui-verify` (Playwright + axe) kurulmadı; görsel kontrol elle yapıldı.
-4. `devops-selfhosted`'ın Kubernetes/Helm profili gerçek bir projede sınanmadı; bulut plugin'i yalnız şablon olarak var.
-5. SQL Server istemcisinin native paketleri lisans kapısında "non-standard" görünüyor; SQL Server kullanan ilk gerçek projede repo sahibinin kararı gerekecek.
-6. iae-sample-fullstack'teki iki dev bağımlılığı istisnası yeni politikada gereksiz; kaldırmak repo sahibinin kararı.
-7. core:init, sonradan eklenen bir stack'i (ör. Dockerfile'dan sonra devops) `enabledPlugins`'e kendiliğinden eklemiyor.
-8. squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals otomasyonu, Windows'ta gerçek bir Claude oturumu.
+### 8.3 Phase 5 closure (2026-11-24)
 
-### 8.3 Faz 5 kapanışı (2026-11-24)
+**Decisions (owner):**
+- Phase 5 adds no features except `stack-java-spring`; the environment opens to the team.
+- Maturity labels and the semver promise ([ADR-0012](adr/0012-v1-surum-sozu.md)): stable (1.0.0) for core,
+  governance, work-github, design, data-sql, stack-web, stack-node, stack-dotnet, stack-java-spring and
+  devops-selfhosted; experimental for stack-mobile, devops-selfhosted's Kubernetes profile, stack-java-spring's Gradle
+  support and the cloud template.
+- The empty `stack-python` and `data-nosql` were removed from the catalog and the repository.
+- The two dev-dependency exceptions in iae-sample-fullstack were removed.
+- Maven: several licenses listed by one pom count as a choice. EPL-2.0 did not join the allowlist; Logback and Jakarta
+  Annotations need an expiring, owner-approved exception in each Spring project.
+- SQL Server's native client packages stay off the default allowlist; each project decides with a justified,
+  expiring exception (data-sql README).
 
-**Kararlar (repo sahibi):**
-- Faz 5 yeni özellik getirmiyor; tek istisna `stack-java-spring`. Ortam bu fazla takımın kullanımına açılıyor.
-- Olgunluk etiketi ve semver sözü ([ADR-0012](adr/0012-v1-surum-sozu.md)):
-  - stabil (1.0.0): core, governance, work-github, design, data-sql, stack-web, stack-node, stack-dotnet, stack-java-spring, devops-selfhosted;
-  - deneysel: stack-mobile (0.1.x), devops-selfhosted'ın Kubernetes profili, stack-java-spring'in Gradle desteği, bulut şablonu.
-- İçi boş `stack-python` ve `data-nosql` katalogdan ve repodan çıkarıldı.
-- iae-sample-fullstack'teki iki dev-bağımlılığı istisnası kaldırıldı (iae-sample-fullstack#4, private örnek repo). Önem politikası artık onları raporluyor.
-- Maven'da bir pom'un listelediği birden çok lisans seçim sayılıyor. EPL-2.0 allowlist'e girmedi. Logback ve Jakarta Annotations her Spring projesinde, proje sahibinin onayıyla bitiş tarihli bir istisna istiyor; fixture'daki istisnaları repo sahibi onayladı.
-- SQL Server native istemci paketleri varsayılan lisans allowlist'ine girmiyor; SQL Server kullanan her proje, gerekçeli ve bitiş tarihli bir istisnayla kendisi karar veriyor (data-sql README).
+**Evidence:**
+- **Fixture CI:** `fixtures/spring-postgres` (Spring Boot 4.1, Spring Modulith 2.1, Flyway, Testcontainers
+  PostgreSQL): idempotent setups, `verify --full` (the Modulith boundary test and MockMvc tests against real
+  PostgreSQL) and governance's dependency gate.
+- **Onboarding trial:** the guide's flow in a clean temporary repository with a separate Claude config: the marketplace
+  added from the branch, plugins installed at project scope, then `/core:init`, `/governance:setup`,
+  `/work-github:setup`, a first change (a Spring Boot service), `/core:init` again, `/stack-java-spring:setup` and
+  `/data-sql:setup` in real sessions. `verify --fast` green; `verify --full` could not run locally (Docker disk full);
+  the same tests are green in fixture CI.
 
-**Kanıt:**
-- **Fixture CI:** `fixtures/spring-postgres` (Spring Boot 4.1, Spring Modulith 2.1, Flyway, Testcontainers PostgreSQL). Kapsamı:
-  - setup'ların ikinci çalıştırmada hiçbir şey değiştirmemesi,
-  - `verify --full`: Modulith sınır testi ve gerçek PostgreSQL'e karşı MockMvc testleri,
-  - governance'ın bağımlılık kapısı.
-- **Onboarding denemesi:** onboarding rehberinin akışı temiz bir geçici repoda ve ayrı bir Claude config'inde denendi:
-  - marketplace bu branch'ten eklendi, plugin'ler proje kapsamında kuruldu;
-  - gerçek Claude oturumlarında sırasıyla `/core:init`, `/governance:setup`, `/work-github:setup`, ilk değişiklik (bir Spring Boot servisi), `/core:init` tekrarı, `/stack-java-spring:setup` ve `/data-sql:setup` çalıştırıldı;
-  - `verify --fast` yeşil çıktı. `verify --full` yerelde Docker diski dolu olduğu için koşamadı; aynı testler fixture CI'ında yeşil.
+**Found and fixed in the trial:**
+- **Java dependency scanning was blind.** OSV-Scanner cannot resolve versions from a parent pom or BOM nor find Maven
+  licenses, so the gate passed a Spring Boot project without scanning anything. Maven now produces the resolved tree as
+  a CycloneDX SBOM, licenses come from it, and an unresolvable tree is red (governance 1.0.0).
+- The dependency gate now says how many packages it scanned from which sources (governance 1.0.0).
+- data-sql says when it adds no database service to CI because tests use Testcontainers (data-sql 1.0.0).
+- The LSP check started jdtls with `--version`; it now looks the binary up on `PATH`.
+- `core:init` wrote verify names that clashed with the stack plugin and a fixed Java 21 CI step for Java.
+- The guide now says: run each setup as its own message; verify is empty in an empty repository; run `/core:init`
+  again for a stack added later (the fix for §8.2 item 7).
 
-**Denemede bulunup düzeltilenler:**
-- **Java projelerinde bağımlılık taraması kördü.** OSV-Scanner, sürümü parent pom'dan ya da BOM'dan gelen bağımlılıkları çözemiyor ve Maven paketlerinin lisansını bulamıyor. Spring Boot projesinde kapı hiçbir şey taramadan yeşil geçiyordu. Kapı artık Maven'a çözülmüş ağacı CycloneDX SBOM olarak ürettiriyor, lisansları SBOM'dan okuyor ve ağaç çözülemezse kırmızı oluyor (governance 1.0.0).
-- Bağımlılık kapısı kaç paketi hangi kaynaklardan taradığını söylemiyordu. Tarayıcının bir şey görmediği yeşil bir kapı fark edilmiyordu (governance 1.0.0).
-- Java projesinde data-sql CI'a veritabanı servisi eklemiyor (testler Testcontainers kullanıyor), ama bunu söylemiyordu (data-sql 1.0.0).
-- LSP kontrolü binary'yi `--version` ile çalıştırıyordu; jdtls'te bu sunucuyu başlatır. Artık PATH'te aranıyor.
-- `core:init` Java için stack plugin'iyle çakışan verify adları ve sabit bir Java 21 CI adımı yazıyordu.
-- Rehbere yazılanlar: her setup ayrı bir mesaj olarak çalıştırılmalı; boş repoda verify boş kalır; sonradan eklenen bir stack için `/core:init` tekrar çalıştırılır (§8.2 madde 7'nin çözümü bu).
+**On request (frozen scope):** these come only when a real project asks for them.
+- `stack-python`, `data-nosql`;
+- native mobile (Swift/SwiftUI, Kotlin/Compose);
+- devops's Kubernetes/Helm profile proven in a real project;
+- cloud plugins (`cloud-*`, [ADDING-A-CLOUD.md](ADDING-A-CLOUD.md)).
 
-**Talep gelince (donmuş kapsam):** bunlar ancak gerçek bir proje isteyince gelir.
-- `stack-python`, `data-nosql`,
-- native mobil (Swift/SwiftUI, Kotlin/Compose),
-- devops'un Kubernetes/Helm profilinin gerçek bir projede kanıtlanması,
-- bulut plugin'leri (`cloud-*`, [YENI-BULUT-EKLEME.md](YENI-BULUT-EKLEME.md)).
-
-**Sonra (onboarding'i engellemeyen):**
-1. Mobil uçtan uca akış: giriş sonrası ekranlar, native iOS/Android build.
-2. Vue örneğinde `ui-verify`.
-3. squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals otomasyonu, Windows'ta gerçek bir Claude oturumu.
-4. `jdtls`'in gerçek bir Claude oturumunda denenmesi; Gradle'ın gerçek bir projede kanıtlanması.
-5. governance'ın doküman şablonları İngilizce; `--docs-language Turkish` seçen projeler için Türkçe şablon.
-6. Gerçek bir takım arkadaşının onboarding denemesi ([GETTING-STARTED.md](GETTING-STARTED.md)) (repo sahibi ayarlıyor) ve geri bildirim listesinden çıkanlar.
-
----
+**Later (not blocking onboarding):** tracked in [plans/2026-12-next.md](plans/2026-12-next.md) §1 and §6.
+1. Mobile end to end: screens behind sign-in, native iOS and Android builds.
+2. `ui-verify` in the Vue sample.
+3. squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals automation, a real Claude session on Windows.
+4. jdtls in a real Claude session; Gradle in a real project.
+5. governance's document templates are English; Turkish templates for projects that choose `--docs-language Turkish`.
+6. A real teammate's onboarding trial ([GETTING-STARTED.md](GETTING-STARTED.md)) and what comes out of it.
 
 ### 8.4 One-step onboarding (2026-11-24)
 
-- The marketplace is public under MIT and was recreated with one initial commit, so that its history holds no personal data or private names.
+- The marketplace is public under MIT and was recreated with one initial commit, so that its history holds no personal
+  data or private names.
 - core is installed for the user and stays dormant outside set-up projects.
-- `/core:init` detects, lets the user pick, installs, scaffolds, runs every setup and verifies, in one run. `/core:plugins` adds and removes plugins later.
+- `/core:init` detects, lets the user pick, installs, scaffolds, runs every setup and verifies, in one run.
+  `/core:plugins` adds and removes plugins later.
 - `main` has branch protection.
 - Getting started is three steps: [GETTING-STARTED.md](GETTING-STARTED.md) and [ADR-0013](adr/0013-one-step-onboarding.md).
 
 ### 8.5 Native platform alignment, package 1 (2026-11-30)
 
-A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events that replace conventions here ([ADR-0014](adr/0014-engines-and-dependencies.md)):
-- every plugin needs Claude Code 2.1.323 or newer (`engines`), and every plugin but core depends on core (`dependencies`); `validate.mjs` enforces both;
-- core 1.3.0: `config-guard` (ConfigChange) keeps a session from switching off the guards; the audit trail records denials, session ends and configuration changes; `compact-context` (PreCompact) replaces the deferred `progress-note` row in §4.1;
+A review of Claude Code 2.1.270–2.1.332 found manifest fields and hook events that replace conventions here
+([ADR-0014](adr/0014-engines-and-dependencies.md)):
+- every plugin needs Claude Code 2.1.323 or newer (`engines`), and every plugin but core depends on core
+  (`dependencies`); `validate.mjs` enforces both;
+- core 1.3.0: `config-guard` (ConfigChange) keeps a session from switching off the guards; the audit trail records
+  denials, session ends and configuration changes; `compact-context` (PreCompact) replaces the progress note that was
+  deferred in phase 1;
 - `PostToolBatch` for `format-dispatch` was not adopted (it needs 2.1.328 for a small gain).
-- Plugin evals ([ADR-0015](adr/0015-plugin-evals.md)): every model-invocable skill has a trigger case and every plugin an off-topic case in `plugins/<name>/evals/`; `validate.mjs` enforces coverage for free in CI; `npm run evals` and the on-demand `evals` workflow run them with `claude plugin eval`.
+- Plugin evals ([ADR-0015](adr/0015-plugin-evals.md)): every model-invocable skill has a trigger case and every plugin
+  an off-topic case in `plugins/<name>/evals/`; `validate.mjs` enforces coverage for free in CI; `npm run evals` and the
+  on-demand `evals` workflow run them with `claude plugin eval`.
+- Optional Claude review workflow (`/work-github:setup --review`, work-github 1.1.0) and a "Trusted environment"
+  section in the scaffolded `CLAUDE.md` for auto mode's classifier (core 1.3.1)
+  ([ADR-0016](adr/0016-optional-claude-review-workflow.md)).
 
-- Optional Claude review workflow (`/work-github:setup --review`, work-github 1.1.0) and a "Trusted environment" section in the scaffolded `CLAUDE.md` for auto mode's classifier (core 1.3.1) ([ADR-0016](adr/0016-optional-claude-review-workflow.md)).
-
-Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs (ADR-0016). Next candidate: `context: fork` for heavy skills, once it can be tried in a live session.
+Not adopted: a shared sandbox profile. The native `/sandbox` command is documented with the hosts each stack needs
+(ADR-0016). `context: fork` for heavy skills was tried live later and not adopted ([ADR-0024](adr/0024-platform-alignment-2.md)).
 
 ### 8.6 growth plugin (2026-12-02)
 
-A new `growth` plugin for search, AI search, app stores, launch, activation, monetization and experiments, in four PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md) (accepted with G1).
+A new `growth` plugin for search, AI search, app stores, launch, activation, monetization and experiments, in four
+PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-growth-plugin.md).
 
-- **G1, growth 0.1.0 (experimental):** profile `site` and the `seo.md` rule; `seo-check.mjs` as the `seo` verify step (production `noindex`, robots that block everything, missing title, description or canonical, duplicate titles, broken `hreflang`, invalid JSON-LD, bad sitemap URLs, orphan and near-duplicate pages); `search-opportunities.mjs` for Search Console exports; skills `seo-audit` and `keyword-map`. core 1.3.2 offers `growth` in its checklist. The G1 facts were re-checked on 2026-12-02: FAQ rich results are gone (May 2026), so `FAQPage` markup is a warning, not an error.
-- **G2, growth 0.2.0:** profile `store` and the `store-listing.md` rule; `store-lint.mjs` (`verify.fast`: store limits, Apple keyword bytes, repeated keywords, required fields, Firebase Dynamic Links) and `deeplink-check.mjs` (association files against the app config, declared linkable paths); `ask` guards on `fastlane deliver`/`supply` and `eas metadata:push`; skills `store-listing` and `launch`; shared setup `templateProfiles`; stack-mobile 0.3.1 adds the rating-prompt rule. Facts re-checked: Play Instant is shut down, Apple's keyword limit is 100 bytes, Play release notes 500 characters.
-- **G3, growth 0.3.0:** profile `ux` and the `growth-ux.md` rule; `experiment.mjs` (`size`, `lint` as the `experiments` verify step, `result`); skills `growth-loop` and `experiment`; stack-node 1.2.0 adds the `billing` profile and `billing.md`. Facts re-checked: no US federal click-to-cancel rule in force; the EU Digital Fairness Act was proposed on 2026-11-11; EUR-Lex could not be read.
-- **G4, growth 0.4.0:** `/growth:setup --optional routines` (search opportunities, mentions digest, review digest, App Store watch, facts refresh; read-only, one issue each, `gh api`); shared setup gains opt-in template sets.
-- **growth 0.5.0, tracked queries:** `search-opportunities.mjs --tracked --history` writes `docs/growth/rankings-<date>.md` (average position, change, trend and status per target query); `keyword-map` writes `docs/growth/tracked-queries.csv`; the monthly routine leads with tracked queries that dropped.
-- **growth 0.6.0, Search Console API:** `gsc-fetch.mjs` fetches the query, page and query + page tables read-only past the UI export's 1,000 rows, with credentials from the environment only ([ADR-0023](adr/0023-search-console-api-read-only.md)).
+- **G1, growth 0.1.0:** profile `site` and the `seo.md` rule; `seo-check.mjs` as the `seo` verify step;
+  `search-opportunities.mjs` for Search Console exports; skills `seo-audit` and `keyword-map`. FAQ rich results are
+  gone (May 2026), so `FAQPage` markup is a warning.
+- **G2, growth 0.2.0:** profile `store` and the `store-listing.md` rule; `store-lint.mjs` and `deeplink-check.mjs`;
+  `ask` guards on store publishing commands; skills `store-listing` and `launch`.
+- **G3, growth 0.3.0:** profile `ux` and the `growth-ux.md` rule; `experiment.mjs`; skills `growth-loop` and
+  `experiment`; stack-node's `billing` profile.
+- **G4, growth 0.4.0:** `/growth:setup --optional routines` (read-only, one issue each).
+- **growth 0.5.0:** tracked queries and month-over-month rankings.
+- **growth 0.6.0:** `gsc-fetch.mjs`, the read-only Search Console API, credentials from the environment only
+  ([ADR-0023](adr/0023-search-console-api-read-only.md)).
 
 ### 8.7 Backend and database safety (2026-12-02)
 
-PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md), [ADR-0019](adr/0019-read-only-database-access-and-confirmation.md):
-- core 1.4.0: guard decision `confirm` and the `confirm-gate` hook. A destructive command against a production-looking target is blocked with a danger notice and runs only after the user types `I understand and confirm this operation: <code>` (or the Turkish phrase), once, for that exact command.
-- data-sql 1.1.0: `db-explore` (read-only role only, branch or staging first, personal data aggregated or masked), guards on destructive SQL and migration tools, README in English.
+PR 3 of [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md),
+[ADR-0019](adr/0019-read-only-database-access-and-confirmation.md):
+- core 1.4.0: guard decision `confirm` and the `confirm-gate` hook. A destructive command against a production-looking
+  target is blocked with a danger notice and runs only after the user types `I understand and confirm this operation:
+  <code>` (or the Turkish phrase), once, for that exact command.
+- data-sql 1.1.0: `db-explore` (read-only role only, branch or staging first, personal data aggregated or masked),
+  guards on destructive SQL and migration tools.
 - stack-node 1.3.0: `api-contract.md` and the `contract` verify step.
 
 ### 8.8 Product owners (2026-12-02)
 
-PR 4 of the same plan, [ADR-0020](adr/0020-product-skills-spec-tracking-plan-routines.md): work-github 1.2.0 adds the `spec` skill and `/work-github:setup --routines` (weekly backlog digest, release notes draft, stale sweep; read-only, one issue each, `gh api` so they work in cloud runs); governance 1.1.0 adds `tracking-plan` and an English README. This is the routine pattern the growth plan's G4 waits for.
+PR 4 of the same plan, [ADR-0020](adr/0020-product-skills-spec-tracking-plan-routines.md): work-github 1.2.0 adds the
+`spec` skill and `/work-github:setup --routines` (weekly backlog digest, release notes draft, stale sweep; read-only,
+one issue each, `gh api` so they work in cloud runs); governance 1.1.0 adds `tracking-plan`.
 
 ### 8.9 Claude Code floor 2.1.332 (2026-12-02)
 
-PR 5 of the same plan, [ADR-0021](adr/0021-claude-code-floor-2-1-332.md): every plugin needs Claude Code 2.1.332 or newer; CI runs 2.1.334. core 1.5.0 adds `skill-shell-guard` (PreSkillShellCommand, fail closed), so the shell commands a skill injects at load time get shell-guard's rules. `optionalDependencies` is not adopted: the docs do not describe its schema yet. Users update Claude Code, then run `/core:update`.
+PR 5 of the same plan, [ADR-0021](adr/0021-claude-code-floor-2-1-332.md): every plugin needs Claude Code 2.1.332 or
+newer. core 1.5.0 adds `skill-shell-guard` (PreSkillShellCommand, fail closed), so the shell commands a skill injects at
+load time get shell-guard's rules. `optionalDependencies` is not adopted: the docs do not describe its schema yet.
+
+### 8.10 December follow-up (2026-12-11)
+
+[plans/2026-12-next.md](plans/2026-12-next.md) collects everything left open and the Claude Code 2.1.335–2.1.345
+changes, in five PRs:
+- **N1** (#24): change-audit waits for late PR links (governance 1.1.2); `validate.mjs` checks README status versions
+  and routine skill permissions.
+- **N2** (#25, [ADR-0024](adr/0024-platform-alignment-2.md)): pre-pr runs the built-in `/code-review` and
+  `/security-review` (core 1.6.0); `/core:plugins` offers Anthropic's own plugins; the audit trail records the model;
+  CI runs Claude Code 2.1.341; `context: fork` not adopted.
+- **N3:** this document and the cloud guide in English.
+- **N4:** the older ADRs and plugin docs in English.
+- **N5:** live checks and the sample repositories.
 
 ---
 
-## 9. Açık sorular (Faz 0 öncesi)
+## 9. Open work
 
-1. ~~Faz 3'teki ilk stack dalgası~~ → `stack-web` + `stack-node` + `data-sql` + `design`. ~~`stack-dotnet` Faz 4'te~~ → Faz 4'te geldi (§8.2).
-4. ~~Branch protection~~ → GitHub Free'de kalınıyor. Yerine telafi kontrolleri kullanılıyor ([ADR-0003](adr/0003-free-planda-yasa-katmani.md)).
-2. ~~Windows~~ → Evet, var. Hook'lar exec-form Node, CI üç platformda ([ADR-0002](adr/0002-cok-platformlu-hook-tasarimi.md)); PR'larda macOS bacağı koşmaz ([ADR-0005](adr/0005-ci-platform-matrisi-ve-dakika-kotasi.md)).
-3. ~~Repo yolu~~ → `Nunoguz/ideal-agentic-env` (private).
+Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
+real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
+[plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
+[plans/2026-12-growth.md](plans/2026-12-growth.md).

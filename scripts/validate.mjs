@@ -34,7 +34,7 @@ const STACK_SKILLS = ["setup", "scaffold", "test", "upgrade-deps"];
 const ENGINES_FLOOR = "2.1.332";
 const ENGINES_RE = /^>=(\d+\.\d+\.\d+)$/;
 const CLI_PIN_RE = /@anthropic-ai\/claude-code@(\d+\.\d+\.\d+)/;
-// The cloud plugin contract (docs/YENI-BULUT-EKLEME.md, templates/cloud-plugin/).
+// The cloud plugin contract (docs/ADDING-A-CLOUD.md, templates/cloud-plugin/).
 const CLOUD_SKILLS = ["setup", "deploy", "secrets", "iac", "observability", "cost-guard"];
 const ECOSYSTEMS = ["npm", "dotnet", "jvm"];
 const CI_KINDS = ["services", "steps", "after"];
@@ -330,7 +330,7 @@ function validateStackContract(dir, rel, name, version, err) {
 // A released cloud-* plugin ships the five cloud skills and guards its provider's destructive commands.
 function validateCloudContract(dir, rel, name, version, err) {
   if (typeof name !== "string" || !name.startsWith("cloud-") || String(version).startsWith("0.0.")) return;
-  for (const s of CLOUD_SKILLS) if (!existsSync(join(dir, "skills", s, "SKILL.md"))) err(rel, `cloud plugins need the ${s} skill (docs/YENI-BULUT-EKLEME.md)`);
+  for (const s of CLOUD_SKILLS) if (!existsSync(join(dir, "skills", s, "SKILL.md"))) err(rel, `cloud plugins need the ${s} skill (docs/ADDING-A-CLOUD.md)`);
   let contract = null;
   try {
     contract = JSON.parse(readFileSync(join(dir, "stack.json"), "utf8"));
