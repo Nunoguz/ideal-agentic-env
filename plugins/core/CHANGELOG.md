@@ -50,70 +50,70 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.4.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- `init`: Java verify adımları `stack-java-spring` ile aynı ad ve komutları kullanıyor (`maven compile`, `maven verify`, `gradle compile`, `gradle check`). `ci.yml`'e artık Java toolchain adımı yazmıyor; `/stack-java-spring:setup`, build'in Java sürümüyle `setup-java`'yı `steps` bölgesine ekliyor.
-- `init`: `stack-python` ve `data-nosql` katalogdan çıktı; init onları artık `enabledPlugins`'e yazmıyor. Python projelerinde verify adımları (ruff, pytest) ve `setup-python` CI adımı kalıyor.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.4.0 it brings only the items in this section.
+- `init`: Java verify steps use the same names and commands as `stack-java-spring` (`maven compile`, `maven verify`, `gradle compile`, `gradle check`). It no longer writes a Java toolchain step to `ci.yml`; `/stack-java-spring:setup` adds `setup-java` with the build's Java version to the `steps` region.
+- `init`: `stack-python` and `data-nosql` left the catalog; init no longer writes them to `enabledPlugins`. Python projects keep their verify steps (ruff, pytest) and the `setup-python` CI step.
 
 ## 0.4.0
 
-- `init`: `.editorconfig` şablonu EF Core migration'larını (`**/Migrations/*.cs`) üretilmiş kod olarak işaretliyor. EF bu dosyaları BOM'la yazdığı için `dotnet format --verify-no-changes` her yeni migration'da kırılıyordu.
-- `shell-guard`: Proje config'indeki `guardedCommands` listesini de uygular. Her girdi bir komut parçasına (`program arg arg`) büyük/küçük harfe duyarsız eşleşen bir regex, bir karar (`ask` ya da `deny`) ve bir gerekçe taşır. devops ve bulut plugin'lerinin setup'ı kendi tehlikeli komutlarını buraya ekler. Geçersiz bir desen yok sayılır; yerleşik kuralları asla zayıflatmaz.
-- `init`: `ci.yml`'e artık .NET toolchain adımı yazmıyor. `/stack-dotnet:setup` bu adımı NuGet cache'iyle birlikte `steps` bölgesine kendisi ekliyor; iki adım çakışmıyor.
-- `init`: `ci.yml` şablonunun verify job'ında üç işaretli bölge var: `services`, `steps` ve `after`. Stack plugin'lerinin setup'ı bunlara kendi bloğunu yazar ve `--refresh` ile günceller; bölge dışı projenindir ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)). Bölgeleri olmayan eski bir `ci.yml`'e stack setup'ları bölgeleri kendisi ekler.
+- `init`: the `.editorconfig` template marks EF Core migrations (`**/Migrations/*.cs`) as generated code. EF writes these files with a BOM, so `dotnet format --verify-no-changes` broke on every new migration.
+- `shell-guard`: also applies the `guardedCommands` list from the project config. Each entry carries a regex matched case-insensitively against a command segment (`program arg arg`), a decision (`ask` or `deny`) and a reason. The setups of devops and cloud plugins add their dangerous commands here. An invalid pattern is ignored; it never weakens the built-in rules.
+- `init`: no longer writes a .NET toolchain step to `ci.yml`. `/stack-dotnet:setup` adds that step itself, with the NuGet cache, to the `steps` region; the two do not clash.
+- `init`: the verify job of the `ci.yml` template has three marked regions: `services`, `steps` and `after`. Stack plugins' setups write their own block into them and update it with `--refresh`; everything outside the regions belongs to the project ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)). Stack setups add the regions themselves to an older `ci.yml` without them.
 
 ## 0.3.1
 
-- `init`: Stack algılama artık her `package.json`'a bakıyor. Önceden yalnız kökteki dosya okunuyordu; workspace monorepo'larında `apps/*` ve `packages/*` görülmüyor, Next/Drizzle/Postgres kaçıyor ve yalnız `stack-node` öneriliyordu. Örnek uygulamada gerçek bir oturumda bulundu.
-- `verify-gate`: Bir deneme, engellenen bir önceki denemeyle birebir aynı çıktıyla kırmızıya dönerse durmaya izin verir ve uyarı gösterir. Bu genelde görevle ilgisiz, önceden var olan bir hatadır. Önceden aynı hata için üç tur harcanıyordu; değişen hatalarda üç deneme hakkı aynen duruyor.
+- `init`: stack detection now looks at every `package.json`. Before, only the root file was read; in workspace monorepos `apps/*` and `packages/*` were not seen, Next/Drizzle/Postgres were missed and only `stack-node` was suggested. Found in a real session in the sample app.
+- `verify-gate`: if an attempt turns red with exactly the same output as the previous blocked attempt, it allows stopping and shows a warning. That is usually a pre-existing failure unrelated to the task. Before, three rounds were spent on the same failure; for changing failures the three attempts remain.
 
 ## 0.3.0
 
-- Config'e `migrationsMutable` listesi eklendi. Migration klasörlerinde kendi aracının güncellediği dosyalar (Drizzle `meta/_journal.json`, Prisma `migration_lock.toml`, EF Core `*ModelSnapshot.cs`, Flyway `R__*.sql`) merge edildikten sonra da değiştirilebilir. Proje kendi listesini ekleyebilir. data-sql'in CI kontrolü aynı listeyi kullanır ([ADR-0007](../../docs/adr/0007-migration-guvenligi.md)).
-- Glob eşleştirici `{a,b}` alternasyonunu destekliyor (`format` girdileri için, ör. `**/*.{ts,tsx}`).
-- `init`: Devir adımı, etkin her stack, data ve design plugin'i için `/<plugin>:setup` çalıştırmayı söylüyor ([ADR-0006](../../docs/adr/0006-stack-sozlesmesi.md)).
+- A `migrationsMutable` list in the config. Files in migration folders that their own tool updates (Drizzle `meta/_journal.json`, Prisma `migration_lock.toml`, EF Core `*ModelSnapshot.cs`, Flyway `R__*.sql`) may change after the merge. A project can add its own entries. data-sql's CI check uses the same list ([ADR-0007](../../docs/adr/0007-migration-safety.md)).
+- The glob matcher supports `{a,b}` alternation (for `format` entries, for example `**/*.{ts,tsx}`).
+- `init`: the handover step says to run `/<plugin>:setup` for every enabled stack, data and design plugin ([ADR-0006](../../docs/adr/0006-stack-contract.md)).
 
 ## 0.2.1
 
-- `shell-guard`: Korumalı yollara ve merge edilmiş migration'lara shell üzerinden yazmayı da yakalar. Önceden yalnız Edit/Write araçları denetleniyordu; `cat <<EOF > .github/...`, `echo >> CLAUDE.md`, `tee`, `sed -i`, `perl -i`, `cp`/`mv`/`install` hedefi, `rm`/`truncate`/`touch`, `dd of=` ve PowerShell `Set-Content`/`Remove-Item` gibi komutlar edit-guard'ı atlatabiliyordu. Artık aynı kurallar uygulanıyor: korumalı yol için onay, merge edilmiş migration için ret. Dizin hedefleri (`rm -rf .github`) de tanınır. Gerçek bir Claude Code oturumunda (dogfood) bulundu.
-- `init`: Onay verilemeyen (etkileşimsiz) oturumda korumalı dosyayı başka yoldan yazmaz, içeriği kullanıcıya gösterip durur. `--full`'un önce `fast` adımlarını çalıştırdığı açıkça yazıldı.
-- `ci.yml` şablonundaki action pin'leri bu reponun workflow'larıyla hizalandı (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0). Bundan sonra `npm run validate` sapmayı hata sayar.
+- `shell-guard`: also catches writes to protected paths and merged migrations through the shell. Before, only the Edit/Write tools were checked; commands such as `cat <<EOF > .github/...`, `echo >> CLAUDE.md`, `tee`, `sed -i`, `perl -i`, a `cp`/`mv`/`install` target, `rm`/`truncate`/`touch`, `dd of=` and PowerShell `Set-Content`/`Remove-Item` could get around edit-guard. The same rules now apply: approval for a protected path, refusal for a merged migration. Directory targets (`rm -rf .github`) are recognized too. Found in a real Claude Code session (dogfooding).
+- `init`: in a session that cannot give approval (non-interactive) it does not write a protected file another way; it shows the content to the user and stops. It now says explicitly that `--full` runs the `fast` steps first.
+- The action pins in the `ci.yml` template were aligned with this repository's workflows (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0). From now on `npm run validate` fails on drift.
 
 ## 0.2.0
 
-- `shell-guard`: Korumalı bir branch'e (`main`, `master`, `develop`, `release/*`, `prod*`) yapılan doğrudan push için onay ister.
-  - Açık refspec'ler (`git push origin main`, `HEAD:main`) ve mevcut branch'in örtük push'u (`git push`, `git push origin HEAD`) bu kurala girer.
-  - Korumalı branch'e örtük force push artık reddedilir.
-  - `git push --all` ve `+refspec` için de onay ister.
-  - Gerekçe: Free planda branch protection yok ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)).
-- Korumalı yollar genişledi: `.github/**`'ın tamamı (önceden yalnız `workflows/**` ve `CODEOWNERS`) ve `.githooks/**`.
+- `shell-guard`: asks before a direct push to a protected branch (`main`, `master`, `develop`, `release/*`, `prod*`).
+  - Explicit refspecs (`git push origin main`, `HEAD:main`) and the implicit push of the current branch (`git push`, `git push origin HEAD`) are covered.
+  - An implicit force push to a protected branch is now refused.
+  - It also asks before `git push --all` and a `+refspec`.
+  - Why: Free has no branch protection ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)).
+- Protected paths grew: all of `.github/**` (before, only `workflows/**` and `CODEOWNERS`) and `.githooks/**`.
 - `init`:
-  - Yeni `.githooks/pre-push` şablonu korumalı branch'e doğrudan push'u durdurur. `init` mevcut klon için `core.hooksPath` ayarını yapar.
-  - CODEOWNERS'a `.githooks/` eklendi.
-  - `ci.yml` şablonundaki ve stack'e göre eklenen setup action'ları artık tam commit SHA'sına pinli (Semgrep `github-actions-mutable-action-tag`).
-  - `format-dispatch` ve `scripts/verify.mjs` şablonundaki `shell: true` için gerekçeli `nosemgrep` eklendi. Komutlar korumalı proje config'inden geliyor ve Windows'ta `.cmd` çalıştırmak için shell gerekiyor.
-  - Devir adımında `/governance:setup` ve `/work-github:setup` önerilir. Branch protection önerisi artık planın bu özelliği sunup sunmadığına bakıyor.
-- `plan`: Açıklamadaki `#N`, YAML'da yorum olarak okunuyor ve açıklamanın geri kalanını kesiyordu; düzeltildi. Issue sahiplenme work-github'ın `take-issue` skill'ine devredildi.
-- `pre-pr`: Uygun değişikliklerde governance'ın `compliance-auditor` agent'ını çağırır. PR'ı work-github'ın `pr` skill'i açar.
-- Hook kütüphanesi (`io`, `paths`, `plugin`, `state`) artık repo kökündeki `shared/hooks-lib/`'den kopyalanıyor. Mesaj öneki plugin adını `plugin.json`'dan alıyor.
+  - A new `.githooks/pre-push` template stops direct pushes to a protected branch. `init` sets `core.hooksPath` for the current clone.
+  - `.githooks/` added to CODEOWNERS.
+  - The setup actions in the `ci.yml` template and those added per stack are now pinned to a full commit SHA (Semgrep `github-actions-mutable-action-tag`).
+  - A justified `nosemgrep` for `shell: true` in `format-dispatch` and the `scripts/verify.mjs` template. The commands come from the protected project config, and running `.cmd` on Windows needs a shell.
+  - The handover step suggests `/governance:setup` and `/work-github:setup`. The branch protection suggestion now checks whether the plan offers it.
+- `plan`: a `#N` in the description was read as a YAML comment and cut off the rest of the description; fixed. Claiming issues moved to work-github's `take-issue` skill.
+- `pre-pr`: calls governance's `compliance-auditor` agent for relevant changes. work-github's `pr` skill opens the PR.
+- The hook library (`io`, `paths`, `plugin`, `state`) is now copied from `shared/hooks-lib/` at the repository root. The message prefix takes the plugin name from `plugin.json`.
 
 ## 0.1.0
 
-- Mühendislik anayasası (`constitution.md`): her oturumun başında SessionStart hook'u ile enjekte edilir.
-- Güvenlik hook'ları. Hepsi fail-closed, exec-form Node ve Windows/macOS/Linux uyumlu:
-  - `shell-guard`: tehlikeli Bash ve PowerShell komutlarını yakalar, secret dosya okumayı engeller.
-  - `read-guard`: secret dosyaları Read ve Grep araçlarına kapatır.
-  - `edit-guard`: korumalı yollara yazmadan önce onay ister, merge edilmiş migration'ı değiştirmeyi yasaklar, yazılan içerikte secret arar.
-- Kolaylık hook'ları. Hepsi fail-open:
-  - `format-dispatch`: düzenlenen dosyaya projenin formatter'ını çalıştırır.
-  - `audit-trail`: yapılan işlemleri içerik saklamadan yerel bir iz dosyasına yazar.
-  - `verify-gate`: oturumda değişiklik varsa iş bitmeden önce `verify --fast` yeşil olmalı.
-  - `session-context`: oturum başında proje durumunu özetler.
-- Skill'ler:
-  - `init`: deterministik scaffold, stack algılama ve proje şablonu.
+- The engineering constitution (`constitution.md`), injected at the start of every session by the SessionStart hook.
+- Safety hooks, all fail closed, exec-form Node and Windows/macOS/Linux compatible:
+  - `shell-guard`: catches dangerous Bash and PowerShell commands and blocks reading secret files.
+  - `read-guard`: closes secret files to the Read and Grep tools.
+  - `edit-guard`: asks before writing protected paths, forbids changing a merged migration and looks for secrets in written content.
+- Convenience hooks, all fail open:
+  - `format-dispatch`: runs the project's formatter on the edited file.
+  - `audit-trail`: writes actions to a local trail file without storing content.
+  - `verify-gate`: when the session changed something, `verify --fast` must be green before the work ends.
+  - `session-context`: summarizes the project's state at the start of a session.
+- Skills:
+  - `init`: deterministic scaffolding, stack detection and the project template.
   - `plan`, `implement`, `verify`, `pre-pr`.
   - `adr`, `guardrail`, `env-request`.
-- Agent'lar: `architect`, `reviewer`, `security-auditor`, `test-engineer`.
+- Agents: `architect`, `reviewer`, `security-auditor`, `test-engineer`.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

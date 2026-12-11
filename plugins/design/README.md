@@ -1,50 +1,52 @@
 # design
 
-> **Durum:** Stabil, 1.x.
+> **Status:** Stable, 1.x.
 
-Proje başına tasarım dili ve UI kalitesi: hiçbir uygulama jenerik "AI yapımı" görünmesin.
+A design language and UI quality per project, so that no app looks generically "AI-made".
 
-## Ne yapar?
+## What it does
 
 - **`/design:design-direction`:**
-  - Hedef kitleyi, istenen hissi, referansları ve kaçınılacak klişeleri soran bir görüşme yapar.
-  - Önce iki yön önerir.
-  - Seçilen yöne göre `DESIGN.md` ve bir token dosyası yazar: renk (light ve dark), tipografi ölçeği, spacing, radius, elevation, motion. Kontrast oranları hesaplanarak tabloya yazılır.
-- **Yasa katmanı: `token-lint`.**
-  - `/design:setup`, `.github/scripts/token-lint.mjs`'i kurar ve `verify.fast`'e ekler.
-  - UI dosyalarına eklenen satırlarda token dosyaları dışında sabit renk (hex, `rgb()`, `oklch()`…) ya da ölçü (px, rem, em) varsa kırmızıya döner.
-  - Mevcut kod, dokunulana kadar işaretlenmez.
-  - Gerekçeli istisna: `token-lint: allow <gerekçe>`.
-- **Kurallar (path-scoped):** `ui.md`.
-  - Dört veri durumu (yükleniyor, boş, hata, dolu) zorunlu.
-  - Klavye ve focus.
-  - WCAG 2.2 AA kontrast.
-  - 320 px'ten başlayan responsive düzen.
+  - Interviews you about the audience, the feel you want, references and clichés to avoid.
+  - Proposes two directions first.
+  - Writes `DESIGN.md` and a token file for the chosen direction: colour (light and dark), type scale, spacing,
+    radius, elevation, motion. Contrast ratios are computed and written into a table.
+- **The Law layer: `token-lint`.**
+  - `/design:setup` installs `.github/scripts/token-lint.mjs` and adds it to `verify.fast`.
+  - It turns red when lines added to UI files contain a hard-coded colour (hex, `rgb()`, `oklch()`…) or size (px, rem,
+    em) outside the token files.
+  - Existing code is not flagged until it is touched.
+  - A justified exception: `token-lint: allow <reason>`.
+- **Rules (path-scoped):** `ui.md`.
+  - All four data states (loading, empty, error, filled) are required.
+  - Keyboard use and focus.
+  - WCAG 2.2 AA contrast.
+  - Responsive layout from 320 px up.
   - `prefers-reduced-motion`.
-  - Tasarlanmış dark mode.
+  - A designed dark mode.
 - **`ui-verify`:**
-  - Playwright ile 375 ve 1280 px genişlikte, light ve dark ekran görüntüsü alır.
-  - axe ile WCAG 2.2 AA taraması yapar; tek bir ihlal bile testi kırmızıya çevirir.
-  - Yatay taşma ve focus kontrolü yapar.
-  - MCP gerekmez.
-- **`design-critic` agent'ı:** ekran görüntülerini `DESIGN.md`'ye karşı eleştirir. Salt okunurdur.
+  - Takes light and dark screenshots at 375 and 1280 px with Playwright.
+  - Runs an axe WCAG 2.2 AA scan; a single violation turns the test red.
+  - Checks horizontal overflow and focus.
+  - No MCP server needed.
+- **The `design-critic` agent:** critiques screenshots against `DESIGN.md`. Read-only.
 
-## Skill'ler ve agent
+## Skills and agent
 
-| Bileşen | Nasıl çağrılır | Ne yapar |
+| Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/design:setup` | Kuralları, token-lint'i ve design ayarlarını kurar. |
-| `design-direction` | `/design:design-direction` | `DESIGN.md` ve token dosyasını üretir. |
-| `ui-build` | Otomatik | UI işini DESIGN.md'ye ve token'lara bağlar. |
-| `ui-verify` | Otomatik | Ekran görüntüsü, axe taraması ve eleştiri. |
-| `design-critic` | Agent | Ekran görüntülerini salt okunur olarak eleştirir. |
+| `setup` | `/design:setup` | Installs the rules, token-lint and the design settings. |
+| `design-direction` | `/design:design-direction` | Produces `DESIGN.md` and the token file. |
+| `ui-build` | Automatically | Ties UI work to DESIGN.md and the tokens. |
+| `ui-verify` | Automatically | Screenshots, the axe scan and a critique. |
+| `design-critic` | Agent | Critiques screenshots, read-only. |
 
-## Kurulum
+## Installation
 
-Önce `/core:init`.
+Run `/core:init` first.
 
 ```bash
 claude plugin install design@ideal-agentic-env --scope project
 ```
 
-Sonra `/design:setup` ve `/design:design-direction`.
+Then `/design:setup` and `/design:design-direction`.

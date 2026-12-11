@@ -15,31 +15,31 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.1.2'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.1.2 it brings only the items in this section.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.1.2
 
-- `setup`: Kurduğu CI script'leri artık yönetilen dosya ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)). `--refresh` onları elle değiştirilmemişlerse günceller; `--print <yol>` yazılacak içeriği gösterir; `--adopt <yol>` işaretsiz ya da elle değiştirilmiş bir kopyayı kullanıcı onayıyla değiştirir.
-- `setup`: Kural dosyasında yalnız işaretteki sürüm değiştiyse dosya "outdated" sayılmıyor; `--refresh` gereksiz bir değişiklik üretmiyor.
-- Ortak setup kodu stack sözleşmesi v2'ye geçti ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)): `.csproj` manifestleri, `sdk`/`fileContains` koşulları, `{solution}` yer tutucusu ve `ci.yml` blokları.
-- `setup`: `@playwright/test` olan bir UI paketinde `ci.yml`'e, `verify --full`'dan sonra ui-verify ekran görüntülerini ve Playwright raporunu artifact olarak yükleyen adımı ekler.
+- `setup`: the CI scripts it installs are now managed files ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)). `--refresh` updates them unless they were changed by hand; `--print <path>` shows the content to be written; `--adopt <path>` replaces an unmarked or hand-changed copy with the user's approval.
+- `setup`: a rule file whose only change is the version in its mark is not counted as "outdated"; `--refresh` makes no needless change.
+- The shared setup code moved to stack contract v2 ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)): `.csproj` manifests, `sdk`/`fileContains` conditions, the `{solution}` placeholder and `ci.yml` blocks.
+- `setup`: in a UI package with `@playwright/test` it adds a step to `ci.yml`, after `verify --full`, that uploads the ui-verify screenshots and the Playwright report as artifacts.
 
 ## 0.1.1
 
-- Setup, aynı formatter'ı başka bir plugin'in zaten çalıştırdığı dosyalar için tekrar eklemiyor; yalnız kapsanmayan uzantıları ekliyor. Önceden stack-node ve stack-web birlikte kurulunca prettier `.ts` dosyalarında iki kez çalışıyordu (ortak `stack-lib.mjs`).
+- Setup no longer adds the same formatter again for files another plugin already formats; it adds only the extensions not yet covered. Before, with stack-node and stack-web installed together, prettier ran twice on `.ts` files (shared `stack-lib.mjs`).
 
 ## 0.1.0
 
-- `token-lint.mjs` (projeye `.github/scripts/` altında kurulur, `verify.fast` adımı): UI dosyalarına eklenen satırlarda, token dosyaları dışındaki sabit renk ve ölçüleri yakalar. Gerekçeli `allow` notunu kabul eder.
-- Kural: `ui.md` (dört durum, klavye, kontrast, responsive, motion, dark mode, metin).
-- Skill'ler:
+- `token-lint.mjs` (installed under the project's `.github/scripts/`, a `verify.fast` step): catches hard-coded colours and sizes outside the token files in lines added to UI files. Accepts a justified `allow` note.
+- Rule: `ui.md` (four states, keyboard, contrast, responsive layout, motion, dark mode, text).
+- Skills:
   - `setup`
-  - `design-direction`: `DESIGN.md` şablonu, token şablonu ve klişe listesiyle.
+  - `design-direction`: with a `DESIGN.md` template, a token template and a list of clichés.
   - `ui-build`
-  - `ui-verify`: Playwright + axe spec'iyle.
-- Agent: `design-critic` (salt okunur).
+  - `ui-verify`: with a Playwright + axe spec.
+- Agent: `design-critic` (read-only).
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

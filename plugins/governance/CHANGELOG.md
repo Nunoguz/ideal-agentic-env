@@ -21,53 +21,53 @@
 
 ## 1.0.1
 
-- `change-audit`: merge'den sonra başlayan kontrol koşuları (PR merge edilirken "ready" yapılması ya da düzenlenmesi) artık "merge anında bitmemiş" sayılmıyor. Faz 5 PR'ında yanlış pozitif üretti (#13). Projede `/governance:setup --refresh` ile güncellenir.
+- `change-audit`: check runs that start after the merge (a PR marked "ready" or edited while it is being merged) are no longer counted as "not finished at merge time". It produced a false positive on the phase 5 PR (#13). Projects update with `/governance:setup --refresh`.
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.2.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Bağımlılık kapısı (`dependency-gate.mjs`): OSV-Scanner `--all-packages` ile çalışıyor ve rapor kaç paketi hangi kaynaklardan taradığını söylüyor. Tarayıcının hiçbir şey görmediği yeşil bir kapı (desteklenmeyen bir manifest) artık rapordan anlaşılıyor (Java fixture'ında bulundu). Projede `/governance:setup --refresh` ile güncellenir.
-- **Maven:** OSV-Scanner, sürümü parent pom'dan ya da BOM'dan gelen bağımlılıkları çözemiyor; her Spring Boot projesinde kapı hiçbir şey taramadan yeşil geçiyordu. Kapı artık en dıştaki her `pom.xml` için Maven'a çözülmüş ağacı CycloneDX SBOM olarak ürettiriyor (`cyclonedx-maven-plugin` 2.9.3, compile ve runtime kapsamı, test hariç) ve onu tarıyor. Ağaç çözülemezse kapı kırmızı (fail closed). Build'in kendi modülleri lisans kontrolünden muaf. OSV-Scanner'ın lisans araması Maven paketleri için boş döndüğünden lisanslar SBOM'dan (paketlerin kendi pom'larından) okunur. Bir pom'da birden çok lisans listelenmişse bunlar seçimdir, biri allowlist'teyse yeter (ikili lisans; repo sahibinin kararı, 2026-11-24). Lisansı olmayan paket UNKNOWN'dır ve kapıyı kırmızıya çevirir. `osv-scanner.toml`'daki `[[PackageOverrides]]` + `license.ignore` istisnaları, `effectiveUntil` tarihine kadar bu paketlere de uygulanır.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.2.0 it brings only the items in this section.
+- The dependency gate (`dependency-gate.mjs`): OSV-Scanner runs with `--all-packages`, and the report says how many packages it scanned from which sources. A green gate where the scanner saw nothing (an unsupported manifest) is now visible in the report (found in the Java fixture). Projects update with `/governance:setup --refresh`.
+- **Maven:** OSV-Scanner cannot resolve dependencies whose version comes from a parent pom or a BOM, so in every Spring Boot project the gate passed green without scanning anything. For each outermost `pom.xml` the gate now has Maven produce the resolved tree as a CycloneDX SBOM (`cyclonedx-maven-plugin` 2.9.3, compile and runtime scope, not test) and scans that. If the tree cannot be resolved, the gate is red (fail closed). The build's own modules are exempt from the license check. OSV-Scanner's license lookup returns nothing for Maven packages, so licenses are read from the SBOM (the packages' own poms). Several licenses listed in one pom are a choice; one on the allowlist is enough (dual licensing; the repository owner's decision, 2026-11-24). A package without a license is UNKNOWN and turns the gate red. `[[PackageOverrides]]` + `license.ignore` exceptions in `osv-scanner.toml` apply to these packages too, until their `effectiveUntil` date.
 
 ## 0.2.0
 
-- Cooldown ve güvenlik yamaları: aynı sürüm hattındaki resmî yama, kırmızı bir bulguyu düzeltiyorsa 14 gün beklenmeden alınabilir (repo sahibinin kararı, ADR-0009 eki).
-- Varsayılan lisans allowlist'ine `MIT-0` (CSS araçları) ve `PostgreSQL` (Npgsql) eklendi. İkisi de OSI onaylı, izin verici lisanslar; repo sahibinin 2026-11-23 tarihli kararı. Kurulu projelerin listesi değişmez (add-only); isteyen projeye kendisi ekler.
-- Bağımlılık kapısı `governance.dependencyScan.exclude` ile verilen dizinleri atlayabilir (OSV-Scanner `--x-exclude`). Örneğin dağıtılmayan fixture projeleri.
-- **Yönetilen dosyalar ve `--refresh`** ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)). `setup`'ın kurduğu `.github/scripts/*` ve `.github/workflows/*` dosyaları artık bir `Managed by governance <sürüm>` işareti ve içerik hash'i taşıyor. `--refresh` bu dosyaları yalnız elle değiştirilmemişlerse günceller. `--print <yol>` setup'ın yazacağı içeriği gösterir. `--adopt <yol>` işaretsiz ya da elle değiştirilmiş bir kopyayı, kullanıcı onayıyla değiştirir. Kayıtlar ve `dependabot.yml` projenin dosyası olarak kalır.
-- **Bağımlılık kapısı: önem politikası** ([ADR-0009](../../docs/adr/0009-bagimlilik-kapisi-onem-politikasi.md), ADR-0004'ü değiştirir). Yeni `.github/scripts/dependency-gate.mjs`, iki ayrı OSV-Scanner adımının yerini alıyor.
-  - Kırmızı: CVSS 7.0 ve üstü, `MAL-*`, önemi yayımlanmamış bulgular ve allowlist dışı lisanslar.
-  - Daha düşük önemdeki açıklar job özetinde raporlanır ve akışı kesmez. Haftalık çalışma bunlar için tek bir `[vulnerability-report]` issue'sunu açık tutar (yalnız bu job `issues: write` alır).
-  - OSV-Scanner'ın hata kodları (ör. ağ hatası) kapıyı kırmızıya çevirir (fail closed).
-- **Birinci taraf paketler lisans kontrolünden çıkar.** Monorepo'daki workspace paketleri `UNKNOWN` lisansla kapıyı durdurmuyor. Kapı, OSV-Scanner'ın `LOCAL` işaretlediği ve repodaki bir `package.json`'ın tanımladığı paketleri birinci taraf sayar. `osv-scanner.toml`'a istisna gerekmez.
-- **Politika proje config'ine taşındı.** Lisans allowlist'i ve eşik `.claude/ideal-agentic-env.json` → `governance.licenses.allow` ve `governance.vulnerabilities.blockAtOrAbove`. `setup` bunları add-only ekler; eski `security.yml`'deki `LICENSE_ALLOWLIST` değerini olduğu gibi taşır.
+- Cooldown and security patches: an official patch in the same release line that fixes a red finding can be taken without waiting 14 days (the repository owner's decision, ADR-0009 addendum).
+- `MIT-0` (CSS tools) and `PostgreSQL` (Npgsql) joined the default license allowlist. Both are OSI-approved permissive licenses; the repository owner's decision of 2026-11-23. Installed projects' lists do not change (add-only); a project that wants them adds them itself.
+- The dependency gate can skip directories given in `governance.dependencyScan.exclude` (OSV-Scanner `--x-exclude`), for example fixture projects that are not shipped.
+- **Managed files and `--refresh`** ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)). The `.github/scripts/*` and `.github/workflows/*` files `setup` installs now carry a `Managed by governance <version>` mark and a content hash. `--refresh` updates them only if they were not changed by hand. `--print <path>` shows what setup would write. `--adopt <path>` replaces an unmarked or hand-changed copy with the user's approval. Records and `dependabot.yml` stay the project's files.
+- **The dependency gate: a severity policy** ([ADR-0009](../../docs/adr/0009-dependency-gate-severity-policy.md), changes ADR-0004). The new `.github/scripts/dependency-gate.mjs` replaces two separate OSV-Scanner steps.
+  - Red: CVSS 7.0 and above, `MAL-*`, findings with no published severity, and licenses outside the allowlist.
+  - Lower-severity vulnerabilities are reported in the job summary and do not interrupt the flow. The weekly run keeps one `[vulnerability-report]` issue open for them (only this job gets `issues: write`).
+  - OSV-Scanner error codes (for example a network error) turn the gate red (fail closed).
+- **First-party packages are excluded from the license check.** Workspace packages in a monorepo no longer stop the gate with an `UNKNOWN` license. The gate counts as first-party the packages OSV-Scanner marks `LOCAL` that a `package.json` in the repository declares. No exception in `osv-scanner.toml` is needed.
+- **The policy moved to the project config.** The license allowlist and the threshold are `.claude/ideal-agentic-env.json` → `governance.licenses.allow` and `governance.vulnerabilities.blockAtOrAbove`. `setup` adds them add-only and carries over the `LICENSE_ALLOWLIST` value from the old `security.yml` unchanged.
 
-**Göç (0.1.x'ten):** `/governance:setup --refresh` çalıştır. `security.yml` ve 0.1.2'den kalan `change-audit.mjs` işaretsiz olduğu için `skip` görünür; farkı `--print` ile inceleyip `--adopt .github/workflows/security.yml,.github/scripts/change-audit.mjs` ile değiştir. Güncellemeyen projelerde eski workflow çalışmaya devam eder.
+**Migration (from 0.1.x):** run `/governance:setup --refresh`. `security.yml` and the `change-audit.mjs` left from 0.1.2 are unmarked, so they show as `skip`; review the difference with `--print` and replace them with `--adopt .github/workflows/security.yml,.github/scripts/change-audit.mjs`. In projects that do not update, the old workflow keeps running.
 
 ## 0.1.3
 
-- `change-audit`: Her kontrol için yalnız en son koşuyu değerlendiriyor. Önceden, PR açıklaması düzenlenince `concurrency`'nin iptal ettiği eski bir compliance koşusu, yerini yeşil bir koşuya bırakmış olsa bile "failing" sayılıyordu. Bu, marketplace reposunda #8 için yanlış pozitif bir `[change-control]` issue'su (#9) açtı.
+- `change-audit`: evaluates only the latest run of each check. Before, an older compliance run that `concurrency` cancelled when the PR description was edited counted as "failing" even though a green run replaced it. This opened a false-positive `[change-control]` issue (#9) for #8 in the marketplace repository.
 
 ## 0.1.2
 
-- Hook kütüphanesindeki glob eşleştirici `{a,b}` alternasyonunu destekliyor (core ile ortak `shared/hooks-lib/paths.mjs`).
+- The glob matcher in the hook library supports `{a,b}` alternation (`shared/hooks-lib/paths.mjs`, shared with core).
 
 ## 0.1.1
 
-- Workflow şablonlarındaki action pin'leri bu reponun workflow'larıyla hizalandı (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/upload-artifact` v7.0.2).
-- `setup`: Dry run artık algılanan default branch'i ve kurulacak parçaları da yazdırır. Skill metni, dosyaları script'in yazdığını ve bu yüzden core hook'larının onay sormadığını doğru anlatıyor.
+- The action pins in the workflow templates were aligned with this repository's workflows (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/upload-artifact` v7.0.2).
+- `setup`: the dry run now also prints the detected default branch and the parts it will install. The skill text now says correctly that the script writes the files, which is why core's hooks do not ask.
 
 ## 0.1.0
 
-- `/governance:setup`: projeye compliance ve güvenlik kayıtlarını ve Yasa katmanı CI'ını kurar. Var olan hiçbir dosyanın üzerine yazmaz.
-  - Kayıtlar: `docs/compliance/` (veri envanteri, saklama ve imha politikası, erişim matrisi, kontrol haritası, DPIA klasörü) ve `docs/security/` (tehdit modeli, audit log kataloğu, olay müdahale runbook'u).
-  - `security` workflow'u: gitleaks, Semgrep CE, OSV-Scanner (açıklar ve lisans allowlist) ve Syft SBOM. Hepsi sürüm ve sha256 ile sabitlenmiş, GHAS gerektirmiyor ([ADR-0004](../../docs/adr/0004-ci-guvenlik-araclari.md)).
-  - `compliance` workflow'u: kişisel veri envanteri kapısı ve PR başına compliance raporu.
-  - `change-audit` workflow'u: `main`'e gelen her commit'in yeşil kontrollü, merge edilmiş bir PR'dan geldiğini doğrular. Gelmediyse `[change-control]` issue'su açar ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)).
-  - `dependabot.yml`: GitHub Actions güncellemeleri, 14 günlük cooldown ile.
-  - Workflow'lardaki bütün action'lar tam commit SHA'sına pinli.
-  - PR'da tarama normalde yalnız yeni bulgulara bakar. PR `security.yml`'i ya da istisna dosyalarını değiştiriyorsa bütün repo taranır.
-- Skill'ler: `data-inventory` (keşif script'iyle), `threat-model`, `dpia`, `access-matrix`, `audit-logging`, `retention-and-erasure`, `incident-response`, `control-map`.
-- Agent: `compliance-auditor`. Salt okunur, PR için compliance raporu üretir.
-- Hook: `inventory-check` (PostToolUse, fail-open). Şema dosyasına kişisel veri gibi görünen bir alan yazılınca envanteri hatırlatır. Aynı dosya ve alan seti için bir kez uyarır.
-- Container imaj taraması `devops-selfhosted`'a (Faz 4) ertelendi.
+- `/governance:setup`: installs the compliance and security records and the Law layer CI into the project. It never overwrites an existing file.
+  - Records: `docs/compliance/` (data inventory, retention and erasure policy, access matrix, control map, DPIA folder) and `docs/security/` (threat model, audit log catalogue, incident response runbook).
+  - The `security` workflow: gitleaks, Semgrep CE, OSV-Scanner (vulnerabilities and the license allowlist) and a Syft SBOM, all pinned by version and sha256, no GHAS needed ([ADR-0004](../../docs/adr/0004-ci-security-tools.md)).
+  - The `compliance` workflow: the personal-data inventory gate and a compliance report per PR.
+  - The `change-audit` workflow: checks that every commit reaching `main` came from a merged PR with green checks, and opens a `[change-control]` issue when not ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)).
+  - `dependabot.yml`: GitHub Actions updates with a 14-day cooldown.
+  - Every action in the workflows is pinned to a full commit SHA.
+  - On a PR the scan normally looks only at new findings. If the PR changes `security.yml` or the exception files, the whole repository is scanned.
+- Skills: `data-inventory` (with a discovery script), `threat-model`, `dpia`, `access-matrix`, `audit-logging`, `retention-and-erasure`, `incident-response`, `control-map`.
+- Agent: `compliance-auditor`. Read-only; produces a compliance report for a PR.
+- Hook: `inventory-check` (PostToolUse, fail open). Reminds about the inventory when a field that looks like personal data is written to a schema file. Warns once per file and set of fields.
+- Container image scanning was deferred to `devops-selfhosted` (phase 4).

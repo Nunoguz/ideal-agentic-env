@@ -27,30 +27,30 @@ Re-run `/stack-node:setup` in a game project to add the rule. Nothing changes fo
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.1.2'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.1.2 it brings only the items in this section.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.1.2
 
-- `npm-dependencies.md`: kırmızı bir bulguyu düzelten aynı hat güvenlik yaması cooldown beklemez (ADR-0009 eki).
-- `npm-dependencies.md`: TypeScript 6 `@types/*` paketlerini artık kendiliğinden yüklemiyor; `compilerOptions.types` gerekiyor (örnek repoda bulundu).
-- Yeni `npm-dependencies.md` kuralı (`shared/rules/`): `package.json` ya da `.npmrc` düzenlenince yüklenir. 14 günlük cooldown'u, lockfile'ı ve npm 11'in `allowScripts` davranışını anlatır. npm 11.17'de bu alan yalnız uyarı veriyor; incelenmemiş install script'leri yine çalışıyor. Paket `npm approve-scripts`/`deny-scripts` ile incelenir. Aynı kural başka bir npm plugin'i tarafından kurulmuşsa ikinci kez kurulmaz.
-- `setup`: Kurduğu CI script'leri artık yönetilen dosya ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)). `--refresh` onları elle değiştirilmemişlerse günceller; `--print <yol>` yazılacak içeriği gösterir; `--adopt <yol>` işaretsiz ya da elle değiştirilmiş bir kopyayı kullanıcı onayıyla değiştirir.
-- `setup`: Kural dosyasında yalnız işaretteki sürüm değiştiyse dosya "outdated" sayılmıyor; `--refresh` gereksiz bir değişiklik üretmiyor.
-- Ortak setup kodu stack sözleşmesi v2'ye geçti ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)): `.csproj` manifestleri, `sdk`/`fileContains` koşulları, `{solution}` yer tutucusu ve `ci.yml` blokları.
+- `npm-dependencies.md`: a same-line security patch that fixes a red finding does not wait for the cooldown (ADR-0009 addendum).
+- `npm-dependencies.md`: TypeScript 6 no longer loads `@types/*` packages by itself; `compilerOptions.types` is needed (found in the sample repository).
+- A new `npm-dependencies.md` rule (`shared/rules/`): loads when `package.json` or `.npmrc` is edited. It covers the 14-day cooldown, the lockfile and npm 11's `allowScripts` behaviour. In npm 11.17 the field only warns; unreviewed install scripts still run. Packages are reviewed with `npm approve-scripts`/`deny-scripts`. If another npm plugin already installed the same rule, it is not installed twice.
+- `setup`: the CI scripts it installs are now managed files ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)). `--refresh` updates them unless they were changed by hand; `--print <path>` shows the content to be written; `--adopt <path>` replaces an unmarked or hand-changed copy with the user's approval.
+- `setup`: a rule file whose only change is the version in its mark is not counted as "outdated"; `--refresh` makes no needless change.
+- The shared setup code moved to stack contract v2 ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)): `.csproj` manifests, `sdk`/`fileContains` conditions, the `{solution}` placeholder and `ci.yml` blocks.
 
 ## 0.1.1
 
-- Setup, aynı formatter'ı başka bir plugin'in zaten çalıştırdığı dosyalar için tekrar eklemiyor; yalnız kapsanmayan uzantıları ekliyor. Önceden stack-node ve stack-web birlikte kurulunca prettier `.ts` dosyalarında iki kez çalışıyordu (ortak `stack-lib.mjs`).
+- Setup no longer adds the same formatter again for files another plugin already formats; it adds only the extensions not yet covered. Before, with stack-node and stack-web installed together, prettier ran twice on `.ts` files (shared `stack-lib.mjs`).
 
 ## 0.1.0
 
-- Stack sözleşmesinin ([ADR-0006](../../docs/adr/0006-stack-sozlesmesi.md)) ilk uygulaması.
-- `stack.json`: `node`, `fastify` ve `nest` profilleri paket başına algılanır. Kurallar yalnız backend paketlerinin yollarına yüklenir; frontend paketleri ve workspace kökü hariç tutulur.
-- Kurallar: `node.md`, `fastify.md`, `nest.md`.
-- Formatter kaydı (prettier ya da biome), verify adımları (`typecheck`, `lint`, `test:unit`, `test`, `build`), 14 gün cooldown'lu `npm` Dependabot girdisi, `typescript-language-server` LSP'si.
-- Skill'ler: `setup`, `scaffold` (Fastify referans servisiyle), `upgrade-deps` (`npm-cooldown.mjs` ile), `test`, `api-endpoint`.
+- The first implementation of the stack contract ([ADR-0006](../../docs/adr/0006-stack-contract.md)).
+- `stack.json`: the `node`, `fastify` and `nest` profiles are detected per package. Rules load only for backend packages' paths; frontend packages and the workspace root are excluded.
+- Rules: `node.md`, `fastify.md`, `nest.md`.
+- Formatter registration (prettier or biome), verify steps (`typecheck`, `lint`, `test:unit`, `test`, `build`), the `npm` Dependabot entry with a 14-day cooldown, the `typescript-language-server` LSP.
+- Skills: `setup`, `scaffold` (with a Fastify reference service), `upgrade-deps` (with `npm-cooldown.mjs`), `test`, `api-endpoint`.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

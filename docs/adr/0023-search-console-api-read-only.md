@@ -3,7 +3,7 @@
 - **Status:** Accepted (growth 0.6.0)
 - **Date:** 2026-12-03
 - **Amends:** [ADR-0022](0022-growth-plugin.md), the consequence "the plugin never handles Search Console credentials"
-- **Related:** [ADR-0008](0008-yonetilen-dosyalar-ve-refresh.md), [ADR-0020](0020-product-skills-spec-tracking-plan-routines.md)
+- **Related:** [ADR-0008](0008-managed-files-and-refresh.md), [ADR-0020](0020-product-skills-spec-tracking-plan-routines.md)
 
 ## Context
 

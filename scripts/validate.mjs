@@ -82,6 +82,7 @@ export function validateRepo(root) {
   for (const e of checkShared(root)) errors.push(e);
   validateActionPins(root, err);
   for (const e of checkPins(root)) errors.push(e);
+  validateLanguage(root, warn);
 
   return { errors, warnings, budget };
 }
@@ -141,11 +142,11 @@ function validateEntry(root, entry, where, ctx) {
     const experimental = manifest.version.startsWith("0.");
     const tagged = /^\[experimental\]/.test(entry.description ?? "");
     const readme = existsSync(join(dir, "README.md")) ? readFileSync(join(dir, "README.md"), "utf8") : "";
-    const status = (readme.match(/^> \*\*(?:Durum|Status):\*\*.*$/m) ?? [""])[0];
+    const status = (readme.match(/^> \*\*Status:\*\*.*$/m) ?? [""])[0];
     if (experimental && !tagged) err(where, `version ${manifest.version} is experimental (ADR-0012): start the description with "[experimental]"`);
-    if (experimental && !/Deneysel|Experimental/.test(status)) err(`${rel}/README.md`, 'an experimental plugin needs a "> **Status:** Experimental, ..." line (ADR-0012)');
+    if (experimental && !/Experimental/.test(status)) err(`${rel}/README.md`, 'an experimental plugin needs a "> **Status:** Experimental, ..." line (ADR-0012)');
     if (!experimental && tagged) err(where, `version ${manifest.version} is stable (ADR-0012): drop "[experimental]" or go back to 0.x`);
-    if (!experimental && !/Stabil|Stable/.test(status)) err(`${rel}/README.md`, 'a stable plugin needs a "> **Status:** Stable, ..." line (ADR-0012)');
+    if (!experimental && !/Stable/.test(status)) err(`${rel}/README.md`, 'a stable plugin needs a "> **Status:** Stable, ..." line (ADR-0012)');
     const stated = statusVersion(status, manifest.version);
     if (status && stated) err(`${rel}/README.md`, stated);
   }
@@ -169,13 +170,47 @@ const semverLess = (a, b) => {
   return false;
 };
 
+/**
+ * Everything in this repository is written in English (CLAUDE.md). Turkish may stay where it is the point: inside
+ * quotes, backticks or parentheses (trigger phrases, the confirmation phrase, a Turkish legal term beside its English
+ * name), in eval prompts (they prove Turkish requests trigger skills) and in dated plans, which are a record. Returns
+ * the 1-based line numbers of prose that still reads as Turkish.
+ */
+export function turkishProse(text) {
+  const lines = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const prose = line
+      .replace(/`[^`]*`/g, "")
+      .replace(/"[^"]*"|“[^”]*”/g, "")
+      .replace(/\([^)]*\)/g, "")
+      .replace(/VERBİS/g, "");
+    if (/[çğıöşüÇĞİÖŞÜ]/.test(prose) || /(^|[^\p{L}])(ve|ile|bir|için|olarak|değil|veya|gibi|yalnız)(?![\p{L}])/iu.test(prose)) lines.push(i + 1);
+  });
+  return lines;
+}
+
+const LANGUAGE_SKIP = new Set([".git", ".claude", "node_modules"]);
+function validateLanguage(root, warn) {
+  const walk = (d, rel) =>
+    readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+      if (LANGUAGE_SKIP.has(e.name)) return [];
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      return e.isDirectory() ? walk(join(d, e.name), r) : [r];
+    });
+  for (const rel of walk(root, "")) {
+    if (!/\.md(\.tmpl)?$/.test(rel) || /^docs\/plans\//.test(rel) || /^plugins\/[^/]+\/evals\//.test(rel)) continue;
+    const lines = turkishProse(readFileSync(join(root, rel), "utf8"));
+    if (lines.length) warn(rel, `Turkish text on line ${lines.slice(0, 5).join(", ")}${lines.length > 5 ? ", …" : ""}; write it in English (CLAUDE.md)`);
+  }
+}
+
 /** The Claude Code version CI runs `claude plugin validate` with (.github/workflows/validate.yml), if any. */
 /**
  * The README status line names the plugin's version: exactly, or as "<major>.x" for a stable plugin. Returns the
  * problem, or null. A stale line tells readers a version that is not the one they install.
  */
 export function statusVersion(status, version) {
-  const m = /^> \*\*(?:Durum|Status):\*\* (?:Stable|Stabil|Experimental|Deneysel), (\d+)\.(x|\d+\.\d+)\b/.exec(status);
+  const m = /^> \*\*Status:\*\* (?:Stable|Experimental), (\d+)\.(x|\d+\.\d+)\b/.exec(status);
   const major = version.split(".")[0];
   const ways = major === "0" ? `"${version}"` : `"${version}" or "${major}.x"`;
   if (!m) return `the status line must name the version: ${ways}`;

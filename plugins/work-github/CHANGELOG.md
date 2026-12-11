@@ -21,23 +21,23 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.1.1'ın üzerine yalnız bu bölümdeki maddeleri getirir.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.1.1 it brings only the items in this section.
 
 ## 0.1.1
 
-- `setup`: Skill metni, dosyaları script'in yazdığını ve bu yüzden core hook'larının onay sormadığını doğru anlatıyor. Dry run, script'in ek bilgilerini (iş kaynağı) de yazdırır.
+- `setup`: the skill text now says correctly that the script writes the files, which is why core's hooks do not ask. The dry run also prints the script's extra information (the work source).
 
 ## 0.1.0
 
-- Ortak iş şeması. GitHub issue'ları ve yerel PBI'lar aynı bölümleri kullanır: tür, bağlam, test edilebilir kabul kriterleri, kapsam dışı, riskler, test planı, compliance etkisi.
+- One work schema. GitHub issues and local PBIs use the same sections: type, context, testable acceptance criteria, out of scope, risks, test plan, compliance impact.
 - `/work-github:setup`:
-  - issue formunu (`.github/ISSUE_TEMPLATE/work-item.yml`) ve `docs/pbi/` klasörünü kurar,
-  - varsayılan iş kaynağını config'e yazar,
-  - onay alındıktan sonra eksik label'ları oluşturur.
-- Skill'ler:
-  - `write-issue`: talebi şemaya uygun bir işe çevirir.
-  - `take-issue`: işi kontrol eder, sahiplenir, branch açar ve planlamaya geçirir.
-  - `pr`: branch'i push eder ve işe bağlı bir PR açar. Merge etmez.
-  - `triage`: backlog'u şemaya karşı değerlendirir. Değişiklikleri yalnız onayla uygular.
-- `pbi.mjs`: yerel PBI'ları deterministik biçimde numaralandırır, listeler ve durumlarını günceller.
-- GitHub işlemleri `gh` CLI ile yapılır, MCP gerekmez.
+  - installs the issue form (`.github/ISSUE_TEMPLATE/work-item.yml`) and the `docs/pbi/` folder,
+  - writes the default work source to the config,
+  - creates missing labels after approval.
+- Skills:
+  - `write-issue`: turns a request into a work item that fits the schema.
+  - `take-issue`: checks the item, claims it, opens a branch and moves to planning.
+  - `pr`: pushes the branch and opens a PR linked to the item. It does not merge.
+  - `triage`: assesses the backlog against the schema and applies changes only with approval.
+- `pbi.mjs`: numbers, lists and updates the status of local PBIs deterministically.
+- GitHub operations use the `gh` CLI; no MCP server needed.

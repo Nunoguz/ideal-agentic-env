@@ -11,19 +11,19 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.1.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.1.0 it brings only the items in this section.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.1.0
 
-- `dockerfile.md`: kırmızı bir bulguyu düzelten aynı hat yama imajı cooldown beklemez (ADR-0009 eki).
-- İlk sürüm: `docker`, `compose` ve `kubernetes` profilleri ve kuralları.
-- `container` workflow'u ve `container-scan.mjs` ([ADR-0011](../../docs/adr/0011-container-tarama.md)): Trivy 0.76.2 (sha256 pinli) ile imaj ve yanlış yapılandırma taraması. Düzeltmesi olmayan açıklar rapora düşer (repo sahibinin kararı, 2026-11-23).
-- `dockerfile.md`: taban imaj henüz yeniden build edilmemişse, düzeltmesi yayımlanmış High/Critical paketleri runtime aşamasında yükseltmek kabul edilir (örnek repoda nginx-unprivileged ile görüldü).
-- `guardedCommands`: deploy, secret ve yedek komutları için core shell-guard'a proje kuralları.
-- `docker` Dependabot girdisi.
-- Skill'ler: `dockerize`, `deploy`, `secrets`, `observability`, `backup-restore`. `dockerize`, nginx'te `location` içindeki `add_header`'ın güvenlik başlıklarını silmesine karşı uyarır (örnek repoda Semgrep yakaladı).
+- `dockerfile.md`: a same-line patch image that fixes a red finding does not wait for the cooldown (ADR-0009 addendum).
+- First release: the `docker`, `compose` and `kubernetes` profiles and rules.
+- The `container` workflow and `container-scan.mjs` ([ADR-0011](../../docs/adr/0011-container-scanning.md)): image and misconfiguration scanning with Trivy 0.76.2 (pinned by sha256). Vulnerabilities without a fix go to the report (the repository owner's decision, 2026-11-23).
+- `dockerfile.md`: when the base image has not been rebuilt yet, upgrading High/Critical packages with a published fix in the runtime stage is accepted (seen with nginx-unprivileged in the sample repository).
+- `guardedCommands`: project rules for core's shell-guard covering deploy, secret and backup commands.
+- The `docker` Dependabot entry.
+- Skills: `dockerize`, `deploy`, `secrets`, `observability`, `backup-restore`. `dockerize` warns that an `add_header` inside an nginx `location` drops the security headers (Semgrep caught it in the sample repository).
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

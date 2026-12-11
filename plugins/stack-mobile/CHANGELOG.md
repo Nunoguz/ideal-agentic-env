@@ -35,7 +35,7 @@
 
 ## 0.1.1
 
-- Labelled experimental (the marketplace description starts with `[experimental]`, and the README has a status line); [ADR-0012](../../docs/adr/0012-v1-surum-sozu.md).
+- Labelled experimental (the marketplace description starts with `[experimental]`, and the README has a status line); [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md).
 - The shared setup library (`stack-lib.mjs`) was updated: Maven and Gradle manifests, a `dependencyPrefixes` condition, per-platform verify commands, conditional Dependabot entries. The LSP check now looks the binary up on PATH instead of running it. No behavior change in this plugin.
 
 ## 0.1.0

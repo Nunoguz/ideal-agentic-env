@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Related:** [ADR-0002](0002-cok-platformlu-hook-tasarimi.md), [ADR-0007](0007-migration-guvenligi.md), [ADR-0014](0014-engines-and-dependencies.md), PR 3 of [the mobile, game, backend and product plan](../plans/2026-12-mobile-game-backend-product.md)
+- **Related:** [ADR-0002](0002-cross-platform-hooks.md), [ADR-0007](0007-migration-safety.md), [ADR-0014](0014-engines-and-dependencies.md), PR 3 of [the mobile, game, backend and product plan](../plans/2026-12-mobile-game-backend-product.md)
 
 ## Context
 

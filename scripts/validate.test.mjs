@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateRepo, frontmatter, unpinnedActions, statusVersion, routineSkillProblems } from "./validate.mjs";
+import { validateRepo, frontmatter, unpinnedActions, statusVersion, routineSkillProblems, turkishProse } from "./validate.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 
@@ -26,7 +26,7 @@ const ENGINES = { "claude-code": ">=2.1.332" };
 
 const okPlugin = (name, extra = {}) => ({
   ".claude-plugin/plugin.json": { name, version: "1.0.0", description: "d", engines: ENGINES },
-  "README.md": "# r\n\n> **Durum:** Stabil, 1.0.0.\n",
+  "README.md": "# r\n\n> **Status:** Stable, 1.0.0.\n",
   "CHANGELOG.md": "## 1.0.0\n",
   ...extra,
 });
@@ -294,10 +294,10 @@ test("the always-on budget counts model-invocable skills and agents only", () =>
 
 test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the README; 1.x is not", () => {
   const young = (readme) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "0.3.0", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.3.0\n", "README.md": readme });
-  const untagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: young("# a\n\n> **Durum:** Stabil.\n") } });
+  const untagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: young("# a\n\n> **Status:** Stable.\n") } });
   assert.ok(untagged.errors.some((e) => /experimental \(ADR-0012\): start the description/.test(e)));
   assert.ok(untagged.errors.some((e) => /Status:\*\* Experimental/.test(e)));
-  const tagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "[experimental] d" }]), plugins: { a: young("# a\n\n> **Durum:** Deneysel, 0.3.0.\n") } });
+  const tagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "[experimental] d" }]), plugins: { a: young("# a\n\n> **Status:** Experimental, 0.3.0.\n") } });
   assert.deepEqual(tagged.errors, []);
   const stableTagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "[experimental] d" }]), plugins: { a: okPlugin("a") } });
   assert.ok(stableTagged.errors.some((e) => /is stable \(ADR-0012\)/.test(e)));
@@ -361,7 +361,7 @@ test("eval cases load their plugin, and core when the plugin depends on it", () 
 test("README status line names the plugin's version, exactly or as <major>.x when stable", () => {
   assert.equal(statusVersion("> **Status:** Stable, 1.2.3. Required.", "1.2.3"), null);
   assert.equal(statusVersion("> **Status:** Stable, 1.x. Required.", "1.2.3"), null);
-  assert.equal(statusVersion("> **Durum:** Stabil, 1.x.", "1.0.0"), null);
+  assert.match(statusVersion("> **Durum:** Stabil, 1.x.", "1.0.0"), /must name the version/, "Turkish labels are gone");
   assert.equal(statusVersion("> **Status:** Experimental, 0.6.0. Becomes stable later.", "0.6.0"), null);
   assert.match(statusVersion("> **Status:** Experimental, 0.4.2.", "0.6.0"), /names 0\.4\.2, but plugin\.json says 0\.6\.0: write "0\.6\.0"$/);
   assert.match(statusVersion("> **Status:** Experimental, 0.x.", "0.6.0"), /names 0\.x/, "0.x is too vague for an experimental plugin");
@@ -389,4 +389,36 @@ test("a routine template that uses a skill lists Skill(<plugin>:<skill>) under i
   const files = { "skills/setup/optional/routines/docs/routines/digest.md.tmpl": routine("`Bash(gh api *)`", "Use the `a:triage` skill.") };
   const r = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: okPlugin("a", files) } });
   assert.ok(r.errors.some((e) => /plugins\/a\/skills\/setup\/optional\/routines\/docs\/routines\/digest\.md\.tmpl: the routine uses the a:triage skill/.test(e)));
+});
+
+test("Turkish prose is flagged; quoted phrases, legal terms in parentheses and code spans are not", () => {
+  assert.deepEqual(turkishProse("# Title\n\nKurulum için önce core.\nPlain English.\nStack sözleşmesi ve setup"), [3, 5]);
+  assert.deepEqual(turkishProse("Bir dosya ekle"), [1], "Turkish without special letters");
+  for (const ok of [
+    'Ask "bu özellik için PRD yaz" to start.',
+    "Explicit consent (açık rıza).",
+    "The VERBİS registration.",
+    "Type `Anladım ve bu işlemi onaylıyorum: <code>`.",
+    "A file named profile.md and a veteran reviewer.",
+  ])
+    assert.deepEqual(turkishProse(ok), [], ok);
+});
+
+test("a Turkish document is a warning; eval prompts and dated plans are exempt", () => {
+  const root = fixture({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: okPlugin("a", {
+    "skills/s/SKILL.md": "---\nname: s\n---\n\nKodu yazdıktan sonra test et.\n",
+    "evals/s-trigger/prompt.md": "Bu akış için test yaz\n",
+  }) } });
+  try {
+    mkdirSync(join(root, "docs", "plans"), { recursive: true });
+    writeFileSync(join(root, "docs", "plans", "old.md"), "Eski plan ve kararlar\n");
+    const { warnings } = validateRepo(root);
+    assert.deepEqual(warnings.filter((w) => /Turkish/.test(w)), ["plugins/a/skills/s/SKILL.md: Turkish text on line 5; write it in English (CLAUDE.md)"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("this repository has no Turkish prose outside the exemptions", () => {
+  assert.deepEqual(validateRepo(REPO_ROOT).warnings.filter((w) => /Turkish/.test(w)), []);
 });

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Related:** [ADR-0005](0005-ci-platform-matrisi-ve-dakika-kotasi.md), [ADR-0006](0006-stack-sozlesmesi.md), [ADR-0012](0012-v1-surum-sozu.md), [ADR-0015](0015-plugin-evals.md)
+- **Related:** [ADR-0005](0005-ci-platform-matrix-and-minutes.md), [ADR-0006](0006-stack-contract.md), [ADR-0012](0012-v1-versioning-promise.md), [ADR-0015](0015-plugin-evals.md)
 
 ## Context
 

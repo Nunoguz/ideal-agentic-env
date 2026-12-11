@@ -17,39 +17,39 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.2.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- **Flyway:** yeni `flyway` profili ve `flyway.md` kuralı (forward-only, numaralandırma, `clean` yasağı, `ddl-auto=validate`, veritabanı modülü). JVM sürücüleri (`org.postgresql:postgresql`, `mssql-jdbc`, `mysql-connector-j`, MariaDB) ve Spring Boot JDBC/JPA starter'ları `sql`, `postgres`, `sqlserver` ve `mysql` profillerini algılıyor. JVM projesinde CI'a veritabanı servisi eklenmez (testler Testcontainers kullanır); setup bunu, Testcontainers yoksa da eksikliği not olarak söyler.
-- README: SQL Server native istemci paketleri varsayılan lisans allowlist'ine girmedi (repo sahibi kararı); proje başına, bitiş tarihli `[[PackageOverrides]]` örneği.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.2.0 it brings only the items in this section.
+- **Flyway:** a new `flyway` profile and the `flyway.md` rule (forward-only, numbering, no `clean`, `ddl-auto=validate`, the database module). JVM drivers (`org.postgresql:postgresql`, `mssql-jdbc`, `mysql-connector-j`, MariaDB) and the Spring Boot JDBC/JPA starters detect the `sql`, `postgres`, `sqlserver` and `mysql` profiles. In a JVM project no database service is added to CI (tests use Testcontainers); setup says so, and says when Testcontainers is missing.
+- README: SQL Server's native client packages did not join the default license allowlist (the repository owner's decision); an example of a per-project, expiring `[[PackageOverrides]]` entry.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.2.0
 
-- **EF Core:** yeni `efcore` profili ve `efcore.md` kuralı (migration'ların gözden geçirilmesi ve deploy adımında uygulanması, `EnsureCreated` yasağı, `AsNoTracking`, N+1, `FromSqlRaw` enjeksiyonu, `ExecuteUpdate`/`ExecuteDelete`'in interceptor'ları atlaması, concurrency token'ları). `migration-check` EF Core migration'larını `MigrationBuilder` çağrıları üzerinden denetler ve `Sql("...")` içindeki SQL'i SQL kurallarından geçirir.
-- **SQL Server:** `sqlserver` profili artık `sqlserver.md` kuralını kurar ve `Microsoft.EntityFrameworkCore.SqlServer`/`Microsoft.Data.SqlClient` ile de algılanır. `migration-check`, `ONLINE = ON` olmadan kurulan index için uyarı verir. `ci.yml`'e SQL Server 2025 (Developer) job service'i.
-- **PostgreSQL:** Npgsql ve `Npgsql.EntityFrameworkCore.PostgreSQL` ile de algılanır.
-- `setup`: Kurduğu CI script'leri artık yönetilen dosya ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)). `--refresh` onları elle değiştirilmemişlerse günceller; `--print <yol>` yazılacak içeriği gösterir; `--adopt <yol>` işaretsiz ya da elle değiştirilmiş bir kopyayı kullanıcı onayıyla değiştirir.
-- `setup`: Kural dosyasında yalnız işaretteki sürüm değiştiyse dosya "outdated" sayılmıyor; `--refresh` gereksiz bir değişiklik üretmiyor.
-- Ortak setup kodu stack sözleşmesi v2'ye geçti ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)): `.csproj` manifestleri, `sdk`/`fileContains` koşulları, `{solution}` yer tutucusu ve `ci.yml` blokları.
-- `setup`: PostgreSQL sürücüsü (pg, postgres, Npgsql) olan bir projede `ci.yml`'e digest'e pinli bir PostgreSQL job service'i ekler ve bağlantı ayarını not olarak söyler.
+- **EF Core:** a new `efcore` profile and the `efcore.md` rule (reviewing migrations and applying them in the deploy step, no `EnsureCreated`, `AsNoTracking`, N+1, injection through `FromSqlRaw`, `ExecuteUpdate`/`ExecuteDelete` skipping interceptors, concurrency tokens). `migration-check` checks EF Core migrations through their `MigrationBuilder` calls and runs the SQL inside `Sql("...")` through the SQL rules.
+- **SQL Server:** the `sqlserver` profile now installs the `sqlserver.md` rule and is also detected through `Microsoft.EntityFrameworkCore.SqlServer`/`Microsoft.Data.SqlClient`. `migration-check` warns about an index built without `ONLINE = ON`. A SQL Server 2025 (Developer) job service in `ci.yml`.
+- **PostgreSQL:** also detected through Npgsql and `Npgsql.EntityFrameworkCore.PostgreSQL`.
+- `setup`: the CI scripts it installs are now managed files ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)). `--refresh` updates them unless they were changed by hand; `--print <path>` shows the content to be written; `--adopt <path>` replaces an unmarked or hand-changed copy with the user's approval.
+- `setup`: a rule file whose only change is the version in its mark is not counted as "outdated"; `--refresh` makes no needless change.
+- The shared setup code moved to stack contract v2 ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)): `.csproj` manifests, `sdk`/`fileContains` conditions, the `{solution}` placeholder and `ci.yml` blocks.
+- `setup`: in a project with a PostgreSQL driver (pg, postgres, Npgsql) it adds a digest-pinned PostgreSQL job service to `ci.yml` and says in a note how to set the connection.
 
 ## 0.1.1
 
-- Setup, aynı formatter'ı başka bir plugin'in zaten çalıştırdığı dosyalar için tekrar eklemiyor; yalnız kapsanmayan uzantıları ekliyor. Önceden stack-node ve stack-web birlikte kurulunca prettier `.ts` dosyalarında iki kez çalışıyordu (ortak `stack-lib.mjs`).
-- `migration-check`: `lock_timeout` uyarısı artık yalnız var olan bir tabloyu değiştiren migration'larda çıkıyor. Önceden Drizzle'ın ürettiği ilk migration'da (aynı dosyada yaratılan tabloya FK ekleme) da çıkıyordu.
+- Setup no longer adds the same formatter again for files another plugin already formats; it adds only the extensions not yet covered. Before, with stack-node and stack-web installed together, prettier ran twice on `.ts` files (shared `stack-lib.mjs`).
+- `migration-check`: the `lock_timeout` warning now appears only for migrations that change an existing table. Before, it also appeared on the first migration Drizzle generates (adding an FK to a table created in the same file).
 
 ## 0.1.0
 
-- `migration-check.mjs` (projeye `.github/scripts/` altında kurulur, `verify.fast` adımı):
-  - Merge edilmiş migration'ların değişmezliğini CI'da da zorlar.
-  - Yeni migration'larda kilit ve veri kaybı riski için lint yapar. Bulgu yalnız gerekçeli bir `allow` notuyla kabul edilir ([ADR-0007](../../docs/adr/0007-migration-guvenligi.md)).
-- `stack.json` profilleri:
-  - `sql`, `postgres`, `mysql`, `sqlserver`, `drizzle`, `prisma`.
-  - Veritabanı türü `dataSql.dialect`'e yazılır.
-  - Drizzle'ın migration klasörü korunan yollara eklenir.
-- Kurallar: `sql.md`, `migrations.md`, `postgres.md`, `drizzle.md`, `prisma.md`.
-- Skill'ler: `setup`, `migration`, `query-review`, `rls`.
-- Agent: `db-reviewer` (salt okunur).
+- `migration-check.mjs` (installed under the project's `.github/scripts/`, a `verify.fast` step):
+  - enforces the immutability of merged migrations in CI too;
+  - lints new migrations for lock and data-loss risks. A finding is accepted only with a justified `allow` note ([ADR-0007](../../docs/adr/0007-migration-safety.md)).
+- `stack.json` profiles:
+  - `sql`, `postgres`, `mysql`, `sqlserver`, `drizzle`, `prisma`;
+  - the database kind is written to `dataSql.dialect`;
+  - Drizzle's migration folder is added to the protected paths.
+- Rules: `sql.md`, `migrations.md`, `postgres.md`, `drizzle.md`, `prisma.md`.
+- Skills: `setup`, `migration`, `query-review`, `rls`.
+- Agent: `db-reviewer` (read-only).
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

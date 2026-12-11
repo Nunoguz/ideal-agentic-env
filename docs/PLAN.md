@@ -10,17 +10,17 @@
 
 | Topic | Decision | Consequence |
 | --- | --- | --- |
-| Distribution | **A Claude Code plugin marketplace in a public GitHub repository** (MIT) | Free. A team adds it once with `claude plugin marketplace add Nunoguz/ideal-agentic-env`; each project records the plugins it uses in its own `.claude/settings.json` ([ADR-0001](adr/0001-marketplace-mimarisi.md), [ADR-0013](adr/0013-one-step-onboarding.md)). |
+| Distribution | **A Claude Code plugin marketplace in a public GitHub repository** (MIT) | Free. A team adds it once with `claude plugin marketplace add Nunoguz/ideal-agentic-env`; each project records the plugins it uses in its own `.claude/settings.json` ([ADR-0001](adr/0001-marketplace-architecture.md), [ADR-0013](adr/0013-one-step-onboarding.md)). |
 | Tool | **Claude Code only** | The old multi-tool generation (`sync_agent_docs.py`, parity checks, a Copilot file) is gone. Every plugin needs Claude Code 2.1.332 or newer ([ADR-0021](adr/0021-claude-code-floor-2-1-332.md)); CI runs 2.1.341 ([ADR-0024](adr/0024-platform-alignment-2.md)). |
 | Stacks | .NET/C#, Java/Spring, TypeScript/JavaScript (React, Next.js, Vue, Nuxt, Node), SQL, React Native/Expo; Python, NoSQL and native mobile when a project asks | **One plugin per stack.** A project installs only what it needs, so context stays small. Python, NoSQL and native iOS/Android were planned and are frozen until a real project proves them ([§8.3](#83-phase-5-closure-2026-11-24), [plans/2026-12-next.md](plans/2026-12-next.md) §9). |
 | Scale | A small team, but **KVKK, SOC 2 and ISO 27001 apply to every project** | `governance` is installed in every project. |
 | Claude plan | Individual Pro/Max | No managed settings, so policies are enforced by **project settings, hooks, git hooks, CI and branch protection**. |
-| GitHub plan | **Free**, public repository | `main` has branch protection ([ADR-0013](adr/0013-one-step-onboarding.md)). The compensating controls chosen while the repository was private stay as a second line: the pre-push hook, `shell-guard`'s approval, the `change-audit` workflow and open-source scanners ([ADR-0003](adr/0003-free-planda-yasa-katmani.md), [ADR-0004](adr/0004-ci-guvenlik-araclari.md)). |
+| GitHub plan | **Free**, public repository | `main` has branch protection ([ADR-0013](adr/0013-one-step-onboarding.md)). The compensating controls chosen while the repository was private stay as a second line: the pre-push hook, `shell-guard`'s approval, the `change-audit` workflow and open-source scanners ([ADR-0003](adr/0003-law-layer-on-github-free.md), [ADR-0004](adr/0004-ci-security-tools.md)). |
 | Work tracking | GitHub Issues/Projects **and** local PBI files in the repository | Both use one schema; the same skills work with either. |
 | Deployment | Self-hosted, VPS or Kubernetes; other targets must be easy to add later | `devops-selfhosted`, plus a template and a guide for cloud plugins ([ADDING-A-CLOUD.md](ADDING-A-CLOUD.md)). |
 | Autonomy | **Auto mode plus hook guardrails** | Routine work runs without asking; dangerous operations are blocked deterministically by hooks; push, PR, merge and deploy always need a person. A destructive command against a production-looking target needs a typed confirmation ([ADR-0019](adr/0019-read-only-database-access-and-confirmation.md)). |
 | UI/UX | **A design language per project** | Every project starts with a design direction and tokens; UI work follows them; visual and accessibility checks are mandatory. |
-| Language | Everything in the repository in English | People talk to Claude in their own language; skills, rules, hooks, docs and ADRs are English. Older Turkish documents are translated (plan N4). |
+| Language | Everything in the repository in English | People talk to Claude in their own language; skills, rules, hooks, docs and ADRs are English. `npm run validate` warns about Turkish prose; quoted trigger phrases, eval prompts and the confirmation phrase stay. |
 
 ---
 
@@ -104,7 +104,7 @@ behind), security (no secrets, no personal data in logs or fixtures, untrusted i
 only with explicit approval) and communication (a short plan before large changes).
 
 **Hooks** (zero-dependency Node scripts, exec form, Windows, macOS and Linux, each with tests;
-[ADR-0002](adr/0002-cok-platformlu-hook-tasarimi.md)). Safety hooks fail closed, convenience hooks fail open.
+[ADR-0002](adr/0002-cross-platform-hooks.md)). Safety hooks fail closed, convenience hooks fail open.
 
 | Event | Hook | Behaviour |
 | --- | --- | --- |
@@ -144,8 +144,8 @@ Certification and legal judgement belong to people (the DPO, the auditor).
 - **CI (the Law layer):** `security` (gitleaks, Semgrep CE, OSV-Scanner for vulnerabilities and licenses, an SBOM with
   Syft), `compliance` (the data-inventory gate and a compliance report per PR) and `change-audit` (a detective control
   for change management). The severity policy blocks CVSS 7.0 and above
-  ([ADR-0004](adr/0004-ci-guvenlik-araclari.md), [ADR-0009](adr/0009-bagimlilik-kapisi-onem-politikasi.md)).
-  Container images are scanned by devops-selfhosted (Trivy, [ADR-0011](adr/0011-container-tarama.md)). SOC 2 change-management evidence = a PR + green CI + `change-audit`.
+  ([ADR-0004](adr/0004-ci-security-tools.md), [ADR-0009](adr/0009-dependency-gate-severity-policy.md)).
+  Container images are scanned by devops-selfhosted (Trivy, [ADR-0011](adr/0011-container-scanning.md)). SOC 2 change-management evidence = a PR + green CI + `change-audit`.
 - **AI traceability:** commit trailers mark AI contributions; the local audit trail records which model acted.
 
 ### 4.3 `work-github`
@@ -169,8 +169,8 @@ Goal: no app should look generically "AI-made".
 ### 4.5 Stack plugins (one contract)
 
 Every stack plugin fulfils the same **contract**, so adding a stack is mechanical. The contract lives in `stack.json`,
-and one shared setup script applies it to the project ([ADR-0006](adr/0006-stack-sozlesmesi.md),
-[ADR-0010](adr/0010-stack-sozlesmesi-v2.md)):
+and one shared setup script applies it to the project ([ADR-0006](adr/0006-stack-contract.md),
+[ADR-0010](adr/0010-stack-contract-v2.md)):
 
 | Part | Content |
 | --- | --- |
@@ -199,7 +199,7 @@ Focus per stack:
 - Docker (multi-stage, non-root, minimal images), Compose, Kubernetes/Helm (experimental), Coolify/VPS.
 - Observability: OpenTelemetry, structured logs without personal data, health and readiness.
 - Secrets (SOPS, Sealed Secrets), backups with restore tests, zero-downtime deploys.
-- Container and deploy-file scanning with Trivy in CI ([ADR-0011](adr/0011-container-tarama.md)).
+- Container and deploy-file scanning with Trivy in CI ([ADR-0011](adr/0011-container-scanning.md)).
 - **Clouds as plugins:** [ADDING-A-CLOUD.md](ADDING-A-CLOUD.md) and `templates/cloud-plugin/`. A cloud plugin
   (`cloud-aws`, `cloud-azure`, `cloud-gcp`) fulfils a contract: `setup`, `deploy`, `secrets`, `iac`,
   `observability` and `cost-guard` skills, plus guarded commands for the provider's destructive CLI calls.
@@ -263,7 +263,7 @@ DESIGN.md                         # projects with a UI
   tests for every hook and script on Linux and Windows (macOS on `main`), fixture projects set up and verified end to
   end, security scans, and the change audit. Evals run on demand ([ADR-0015](adr/0015-plugin-evals.md)).
 - **Versioning:** semver per plugin with a CHANGELOG; a breaking change is a major version with a migration note;
-  0.x is experimental ([ADR-0012](adr/0012-v1-surum-sozu.md)).
+  0.x is experimental ([ADR-0012](adr/0012-v1-versioning-promise.md)).
 - **Ownership:** CODEOWNERS; `main` is protected; every change goes through a PR.
 - **Context budget:** every plugin's always-on cost is measured (skill and agent descriptions, the constitution);
   `validate.mjs` fails above the budget.
@@ -278,9 +278,9 @@ DESIGN.md                         # projects with a UI
 | **0: Foundation** | Repository skeleton, marketplace.json, this repository's CLAUDE.md, ADR-0001, repository CI | `plugin validate` green, empty plugins install |
 | **1: Core** | Constitution, hooks with tests, core skills and agents, the project template, `init` | `init` in an empty project gives working verify, hooks and CI |
 | **2: Governance and work** | `governance`, `work-github`, CI security templates, compensating controls for GitHub Free | A sample issue end to end: plan → PR → green CI + compliance report (dogfooded on this repository) |
-| **3: First stack wave** | `stack-web`, `stack-node`, `data-sql`, `design`, the stack contract ([ADR-0006](adr/0006-stack-sozlesmesi.md)) | A full-stack sample app in a separate private repository, visually verified ([§8.1](#81-phase-3-closure-2026-11-23)) |
-| **4: Second wave** | Vue and Nuxt, `stack-dotnet` (EF Core and SQL Server in `data-sql`), `stack-mobile` (React Native/Expo), `devops-selfhosted`, the cloud template; governance refresh and severity policy; stack contract v2 ([ADR-0010](adr/0010-stack-sozlesmesi-v2.md)) | Fixture CI green for Nuxt and .NET + SQL Server; a sample app set up in real sessions, `verify --full` green ([§8.2](#82-phase-4-closure-2026-11-23)) |
-| **5: Hardening** | Scope freeze, maturity labels and v1.0 ([ADR-0012](adr/0012-v1-surum-sozu.md)), team onboarding ([GETTING-STARTED.md](GETTING-STARTED.md)), `stack-java-spring` | **Done** ([§8.3](#83-phase-5-closure-2026-11-24)): the guide was tried end to end in a clean environment; stable plugins at 1.0.0 |
+| **3: First stack wave** | `stack-web`, `stack-node`, `data-sql`, `design`, the stack contract ([ADR-0006](adr/0006-stack-contract.md)) | A full-stack sample app in a separate private repository, visually verified ([§8.1](#81-phase-3-closure-2026-11-23)) |
+| **4: Second wave** | Vue and Nuxt, `stack-dotnet` (EF Core and SQL Server in `data-sql`), `stack-mobile` (React Native/Expo), `devops-selfhosted`, the cloud template; governance refresh and severity policy; stack contract v2 ([ADR-0010](adr/0010-stack-contract-v2.md)) | Fixture CI green for Nuxt and .NET + SQL Server; a sample app set up in real sessions, `verify --full` green ([§8.2](#82-phase-4-closure-2026-11-23)) |
+| **5: Hardening** | Scope freeze, maturity labels and v1.0 ([ADR-0012](adr/0012-v1-versioning-promise.md)), team onboarding ([GETTING-STARTED.md](GETTING-STARTED.md)), `stack-java-spring` | **Done** ([§8.3](#83-phase-5-closure-2026-11-24)): the guide was tried end to end in a clean environment; stable plugins at 1.0.0 |
 
 ### 8.1 Phase 3 closure (2026-11-23)
 
@@ -311,7 +311,7 @@ DESIGN.md                         # projects with a UI
 4. npm 11 does not run install scripts by default (`allowScripts`); stack-node and stack-web rules needed it.
 5. Missing parts of the sample app: a detail screen, a "show the borrower" action with a reason and an audit log
    entry, authentication, a periodic erasure job.
-6. To revisit in phase 5: squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals automation, a real
+6. To revisit in phase 5: squawk ([ADR-0007](adr/0007-migration-safety.md)), Core Web Vitals automation, a real
    Claude session on Windows.
 
 ### 8.2 Phase 4 closure (2026-11-23)
@@ -320,8 +320,8 @@ DESIGN.md                         # projects with a UI
 - Scope: Vue and Nuxt, .NET (PostgreSQL and SQL Server), React Native/Expo, devops-selfhosted, the cloud template.
   `stack-java-spring`, `stack-python`, `data-nosql` and native mobile moved to phase 5.
 - One branch, one PR; hybrid evidence: fixture CI in this repository plus one new sample repository.
-- Security gate: CVSS 7.0 and above is red, below is reported ([ADR-0009](adr/0009-bagimlilik-kapisi-onem-politikasi.md)).
-  Container findings without a fix are reported ([ADR-0011](adr/0011-container-tarama.md)).
+- Security gate: CVSS 7.0 and above is red, below is reported ([ADR-0009](adr/0009-dependency-gate-severity-policy.md)).
+  Container findings without a fix are reported ([ADR-0011](adr/0011-container-scanning.md)).
 - `MIT-0` and `PostgreSQL` joined the default license allowlist.
 - An official security patch in the same release line skips the 14-day cooldown when it fixes a red finding
   (ADR-0009 amendment).
@@ -361,7 +361,7 @@ deadlocked (hence the security-patch exception).
 
 **Decisions (owner):**
 - Phase 5 adds no features except `stack-java-spring`; the environment opens to the team.
-- Maturity labels and the semver promise ([ADR-0012](adr/0012-v1-surum-sozu.md)): stable (1.0.0) for core,
+- Maturity labels and the semver promise ([ADR-0012](adr/0012-v1-versioning-promise.md)): stable (1.0.0) for core,
   governance, work-github, design, data-sql, stack-web, stack-node, stack-dotnet, stack-java-spring and
   devops-selfhosted; experimental for stack-mobile, devops-selfhosted's Kubernetes profile, stack-java-spring's Gradle
   support and the cloud template.
@@ -402,7 +402,7 @@ deadlocked (hence the security-patch exception).
 **Later (not blocking onboarding):** tracked in [plans/2026-12-next.md](plans/2026-12-next.md) §1 and §6.
 1. Mobile end to end: screens behind sign-in, native iOS and Android builds.
 2. `ui-verify` in the Vue sample.
-3. squawk ([ADR-0007](adr/0007-migration-guvenligi.md)), Core Web Vitals automation, a real Claude session on Windows.
+3. squawk ([ADR-0007](adr/0007-migration-safety.md)), Core Web Vitals automation, a real Claude session on Windows.
 4. jdtls in a real Claude session; Gradle in a real project.
 5. governance's document templates are English; Turkish templates for projects that choose `--docs-language Turkish`.
 6. A real teammate's onboarding trial ([GETTING-STARTED.md](GETTING-STARTED.md)) and what comes out of it.
@@ -487,7 +487,8 @@ changes, in five PRs:
   `/security-review` (core 1.6.0); `/core:plugins` offers Anthropic's own plugins; the audit trail records the model;
   CI runs Claude Code 2.1.341; `context: fork` not adopted.
 - **N3:** this document and the cloud guide in English.
-- **N4:** the older ADRs and plugin docs in English.
+- **N4:** ADR-0001..0012 (renamed to English file names) and the older plugin READMEs and CHANGELOG entries in
+  English; `validate.mjs` warns about Turkish prose.
 - **N5:** live checks and the sample repositories.
 
 ---

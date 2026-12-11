@@ -1,44 +1,56 @@
 # devops-selfhosted
 
-> **Durum:** Stabil, 1.x. Dockerfile ve Compose iae-sample-dotnet-vue'da kanıtlandı. **Kubernetes profili deneysel:** gerçek bir projede sınanmadı, 1.x semver sözünün dışında ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)).
+> **Status:** Stable, 1.x. Dockerfile and Compose were proven in iae-sample-dotnet-vue. **The Kubernetes profile is
+> experimental:** it was not tried in a real project and is outside the 1.x semver promise
+> ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)).
 
-Kendi sunucunda (VPS, Coolify, Kubernetes) çalışan projeler için container, deploy ve işletim disiplini. Bulut sağlayıcıları (AWS, Azure, GCP) ayrı plugin'ler olarak eklenir: [docs/ADDING-A-CLOUD.md](../../docs/ADDING-A-CLOUD.md).
+Container, deployment and operations discipline for projects that run on their own servers (VPS, Coolify,
+Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/ADDING-A-CLOUD.md](../../docs/ADDING-A-CLOUD.md).
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):**
-  - `dockerfile.md`: çok aşamalı build, digest'e pinli taban imaj, non-root kullanıcı, `.dockerignore`, imajda secret yok, lockfile'a göre kurulum, exec-form başlatma.
-  - `compose.md`: `127.0.0.1`'e bağlı portlar, healthcheck ve `depends_on`, secret'lar git'e girmeyen `.env`'de, salt okunur container'lar.
-  - `kubernetes.md`: kaynak limitleri, ayrı readiness/liveness probe'ları, güvenlik bağlamı, kesintisiz rollout, NetworkPolicy, secret'lar düz manifestte değil, migration'lar ayrı bir Job'da.
-- **Yasa katmanı: `container` workflow'u** ([ADR-0011](../../docs/adr/0011-container-tarama.md)). Her imajı build eder ve Trivy (sürüm ve sha256 ile pinli) ile tarar; Dockerfile, Compose, Kubernetes ve Helm dosyalarında yanlış yapılandırma arar.
-  - **Kırmızı:** düzeltmesi olan High/Critical açık, imaja gömülmüş secret, High/Critical yanlış yapılandırma (ör. root kullanıcı).
-  - **Yalnız rapor:** henüz düzeltmesi olmayan açıklar (düzeltme çıkınca kırmızıya döner), daha düşük önemler, desteği bitmiş taban işletim sistemi. Haftalık çalışma bunlar için tek bir `[vulnerability-report]` issue'sunu açık tutar.
-  - PR'da yalnız ilgili dosyalar değişince, `main`'de ve haftalık çalışır.
-- **Kural katmanı:** setup, `.claude/ideal-agentic-env.json`'a `guardedCommands` ekler. core'un shell-guard'ı şunlardan önce onay ister: `docker push`, `sops --decrypt`, Kubernetes secret'larını okumak, `kubectl apply`, `helm upgrade`, sunucuya `ssh`/`scp`/`rsync`, `pg_restore --clean`, yedek snapshot'larını silmek.
-- **Dependabot:** `docker` ekosistemi; pinli taban imaj digest'leri 14 gün cooldown'la güncellenir.
+- **Rules (path-scoped):**
+  - `dockerfile.md`: multi-stage builds, a base image pinned by digest, a non-root user, `.dockerignore`, no secrets in
+    the image, installs from the lockfile, exec-form start.
+  - `compose.md`: ports bound to `127.0.0.1`, healthchecks and `depends_on`, secrets in a `.env` kept out of git,
+    read-only containers.
+  - `kubernetes.md`: resource limits, separate readiness and liveness probes, a security context, zero-downtime
+    rollouts, NetworkPolicy, no secrets in plain manifests, migrations in a separate Job.
+- **The Law layer: the `container` workflow** ([ADR-0011](../../docs/adr/0011-container-scanning.md)). It builds every
+  image and scans it with Trivy (pinned by version and sha256), and looks for misconfiguration in Dockerfile, Compose,
+  Kubernetes and Helm files.
+  - **Red:** a High/Critical vulnerability with a fix, a secret baked into the image, a High/Critical misconfiguration
+    (for example a root user).
+  - **Report only:** vulnerabilities with no fix yet (they turn red when a fix appears), lower severities, an
+    end-of-life base OS. The weekly run keeps one `[vulnerability-report]` issue open for these.
+  - It runs on a PR only when the relevant files change, on `main` and weekly.
+- **The Rule layer:** setup adds `guardedCommands` to `.claude/ideal-agentic-env.json`. core's shell-guard asks before
+  `docker push`, `sops --decrypt`, reading Kubernetes secrets, `kubectl apply`, `helm upgrade`, `ssh`/`scp`/`rsync` to a
+  server, `pg_restore --clean` and deleting backup snapshots.
+- **Dependabot:** the `docker` ecosystem; pinned base image digests are updated with a 14-day cooldown.
 
-## Skill'ler
+## Skills
 
-| Skill | Nasıl çağrılır | Ne yapar |
+| Skill | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/devops-selfhosted:setup` | Kuralları, korunan komutları, Dependabot girdisini ve container workflow'unu kurar. |
-| `dockerize` | `/devops-selfhosted:dockerize` | Servis için Dockerfile, `.dockerignore` ve yerel `compose.yaml` yazar (Node, .NET chiseled, nginx-unprivileged). |
-| `deploy` | `/devops-selfhosted:deploy` | Yazılı plan, önce migration, kesintisiz rollout, smoke test ve geri dönüş. Hedefe dokunan her adım insan onaylı. |
-| `secrets` | Otomatik | SOPS + age, Sealed Secrets, rotasyon, ifşa durumunda önce rotasyon. |
-| `observability` | Otomatik | OpenTelemetry, kişisel veri içermeyen yapılandırılmış log, health endpoint'leri, belirti odaklı alarmlar. |
-| `backup-restore` | Otomatik | Yedek planı, şifreleme, saklama süresi ve zamanlanmış geri yükleme testi (kanıt olarak kaydedilir). |
+| `setup` | `/devops-selfhosted:setup` | Installs the rules, guarded commands, the Dependabot entry and the container workflow. |
+| `dockerize` | `/devops-selfhosted:dockerize` | Writes a Dockerfile, `.dockerignore` and a local `compose.yaml` for a service (Node, .NET chiseled, nginx-unprivileged). |
+| `deploy` | `/devops-selfhosted:deploy` | A written plan, migrations first, a zero-downtime rollout, a smoke test and a rollback. Every step that touches the target needs a person's approval. |
+| `secrets` | Automatically | SOPS + age, Sealed Secrets, rotation; on exposure, rotate first. |
+| `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints, symptom-based alerts. |
+| `backup-restore` | Automatically | A backup plan, encryption, retention and a scheduled restore test (recorded as evidence). |
 
-## Kurulum
+## Installation
 
-Önce `/core:init` ve `/governance:setup`.
+Run `/core:init` and `/governance:setup` first.
 
 ```bash
 claude plugin install devops-selfhosted@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/devops-selfhosted:setup` çalıştır.
+Then run `/devops-selfhosted:setup` in the project.
 
-## Sınırlar
+## Limits
 
-- Container build'i ve taraması yerelde Docker ister. Docker olmayan bir makinede kontrol CI'da çalışır.
-- `.trivyignore` istisnaları repo sahibinin kararıdır.
+- Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.
+- `.trivyignore` exceptions are the repository owner's decision.

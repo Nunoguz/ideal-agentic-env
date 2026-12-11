@@ -52,7 +52,7 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
 | [`growth`](plugins/growth/README.md) | Being found and kept: SEO, AI-search and store listing checks in CI, deep links, keyword maps, launch plans, honest growth loops, A/B experiments | Experimental |
 
-Stable plugins follow semantic versioning: a breaking change comes only in a major version with a migration note ([ADR-0012](docs/adr/0012-v1-surum-sozu.md)). Experimental plugins may change without notice.
+Stable plugins follow semantic versioning: a breaking change comes only in a major version with a migration note ([ADR-0012](docs/adr/0012-v1-versioning-promise.md)). Experimental plugins may change without notice.
 
 ## Everyday use
 
