@@ -1,5 +1,9 @@
 # Changelog — design
 
+## 1.0.4
+
+- `design-direction`'s list of generic-AI clichés names the newer editorial default too: a cream page, an italic accent word in the headline, numbered "01 / 02 / 03" section labels, monospace captions and pill buttons, all at once. New `DESIGN.md` files start their "Avoid" list from it. Found by `/doctor prompt-audit`.
+
 ## 1.0.3
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).

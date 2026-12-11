@@ -14,3 +14,5 @@ Avoid these unless DESIGN.md deliberately chooses one, with a reason.
 - Placeholder copy ("Lorem ipsum", "Feature one", "Get started today!") and stock "happy team" imagery.
 - Hover-only affordances and icon-only buttons with no labels.
 - Animations on everything: fade-up on scroll for every block, bouncing buttons.
+- The newer editorial default: a cream or off-white page, one italic accent word in the headline, numbered
+  "01 / 02 / 03" section labels, small monospace captions and pill-shaped buttons, all at once.

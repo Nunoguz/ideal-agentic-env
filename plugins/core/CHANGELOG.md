@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.7.1
+
+- `/core:plugins` knows every plugin Anthropic publishes in `claude-plugins-official`. It now offers `lua-lsp` to projects with Lua sources, and `code-modernization` when the user wants to move legacy code to another language or architecture, or the project is on a platform no stack plugin here upgrades. Seven more are listed as not offered, with the reason: `claude-code-setup`, `mcp-tunnels`, `project-artifact`, `champion-kit`, `math-olympiad`, `math-proof` and `cwc-makers`.
+- The `architect` agent no longer caps its answer at 400 words. It keeps the answer to what the decision needs (the options, the recommendation, what would change it), because the answer lands in the calling session's context. Found by `/doctor prompt-audit`.
+
 ## 1.7.0
 
 - The audit trail now records what the guards stopped or asked about. When shell-guard, skill-shell-guard, edit-guard or read-guard denies a call, asks about it, holds it for typed confirmation or lets it run after the phrase, `.claude/audit/` gets a row with the guard, its decision, the path or programs, a command hash and the rule's reason. It never stores the full command, the danger notice or a path outside the project. Before, a blocked attempt left a trace only in the session's output. A failed audit write never changes a guard's decision.
