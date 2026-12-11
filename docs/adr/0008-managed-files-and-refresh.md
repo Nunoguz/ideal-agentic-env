@@ -32,6 +32,9 @@ script may carry a local fix in the project.
    `Managed by <plugin> <version> (ideal-agentic-env). … sha256:<16 hex>`
    The hash is the first 16 characters of the SHA-256 of the content without the mark line. Line endings are
    normalized, so a Windows checkout matches too.
+   The version is the release that last changed the file's content. A later release that leaves the template
+   unchanged does not rewrite the file, not even with `--refresh` (clarified on 2026-12-11, after the sample refresh of
+   the [December follow-up plan](../plans/2026-12-next.md) showed governance workflows still marked 0.2.0).
 3. **The `--refresh` rule:**
 
    | The file in the project | Default | `--refresh` |
@@ -80,6 +83,8 @@ script may carry a local fix in the project.
 - **Shipping old versions' hashes in the plugin and updating unmarked copies automatically:** templates are rendered
   per project (for example the default branch), so old hashes differ from project to project. An explicit `--adopt` is
   more transparent.
+- **Rewriting the mark's version on every refresh:** the mark would always match the installed plugin, but every
+  release would change every managed file in every project: a diff under `.github/` with nothing in it to review.
 
 ## Links
 

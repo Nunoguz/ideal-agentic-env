@@ -486,11 +486,13 @@ changes, in five PRs:
 - **N2** (#25, [ADR-0024](adr/0024-platform-alignment-2.md)): pre-pr runs the built-in `/code-review` and
   `/security-review` (core 1.6.0); `/core:plugins` offers Anthropic's own plugins; the audit trail records the model;
   CI runs Claude Code 2.1.341; `context: fork` not adopted.
-- **N3:** this document and the cloud guide in English.
-- **N4:** ADR-0001..0012 (renamed to English file names) and the older plugin READMEs and CHANGELOG entries in
+- **N3** (#26): this document and the cloud guide in English.
+- **N4** (#27): ADR-0001..0012 (renamed to English file names) and the older plugin READMEs and CHANGELOG entries in
   English; `validate.mjs` warns about Turkish prose.
-- **N5:** [LIVE-CHECKS.md](LIVE-CHECKS.md), a checklist the owner runs after each Claude Code floor change, and the
-  sample repositories updated to the December releases.
+- **N5** (#28): [LIVE-CHECKS.md](LIVE-CHECKS.md), a checklist the owner runs after each Claude Code floor change, and the
+  sample repositories updated to the December releases. What the update showed was fixed in #29 (stack-mobile 0.3.3:
+  Dependabot leaves the packages the Expo SDK pins alone) and #30 (core 1.6.1: an update leaves `.claude/settings.json`
+  alone when the CLI only reorders it; a managed file's mark names the release that last changed its content).
 
 ---
 
