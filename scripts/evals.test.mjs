@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, suites } from "./evals.mjs";
+import { evalArgs, parseArgs, suites } from "./evals.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 
@@ -21,4 +21,13 @@ test("evals: every catalog plugin has a suite, and unknown names are refused", (
   assert.ok(all.includes("core") && all.includes("stack-web"));
   assert.deepEqual(suites(REPO_ROOT, ["governance", "core"]), ["core", "governance"]);
   assert.throws(() => suites(REPO_ROOT, ["nope"]), /no eval suite for: nope/);
+});
+
+test("evals: Bash is granted for git and node only, and the flags that follow are not swallowed", () => {
+  const args = evalArgs("core", parseArgs([]), "1.00", "/tmp/core.json");
+  const i = args.indexOf("--allow-tools");
+  assert.deepEqual(args.slice(i, i + 4), ["--allow-tools", "Bash(git:*)", "Bash(node:*)", "--runs"]);
+  assert.ok(!args.includes("Bash"), "never all of Bash");
+  assert.deepEqual(args.slice(-2), ["--json", "/tmp/core.json"]);
+  assert.deepEqual(evalArgs("core", parseArgs(["--model", "m"]), "1.00", "j").slice(-4), ["--model", "m", "--json", "j"]);
 });

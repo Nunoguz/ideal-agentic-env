@@ -48,7 +48,7 @@ jobs:
             exit 1
           fi
       # Same pin as validate.yml.
-      - run: npm install -g @anthropic-ai/claude-code@2.1.334
+      - run: npm install -g @anthropic-ai/claude-code@2.1.341
       - name: Run eval suites
         run: |
           set -o pipefail

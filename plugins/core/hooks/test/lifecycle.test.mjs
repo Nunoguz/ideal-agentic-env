@@ -62,6 +62,18 @@ test("audit-trail: records permission denials and session end without contents",
   assert.ok(!existsSync(join(plain, ".claude", "audit")), "dormant outside a set-up project");
 });
 
+test("audit-trail: records the acting model when Claude Code sends it, and nothing when it does not", () => {
+  const root = tempDir();
+  const e = env(root);
+  runHook("audit-trail.mjs", { session_id: "s1", hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: join(root, "a.md") }, model: "claude-opus-5-5" }, { env: e });
+  runHook("audit-trail.mjs", { session_id: "s1", hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: join(root, "a.md") }, model: { id: "claude-sonnet-5-5", display_name: "Sonnet" } }, { env: e });
+  runHook("audit-trail.mjs", { session_id: "s1", hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: join(root, "a.md") } }, { env: e });
+  runHook("audit-trail.mjs", { session_id: "s1", hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: join(root, "a.md") }, model: { nested: { deep: 1 } } }, { env: e });
+  const rows = audit(root);
+  assert.deepEqual(rows.map((r) => r.model ?? null), ["claude-opus-5-5", "claude-sonnet-5-5", null, null]);
+  assert.ok(!("model" in rows[2]), "older Claude Code: the row has no model key");
+});
+
 test("compact-context: gives compaction instructions with recent plans; silent when dormant or on bad input", () => {
   const root = tempDir();
   writeFile(root, "docs/plans/0007-billing.md", "# plan\n");

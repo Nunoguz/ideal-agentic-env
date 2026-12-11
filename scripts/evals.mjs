@@ -46,6 +46,18 @@ export function suites(root, only = null) {
   return names.filter((n) => only.includes(n));
 }
 
+// Bash is an operator-gated tool in `claude plugin eval`. Only these commands are granted, and only cases that list
+// Bash in their allowed_tools get it (core's pre-pr case runs git and the project's verify script).
+export const EVAL_BASH = ["Bash(git:*)", "Bash(node:*)"];
+
+/** The `claude plugin eval` arguments for one plugin's suite. */
+export function evalArgs(name, opts, budget, json) {
+  const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/evals`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--allow-tools", ...EVAL_BASH, "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", join(opts.out, name)];
+  if (opts.model) args.push("--model", opts.model);
+  args.push("--json", json);
+  return args;
+}
+
 function caseCount(root, name) {
   return readdirSync(join(root, "plugins", name, "evals"), { withFileTypes: true }).filter(
     (e) => e.isDirectory() && existsSync(join(root, "plugins", name, "evals", e.name, "prompt.md")),
@@ -69,9 +81,7 @@ function main() {
     // --scaffold runs a case's own scaffold_script (case.yaml), which builds a small codebase: in an empty folder
     // Claude reasonably answers a feature request without planning, so planning skills need a real project.
     // One arm: trigger graders on Skill only score with the plugin, so a no-plugin baseline would double the cost for nothing.
-    const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/evals`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", join(opts.out, name)];
-    if (opts.model) args.push("--model", opts.model);
-    args.push("--json", json);
+    const args = evalArgs(name, opts, budget, json);
     process.stderr.write(`[evals] ${name}: ${counts[name]} case(s), ceiling $${budget}\n`);
     // No shell: --model and --out are user input. On Windows this needs the native claude.exe, not npm's claude.cmd.
     const r = spawnSync("claude", args, { cwd: REPO, encoding: "utf8", stdio: ["ignore", "ignore", "inherit"] });
