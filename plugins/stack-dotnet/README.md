@@ -1,38 +1,52 @@
 # stack-dotnet
 
-> **Durum:** Stabil, 1.x.
+> **Status:** Stable, 1.x.
 
-.NET / C# backend'leri için stack plugin'i: C# dili ve build disiplini, ASP.NET Core ve testler. EF Core migration'ları ve veritabanı kuralları `data-sql`'de.
+The stack plugin for .NET / C# backends: C# language and build discipline, ASP.NET Core and tests. EF Core migrations and
+database rules are in `data-sql`.
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):** `/stack-dotnet:setup`, algıladığı projeler için kuralları `.claude/rules/stack-dotnet/` altına yazar.
-  - `dotnet.md` (bütün C# dosyaları ve proje dosyaları): nullable ve uyarıların hata sayılması, async disiplini, `TimeProvider`, `decimal`, başlangıçta options doğrulaması, yapılandırılmış log, kültüre bağlı string karşılaştırması (`tr-TR`'de `"FILE".ToLower()` `"fıle"` olur).
-  - `aspnetcore.md` (`Microsoft.NET.Sdk.Web` projeleri): ince handler'lar, sınırda doğrulama (.NET 10 `AddValidation()`), ProblemDetails, varsayılan yetkilendirme, rate limit, CORS, forwarded headers, health check'ler, OpenTelemetry.
-  - `testing.md` (test projeleri): gerçek veritabanına karşı `WebApplicationFactory`, EF Core InMemory yok, `FakeTimeProvider`, sentetik veri.
-- **`Directory.Build.props`:** repoda yoksa oluşturulur. Nullable, uyarılar hata, `latest-recommended` analyzer'lar, her projede `packages.lock.json`, CI'da kilitli restore. NuGet audit uyarı verir ama build'i kırmaz; neyin kırmızı olacağına governance'ın bağımlılık kapısı karar verir ([ADR-0009](../../docs/adr/0009-bagimlilik-kapisi-onem-politikasi.md)).
-- **Formatter:** `.config/dotnet-tools.json` CSharpier içeriyorsa CSharpier, yoksa `dotnet format whitespace --folder` (dosya başına ~0,6 sn).
-- **Verify:** `fast`'te `dotnet build` ve `dotnet format --verify-no-changes`, `full`'da `dotnet test`. Hepsi kökteki solution dosyasıyla çalışır (`.slnx` önce). Solution yoksa adımlar eklenmez ve setup bunu not olarak söyler.
-- **CI:** `ci.yml`'e `setup-dotnet` adımı (varsa `global.json`'dan, NuGet cache'iyle) ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)).
-- **Dependabot:** `nuget` ekosistemi, 14 gün cooldown.
-- **LSP:** `csharp-ls`. Gerçek oturumda .NET 10 ile denendi (2.1.326): `documentSymbol` ve `hover` çalışıyor. Binary'yi plugin kurmaz; setup yoksa kurulum komutunu söyler.
+- **Rules (path-scoped):** `/stack-dotnet:setup` writes rules for the projects it detects under
+  `.claude/rules/stack-dotnet/`.
+  - `dotnet.md` (every C# file and project file): nullable on and warnings as errors, async discipline,
+    `TimeProvider`, `decimal`, options validation at startup, structured logging, culture-sensitive string comparison
+    (under `tr-TR`, `"FILE".ToLower()` is `"fıle"`).
+  - `aspnetcore.md` (`Microsoft.NET.Sdk.Web` projects): thin handlers, validation at the boundary (.NET 10
+    `AddValidation()`), ProblemDetails, authorization by default, rate limiting, CORS, forwarded headers, health
+    checks, OpenTelemetry.
+  - `testing.md` (test projects): `WebApplicationFactory` against a real database, no EF Core InMemory,
+    `FakeTimeProvider`, synthetic data.
+- **`Directory.Build.props`:** created when the repository has none. Nullable, warnings as errors,
+  `latest-recommended` analyzers, `packages.lock.json` in every project, locked restore in CI. NuGet audit warns but does
+  not break the build; governance's dependency gate decides what turns red
+  ([ADR-0009](../../docs/adr/0009-dependency-gate-severity-policy.md)).
+- **Formatter:** CSharpier when `.config/dotnet-tools.json` includes it, otherwise `dotnet format whitespace --folder`
+  (~0.6 s per file).
+- **Verify:** `dotnet build` and `dotnet format --verify-no-changes` in `fast`, `dotnet test` in `full`. All run with the
+  solution file at the root (`.slnx` first). Without a solution the steps are not added, and setup says so in a note.
+- **CI:** a `setup-dotnet` step in `ci.yml` (from `global.json` when there is one, with the NuGet cache)
+  ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)).
+- **Dependabot:** the `nuget` ecosystem, 14-day cooldown.
+- **LSP:** `csharp-ls`. Tried with .NET 10 in a real session (2.1.326): `documentSymbol` and `hover` work. The plugin
+  does not install the binary; setup prints the install command when it is missing.
 
-## Skill'ler
+## Skills
 
-| Skill | Nasıl çağrılır | Ne yapar |
+| Skill | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/stack-dotnet:setup` | Sözleşmeyi projeye add-only uygular. |
-| `scaffold` | `/stack-dotnet:scaffold` | SDK şablonlarıyla .NET 10 Web API + xUnit test projesi kurar ve sertleştirir. |
-| `upgrade-deps` | `/stack-dotnet:upgrade-deps` | NuGet paketlerini 14 gün cooldown'la, major'ları tek tek yükseltir (`nuget-cooldown.mjs`). |
-| `test` | Otomatik | xUnit birim testleri ve `WebApplicationFactory` entegrasyon testleri. |
-| `api-endpoint` | Otomatik | Endpoint'i DTO, doğrulama, yetki, ProblemDetails, audit log ve testlerle birlikte ekler. |
+| `setup` | `/stack-dotnet:setup` | Applies the contract to the project, add-only. |
+| `scaffold` | `/stack-dotnet:scaffold` | Creates and hardens a .NET 10 Web API + xUnit test project from the SDK templates. |
+| `upgrade-deps` | `/stack-dotnet:upgrade-deps` | Upgrades NuGet packages with a 14-day cooldown, majors one at a time (`nuget-cooldown.mjs`). |
+| `test` | Automatically | xUnit unit tests and `WebApplicationFactory` integration tests. |
+| `api-endpoint` | Automatically | Adds an endpoint with its DTOs, validation, authorization, ProblemDetails, audit log and tests. |
 
-## Kurulum
+## Installation
 
-Önce `/core:init` ve `/governance:setup`. EF Core ya da bir veritabanı varsa `/data-sql:setup`.
+Run `/core:init` and `/governance:setup` first; `/data-sql:setup` too when there is EF Core or a database.
 
 ```bash
 claude plugin install stack-dotnet@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/stack-dotnet:setup` çalıştır.
+Then run `/stack-dotnet:setup` in the project.

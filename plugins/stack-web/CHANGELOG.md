@@ -11,34 +11,34 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.2.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.2.0 it brings only the items in this section.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.2.0
 
-- `npm-dependencies.md`: kırmızı bir bulguyu düzelten aynı hat güvenlik yaması cooldown beklemez (ADR-0009 eki).
-- `npm-dependencies.md`: TypeScript 6 `@types/*` paketlerini artık kendiliğinden yüklemiyor; `compilerOptions.types` gerekiyor (örnek repoda bulundu).
-- **Vue ve Nuxt profilleri.** `vue.md` (Vue ya da Nuxt paketi) ve `nuxt.md` (Nuxt paketi) kuralları; `web.md` artık `.vue` dosyalarına da yüklenir. Prettier `.vue` dosyalarını da biçimlendirir. `scaffold` Vue 3 + Vite ve Nuxt kurar, `test` Vue Testing Library ve `@nuxt/test-utils` desenlerini anlatır.
-- **`.vue` için kod zekâsı:** `.lsp.json`, `.vue` dosyalarını `typescript-language-server`'a verir ve projenin `@vue/typescript-plugin` paketini yükler. `vue-language-server` tek başına Claude Code'da her istekte zaman aşımına düştüğü için kullanılmıyor. Plugin paketi eksik bir Vue projesinde setup bunu not olarak söyler (sözleşmede yeni `hints` alanı).
-- **TypeScript 6.0.x:** `npm-dependencies.md` ve `scaffold`, `typescript`'in 6.0.x'te tutulmasını söyler. TypeScript 7 native derleyici; `tsserver` ve JS API'si yok; `typescript-eslint` `<6.1.0`'ı destekliyor.
-- Yeni `npm-dependencies.md` kuralı (`shared/rules/`): `package.json` ya da `.npmrc` düzenlenince yüklenir. 14 günlük cooldown'u, lockfile'ı ve npm 11'in `allowScripts` davranışını anlatır. npm 11.17'de bu alan yalnız uyarı veriyor; incelenmemiş install script'leri yine çalışıyor. Paket `npm approve-scripts`/`deny-scripts` ile incelenir. Aynı kural başka bir npm plugin'i tarafından kurulmuşsa ikinci kez kurulmaz.
-- `setup`: Kurduğu CI script'leri artık yönetilen dosya ([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)). `--refresh` onları elle değiştirilmemişlerse günceller; `--print <yol>` yazılacak içeriği gösterir; `--adopt <yol>` işaretsiz ya da elle değiştirilmiş bir kopyayı kullanıcı onayıyla değiştirir.
-- `setup`: Kural dosyasında yalnız işaretteki sürüm değiştiyse dosya "outdated" sayılmıyor; `--refresh` gereksiz bir değişiklik üretmiyor.
-- Ortak setup kodu stack sözleşmesi v2'ye geçti ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)): `.csproj` manifestleri, `sdk`/`fileContains` koşulları, `{solution}` yer tutucusu ve `ci.yml` blokları.
-- `setup`: `@playwright/test` olan bir pakette `ci.yml`'e, `verify --full`'dan önce tarayıcıyı kuran adımı ekler (sürüm lockfile'dan gelir).
+- `npm-dependencies.md`: a same-line security patch that fixes a red finding does not wait for the cooldown (ADR-0009 addendum).
+- `npm-dependencies.md`: TypeScript 6 no longer loads `@types/*` packages by itself; `compilerOptions.types` is needed (found in the sample repository).
+- **Vue and Nuxt profiles.** The `vue.md` (a Vue or Nuxt package) and `nuxt.md` (a Nuxt package) rules; `web.md` now loads for `.vue` files too. Prettier formats `.vue` files too. `scaffold` creates Vue 3 + Vite and Nuxt; `test` covers Vue Testing Library and `@nuxt/test-utils` patterns.
+- **Code intelligence for `.vue`:** `.lsp.json` hands `.vue` files to `typescript-language-server`, which loads the project's `@vue/typescript-plugin` package. `vue-language-server` alone is not used, because in Claude Code it times out on every request. In a Vue project without the plugin package, setup says so in a note (a new `hints` field in the contract).
+- **TypeScript 6.0.x:** `npm-dependencies.md` and `scaffold` say to keep `typescript` on 6.0.x. TypeScript 7 is the native compiler, with no `tsserver` and no JS API; `typescript-eslint` supports `<6.1.0`.
+- A new `npm-dependencies.md` rule (`shared/rules/`): loads when `package.json` or `.npmrc` is edited. It covers the 14-day cooldown, the lockfile and npm 11's `allowScripts` behaviour. In npm 11.17 the field only warns; unreviewed install scripts still run. Packages are reviewed with `npm approve-scripts`/`deny-scripts`. If another npm plugin already installed the same rule, it is not installed twice.
+- `setup`: the CI scripts it installs are now managed files ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)). `--refresh` updates them unless they were changed by hand; `--print <path>` shows the content to be written; `--adopt <path>` replaces an unmarked or hand-changed copy with the user's approval.
+- `setup`: a rule file whose only change is the version in its mark is not counted as "outdated"; `--refresh` makes no needless change.
+- The shared setup code moved to stack contract v2 ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)): `.csproj` manifests, `sdk`/`fileContains` conditions, the `{solution}` placeholder and `ci.yml` blocks.
+- `setup`: in a package with `@playwright/test` it adds a step to `ci.yml`, before `verify --full`, that installs the browser (the version comes from the lockfile).
 
 ## 0.1.1
 
-- Setup, aynı formatter'ı başka bir plugin'in zaten çalıştırdığı dosyalar için tekrar eklemiyor; yalnız kapsanmayan uzantıları ekliyor. Önceden stack-node ve stack-web birlikte kurulunca prettier `.ts` dosyalarında iki kez çalışıyordu (ortak `stack-lib.mjs`).
+- Setup no longer adds the same formatter again for files another plugin already formats; it adds only the extensions not yet covered. Before, with stack-node and stack-web installed together, prettier ran twice on `.ts` files (shared `stack-lib.mjs`).
 
 ## 0.1.0
 
-- Stack sözleşmesi ([ADR-0006](../../docs/adr/0006-stack-sozlesmesi.md)): `web`, `react` ve `next` profilleri paket bazında algılanır. React Native paketleri hariç tutulur.
-- Kurallar: `web.md`, `react.md`, `next.md`.
-- `bundle-budget.mjs` (projeye `.github/scripts/` altında kurulur, `verify.full`'da build'den sonra çalışır) ve `web.budget` varsayılanı (en büyük chunk 200 KB, toplam 600 KB, gzip).
-- Formatter kaydı, verify adımları (`typecheck`, `lint`, `test:unit`, `test`, `build`, `test:e2e`), 14 gün cooldown'lu `npm` Dependabot girdisi, `typescript-language-server`.
-- Skill'ler: `setup`, `scaffold`, `upgrade-deps`, `test`, `perf-budget`.
+- The stack contract ([ADR-0006](../../docs/adr/0006-stack-contract.md)): the `web`, `react` and `next` profiles are detected per package. React Native packages are excluded.
+- Rules: `web.md`, `react.md`, `next.md`.
+- `bundle-budget.mjs` (installed under the project's `.github/scripts/`, runs after the build in `verify.full`) and the `web.budget` default (largest chunk 200 KB, total 600 KB, gzipped).
+- Formatter registration, verify steps (`typecheck`, `lint`, `test:unit`, `test`, `build`, `test:e2e`), the `npm` Dependabot entry with a 14-day cooldown, `typescript-language-server`.
+- Skills: `setup`, `scaffold`, `upgrade-deps`, `test`, `perf-budget`.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

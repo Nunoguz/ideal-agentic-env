@@ -12,13 +12,13 @@
 
 ## 1.0.0
 
-- İlk sürüm (Faz 5). Stack sözleşmesi v2'ye JVM manifestleri eklendi: `pom.xml`, `build.gradle(.kts)` ve `gradle/libs.versions.toml`. Bağımlılıklar `groupId:artifactId` olarak okunuyor ve yeni `dependencyPrefixes` koşuluyla algılanıyor.
-- Kurallar: `java.md`, `spring-boot.md`, `modulith.md`, `testing.md`.
-- `setup`: wrapper'la verify adımları (platforma göre `posix`/`win32`), Spotless varsa format kontrolü, `ci.yml`'e build'in Java sürümüyle `setup-java` adımı, `maven` ya da `gradle` Dependabot girdisi, `jdtls` kontrolü.
-- Skill'ler: `scaffold`, `test`, `new-module`, `upgrade-deps` (Maven Central'a karşı 14 günlük cooldown).
-- README: Spring Boot projelerinde lisans kapısında duran Logback ve Jakarta Annotations için proje başına istisna örneği.
-- Kanıt: `fixtures/spring-postgres` (Spring Boot 4.1, Spring Modulith 2.1, Flyway, Testcontainers PostgreSQL). Gradle deneysel.
+- First release (phase 5). Stack contract v2 gained JVM manifests: `pom.xml`, `build.gradle(.kts)` and `gradle/libs.versions.toml`. Dependencies are read as `groupId:artifactId` and detected with the new `dependencyPrefixes` condition.
+- Rules: `java.md`, `spring-boot.md`, `modulith.md`, `testing.md`.
+- `setup`: verify steps with the wrapper (`posix`/`win32` per platform), a format check when Spotless is present, a `setup-java` step in `ci.yml` with the build's Java version, the `maven` or `gradle` Dependabot entry, the `jdtls` check.
+- Skills: `scaffold`, `test`, `new-module`, `upgrade-deps` (a 14-day cooldown against Maven Central).
+- README: an example of per-project exceptions for Logback and Jakarta Annotations, which stop the license gate in Spring Boot projects.
+- Evidence: `fixtures/spring-postgres` (Spring Boot 4.1, Spring Modulith 2.1, Flyway, Testcontainers PostgreSQL). Gradle is experimental.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

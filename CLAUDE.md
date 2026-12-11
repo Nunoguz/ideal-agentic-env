@@ -6,8 +6,9 @@ production-grade agentic engineering environment. It is not an application. The 
 
 Speak Turkish with the user. Write everything in this repository in English: skills, agents, rules,
 hooks, plugin descriptions and human-facing docs (README, `docs/`, plugin READMEs, CHANGELOGs, ADRs).
-Older Turkish docs are translated when they are next changed. The repository is public: never write
-personal data, private project names or internal paths into it.
+Turkish stays only where it is the point (quoted trigger phrases, the confirmation phrase, eval prompts,
+legal terms in parentheses); `npm run validate` warns about other Turkish prose. The repository is public:
+never write personal data, private project names or internal paths into it.
 
 ## Layout
 

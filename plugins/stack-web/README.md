@@ -1,39 +1,53 @@
 # stack-web
 
-> **Durum:** Stabil, 1.x.
+> **Status:** Stable, 1.x.
 
-TypeScript/JavaScript frontend'leri için stack plugin'i: web (ortak), React, Next.js, Vue ve Nuxt.
+The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.js, Vue and Nuxt.
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):** `/stack-web:setup`, algıladığı frontend paketleri için kuralları `.claude/rules/stack-web/` altına yazar. Kurallar yalnız o paketin dosyalarına dokunulunca yüklenir.
-  - `web.md`: sınırda doğrulama, bundle'a secret sızmaması, XSS, WCAG 2.2 AA temelleri, performans ve hydration tuzakları.
-  - `react.md`: saf bileşenler, effect disiplini, dört veri durumu, Testing Library.
-  - `next.md`: Server/Client sınırı, `server-only`, Server Action'ların herkese açık bir endpoint gibi doğrulanması, cache ve güvenlik başlıkları.
-  - `vue.md`: `<script setup lang="ts">`, tipli props/emits, sessizce kırılan reaktivite tuzakları (destructure, `watch`), Pinia, `v-html`, `vue-tsc`.
-  - `nuxt.md`: sunucu/istemci sınırı, `useFetch`/`useAsyncData`, istekler arası veri sızdıran modül seviyesi state, Nitro route'larında doğrulama ve yetki, `runtimeConfig.public`.
-  - `npm-dependencies.md`: `package.json` düzenlenince yüklenir. Cooldown, lockfile, npm 11 `allowScripts` ve TypeScript'in 6.0.x'te tutulması (TypeScript 7'de JS API yok).
-- **Bundle bütçesi:** `.github/scripts/bundle-budget.mjs`, `verify --full`'da build'den sonra çalışır. Gzip'li JS bütçeyi aşarsa kırmızıya döner. Varsayılan bütçe: en büyük chunk 200 KB, toplam 600 KB. Bütçe `web.budget`'ta durur; değiştirmek incelemeli bir karardır.
-- **Formatter, verify adımları, `npm` Dependabot girdisi (14 gün cooldown) ve `typescript-language-server`:** stack-node ile aynı sözleşme ([ADR-0006](../../docs/adr/0006-stack-sozlesmesi.md)). İki plugin birlikte kurulursa aynı LSP'yi kaydederler; Claude Code birini kullanır.
-- **`.vue` için LSP:** `typescript-language-server`, projenin `@vue/typescript-plugin` paketini yükleyerek `.vue` dosyalarında da tip bilgisi verir. `vue-language-server` tek başına Claude Code'da çalışmıyor: VS Code istemcisinin aktardığı `tsserver/request` mesajlarını bekliyor ve her istek 60 sn'de zaman aşımına düşüyor (gerçek oturumda denendi, 2.1.326). İlk istek proje yüklenirken `any` dönebilir.
-- **CI:** `@playwright/test` olan pakette `ci.yml`'e tarayıcı kurulum adımı ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)).
+- **Rules (path-scoped):** `/stack-web:setup` writes rules for the frontend packages it detects under
+  `.claude/rules/stack-web/`. Rules load only when that package's files are touched.
+  - `web.md`: validation at the boundary, no secrets leaking into the bundle, XSS, WCAG 2.2 AA basics, performance and
+    hydration traps.
+  - `react.md`: pure components, effect discipline, all four data states, Testing Library.
+  - `next.md`: the Server/Client boundary, `server-only`, validating Server Actions like a public endpoint, caching and
+    security headers.
+  - `vue.md`: `<script setup lang="ts">`, typed props/emits, reactivity traps that break silently (destructuring,
+    `watch`), Pinia, `v-html`, `vue-tsc`.
+  - `nuxt.md`: the server/client boundary, `useFetch`/`useAsyncData`, module-level state that leaks data between
+    requests, validation and authorization in Nitro routes, `runtimeConfig.public`.
+  - `npm-dependencies.md`: loads when `package.json` is edited. Cooldown, lockfile, npm 11 `allowScripts`, and keeping
+    TypeScript on 6.0.x (TypeScript 7 has no JS API).
+- **Bundle budget:** `.github/scripts/bundle-budget.mjs` runs after the build in `verify --full`. It turns red when the
+  gzipped JS exceeds the budget. Default budget: 200 KB for the largest chunk, 600 KB in total. The budget lives in
+  `web.budget`; changing it is a reviewed decision.
+- **Formatter, verify steps, the `npm` Dependabot entry (14-day cooldown) and `typescript-language-server`:** the same
+  contract as stack-node ([ADR-0006](../../docs/adr/0006-stack-contract.md)). When both plugins are installed they
+  register the same LSP; Claude Code uses one of them.
+- **LSP for `.vue`:** `typescript-language-server` loads the project's `@vue/typescript-plugin` and gives type
+  information in `.vue` files too. `vue-language-server` alone does not work in Claude Code: it waits for the
+  `tsserver/request` messages the VS Code client forwards, and every request times out after 60 s (tried in a real
+  session, 2.1.326). The first request may return `any` while the project loads.
+- **CI:** a browser installation step in `ci.yml` for a package with `@playwright/test`
+  ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)).
 
-## Skill'ler
+## Skills
 
-| Skill | Nasıl çağrılır | Ne yapar |
+| Skill | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/stack-web:setup` | Sözleşmeyi projeye add-only uygular. |
-| `scaffold` | `/stack-web:scaffold` | Resmî araçla (pinli sürüm) Next.js, Vite + React, Vue 3 + Vite ya da Nuxt uygulaması kurar ve sertleştirir. |
-| `upgrade-deps` | `/stack-web:upgrade-deps` | 14 gün cooldown, major'lar tek tek, framework yükseltme rehberleriyle. |
-| `test` | Otomatik | Testing Library ile bileşen, Playwright ile uçtan uca testler. |
-| `perf-budget` | Otomatik | Bundle bütçesi aşımının kökünü bulur, Core Web Vitals kontrolü yapar. |
+| `setup` | `/stack-web:setup` | Applies the contract to the project, add-only. |
+| `scaffold` | `/stack-web:scaffold` | Creates and hardens a Next.js, Vite + React, Vue 3 + Vite or Nuxt app with the official tool (pinned version). |
+| `upgrade-deps` | `/stack-web:upgrade-deps` | 14-day cooldown, majors one at a time, with the frameworks' upgrade guides. |
+| `test` | Automatically | Component tests with Testing Library, end-to-end tests with Playwright. |
+| `perf-budget` | Automatically | Finds the root cause of a bundle budget overrun and checks Core Web Vitals. |
 
-## Kurulum
+## Installation
 
-Önce `/core:init` ve `/governance:setup`. UI'lı projelerde `design` plugin'ini de kurun.
+Run `/core:init` and `/governance:setup` first. Install the `design` plugin too in projects with a UI.
 
 ```bash
 claude plugin install stack-web@ideal-agentic-env --scope project
 ```
 
-Sonra `/stack-web:setup`. Plugin güncellendikten sonra `/stack-web:setup --refresh`.
+Then `/stack-web:setup`. After the plugin is updated, `/stack-web:setup --refresh`.

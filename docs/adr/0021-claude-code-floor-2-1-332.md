@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Supersedes:** the floor in [ADR-0014](0014-engines-and-dependencies.md) (2.1.323)
-- **Related:** [ADR-0002](0002-cok-platformlu-hook-tasarimi.md), [ADR-0012](0012-v1-surum-sozu.md), [ADR-0019](0019-read-only-database-access-and-confirmation.md), PR 5 of [the mobile, game, backend and product plan](../plans/2026-12-mobile-game-backend-product.md)
+- **Related:** [ADR-0002](0002-cross-platform-hooks.md), [ADR-0012](0012-v1-versioning-promise.md), [ADR-0019](0019-read-only-database-access-and-confirmation.md), PR 5 of [the mobile, game, backend and product plan](../plans/2026-12-mobile-game-backend-product.md)
 
 ## Context
 

@@ -15,20 +15,20 @@
 
 ## 1.0.0
 
-- Stabil: 1.x içinde kırıcı değişiklik yok; kırıcı her değişiklik major sürüm ve göç notuyla gelir ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)). 0.1.0'ın üzerine yalnız bu bölümdeki maddeleri getirir.
-- Ortak setup kütüphanesi (`stack-lib.mjs`) güncellendi: Maven/Gradle manifestleri, `dependencyPrefixes` koşulu, platforma göre verify komutu, koşullu Dependabot girdisi. LSP kontrolü binary'yi artık çalıştırmıyor, PATH'te arıyor. Bu plugin'in davranışı değişmedi.
+- Stable: no breaking changes within 1.x; every breaking change comes with a major version and a migration note ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md)). On top of 0.1.0 it brings only the items in this section.
+- The shared setup library (`stack-lib.mjs`) was updated: Maven/Gradle manifests, a `dependencyPrefixes` condition, verify commands per platform, conditional Dependabot entries. The LSP check no longer runs the binary; it looks it up on PATH. This plugin's behaviour did not change.
 
 ## 0.1.0
 
-- `dotnet.md`: kırmızı bir bulguyu düzelten aynı hat güvenlik yaması cooldown beklemez (ADR-0009 eki).
-- İlk sürüm. Stack sözleşmesi v2 üzerine kuruldu ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)): `.csproj` manifestleri, `Microsoft.NET.Sdk.Web` algılaması ve `{solution}` yer tutucusu.
-- Kurallar: `dotnet.md`, `aspnetcore.md`, `testing.md`.
-- `setup`: formatter (CSharpier ya da `dotnet format whitespace`), build/format/test verify adımları, `Directory.Build.props` şablonu, `ci.yml`'e `setup-dotnet` adımı, `nuget` Dependabot girdisi, `csharp-ls` kontrolü.
-- Skill'ler: `scaffold`, `test`, `api-endpoint`, `upgrade-deps` (NuGet registration API'siyle 14 günlük cooldown).
-- `Directory.Build.props` şablonu `*.Tests` projelerinde CA1707'yi kapatıyor: `testing.md` test adlarını cümle gibi (`Returns_404_when_...`) yazdırıyor.
-- `aspnetcore.md` ve scaffold referansı: `MapIdentityApi` kullanan bir uygulamada fallback policy `/login`'i de kilitliyor; grup başına `RequireAuthorization` öneriliyor (örnek repoda bulundu).
-- İpucu: EF Core migration'ları `.editorconfig`'te üretilmiş kod olarak işaretli değilse setup bunu söyler.
+- `dotnet.md`: a same-line security patch that fixes a red finding does not wait for the cooldown (ADR-0009 addendum).
+- First release, built on stack contract v2 ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)): `.csproj` manifests, `Microsoft.NET.Sdk.Web` detection and the `{solution}` placeholder.
+- Rules: `dotnet.md`, `aspnetcore.md`, `testing.md`.
+- `setup`: the formatter (CSharpier or `dotnet format whitespace`), build/format/test verify steps, a `Directory.Build.props` template, a `setup-dotnet` step in `ci.yml`, the `nuget` Dependabot entry, the `csharp-ls` check.
+- Skills: `scaffold`, `test`, `api-endpoint`, `upgrade-deps` (a 14-day cooldown using the NuGet registration API).
+- The `Directory.Build.props` template switches off CA1707 in `*.Tests` projects: `testing.md` has test names written like sentences (`Returns_404_when_...`).
+- `aspnetcore.md` and the scaffold reference: in an app that uses `MapIdentityApi`, a fallback policy also locks `/login`; `RequireAuthorization` per group is recommended (found in the sample repository).
+- Hint: setup says so when EF Core migrations are not marked as generated code in `.editorconfig`.
 
 ## 0.0.1
 
-- İskelet oluşturuldu (Faz 0).
+- Skeleton created (phase 0).

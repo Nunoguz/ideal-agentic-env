@@ -38,7 +38,7 @@ data. PostgreSQL first; shared rules for MySQL and SQL Server.
 - **SQL Server:** the `sqlserver.md` rule, and a warning for an index built without `ONLINE = ON` (Standard edition has
   no such option, so it is not an error).
 - **CI:** when the project has a PostgreSQL or SQL Server driver, a job service pinned to a digest is added to
-  `ci.yml` ([ADR-0010](../../docs/adr/0010-stack-sozlesmesi-v2.md)). The SQL Server `sa` password is derived from the
+  `ci.yml` ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)). The SQL Server `sa` password is derived from the
   run id; no password is written to a file. The SQL Server image is the Developer edition, free for development and
   testing.
 - **SQL Server and the licence gate:** the native packages of `Microsoft.Data.SqlClient`
@@ -82,4 +82,4 @@ claude plugin install data-sql@ideal-agentic-env --scope project
 ```
 
 Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
-[ADR-0007](../../docs/adr/0007-migration-guvenligi.md), [ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md).
+[ADR-0007](../../docs/adr/0007-migration-safety.md), [ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md).

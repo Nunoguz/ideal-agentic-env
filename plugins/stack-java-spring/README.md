@@ -1,47 +1,65 @@
 # stack-java-spring
 
-> **Durum:** Stabil, 1.x. Maven ile kanıtlandı: `fixtures/spring-postgres` fixture CI'ında `verify --full` yeşil. Gradle desteği **deneysel**: algılama ve verify adımları birim testli, ama gerçek bir projede denenmedi.
+> **Status:** Stable, 1.x. Proven with Maven: `verify --full` is green in the `fixtures/spring-postgres` fixture CI.
+> Gradle support is **experimental**: detection and verify steps are unit tested but were not tried in a real project.
 
-Java / Spring Boot backend'leri için stack plugin'i: Java dili ve build disiplini, Spring Boot, Spring Modulith sınırları ve testler. Flyway migration'ları ve SQL kuralları `data-sql`'de.
+The stack plugin for Java / Spring Boot backends: Java language and build discipline, Spring Boot, Spring Modulith
+boundaries and tests. Flyway migrations and SQL rules are in `data-sql`.
 
-## Ne yapar?
+## What it does
 
-- **Kurallar (path-scoped):** `/stack-java-spring:setup`, algıladığı modüller için kuralları `.claude/rules/stack-java-spring/` altına yazar.
-  - `java.md` (bütün Java ve build dosyaları): wrapper ve BOM disiplini, `Optional` ve `record`, `Clock`, `BigDecimal`, yapılandırılmış log, locale'e bağlı string işlemleri (`tr-TR`'de `"FILE".toLowerCase()` `"fıle"` olur).
-  - `spring-boot.md` (Spring Boot modülleri): constructor injection, doğrulanan `@ConfigurationProperties`, DTO record'ları, ProblemDetails, `@Transactional` tuzakları, `ddl-auto=validate`, varsayılan olarak her şeyi reddeden Spring Security, Actuator.
-  - `modulith.md` (Spring Modulith kullanılıyorsa): modül API'si ve iç paketler, `ApplicationModules.verify()`, olaylarla iletişim, her modülün kendi tabloları.
-  - `testing.md` (test kaynakları): Testcontainers ile `@ServiceConnection`, H2 yok, slice testleri, ArchUnit, sabit `Clock`.
-- **Verify:** kökteki wrapper'la çalışır (Windows'ta `mvnw.cmd`). Maven'da `fast`'te `test-compile`, pom'da Spotless varsa `spotless:check`; `full`'da `verify`. Gradle'da `testClasses`, `spotlessCheck` ve `check`. `core:init` aynı adları kullanır; adımlar iki kez eklenmez.
-- **Formatter:** düzenleme başına çalışmaz, çünkü her dosya için JVM başlatmak çok yavaş. Format kontrolü Spotless ile verify'da yapılır. Spotless yoksa setup bunu not olarak söyler.
-- **CI:** `ci.yml`'e `setup-java` adımı: Temurin, build'in istediği Java sürümü (`java.version`, `maven.compiler.release`, Gradle toolchain ya da `.java-version`), Maven ya da Gradle cache'i. Testcontainers runner'ın Docker'ını kullanır.
-- **Dependabot:** `maven` ya da `gradle` ekosistemi, 14 gün cooldown.
-- **LSP:** `jdtls`. Binary'yi plugin kurmaz; setup yoksa kurulum komutunu söyler. Gerçek bir Claude oturumunda denenmedi.
+- **Rules (path-scoped):** `/stack-java-spring:setup` writes rules for the modules it detects under
+  `.claude/rules/stack-java-spring/`.
+  - `java.md` (every Java and build file): wrapper and BOM discipline, `Optional` and `record`, `Clock`, `BigDecimal`,
+    structured logging, locale-sensitive string operations (under `tr-TR`, `"FILE".toLowerCase()` is `"fıle"`).
+  - `spring-boot.md` (Spring Boot modules): constructor injection, validated `@ConfigurationProperties`, DTO records,
+    ProblemDetails, `@Transactional` traps, `ddl-auto=validate`, Spring Security denying everything by default,
+    Actuator.
+  - `modulith.md` (when Spring Modulith is used): module API and internal packages, `ApplicationModules.verify()`,
+    communication through events, each module owning its tables.
+  - `testing.md` (test sources): Testcontainers with `@ServiceConnection`, no H2, slice tests, ArchUnit, a fixed
+    `Clock`.
+- **Verify:** runs with the wrapper at the root (`mvnw.cmd` on Windows). With Maven, `test-compile` in `fast`, plus
+  `spotless:check` when the pom has Spotless; `verify` in `full`. With Gradle, `testClasses`, `spotlessCheck` and
+  `check`. `core:init` uses the same names, so steps are not added twice.
+- **Formatter:** not run per edit, because starting a JVM for each file is too slow. Formatting is checked by Spotless
+  in verify. Without Spotless, setup says so in a note.
+- **CI:** a `setup-java` step in `ci.yml`: Temurin, the Java version the build asks for (`java.version`,
+  `maven.compiler.release`, a Gradle toolchain or `.java-version`), and the Maven or Gradle cache. Testcontainers uses
+  the runner's Docker.
+- **Dependabot:** the `maven` or `gradle` ecosystem, 14-day cooldown.
+- **LSP:** `jdtls`. The plugin does not install the binary; setup prints the install command when it is missing. Not
+  yet tried in a real Claude session.
 
-## Lisans kapısı (governance)
+## The license gate (governance)
 
-governance'ın bağımlılık kapısı Maven projesinde çözülmüş ağacı tarar (compile ve runtime, test hariç). Hemen her Spring Boot projesinde iki bağımlılık varsayılan allowlist'in dışında kalır ve kapıyı kırmızıya çevirir:
+governance's dependency gate scans the resolved tree of a Maven project (compile and runtime, not test). In almost
+every Spring Boot project two dependencies fall outside the default allowlist and turn the gate red:
 
-- Logback (`logback-classic`, `logback-core`): EPL-2.0 ya da LGPL-2.1,
-- `jakarta.annotation-api`: EPL-2.0 ya da GPL-2.0 Classpath Exception.
+- Logback (`logback-classic`, `logback-core`): EPL-2.0 or LGPL-2.1,
+- `jakarta.annotation-api`: EPL-2.0 or GPL-2.0 with the Classpath Exception.
 
-Varsayılan allowlist'e eklenmediler (repo sahibinin kararı, 2026-11-24). Kabul etmek **o projenin sahibinin** kararıdır. Kabul edilirse `osv-scanner.toml`'a gerekçesi ve bitiş tarihi olan bir girdi yazılır, incelenen bir PR'da; açık taraması devam eder. Örnek: [`fixtures/spring-postgres/osv-scanner.toml`](../../fixtures/spring-postgres/osv-scanner.toml).
+They were not added to the default allowlist (the repository owner's decision, 2026-11-24). Accepting them is **that
+project owner's** decision. If accepted, an entry with a reason and an expiry date goes into `osv-scanner.toml`, in a
+reviewed PR; vulnerability scanning continues. Example:
+[`fixtures/spring-postgres/osv-scanner.toml`](../../fixtures/spring-postgres/osv-scanner.toml).
 
-## Skill'ler
+## Skills
 
-| Skill | Nasıl çağrılır | Ne yapar |
+| Skill | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/stack-java-spring:setup` | Sözleşmeyi projeye add-only uygular. |
-| `scaffold` | `/stack-java-spring:scaffold` | Spring Modulith'li, Flyway ve Testcontainers'lı yeni bir Spring Boot servisi kurar. |
-| `upgrade-deps` | `/stack-java-spring:upgrade-deps` | Önce BOM'ları, sonra diğerlerini 14 gün cooldown'la yükseltir (`maven-cooldown.mjs`, Maven Central yayın tarihleri). |
-| `test` | Otomatik | JUnit 5, slice ve Testcontainers entegrasyon testleri, Modulith ve ArchUnit. |
-| `new-module` | Otomatik | Yeni bir Spring Modulith modülünü API'si, migration'ı, olayları ve testleriyle ekler. |
+| `setup` | `/stack-java-spring:setup` | Applies the contract to the project, add-only. |
+| `scaffold` | `/stack-java-spring:scaffold` | Creates a new Spring Boot service with Spring Modulith, Flyway and Testcontainers. |
+| `upgrade-deps` | `/stack-java-spring:upgrade-deps` | Upgrades BOMs first, then the rest, with a 14-day cooldown (`maven-cooldown.mjs`, Maven Central release dates). |
+| `test` | Automatically | JUnit 5, slice and Testcontainers integration tests, Modulith and ArchUnit. |
+| `new-module` | Automatically | Adds a new Spring Modulith module with its API, migration, events and tests. |
 
-## Kurulum
+## Installation
 
-Önce `/core:init` ve `/governance:setup`. Veritabanı varsa `/data-sql:setup`.
+Run `/core:init` and `/governance:setup` first; `/data-sql:setup` too when there is a database.
 
 ```bash
 claude plugin install stack-java-spring@ideal-agentic-env --scope project
 ```
 
-Sonra projede `/stack-java-spring:setup` çalıştır.
+Then run `/stack-java-spring:setup` in the project.

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Amends:** [ADR-0002](0002-cok-platformlu-hook-tasarimi.md) (fail policy), [ADR-0013](0013-one-step-onboarding.md) (installation)
+- **Amends:** [ADR-0002](0002-cross-platform-hooks.md) (fail policy), [ADR-0013](0013-one-step-onboarding.md) (installation)
 
 ## Context
 

@@ -57,7 +57,7 @@ repeat them.
 ## 3. Signing in from CI (optional)
 
 If CI needs the cloud account, use OIDC instead of long-lived keys. The sign-in step is added as a CI fragment
-([ADR-0010](adr/0010-stack-sozlesmesi-v2.md)):
+([ADR-0010](adr/0010-stack-contract-v2.md)):
 
 1. Write the step in `plugins/cloud-aws/ci/auth.yml`.
 2. Add it under `stack.json` → `ci.steps`.

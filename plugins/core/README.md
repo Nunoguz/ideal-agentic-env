@@ -37,7 +37,7 @@ One command:
 
 ## Hooks
 
-All hooks run as exec-form Node and behave the same on Windows, macOS and Linux ([ADR-0002](../../docs/adr/0002-cok-platformlu-hook-tasarimi.md)). They act only in set-up projects.
+All hooks run as exec-form Node and behave the same on Windows, macOS and Linux ([ADR-0002](../../docs/adr/0002-cross-platform-hooks.md)). They act only in set-up projects.
 
 **Safety hooks (fail closed):** if the hook crashes, the action is blocked.
 
@@ -62,7 +62,7 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
 - **`session-context`** (SessionStart): adds the constitution and the project status (branch, recent plans, setup state), again after each compaction.
 - **`compact-context`** (PreCompact): asks the compaction summary to keep the active plan and its verified slices, failing checks, and each approval with the single action it covered.
 
-The blocking patterns are a safety net, not the boundary. The boundary is CI plus branch protection. Where the hosting plan has no branch protection (GitHub Free, private repository), three controls take its place ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)): the `.githooks/pre-push` hook, shell-guard's approval for pushes to a protected branch, and governance's `change-audit` workflow.
+The blocking patterns are a safety net, not the boundary. The boundary is CI plus branch protection. Where the hosting plan has no branch protection (GitHub Free, private repository), three controls take its place ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)): the `.githooks/pre-push` hook, shell-guard's approval for pushes to a protected branch, and governance's `change-audit` workflow.
 
 ## Git hook: `.githooks/pre-push`
 

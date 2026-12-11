@@ -34,7 +34,7 @@ Advanced Security, so they also work in a private repository on the Free plan.
     installs governance therefore shows old findings before it merges.
   - On `main` and in the weekly scheduled run, the whole repository is scanned.
 - **Dependency gate** (`.github/scripts/dependency-gate.mjs`,
-  [ADR-0009](../../docs/adr/0009-bagimlilik-kapisi-onem-politikasi.md)): the policy lives in the project's
+  [ADR-0009](../../docs/adr/0009-dependency-gate-severity-policy.md)): the policy lives in the project's
   `.claude/ideal-agentic-env.json`, under `governance`.
   - **Fails:** CVSS 7.0 or higher (`vulnerabilities.blockAtOrAbove`), a malicious package (`MAL-*`), a finding without a
     published severity, and a licence outside the allowlist (`licenses.allow`).
@@ -57,12 +57,12 @@ Advanced Security, so they also work in a private repository on the Free plan.
   A **compliance report** goes into the job summary of every pull request.
 - **`change-audit`:** runs after every push to `main`. It checks that every commit came from a merged pull request with
   green checks. If not, the job fails and a `[change-control]` issue is opened. Where the plan has no branch
-  protection, this is the main change-management control ([ADR-0003](../../docs/adr/0003-free-planda-yasa-katmani.md)).
+  protection, this is the main change-management control ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)).
 
 ### Updating the scanners
 
 Versions and sha256 values are in the `env:` block of `security.yml`
-([ADR-0004](../../docs/adr/0004-ci-guvenlik-araclari.md)):
+([ADR-0004](../../docs/adr/0004-ci-security-tools.md)):
 
 1. Pick a version released at least 14 days ago.
 2. Take the sha256 of the `linux` asset from the official release's checksum file.
@@ -71,7 +71,7 @@ Versions and sha256 values are in the `env:` block of `security.yml`
 ### Updating an installed project
 
 The CI scripts and workflows that `setup` installs are **managed files**
-([ADR-0008](../../docs/adr/0008-yonetilen-dosyalar-ve-refresh.md)): their first lines carry a
+([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)): their first lines carry a
 `Managed by governance <version>` marker and a hash of the content. After upgrading the plugin:
 
 1. Run `/governance:setup --refresh`. The dry run shows `update` for files nobody edited.

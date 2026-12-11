@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-24
-- **Amends:** [ADR-0003](0003-free-planda-yasa-katmani.md) (branch protection), [ADR-0006](0006-stack-sozlesmesi.md) (how setups run)
+- **Amends:** [ADR-0003](0003-law-layer-on-github-free.md) (branch protection), [ADR-0006](0006-stack-contract.md) (how setups run)
 
 ## Context
 
