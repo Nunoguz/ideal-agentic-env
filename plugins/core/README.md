@@ -1,6 +1,6 @@
 # core
 
-> **Status:** Stable, 1.5.0. Every project needs it.
+> **Status:** Stable, 1.x. Every project needs it.
 
 The foundation of the environment. It brings:
 
@@ -92,7 +92,7 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 ## Agents
 
 - **`architect`** (opus): design options and trade-offs.
-- **`reviewer`:** independent diff review.
+- **`reviewer`:** independent review against the plan, the constitution and the project rules; pre-pr pairs it with the built-in `/code-review`.
 - **`security-auditor`:** OWASP ASVS-focused security audit.
 - **`test-engineer`** (sonnet): writes tests only, never production code.
 

@@ -1,0 +1,81 @@
+# ADR-0024: Platform alignment, package 2: built-in reviews, official plugins, Claude Code 2.1.335–2.1.345
+
+- **Status:** Proposed
+- **Date:** 2026-12-11
+- **Related:** [ADR-0014](0014-engines-and-dependencies.md), [ADR-0016](0016-optional-claude-review-workflow.md),
+  [ADR-0021](0021-claude-code-floor-2-1-332.md), [ADR-0023](0023-search-console-api-read-only.md), PR N2 of
+  [the December follow-up plan](../plans/2026-12-next.md)
+
+## Context
+
+Three things changed since ADR-0021.
+
+1. **Claude Code moved on.** The changelog reaches 2.1.345 (npm `next`); npm `latest` is 2.1.341. The skills page now
+   documents `context: fork` with `agent` and `background`, plus `paths`, `when_to_use` and `disallowed-tools`; the
+   plugins reference documents `userConfig`; the hooks reference documents an `Interrupt` event (2.1.335); 2.1.345
+   adds `model` to the input of tool, permission and Stop hooks and ignores approvals returned by skill, command and
+   agent frontmatter hooks; 2.1.325, 2.1.341 and 2.1.345 change how the sandbox asks and what it can read.
+   `optionalDependencies` is still missing from the plugins reference.
+2. **core re-implemented a built-in.** CLAUDE.md says not to re-implement `/code-review` and `/security-review`, but
+   core's pre-pr reviewed diffs only with its own `reviewer` and `security-auditor` subagents. The `reviewer`'s
+   description ("when the user asks for a review") also competes with the built-in `/code-review` for the same request.
+3. **Nothing pointed to Anthropic's own plugins.** The `claude-plugins-official` catalog, read on 2026-12-11, lists
+   316 plugins. About 40 are Anthropic's own (source under `./plugins/` of `anthropics/claude-plugins-official`); the
+   rest are vendors' plugins hosted in their own repositories. Some of Anthropic's fill gaps here: `skill-creator`
+   for project skills, language servers for languages with no stack plugin, `mcp-server-dev`, `agent-sdk-dev`.
+   Others repeat or compete with this marketplace (`feature-dev`, `pr-review-toolkit`, `hookify`, `frontend-design`).
+   The owner also asked about third-party packs such as superpowers and marketing skill packs.
+
+## Decision
+
+1. **CI pin 2.1.341** (npm `latest`), not 2.1.345 (`next`). The floor stays 2.1.332 (the plan's §9 decision 3).
+2. **pre-pr wraps the built-in reviews.** For non-trivial diffs it runs the built-in `code-review` skill with an
+   explicit level (`medium` unless the user chose another; never `max` or `ultra` unasked) and asks `reviewer` for the
+   project pass. When the diff touches auth, permissions, personal data, external input, crypto, infrastructure or
+   CI, it also runs the built-in `security-review` skill and asks `security-auditor` for the project's checklist
+   (KVKK/GDPR, secrets, CI and infrastructure). The findings are merged into one list. If a built-in skill is
+   missing, the subagent covers its part, as before.
+3. **`reviewer` is narrowed** to what only the project knows: the plan's acceptance criteria, the constitution and
+   `.claude/rules/`, tests, boundaries and scope. Its description no longer claims general review requests.
+   `security-auditor` keeps its checklist: other skills (threat-model) and release checks use it on its own.
+4. **Official plugins are offered, never installed unasked.** `/core:plugins` has a step that offers Anthropic's own
+   plugins whose "offer when" matches the project, unticked, installed at project scope only on the user's tick.
+   The reviewed list and the list of plugins not offered, each with its reason, live in
+   `plugins/core/skills/plugins/references/official-plugins.md`. No always-on line is added (`/core:plugins` is not
+   model-invocable).
+5. **Admission rule, restated.** Anthropic's own plugins from its official catalog may be offered without vendoring,
+   as ADR-0016 did for `code-review`, because they come from the platform vendor and run only when a user opts in.
+   Every other plugin or skill, including vendor plugins listed in the official catalog and packs such as superpowers
+   or marketing skill packs, still needs review, vendoring into `plugins/`, an eval and an ADR. superpowers is not
+   offered: its planning and verification workflow overlaps core's and would give conflicting instructions.
+   Marketing needs are covered by `growth` (ADR-0022), whose plan records which external advice was rejected and why.
+6. **The audit trail records `model`** when Claude Code sends it (2.1.345). Older versions send nothing and the row
+   is unchanged, so the floor does not move.
+7. **GETTING-STARTED's sandbox section** now says that sandboxed commands ask as usual (`autoAllowBashIfSandboxed`
+   skips that, except in auto mode) and cannot read saved SSH keys and cloud logins. The auto mode wording ("Auto
+   mode's safety classifier reads it") was re-checked and stays: 2.1.327 and 2.1.339 remove a fallback for sessions
+   without the server-side check, not the classifier.
+8. **Deferred or rejected, with reasons:**
+   - `Interrupt` hook: deferred to the next floor bump with a stronger reason (an interrupted turn is a small gain for
+     the audit trail; the plan's §9 decision 3).
+   - Skill `paths`: not adopted. Plugins are enabled per project by detection, so a stack plugin's skills already
+     match the whole project; `paths` would only help in a mixed monorepo. Revisit when one asks.
+   - `userConfig`: not adopted. Project-wide choices such as the documents language belong in
+     `.claude/ideal-agentic-env.json`, which is shared and reviewed in pull requests, while `userConfig` is per user.
+     Secrets such as Search Console credentials stay in the environment (ADR-0023); `${user_config.*}` in skill content
+     would put a value into the model's context.
+   - `optionalDependencies`: still undocumented; ADR-0021 stands.
+   - Skill frontmatter `hooks`: not used. Their approvals are ignored from 2.1.345, and plugin hooks already cover it.
+   - LSP: 2.1.333 gives up on silent language servers after 60 seconds by default. stack-java-spring already sets
+     `startupTimeout: 120000`; whether jdtls's first answer fits was not tried (jdtls is not installed on the machine
+     that wrote this). It moves to the live checks of PR N5.
+
+## Consequences
+
+- A pre-pr run costs more than before (the built-in reviews run besides the subagents), and finds more: the built-in
+  `code-review` is a multi-pass review with confidence scoring. The level is explicit so the cost is predictable.
+- A request like "review this" now goes to the built-in `/code-review`, and the `reviewer` subagent answers "does this
+  meet the plan and our rules?".
+- Teams with Python, Go, Rust or native mobile code get a language server without a stack plugin here, on request.
+- The list of offered plugins is a snapshot. Re-read the catalog when this marketplace changes its floor, and record
+  additions in this ADR's successor.

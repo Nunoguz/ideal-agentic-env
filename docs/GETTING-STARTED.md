@@ -97,6 +97,8 @@ optional Search Console API fetch replaces the download and lifts the export's 1
 
 Docker does not work inside the sandbox, so Testcontainers tests and `docker compose` fail there. Run `verify --full` yourself, or add a narrow entry such as `"docker compose *"` to `sandbox.excludedCommands` in your local settings. An excluded command runs with your full access.
 
+Inside the sandbox a command still asks for permission as usual (Claude Code 2.1.325); `"autoAllowBashIfSandboxed": true` under `sandbox` in your local settings runs sandboxed commands without asking, except in auto mode, which checks them like any other command (2.1.345). Sandboxed commands also cannot read saved SSH keys and cloud CLI logins (2.1.341), so `git push` over SSH or a cloud CLI fails there with an authentication error. Push from your own terminal, or allow only the one path the tool needs in `sandbox.filesystem.allowRead` in your local settings.
+
 ## Common problems
 
 | Symptom | Fix |

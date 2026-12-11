@@ -36,8 +36,15 @@ export function toolFields(root, toolName, toolInput) {
 /** Short, single-line label text (denial reasons, end reasons); never a free-form payload. */
 export const label = (value, max = 120) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : null);
 
+/** The model that acted, when Claude Code sends it (2.1.345: tool, permission and Stop hooks); a short label or null. */
+export function modelOf(input) {
+  const m = input?.model;
+  return label(typeof m === "string" ? m : (m?.id ?? m?.display_name), 80);
+}
+
 export function appendAudit(root, input, fields) {
-  const entry = { ts: new Date().toISOString(), session: input.session_id ?? null, ...fields };
+  const model = modelOf(input);
+  const entry = { ts: new Date().toISOString(), session: input.session_id ?? null, ...(model ? { model } : {}), ...fields };
   const dir = join(root, ".claude", "audit");
   mkdirSync(dir, { recursive: true });
   appendFileSync(join(dir, `${entry.ts.slice(0, 7)}.jsonl`), `${JSON.stringify(entry)}\n`);
