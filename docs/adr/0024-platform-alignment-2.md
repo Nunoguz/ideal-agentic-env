@@ -1,6 +1,6 @@
 # ADR-0024: Platform alignment, package 2: built-in reviews, official plugins, Claude Code 2.1.335–2.1.345
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-11
 - **Related:** [ADR-0014](0014-engines-and-dependencies.md), [ADR-0016](0016-optional-claude-review-workflow.md),
   [ADR-0021](0021-claude-code-floor-2-1-332.md), [ADR-0023](0023-search-console-api-read-only.md), PR N2 of
@@ -29,9 +29,9 @@ Three things changed since ADR-0021.
 ## Decision
 
 1. **CI pin 2.1.341** (npm `latest`), not 2.1.345 (`next`). The floor stays 2.1.332 (the plan's §9 decision 3).
-2. **pre-pr wraps the built-in reviews.** For non-trivial diffs it runs the built-in `code-review` skill with an
-   explicit level (`medium` unless the user chose another; never `max` or `ultra` unasked) and asks `reviewer` for the
-   project pass. When the diff touches auth, permissions, personal data, external input, crypto, infrastructure or
+2. **pre-pr wraps the built-in reviews.** Unless the diff only touches documentation, comments or formatting, it
+   runs the built-in `code-review` skill with an explicit level (`medium` unless the user chose another; never `max` or
+   `ultra` unasked) and asks `reviewer` for the project pass. When the diff touches auth, permissions, personal data, external input, crypto, infrastructure or
    CI, it also runs the built-in `security-review` skill and asks `security-auditor` for the project's checklist
    (KVKK/GDPR, secrets, CI and infrastructure). The findings are merged into one list. If a built-in skill is
    missing, the subagent covers its part, as before.
@@ -55,7 +55,21 @@ Three things changed since ADR-0021.
    skips that, except in auto mode) and cannot read saved SSH keys and cloud logins. The auto mode wording ("Auto
    mode's safety classifier reads it") was re-checked and stays: 2.1.327 and 2.1.339 remove a fallback for sessions
    without the server-side check, not the classifier.
-8. **Deferred or rejected, with reasons:**
+8. **`context: fork` is not adopted** for this marketplace's skills. Tried live on 2026-12-11 (Claude Code 2.1.334,
+   `claude -p` with a probe plugin): a forked skill reads its plugin's `references/` files by absolute path and sees
+   the project's `CLAUDE.md`, but it does **not** see core's constitution, which the SessionStart hook injects into the
+   main session only (the same probe without `context: fork` quoted it). The candidates (`seo-audit`, `threat-model`,
+   `query-review`) would also lose the conversation, which says which change to look at. Plugin hooks still run inside
+   subagents, so the guards hold; the constitution's guidance would not. Revisit if Claude Code passes SessionStart
+   context to forks, or for a skill whose result does not depend on the constitution.
+9. **Evals grant Bash narrowly.** Bash is an operator-gated tool in `claude plugin eval`: a case's `allowed_tools`
+   alone does not enable it, and patterned entries such as `Bash(git *)` there are dropped. `npm run evals` passes
+   `--allow-tools "Bash(git:*)" "Bash(node:*)"`, which reach only cases that list `Bash`. The new case
+   `core/evals/pre-pr-builtin-review` (a feature branch with a plan, tests and a verify script) proves that pre-pr runs
+   the built-in `code-review`; it passed on 2026-12-11 for about $0.46. A first version that said "non-trivial diffs"
+   let the model skip the review of a 29-line change, so the rule is now "unless the diff only touches documentation,
+   comments or formatting".
+10. **Deferred or rejected, with reasons:**
    - `Interrupt` hook: deferred to the next floor bump with a stronger reason (an interrupted turn is a small gain for
      the audit trail; the plan's §9 decision 3).
    - Skill `paths`: not adopted. Plugins are enabled per project by detection, so a stack plugin's skills already
@@ -72,8 +86,11 @@ Three things changed since ADR-0021.
 
 ## Consequences
 
-- A pre-pr run costs more than before (the built-in reviews run besides the subagents), and finds more: the built-in
-  `code-review` is a multi-pass review with confidence scoring. The level is explicit so the cost is predictable.
+- A pre-pr run costs more than before (the built-in reviews run besides the subagents), and finds more. Measured on
+  2026-12-11 on a one-function diff with a planted off-by-one bug: the built-in `code-review` found it at `low`
+  ($0.16) and `medium` ($0.19); its instructions load into the session (no extra agents at these levels), so the
+  cost grows with the diff. The level is explicit so the cost is predictable. `security-review` uses the same
+  mechanism but was not run live.
 - A request like "review this" now goes to the built-in `/code-review`, and the `reviewer` subagent answers "does this
   meet the plan and our rules?".
 - Teams with Python, Go, Rust or native mobile code get a language server without a stack plugin here, on request.

@@ -2,7 +2,7 @@
 
 ## 1.6.0
 
-- `pre-pr` runs Claude Code's built-in reviews instead of re-implementing them: the built-in `code-review` skill (explicit level, `medium` by default) for non-trivial diffs, and the built-in `security-review` skill when the diff touches auth, permissions, personal data, external input, crypto, infrastructure or CI. The `reviewer` and `security-auditor` subagents add the project's own passes; if a built-in skill is missing they cover its part as before ([ADR-0024](../../docs/adr/0024-platform-alignment-2.md)).
+- `pre-pr` runs Claude Code's built-in reviews instead of re-implementing them: the built-in `code-review` skill (explicit level, `medium` by default) for every diff that changes more than documentation, comments or formatting, and the built-in `security-review` skill when the diff touches auth, permissions, personal data, external input, crypto, infrastructure or CI. The `reviewer` and `security-auditor` subagents add the project's own passes; if a built-in skill is missing they cover its part as before ([ADR-0024](../../docs/adr/0024-platform-alignment-2.md)).
 - `reviewer` now checks a change against the plan, the constitution and the project rules; general review requests go to the built-in `/code-review`.
 - `/core:plugins` offers Anthropic's own plugins that fit the project and repeat nothing here (for example `skill-creator`, language servers for Python, Go or Rust, `mcp-server-dev`), unticked and only on the user's choice. The reviewed list, and the plugins not offered with their reasons, are in `skills/plugins/references/official-plugins.md`.
 - The audit trail records the acting model when Claude Code sends it (2.1.345 and newer).
