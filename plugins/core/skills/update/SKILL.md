@@ -17,6 +17,7 @@ The work is done by core:init's script, `<core>/skills/init/scripts/bootstrap.mj
 3. **Report**, briefly:
    - each plugin's version change ("up to date" when nothing moved),
    - the files that were refreshed. Rule files under `.claude/rules/<plugin>/` belong to the plugin, as their header says, and are always rewritten; project rules go in other files. This is expected, not lost work,
+   - if asked why a managed file under `.github/` still names an older version: its mark (`Managed by <plugin> <version>`) names the release that last changed that file's content. A release that left the file unchanged does not rewrite it, so the file is current,
    - the files kept because the project edited them. For each kept file, offer to show the difference (`node <plugin>/skills/setup/scripts/setup.mjs --target . --print <path>`); replace it only if the user says so (`--adopt <path>`),
    - the `verify --fast` result,
    - any "run by hand" command, exactly as printed.

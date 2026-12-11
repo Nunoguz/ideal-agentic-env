@@ -132,3 +132,59 @@ test("update: refreshes what the plugins manage, keeps what the project edited, 
   assert.ok(r.verify.ok, r.verify.tail);
   assert.match(render(r), /Commit the refreshed files/);
 });
+
+test("settings: a rewrite that only reorders keys gets the project's bytes back; a real change stays", async () => {
+  const { keepSettingsBytes } = await import("./bootstrap.mjs");
+  const path = join(mkdtempSync(join(tmpdir(), "iae-boot-settings-")), "settings.json");
+  const before = `${JSON.stringify({ permissions: { allow: ["Bash(npm test)"] }, enabledPlugins: { "core@ideal-agentic-env": true } }, null, 2)}\n`;
+
+  writeFileSync(path, JSON.stringify({ enabledPlugins: { "core@ideal-agentic-env": true }, permissions: { allow: ["Bash(npm test)"] } }, null, 4));
+  assert.equal(keepSettingsBytes(path, before), true, "same content, other order: restored");
+  assert.equal(readFileSync(path, "utf8"), before);
+
+  const changed = JSON.stringify({ enabledPlugins: { "core@ideal-agentic-env": true, "growth@ideal-agentic-env": true }, permissions: { allow: ["Bash(npm test)"] } });
+  writeFileSync(path, changed);
+  assert.equal(keepSettingsBytes(path, before), false, "a plugin was added: Claude Code's version stays");
+  assert.equal(readFileSync(path, "utf8"), changed);
+
+  const reordered = JSON.stringify({ permissions: { allow: ["Bash(npm test)", "Bash(npm run lint)"].reverse() }, enabledPlugins: {} });
+  writeFileSync(path, reordered);
+  assert.equal(keepSettingsBytes(path, JSON.stringify({ permissions: { allow: ["Bash(npm test)", "Bash(npm run lint)"] }, enabledPlugins: {} })), false, "array order is content");
+
+  writeFileSync(path, "{ not json");
+  assert.equal(keepSettingsBytes(path, before), false, "unreadable JSON is left alone");
+  assert.equal(keepSettingsBytes(path, null), false, "no file before: nothing to restore");
+});
+
+test("update: claude CLI rewrites that only reorder .claude/settings.json leave no diff", { skip: process.platform === "win32" }, async () => {
+  const { update } = await import("./bootstrap.mjs");
+  const root = project(NODE_API);
+  bootstrap(root, { detect: true, noInstall: true });
+  update(root, { noInstall: true }); // settle what the setups add, so only the CLI touches the file below
+  const settings = join(root, ".claude", "settings.json");
+  const before = readFileSync(settings, "utf8");
+
+  // A fake claude that does what `plugin install` was seen doing: rewrite the file with its keys reordered.
+  const log = join(root, "..", `claude-reorder-${Date.now()}.log`);
+  const bin = join(mkdtempSync(join(tmpdir(), "iae-boot-bin-")), "claude");
+  writeFileSync(
+    bin,
+    `#!${process.execPath}
+const fs = require("node:fs");
+fs.appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");
+const p = ".claude/settings.json";
+const s = JSON.parse(fs.readFileSync(p, "utf8"));
+fs.writeFileSync(p, JSON.stringify(Object.fromEntries(Object.entries(s).reverse()), null, 4));
+`,
+  );
+  chmodSync(bin, 0o755);
+  process.env.CLAUDE_BIN = bin;
+  try {
+    const r = update(root, {});
+    assert.deepEqual(r.manual, [], JSON.stringify(r.manual));
+    assert.ok(readFileSync(log, "utf8").includes("plugin install stack-node@ideal-agentic-env --scope project"), "the fake CLI ran");
+    assert.equal(readFileSync(settings, "utf8"), before);
+  } finally {
+    delete process.env.CLAUDE_BIN;
+  }
+});

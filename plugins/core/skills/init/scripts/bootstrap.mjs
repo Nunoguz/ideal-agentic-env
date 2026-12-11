@@ -89,8 +89,45 @@ function installed(name, root) {
 
 function claude(args, root) {
   const bin = process.env.CLAUDE_BIN || "claude";
+  const settings = join(root, SETTINGS);
+  const before = readTextOrNull(settings);
   const r = spawnSync(bin, args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 180000, shell: process.platform === "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- fixed plugin names from this script's own list; Windows needs a shell for claude.cmd
+  keepSettingsBytes(settings, before);
   return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-3).join(" ") || String(r.error?.message ?? "") };
+}
+
+function readTextOrNull(p) {
+  try {
+    return readFileSync(p, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+// Objects compared without regard to key order; arrays keep their order.
+const canonical = (v) =>
+  Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
+
+/**
+ * `claude plugin install/update` rewrites the project's settings file with its keys reordered even when it
+ * changes nothing (seen in the N5 sample refresh). When the content is the same, put the project's own bytes
+ * back, so an update does not leave a diff nobody asked for. A real change stays as Claude Code wrote it.
+ * Returns true when it restored the file.
+ */
+export function keepSettingsBytes(path, before) {
+  const after = readTextOrNull(path);
+  if (before === null || after === null || after === before) return false;
+  let a;
+  let b;
+  try {
+    a = JSON.parse(after);
+    b = JSON.parse(before);
+  } catch {
+    return false;
+  }
+  if (JSON.stringify(canonical(a)) !== JSON.stringify(canonical(b))) return false;
+  writeFileSync(path, before);
+  return true;
 }
 
 // ---------- removal: the files a plugin's setup wrote that are safe to take back ----------

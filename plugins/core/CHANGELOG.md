@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.6.1
+
+- `/core:init`, `/core:plugins` and `/core:update` no longer leave a diff in `.claude/settings.json` when `claude plugin install` or `update` rewrites it with the keys reordered and nothing else changed: the project's own bytes are put back. A real change, such as a newly enabled plugin, stays as Claude Code wrote it.
+- `/core:update` explains, when asked, why a managed file under `.github/` still names an older release: the mark names the release that last changed the file's content, and a release that left it unchanged does not rewrite it ([ADR-0008](../../docs/adr/0008-managed-files-and-refresh.md)).
+
 ## 1.6.0
 
 - `pre-pr` runs Claude Code's built-in reviews instead of re-implementing them: the built-in `code-review` skill (explicit level, `medium` by default) for every diff that changes more than documentation, comments or formatting, and the built-in `security-review` skill when the diff touches auth, permissions, personal data, external input, crypto, infrastructure or CI. The `reviewer` and `security-auditor` subagents add the project's own passes; if a built-in skill is missing they cover its part as before ([ADR-0024](../../docs/adr/0024-platform-alignment-2.md)).
