@@ -146,6 +146,8 @@ function validateEntry(root, entry, where, ctx) {
     if (experimental && !/Deneysel|Experimental/.test(status)) err(`${rel}/README.md`, 'an experimental plugin needs a "> **Status:** Experimental, ..." line (ADR-0012)');
     if (!experimental && tagged) err(where, `version ${manifest.version} is stable (ADR-0012): drop "[experimental]" or go back to 0.x`);
     if (!experimental && !/Stabil|Stable/.test(status)) err(`${rel}/README.md`, 'a stable plugin needs a "> **Status:** Stable, ..." line (ADR-0012)');
+    const stated = statusVersion(status, manifest.version);
+    if (status && stated) err(`${rel}/README.md`, stated);
   }
   if (existsSync(join(dir, "CLAUDE.md")))
     err(rel, "CLAUDE.md in a plugin root is never loaded; move instructions into a skill");
@@ -155,6 +157,7 @@ function validateEntry(root, entry, where, ctx) {
   const dependsOnCore = (manifest.dependencies ?? []).some((d) => (typeof d === "string" ? d.split("@")[0] : d?.name) === "core");
   validateEvals(dir, rel, name, manifest.version, dependsOnCore, err);
   validateAgents(dir, rel, err);
+  validateRoutines(root, dir, rel, err);
   validateStackContract(dir, rel, name, manifest.version, err);
   validateCloudContract(dir, rel, name, manifest.version, err);
   if (typeof name === "string") budget[name] = validateBudget(dir, rel, err);
@@ -167,6 +170,50 @@ const semverLess = (a, b) => {
 };
 
 /** The Claude Code version CI runs `claude plugin validate` with (.github/workflows/validate.yml), if any. */
+/**
+ * The README status line names the plugin's version: exactly, or as "<major>.x" for a stable plugin. Returns the
+ * problem, or null. A stale line tells readers a version that is not the one they install.
+ */
+export function statusVersion(status, version) {
+  const m = /^> \*\*(?:Durum|Status):\*\* (?:Stable|Stabil|Experimental|Deneysel), (\d+)\.(x|\d+\.\d+)\b/.exec(status);
+  const major = version.split(".")[0];
+  const ways = major === "0" ? `"${version}"` : `"${version}" or "${major}.x"`;
+  if (!m) return `the status line must name the version: ${ways}`;
+  const named = `${m[1]}.${m[2]}`;
+  const ok = m[2] === "x" ? major !== "0" && m[1] === major : named === version;
+  return ok ? null : `the status line names ${named}, but plugin.json says ${version}: write ${ways}`;
+}
+
+/**
+ * Scheduled tasks and /loop ask before running a skill that declares allowed-tools or hooks (Claude Code 2.1.325),
+ * so a routine template that uses a skill must list `Skill(<plugin>:<skill>)` under its permissions.
+ */
+function validateRoutines(root, dir, rel, err) {
+  const plugins = new Set(existsSync(join(root, "plugins")) ? readdirSync(join(root, "plugins")) : []);
+  const walk = (d) =>
+    readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  for (const file of walk(dir).filter((f) => /[\\/]docs[\\/]routines[\\/][^\\/]+\.md\.tmpl$/.test(f))) {
+    const text = readFileSync(file, "utf8");
+    const where = `${rel}/${file.slice(dir.length + 1).replace(/\\/g, "/")}`;
+    for (const problem of routineSkillProblems(text, plugins)) err(where, problem);
+  }
+}
+
+/**
+ * Skills a routine uses (`plugin:skill` in backticks) that its permissions do not allow. A slash command
+ * (`/plugin:skill`) is something a person types, such as an update the report recommends, so it does not count.
+ */
+export function routineSkillProblems(text, plugins) {
+  const perms = (/\*\*Permissions[^*]*\*\*([\s\S]*?)(?=\n- \*\*|\n\n|$)/.exec(text) ?? ["", ""])[1];
+  const used = new Set();
+  for (const m of text.replace(perms, "").matchAll(/`([a-z0-9-]+):([a-z0-9-]+)`/g)) {
+    if (plugins.has(m[1])) used.add(`${m[1]}:${m[2]}`);
+  }
+  return [...used]
+    .filter((s) => !perms.includes(`Skill(${s})`))
+    .map((s) => `the routine uses the ${s} skill: list \`Skill(${s})\` under Permissions (Claude Code 2.1.325)`);
+}
+
 function cliPinOf(root) {
   const p = join(root, ".github", "workflows", "validate.yml");
   return existsSync(p) ? (readFileSync(p, "utf8").match(CLI_PIN_RE) ?? [])[1] ?? null : null;

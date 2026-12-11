@@ -200,12 +200,71 @@ test("audit: a newly created branch audits only its head and does not fail on th
   assert.equal(r.rows[0].result, "initial push, not audited");
 });
 
-test("audit: PR association lag is retried a bounded number of times; PRs into other branches do not count", async () => {
+test("audit: PR association lag is retried on a growing schedule; PRs into other branches do not count", async () => {
   let n = 0;
-  const { api } = fakeApi({ [`/repos/${REPO}/commits/bbb/pulls`]: () => (++n < 3 ? [pr(5, "h", { base: { ref: "develop" } })] : [pr(6, "h6")]) });
-  assert.equal((await audit.mergedPullFor(api, REPO, "bbb", "main", { sleep: noSleep })).number, 6);
+  const waits = [];
+  const sleep = async (ms) => waits.push(ms);
+  const { api } = fakeApi({ [`/repos/${REPO}/commits/bbb/pulls`]: () => (++n < 4 ? [pr(5, "h", { base: { ref: "develop" } })] : [pr(6, "h6")]) });
+  assert.equal((await audit.mergedPullFor(api, REPO, "bbb", "main", { sleep })).number, 6);
+  assert.deepEqual(waits, [5000, 15000, 30000]);
   n = -100;
-  assert.equal(await audit.mergedPullFor(api, REPO, "bbb", "main", { attempts: 3, sleep: noSleep }), null);
+  waits.length = 0;
+  assert.equal(await audit.mergedPullFor(api, REPO, "bbb", "main", { sleep }), null);
+  assert.deepEqual(waits, [5000, 15000, 30000, 60000], "gives up after the last wait");
+});
+
+test("audit: namedPull reads squash and merge commit subjects only", () => {
+  assert.equal(audit.namedPull("feat(core): typed confirmation (PR 3) (#14)\n\n- body (#99)"), 14);
+  assert.equal(audit.namedPull("Merge pull request #12 from acme/feat-x\n\nfeat: x"), 12);
+  assert.equal(audit.namedPull("fix: see #12 for context"), null);
+  assert.equal(audit.namedPull("fix: no number\n\n(#7)"), null, "a number in the body does not count");
+  assert.equal(audit.namedPull(undefined), null);
+});
+
+test("audit: while the link lags, a PR named in the subject counts only if it merged as exactly this commit", async () => {
+  const routes = (named) => ({ [`/repos/${REPO}/commits/sq1/pulls`]: [], [`/repos/${REPO}/pulls/14`]: named });
+  const merged = pr(14, "h14", { merge_commit_sha: "sq1" });
+  const message = "feat: thing (#14)";
+  // Accepted at once, without waiting for the link.
+  const waits = [];
+  const found = await audit.mergedPullFor(fakeApi(routes(merged)).api, REPO, "sq1", "main", { message, sleep: async (ms) => waits.push(ms) });
+  assert.equal(found.number, 14);
+  assert.deepEqual(waits, []);
+  // Rejected: another commit, another base branch, not merged, or no such PR.
+  for (const bad of [
+    pr(14, "h14", { merge_commit_sha: "other" }),
+    pr(14, "h14", { merge_commit_sha: "sq1", base: { ref: "develop" } }),
+    pr(14, "h14", { merge_commit_sha: "sq1", merged_at: null }),
+    () => { throw new Error("GitHub API GET /pulls/14 returned 404"); },
+  ]) {
+    assert.equal(await audit.mergedPullFor(fakeApi(routes(bad)).api, REPO, "sq1", "main", { message, sleep: noSleep }), null);
+  }
+});
+
+test("audit: a squash commit whose PR link lags passes through the subject fallback", async () => {
+  const { api } = fakeApi({
+    [`/repos/${REPO}/compare/aaa...sq1`]: { total_commits: 1, commits: [{ sha: "sq1", commit: { message: "feat: thing (#14)" } }] },
+    [`/repos/${REPO}/commits/sq1/pulls`]: [],
+    [`/repos/${REPO}/pulls/14/reviews`]: [],
+    [`/repos/${REPO}/pulls/14`]: pr(14, "h14", { merge_commit_sha: "sq1" }),
+    [`/repos/${REPO}/commits/h14/check-runs`]: green,
+    [`/repos/${REPO}/commits/h14/status`]: { statuses: [] },
+  });
+  const r = await audit.audit({ api, repo: REPO, event: { before: "aaa", after: "sq1" }, branch: "main", sleep: noSleep });
+  assert.deepEqual(r.violations, []);
+  assert.equal(r.rows[0].pr, 14);
+});
+
+test("audit: only the first unlinked commit of a push waits the full schedule", async () => {
+  const waits = [];
+  const { api } = fakeApi({
+    [`/repos/${REPO}/compare/aaa...ccc`]: { total_commits: 2, commits: [{ sha: "bbb" }, { sha: "ccc" }] },
+    [`/repos/${REPO}/commits/bbb/pulls`]: [],
+    [`/repos/${REPO}/commits/ccc/pulls`]: [],
+  });
+  const r = await audit.audit({ api, repo: REPO, event: { before: "aaa", after: "ccc" }, branch: "main", sleep: async (ms) => waits.push(ms) });
+  assert.equal(r.violations.length, 2);
+  assert.deepEqual(waits, [5000, 15000, 30000, 60000, 5000]);
 });
 
 test("audit: the API client retries transient errors and gives up on others", async () => {

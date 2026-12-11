@@ -1,6 +1,6 @@
 # stack-java-spring
 
-> **Durum:** Stabil, 1.0.0. Maven ile kanıtlandı: `fixtures/spring-postgres` fixture CI'ında `verify --full` yeşil. Gradle desteği **deneysel**: algılama ve verify adımları birim testli, ama gerçek bir projede denenmedi.
+> **Durum:** Stabil, 1.x. Maven ile kanıtlandı: `fixtures/spring-postgres` fixture CI'ında `verify --full` yeşil. Gradle desteği **deneysel**: algılama ve verify adımları birim testli, ama gerçek bir projede denenmedi.
 
 Java / Spring Boot backend'leri için stack plugin'i: Java dili ve build disiplini, Spring Boot, Spring Modulith sınırları ve testler. Flyway migration'ları ve SQL kuralları `data-sql`'de.
 

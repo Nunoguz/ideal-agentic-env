@@ -1,6 +1,6 @@
 # devops-selfhosted
 
-> **Durum:** Stabil, 1.0.0. Dockerfile ve Compose iae-sample-dotnet-vue'da kanıtlandı. **Kubernetes profili deneysel:** gerçek bir projede sınanmadı, 1.x semver sözünün dışında ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)).
+> **Durum:** Stabil, 1.x. Dockerfile ve Compose iae-sample-dotnet-vue'da kanıtlandı. **Kubernetes profili deneysel:** gerçek bir projede sınanmadı, 1.x semver sözünün dışında ([ADR-0012](../../docs/adr/0012-v1-surum-sozu.md)).
 
 Kendi sunucunda (VPS, Coolify, Kubernetes) çalışan projeler için container, deploy ve işletim disiplini. Bulut sağlayıcıları (AWS, Azure, GCP) ayrı plugin'ler olarak eklenir: [docs/YENI-BULUT-EKLEME.md](../../docs/YENI-BULUT-EKLEME.md).
 

@@ -1,6 +1,6 @@
 # governance
 
-> **Status:** Stable, 1.1.1. Required in every project.
+> **Status:** Stable, 1.x. Required in every project.
 
 Produces the engineering side of compliance and its evidence: KVKK/GDPR, SOC 2 and ISO 27001. It does **not** make a
 project compliant on its own. Certification, the choice of a legal basis and risk acceptance are human decisions (the

@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateRepo, frontmatter, unpinnedActions } from "./validate.mjs";
+import { validateRepo, frontmatter, unpinnedActions, statusVersion, routineSkillProblems } from "./validate.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 
@@ -225,7 +225,7 @@ test("a complete stack plugin passes", () => {
 test("a released stack plugin without stack.json fails; a 0.0.x skeleton is exempt", () => {
   const released = okPlugin("stack-y");
   assert.match(runOne("stack-y", released).errors.join("\n"), /need a stack\.json contract/);
-  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.0.1\n", "README.md": "# s\n\n> **Durum:** Deneysel, iskelet.\n" };
+  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.0.1\n", "README.md": "# s\n\n> **Status:** Experimental, 0.0.1, skeleton.\n" };
   assert.deepEqual(runOne("stack-y", skeleton).errors.filter((e) => !/\[experimental\]/.test(e)), []);
 });
 
@@ -356,4 +356,37 @@ test("eval cases load their plugin, and core when the plugin depends on it", () 
   assert.match(runOne("a", files("go\n")).errors.join("\n"), /set plugins: \["\.\.\/\.\."\]/);
   assert.match(runOne("a", files(CASE, ["core"])).errors.join("\n"), /add "\.\.\/\.\.\/\.\.\/core" to plugins/);
   assert.deepEqual(runOne("a", files('---\nplugins: ["../..", "../../../core"]\n---\n\ngo\n', ["core"])).errors, []);
+});
+
+test("README status line names the plugin's version, exactly or as <major>.x when stable", () => {
+  assert.equal(statusVersion("> **Status:** Stable, 1.2.3. Required.", "1.2.3"), null);
+  assert.equal(statusVersion("> **Status:** Stable, 1.x. Required.", "1.2.3"), null);
+  assert.equal(statusVersion("> **Durum:** Stabil, 1.x.", "1.0.0"), null);
+  assert.equal(statusVersion("> **Status:** Experimental, 0.6.0. Becomes stable later.", "0.6.0"), null);
+  assert.match(statusVersion("> **Status:** Experimental, 0.4.2.", "0.6.0"), /names 0\.4\.2, but plugin\.json says 0\.6\.0: write "0\.6\.0"$/);
+  assert.match(statusVersion("> **Status:** Experimental, 0.x.", "0.6.0"), /names 0\.x/, "0.x is too vague for an experimental plugin");
+  assert.match(statusVersion("> **Status:** Stable, 2.x.", "1.4.0"), /names 2\.x, but plugin\.json says 1\.4\.0: write "1\.4\.0" or "1\.x"/);
+  assert.match(statusVersion("> **Status:** Stable.", "1.0.0"), /must name the version/);
+
+  const stale = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: okPlugin("a", { "README.md": "# a\n\n> **Status:** Stable, 1.0.0.\n", ".claude-plugin/plugin.json": { name: "a", version: "1.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 1.0.1\n" }) } });
+  assert.ok(stale.errors.some((e) => /plugins\/a\/README\.md: the status line names 1\.0\.0, but plugin\.json says 1\.0\.1/.test(e)));
+});
+
+test("a routine template that uses a skill lists Skill(<plugin>:<skill>) under its permissions", () => {
+  const plugins = new Set(["work-github", "core"]);
+  const routine = (perms, prompt) => `# Routine: r\n\n- **Schedule:** weekly\n- **Permissions (desktop runs):** ${perms}\n\n## Prompt\n\n${prompt}\n`;
+  const uses = "1. If the `work-github:triage` skill is available, use its read-only steps.";
+  assert.deepEqual(routineSkillProblems(routine("`Bash(gh api *)`, `Skill(work-github:triage)`", uses), plugins), []);
+  assert.deepEqual(routineSkillProblems(routine("`Bash(gh api *)`", uses), plugins), [
+    "the routine uses the work-github:triage skill: list `Skill(work-github:triage)` under Permissions (Claude Code 2.1.325)",
+  ]);
+  // A slash command the report recommends to a person, and names outside this marketplace, are not uses.
+  assert.deepEqual(routineSkillProblems(routine("`Bash(gh api *)`", "Update the plugin (`/core:update`). Read `node:fs` docs."), plugins), []);
+  // Permissions that wrap onto a second line still count.
+  const wrapped = "# Routine: r\n\n- **Permissions (desktop runs):** `Bash(gh api *)`, and\n  `Skill(work-github:triage)`\n- **Output:** one issue\n\n## Prompt\n\n" + uses + "\n";
+  assert.deepEqual(routineSkillProblems(wrapped, plugins), []);
+
+  const files = { "skills/setup/optional/routines/docs/routines/digest.md.tmpl": routine("`Bash(gh api *)`", "Use the `a:triage` skill.") };
+  const r = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: okPlugin("a", files) } });
+  assert.ok(r.errors.some((e) => /plugins\/a\/skills\/setup\/optional\/routines\/docs\/routines\/digest\.md\.tmpl: the routine uses the a:triage skill/.test(e)));
 });
