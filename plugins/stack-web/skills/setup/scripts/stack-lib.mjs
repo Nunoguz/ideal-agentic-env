@@ -409,14 +409,27 @@ export function lockfileDirs(contract, ctx) {
   return dirs.includes("/") ? ["/"] : [...new Set(dirs)].sort();
 }
 
-/** Append an `updates` entry for the contract's ecosystem to .github/dependabot.yml (governance owns the file). */
+// A Dependabot `ignore` entry names one dependency (or a `*` pattern) per line; the quotes are optional.
+const ignores = (text, name) => [...text.matchAll(/^[\s-]*dependency-name:\s*["']?([^"'\s#]+)/gm)].some((m) => m[1] === name);
+
+/**
+ * Append an `updates` entry for the contract's ecosystem to .github/dependabot.yml (governance owns the file).
+ * The entry's `ignore` (dependency names or `*` patterns that another tool pins, such as Expo's SDK) becomes
+ * the entry's ignore list. An existing entry is never changed: the skip note names the ignores it lacks.
+ */
 export function planDependabot(contract, ctx) {
-  const eco = dependabotOf(contract, ctx)?.ecosystem;
+  const entry = dependabotOf(contract, ctx);
+  const eco = entry?.ecosystem;
   if (!eco) return null;
+  const ignore = entry.ignore ?? [];
   const rel = DEPENDABOT;
   const text = readText(join(ctx.root, rel));
   if (!text) return { rel, action: "skip", note: "missing; run /governance:setup first, then re-run this setup" };
-  if (new RegExp(`package-ecosystem:\\s*["']?${eco}["']?\\s*$`, "m").test(text)) return { rel, action: "skip", note: `${eco} already configured` }; // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- eco comes from the plugin-owned stack.json
+  if (new RegExp(`package-ecosystem:\\s*["']?${eco}["']?\\s*$`, "m").test(text)) { // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- eco comes from the plugin-owned stack.json
+    const missing = ignore.filter((n) => !ignores(text, n));
+    if (!missing.length) return { rel, action: "skip", note: `${eco} already configured` };
+    return { rel, action: "skip", note: `${eco} already configured, but its entry does not ignore ${missing.join(", ")}; add them to its ignore: list by hand (see the setup skill)` };
+  }
   const lines = text.replace(/\s+$/, "").split(/\r?\n/);
   const lastTopLevel = [...lines].reverse().find((l) => /^[A-Za-z]/.test(l));
   if (!/^updates:\s*$/.test(lastTopLevel ?? "")) return { rel, action: "skip", note: "updates: is not the last top-level key; add the entry by hand (see the setup skill)" };
@@ -434,6 +447,7 @@ export function planDependabot(contract, ctx) {
     `      ${eco}-minor-and-patch:`,
     '        patterns: ["*"]',
     "        update-types: [minor, patch]",
+    ...(ignore.length ? [...(entry.ignoreNote ? [`    # ${entry.ignoreNote}`] : []), "    ignore:", ...ignore.map((n) => `      - dependency-name: "${n}"`)] : []),
   ];
   return { rel, action: "merge", note: `adds ${eco} (${dirs.join(", ") || "/"})`, content: `${lines.join("\n")}\n${block.join("\n")}\n` };
 }

@@ -76,6 +76,25 @@
       { "pattern": "^maestro cloud\\b", "decision": "ask", "reason": "uploading the app to a third-party device cloud" }
     ]
   },
-  "dependabot": { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] },
+  "dependabot": [
+    {
+      "$comment": "Expo pins these per SDK (expo/bundledNativeModules.json, compared by expo:check). A Dependabot bump of one breaks expo install --check, so they move only with expo install --fix or an SDK upgrade (upgrade-deps).",
+      "when": { "dependencies": ["expo"] },
+      "ecosystem": "npm",
+      "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"],
+      "ignoreNote": "Expo pins these per SDK: move them with npx expo install --fix or /stack-mobile:upgrade-deps, not Dependabot.",
+      "ignore": [
+        "expo", "expo-*", "@expo/*", "eslint-config-expo", "jest-expo",
+        "react", "react-dom", "react-native", "react-native-web", "react-server-dom-webpack",
+        "react-native-bootsplash", "react-native-gesture-handler", "react-native-keyboard-controller", "react-native-maps",
+        "react-native-pager-view", "react-native-reanimated", "react-native-safe-area-context", "react-native-screens",
+        "react-native-svg", "react-native-view-shot", "react-native-webview", "react-native-worklets",
+        "@react-native-async-storage/async-storage", "@react-native-community/*", "@react-native-masked-view/masked-view",
+        "@react-native-picker/picker", "@react-native-segmented-control/segmented-control",
+        "@sentry/react-native", "@shopify/flash-list", "@shopify/react-native-skia", "@stripe/stripe-react-native", "lottie-react-native"
+      ]
+    },
+    { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] }
+  ],
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" }
 }
