@@ -1,6 +1,6 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.3.2. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
+> **Status:** Experimental, 0.3.3. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
 
 ## What it does
 
@@ -23,6 +23,7 @@
   | `maestro cloud` | uploads the app to a third-party device cloud |
 
   The patterns also match `npx`, `bunx`, `pnpm dlx`, `yarn` and `eas-cli@<version>`. Preview builds, non-production updates and read-only commands (`eas build:list`, `eas env:list`) do not ask.
+- **Dependabot:** setup adds the `npm` entry (weekly, 14-day cooldown, one minor-and-patch group). In an Expo app the entry also ignores the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `react`, `react-dom`, `react-native` and the community native modules in Expo's `bundledNativeModules.json` (the list is in `stack.json`). A Dependabot bump of one of them fails `expo:check`; they move with `npx expo install --fix` or an SDK upgrade (`upgrade-deps`). Setup never edits an `npm` entry that already exists (another stack plugin may have written it): it names the ignores that entry lacks, and you add them by hand.
 - **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator and take light and dark screenshots. Device checks are local.
 - **Hints:** setup says when an Expo app has no secure storage library. It also notes that Expo publishes an official Claude Code plugin: it is optional, nothing here depends on it, and its MCP part needs a paid EAS plan and SDK 54+.
 

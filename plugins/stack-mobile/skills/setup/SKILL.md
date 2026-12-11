@@ -20,12 +20,13 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Pa
 Run the same command without `--dry-run`. It installs:
 - rules under `.claude/rules/stack-mobile/`: `react-native.md` and `expo.md` for the app's files, `npm-dependencies.md` for `package.json`,
 - formatter and verify entries in `.claude/ideal-agentic-env.json`: `typecheck`, `lint` and `test:unit` in `fast`; `test`, `expo:check` and `expo:export` in `full` (each only when the root `package.json` has that script),
-- the `npm` Dependabot entry with the 14-day cooldown.
+- the `npm` Dependabot entry with the 14-day cooldown; in an Expo app it ignores the packages the SDK pins, which move only with `npx expo install --fix` or `/stack-mobile:upgrade-deps`.
 
 ## 3. Act on the notes
 
 - **A recommended script is missing:** propose it in the root `package.json` (in a workspace, delegate with `--workspace <app>`), for example `"expo:check": "npm exec --workspace @acme/mobile -- expo install --check"`. Ask, add it, then re-run setup.
 - **No secure storage library:** if the app keeps a session, propose `npx expo install expo-secure-store`.
+- **npm already configured, but its entry does not ignore …:** the `npm` entry in `.github/dependabot.yml` was there before (written by hand or by another stack plugin), so setup left it alone. Show the user the named packages and, on their yes, add each as `- dependency-name: "<name>"` under that entry's `ignore:` (create the key if it is missing). Leave the rest of the entry as it is.
 - **No formatter:** propose `prettier`. Ask before installing.
 - **LSP binary missing:** give the user the install command.
 

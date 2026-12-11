@@ -338,7 +338,11 @@ function validateStackContract(dir, rel, name, version, err) {
       if (s?.profiles !== undefined && (!Array.isArray(s.profiles) || s.profiles.some((n) => !(n in (c.profiles ?? {}))))) err(where, `verify.${stage} ${s?.name}: profiles must list profiles of this contract`);
     }
   for (const d of Array.isArray(c.dependabot) ? c.dependabot : c.dependabot ? [c.dependabot] : [])
+  {
     if (typeof d?.ecosystem !== "string" || !Array.isArray(d.lockfiles)) err(where, "dependabot entries need ecosystem and lockfiles");
+    if (d?.ignore !== undefined && (!Array.isArray(d.ignore) || d.ignore.some((n) => typeof n !== "string" || !/^[@A-Za-z0-9*][\w.*/@-]*$/.test(n)))) err(where, "dependabot ignore must list dependency names or * patterns");
+    if (d?.ignoreNote !== undefined && (typeof d.ignoreNote !== "string" || /[\r\n]/.test(d.ignoreNote))) err(where, "dependabot ignoreNote must be one line of text");
+  }
   if (c.templates && !existsSync(join(dir, "skills", "setup", "templates"))) err(where, "templates is set but skills/setup/templates/ does not exist");
   for (const [n, o] of Object.entries(c.optional ?? {}))
     if (typeof o?.dir !== "string" || !existsSync(join(dir, o.dir))) err(where, `optional.${n} needs a dir that exists in the plugin`);

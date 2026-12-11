@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { apply } from "./scaffold-lib.mjs";
 import { loadPlugin, PLUGIN_ROOT } from "./setup.mjs";
 import { buildStackPlan } from "./stack-lib.mjs";
 
@@ -18,13 +19,15 @@ function project(files) {
   }
   return root;
 }
-const repo = (mobileDeps, rootScripts = {}) =>
+const DEPENDABOT = "version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n";
+const repo = (mobileDeps, rootScripts = {}, extra = {}) =>
   project({
     "package.json": { name: "mono", workspaces: ["apps/*"], scripts: rootScripts, devDependencies: { prettier: "3.6.2" } },
     "package-lock.json": "{}",
     "apps/mobile/package.json": { name: "@acme/mobile", dependencies: mobileDeps },
     "apps/web/package.json": { name: "@acme/web", dependencies: { vue: "3.5.45" } },
     ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] }, format: [] },
+    ...extra,
   });
 
 test("react-native and expo apply to the mobile app only; the npm rule comes along", () => {
@@ -66,6 +69,36 @@ test("the e2e step's POSIX command skips in CI and runs locally", { skip: proces
   assert.match(out({ CI: "true" }), /e2e skipped/);
   assert.match(out({ CI: "true", E2E_IN_CI: "1" }), /ran-e2e/);
   assert.match(out({}), /ran-e2e/);
+});
+
+test("an Expo app's npm Dependabot entry ignores the packages the SDK pins; a second run is a no-op", () => {
+  const root = repo({ expo: "58.0.23", "react-native": "0.83.0" }, {}, { ".github/dependabot.yml": DEPENDABOT });
+  const first = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
+  const dep = first.actions.find((a) => a.rel === ".github/dependabot.yml");
+  assert.equal(dep.action, "merge");
+  assert.ok(dep.content.startsWith(DEPENDABOT), "the existing entries stay as they are");
+  const entry = dep.content.slice(DEPENDABOT.length);
+  assert.match(entry, /^ {2}- package-ecosystem: npm\n[\s\S]*default-days: 14\n[\s\S]*update-types: \[minor, patch\]\n {4}# Expo pins these per SDK[^\n]*\n {4}ignore:\n/);
+  for (const name of ["expo", "expo-*", "react", "react-dom", "react-native", "react-native-gesture-handler", "react-native-reanimated", "react-native-worklets"])
+    assert.ok(entry.includes(`      - dependency-name: "${name}"\n`), `${name} is ignored`);
+  assert.ok(!/dependency-name: "(prettier|typescript|vue)"/.test(entry), "packages Expo does not pin keep their updates");
+  apply(first.root, first.actions);
+  const second = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
+  assert.equal(second.actions.find((a) => a.rel === ".github/dependabot.yml").note, "npm already configured");
+});
+
+test("a bare React Native app gets no ignore list; an npm entry from another plugin is never edited, only reported", () => {
+  const bare = buildStackPlan(PLUGIN_ROOT, plugin, contract, repo({ "react-native": "0.83.0" }, {}, { ".github/dependabot.yml": DEPENDABOT }));
+  const entry = bare.actions.find((a) => a.rel === ".github/dependabot.yml").content;
+  assert.match(entry, /package-ecosystem: npm/);
+  assert.ok(!/ignore:/.test(entry));
+
+  const npmEntry = `${DEPENDABOT}  - package-ecosystem: npm\n    directory: "/"\n    ignore:\n      - dependency-name: expo\n      - dependency-name: 'react'\n`;
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, repo({ expo: "58.0.23", "react-native": "0.83.0" }, {}, { ".github/dependabot.yml": npmEntry }));
+  const dep = plan.actions.find((a) => a.rel === ".github/dependabot.yml");
+  assert.equal(dep.action, "skip");
+  assert.match(dep.note, /npm already configured, but its entry does not ignore expo-\*, @expo\/\*, [\s\S]*react-native-worklets[\s\S]*by hand/);
+  assert.ok(!/ignore (expo|react),/.test(dep.note), "names already ignored, quoted or not, are not reported");
 });
 
 const gameRepo = (mobileDeps, extra = {}) =>

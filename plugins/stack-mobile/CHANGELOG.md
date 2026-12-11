@@ -1,5 +1,12 @@
 # Changelog — stack-mobile
 
+## 0.3.3
+
+- In an Expo app, the `npm` Dependabot entry that setup writes now has an `ignore:` list for the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `eslint-config-expo`, `jest-expo`, `react`, `react-dom`, `react-native`, `react-native-web` and the community native modules in Expo's `bundledNativeModules.json` (gesture handler, Reanimated, worklets, screens, safe area context, SVG, Skia, FlashList and others; the full list is in `stack.json`). Before, the `npm-minor-and-patch` group bumped them (for example `react` 19.3.0 to 19.3.1, `react-native-reanimated` 4.7.1 to 4.8.0) and `expo:check` (`expo install --check`) failed. They move only with `npx expo install --fix` or an SDK upgrade (`/stack-mobile:upgrade-deps`). A React Native app without Expo gets the entry without the list.
+- Setup stays add-only: when `.github/dependabot.yml` already has an `npm` entry, setup leaves it alone and its note names the ignores the entry lacks.
+
+**Migration note.** The Dependabot entry is not a managed file, so `/stack-mobile:setup --refresh` does not rewrite it. In an existing Expo project, run `/stack-mobile:setup`: its dry run shows a `.github/dependabot.yml` line that names the missing ignores. Add each as `- dependency-name: "<name>"` under the `npm` entry's `ignore:` key (create the key if the entry has none), then close any open Dependabot pull request that moves one of them.
+
 ## 0.3.2
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
