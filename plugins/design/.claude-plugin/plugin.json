@@ -1,6 +1,6 @@
 {
   "name": "design",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Per-project design language, design tokens, UI quality rules, accessibility and visual verification.",
   "author": {
     "name": "Nunoguz"

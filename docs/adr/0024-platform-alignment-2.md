@@ -96,3 +96,6 @@ Three things changed since ADR-0021.
 - Teams with Python, Go, Rust or native mobile code get a language server without a stack plugin here, on request.
 - The list of offered plugins is a snapshot. Re-read the catalog when this marketplace changes its floor, and record
   additions in this ADR's successor.
+- *Update (2026-12-11, core 1.7.1):* a second read of the catalog on the same day found nine of Anthropic's plugins in
+  neither table. `lua-lsp` and `code-modernization` are offered; the other seven are listed as not offered, with
+  reasons. Every one of Anthropic's 41 plugins is now in one of the two tables.
