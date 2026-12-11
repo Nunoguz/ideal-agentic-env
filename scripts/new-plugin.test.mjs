@@ -39,6 +39,8 @@ test("a released cloud plugin must guard its destructive commands; bad names and
   const pj = join(root, "plugins/cloud-gcp/.claude-plugin/plugin.json");
   writeFileSync(pj, readFileSync(pj, "utf8").replace('"0.0.1"', '"0.1.0"'));
   writeFileSync(join(root, "plugins/cloud-gcp/CHANGELOG.md"), "# Changelog\n\n## 0.1.0\n\n- x\n");
+  const readme = join(root, "plugins/cloud-gcp/README.md");
+  writeFileSync(readme, readFileSync(readme, "utf8").replace("Experimental, 0.0.1, skeleton.", "Experimental, 0.1.0."));
   assert.ok(validateRepo(root).errors.some((e) => /config\.guardedCommands/.test(e)));
   const sj = join(root, "plugins/cloud-gcp/stack.json");
   const contract = JSON.parse(readFileSync(sj, "utf8"));

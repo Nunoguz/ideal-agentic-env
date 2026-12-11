@@ -1,6 +1,6 @@
 # design
 
-> **Durum:** Stabil, 1.0.0.
+> **Durum:** Stabil, 1.x.
 
 Proje başına tasarım dili ve UI kalitesi: hiçbir uygulama jenerik "AI yapımı" görünmesin.
 

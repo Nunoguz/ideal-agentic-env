@@ -15,6 +15,9 @@ const OK_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 const MAX_PAGES = 5;
 const short = (sha) => String(sha ?? "").slice(0, 7);
+// Waits between lookups of a commit's pull request. GitHub links a merge commit to its PR some time after the
+// push; ten seconds was not always enough. Only the first unlinked commit of a push waits the full schedule.
+const LAG_DELAYS = [5000, 15000, 30000, 60000];
 const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function makeApi({ token, base = "https://api.github.com", fetchImpl = fetch, sleep = realSleep }) {
@@ -37,24 +40,41 @@ export function makeApi({ token, base = "https://api.github.com", fetchImpl = fe
   };
 }
 
-/** The commits a push added. The compare API returns at most 250; the rest are reported, not audited. */
+/** The commits a push added, with their messages. The compare API returns at most 250; the rest are reported, not audited. */
 export async function pushedCommits(api, repo, event) {
-  if (/^0+$/.test(event.before ?? "")) return { commits: [event.after], created: true, note: "branch created: only the head commit is audited" };
+  if (/^0+$/.test(event.before ?? "")) return { commits: [event.after], messages: new Map(), created: true, note: "branch created: only the head commit is audited" };
   const cmp = await api(`/repos/${repo}/compare/${event.before}...${event.after}`);
   const commits = (cmp.commits ?? []).map((c) => c.sha);
+  const messages = new Map((cmp.commits ?? []).map((c) => [c.sha, c.commit?.message ?? ""]));
   const note = cmp.total_commits > commits.length ? `only ${commits.length} of ${cmp.total_commits} commits were audited` : null;
-  return { commits, created: false, note };
+  return { commits, messages, created: false, note };
 }
 
-/** The merged pull request into `branch` that contains `sha`. Retries briefly: the association can lag the push. */
-export async function mergedPullFor(api, repo, sha, branch, { attempts = 3, sleep = realSleep } = {}) {
-  for (let i = 0; i < attempts; i++) {
+/** The pull request number a merge or squash commit names: "title (#12)" or "Merge pull request #12 from …". */
+export function namedPull(message) {
+  const subject = String(message ?? "").split("\n")[0];
+  const m = /\(#(\d+)\)\s*$/.exec(subject) ?? /^Merge pull request #(\d+) /.exec(subject);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The merged pull request into `branch` that contains `sha`. GitHub's commit-to-PR link can lag the push, so the
+ * lookup is retried after each of `delays`. While it lags, a PR named in the commit subject is accepted only if
+ * GitHub says that PR merged into `branch` as exactly this commit: the subject alone proves nothing.
+ */
+export async function mergedPullFor(api, repo, sha, branch, { message = "", delays = LAG_DELAYS, sleep = realSleep } = {}) {
+  const named = namedPull(message);
+  for (let i = 0; ; i++) {
     const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`);
     const pr = (pulls ?? []).find((p) => p.merged_at && p.base?.ref === branch);
     if (pr) return pr;
-    if (i < attempts - 1) await sleep(5000);
+    if (named && i === 0) {
+      const candidate = await api(`/repos/${repo}/pulls/${named}`).catch(() => null);
+      if (candidate?.merged_at && candidate.base?.ref === branch && candidate.merge_commit_sha === sha) return candidate;
+    }
+    if (i >= delays.length) return null;
+    await sleep(delays[i]);
   }
-  return null;
 }
 
 /** The newest run of each check (per app and name). A re-run supersedes the runs before it, for example
@@ -111,11 +131,14 @@ export async function audit({ api, repo, event, branch, requireApproval = false,
   const violations = [];
   if (event.forced) violations.push(`force push to ${branch} rewrote history (previous head ${short(event.before)})`);
 
-  const { commits, created, note } = await pushedCommits(api, repo, event);
+  const { commits, messages, created, note } = await pushedCommits(api, repo, event);
   const perPull = new Map();
+  let waited = false;
   for (const sha of commits) {
-    const pr = await mergedPullFor(api, repo, sha, branch, { sleep });
+    const delays = waited ? LAG_DELAYS.slice(0, 1) : LAG_DELAYS;
+    const pr = await mergedPullFor(api, repo, sha, branch, { message: messages.get(sha), delays, sleep });
     if (!pr) {
+      waited = true;
       if (created) rows.push({ sha, pr: null, result: "initial push, not audited" });
       else {
         rows.push({ sha, pr: null, result: "❌ not from a merged pull request" });

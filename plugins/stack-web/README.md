@@ -1,6 +1,6 @@
 # stack-web
 
-> **Durum:** Stabil, 1.0.0.
+> **Durum:** Stabil, 1.x.
 
 TypeScript/JavaScript frontend'leri için stack plugin'i: web (ortak), React, Next.js, Vue ve Nuxt.
 

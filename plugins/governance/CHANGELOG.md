@@ -1,5 +1,9 @@
 # Changelog — governance
 
+## 1.1.2
+
+- `change-audit`: a squash or merge commit is no longer reported as "not from a merged pull request" when GitHub links it to its pull request late. The lookup now waits up to about two minutes (5, 15, 30 and 60 seconds) for the first unlinked commit of a push, and while the link lags it accepts the pull request named in the commit subject (`title (#12)` or `Merge pull request #12 from …`) only if GitHub reports that pull request as merged into the audited branch with exactly this commit as its merge commit. Update it in a project with `/governance:setup --refresh`.
+
 ## 1.1.1
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
