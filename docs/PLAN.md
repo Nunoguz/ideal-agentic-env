@@ -489,7 +489,8 @@ changes, in five PRs:
 - **N3:** this document and the cloud guide in English.
 - **N4:** ADR-0001..0012 (renamed to English file names) and the older plugin READMEs and CHANGELOG entries in
   English; `validate.mjs` warns about Turkish prose.
-- **N5:** live checks and the sample repositories.
+- **N5:** [LIVE-CHECKS.md](LIVE-CHECKS.md), a checklist the owner runs after each Claude Code floor change, and the
+  sample repositories updated to the December releases.
 
 ---
 
