@@ -1,6 +1,7 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7 is done: trial, fix PR (0.7.0) and the 1.0 decision (§8). The 1.0.0 release follows once a web demo runs green on 0.7.0.
+- **Status:** Done. C1–C7 shipped (creative 0.1.0–0.7.2), 1.0.0 is stable for the web and 1.1.0 for React Native
+  (§9). Deferred follow-ups from §8 moved to the [wrap-up plan](2026-12-wrap-up.md).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
