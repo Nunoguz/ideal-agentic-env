@@ -1,5 +1,24 @@
 # Changelog — creative
 
+## 1.1.0
+
+**The React Native layer is stable.** The Expo trial ran end to end on an iOS 27.1 simulator: real Gesture Handler
+swipes, Reduce Motion on and off, a full reload with Skia, and the `creative-critic` on React Native captures. From this
+release the `rn-creative` profile and rule and the React Native references follow ADR-0012's promise too. In React
+Native creative still builds on `stack-mobile`, which is experimental, and iOS frame rate stays "not measured" on a
+simulator.
+
+`experience-verify`'s React Native reference (`references/react-native.md`) has these fixes from the trial:
+- **Recordings on a device with more than one screen** (a foldable such as iPhone Duo) pass `--display=<id>`.
+  Without it, `recordVideo` recorded the wrong screen: a file a fraction of a second long, with no error. Every
+  recording is now checked for its length before it is used.
+- **The Reduce Motion command is verified.** `simctl spawn … defaults write com.apple.Accessibility
+  ReduceMotionEnabled` works when the app is cold-started afterwards.
+- **A loop that should stop under reduced motion is checked.** Two screenshots of the resting screen, a second apart,
+  must be identical, and the resting pose must be the designed one. Stills alone hid a bent resting pose in the trial.
+- **Captures the critic needs:** one small and one large phone, light and dark, each moment recorded through to its
+  end state with full and reduced motion, and a short screen reader list for the user.
+
 ## 1.0.0
 
 **Stable for the web.** From this release the web layer (React, Next.js, Vue, Nuxt) follows the versioning promise of
