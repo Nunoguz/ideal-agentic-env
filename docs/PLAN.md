@@ -53,6 +53,7 @@ ideal-agentic-env/
 │   ├── governance/                      # REQUIRED: KVKK/GDPR, SOC 2, ISO 27001, audit, compliance CI
 │   ├── work-github/                     # GitHub Issues/Projects and local PBIs
 │   ├── design/                          # design language, UI quality, accessibility, visual checks
+│   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
@@ -209,6 +210,14 @@ Focus per stack:
 Search and AI search, app stores, launch, activation, monetization and experiments, with the same discipline as the
 rest: checks in verify, sources for every claim, drafts instead of automatic posting
 ([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)).
+
+### 4.8 `creative` (experimental)
+
+Art-directed digital experiences on the web (landing, campaign, portfolio, storytelling and immersive pages), with
+React and Vue first-class. It depends on `design` and extends it: a "Creative direction" section in DESIGN.md, motion
+tokens, a path-scoped `creative.md` rule, `art-direction`, `kickoff` and `experience-build`. Product UI stays with
+`design:ui-build`. Motion, WebGL, experience verification, assets and React Native follow in later phases
+([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
 
@@ -494,6 +503,14 @@ changes, in five PRs:
   Dependabot leaves the packages the Expo SDK pins alone) and #30 (core 1.6.1: an update leaves `.claude/settings.json`
   alone when the CLI only reorders it; a managed file's mark names the release that last changed its content).
 
+### 8.11 creative plugin (2026-12-13)
+
+A new experimental `creative` plugin for art-directed experiences, in seven phases:
+[plans/2026-12-creative.md](plans/2026-12-creative.md), [ADR-0025](adr/0025-creative-plugin.md).
+- **C1, creative 0.1.0:** profile `creative` and the `creative.md` rule; skills `setup`, `art-direction`, `kickoff` and
+  `experience-build`; evals prove that a settings form stays with `design:ui-build`. Token-lint passes 3D scenes that
+  read colours from a token file, so `design` did not change.
+
 ---
 
 ## 9. Open work
@@ -501,4 +518,5 @@ changes, in five PRs:
 Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
-[plans/2026-12-growth.md](plans/2026-12-growth.md).
+[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C2–C7 are tracked in
+[plans/2026-12-creative.md](plans/2026-12-creative.md).

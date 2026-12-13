@@ -1,0 +1,25 @@
+/* Motion tokens for the Creative direction. Add them to the project's token file next to design's
+   --duration-* and --ease-standard; name them by intent, not by value. Animation code reads them as
+   CSS custom properties, or from the TypeScript token file when a library needs numbers (GSAP takes seconds). */
+:root {
+  --motion-micro-duration: 140ms;     /* feedback: press, toggle, focus */
+  --motion-reveal-duration: 700ms;    /* content entering the view */
+  --motion-scene-duration: 1200ms;    /* scene and route transitions */
+  --motion-stagger: 60ms;             /* delay between items of one group */
+  --ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);   /* decelerate into place */
+  --ease-exit: cubic-bezier(0.7, 0, 0.84, 0);       /* accelerate away */
+  --ease-scene: cubic-bezier(0.65, 0, 0.35, 1);     /* symmetric, for camera-like moves */
+  --motion-distance-sm: var(--space-3);  /* travel distances come from the spacing scale */
+  --motion-distance-lg: var(--space-8);
+}
+
+/* Same content and end state, no movement. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-reveal-duration: 0ms;
+    --motion-scene-duration: 0ms;
+    --motion-stagger: 0ms;
+    --motion-distance-sm: 0;
+    --motion-distance-lg: 0;
+  }
+}

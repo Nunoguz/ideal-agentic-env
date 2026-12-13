@@ -1,0 +1,65 @@
+# creative
+
+> **Status:** Experimental, 0.1.0. It may change without notice until a real React and a real Vue project have used it
+> end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
+
+Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
+scenes) that are accessible, fast and maintainable, not a collage of award-site effects. It builds on
+[`design`](../design/README.md): the same `DESIGN.md`, tokens, UI rules and visual verification, extended with a
+Creative direction, a motion language and an interaction language. Product UI (forms, tables, settings, dashboards)
+stays with `design:ui-build`.
+
+React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in a later release.
+
+## What it does
+
+- **`/creative:art-direction`:**
+  - Interviews you about the surface, the audience, the emotion and the one signature moment.
+  - Studies your references with the browser tools it has, and says which ones it could not open.
+  - Proposes two directions, each with its visual language, type, composition, motion and interaction language, risks
+    and cost.
+  - Adds a "Creative direction" section to `DESIGN.md` and motion tokens (duration, easing, stagger, distance, with a
+    reduced-motion override) to the token file.
+- **`/creative:kickoff`:** studies the project, confirms the direction, and writes the experience plan to
+  `docs/experience/<name>.md`: key moments, technology choice with reasons, architecture, mobile strategy, performance
+  budget, accessibility, stages. No code, no new dependency without your yes.
+- **`experience-build`** (automatic): builds the experience in stages with layout, presentation, interaction, animation,
+  3D and tokens kept apart, then verifies with `design:ui-verify`, a reduced-motion and keyboard pass, and the quality
+  bar.
+- **Rule (path-scoped):** `creative.md`, for UI, style and shader files in packages that use a creative library.
+  - Every effect has a job; content is readable before any script runs.
+  - Nothing essential only in motion or on hover; touch and keyboard alternatives.
+  - No scroll hijacking; reduced motion keeps the same content and end state.
+  - One animation system per property; libraries are proposed, not added.
+  - Tokens in scenes too; transform and opacity; lazy loading; cleanup on unmount.
+
+## Skills
+
+| Component | How it is called | What it does |
+| --- | --- | --- |
+| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js. |
+| `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
+| `kickoff` | `/creative:kickoff` | Writes the experience plan. |
+| `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
+
+Coming in later releases: `motion` (GSAP, ScrollTrigger, Motion, Lenis, Rive), `webgl` (Three.js, React Three Fiber,
+TresJS, GLSL, Spline, Theatre.js), `experience-verify` with the `creative-critic` agent, and `assets` (provenance and
+optimization).
+
+## Installation
+
+Run `/core:init` and `/design:setup` first.
+
+```bash
+claude plugin install creative@ideal-agentic-env --scope project
+```
+
+Installing it also installs `core` and `design`. Then run `/creative:setup`, `/creative:art-direction` and
+`/creative:kickoff`. `/core:plugins` and `/core:update` do not list `creative` yet; run its setup by hand after an
+update (`/creative:setup` with `--refresh`).
+
+## What it cannot do
+
+- It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face.
+- A screenshot cannot judge motion quality or frame rate. Until the `experience-verify` release, motion is checked by
+  hand in the browser, and the skill says what it could not verify.

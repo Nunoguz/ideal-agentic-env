@@ -1,0 +1,19 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0025). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The motion and webgl profiles come in C2 and C3, rn-creative in C6 (docs/plans/2026-12-creative.md).",
+  "profiles": {
+    "creative": {
+      "detect": [
+        {
+          "dependencies": ["gsap", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@theatre/core"],
+          "notDependencies": ["react-native", "expo"]
+        },
+        {
+          "dependencyPrefixes": ["@rive-app/", "@splinetool/"],
+          "notDependencies": ["react-native", "expo"]
+        }
+      ],
+      "paths": ["**/*.{tsx,jsx,vue,svelte,css,scss,glsl,vert,frag,wgsl}"],
+      "rules": ["creative.md"]
+    }
+  }
+}
