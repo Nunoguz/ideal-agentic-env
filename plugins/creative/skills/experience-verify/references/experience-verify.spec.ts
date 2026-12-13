@@ -177,7 +177,7 @@ async function luminanceProbe(browser: Browser) {
 }
 
 /**
- * Each live WebGL canvas in view now, shown alone (everything else hidden) and clipped to the viewport, with its
+ * Each live WebGL canvas in view now (at least half of it, or half the viewport, on screen), shown alone (everything else hidden) and clipped to the viewport, with its
  * luminance standard deviation. Sampled at every frame-strip step, so a canvas that is blank on its first frame fails too.
  */
 async function canvasesInView(page: Page, stddev: (png: Buffer) => Promise<number>) {
@@ -188,7 +188,10 @@ async function canvasesInView(page: Page, stddev: (png: Buffer) => Promise<numbe
       const r = c.getBoundingClientRect();
       const x = Math.max(0, r.left), y = Math.max(0, r.top);
       const width = Math.min(window.innerWidth, r.right) - x, height = Math.min(window.innerHeight, r.bottom) - y;
-      if (width >= 16 && height >= 16 && getComputedStyle(c).visibility === "visible") {
+      // In view on the same rule as text: at least half of the canvas, or half the viewport, on screen in each axis. A
+      // sliver of a scene at the viewport edge is often one flat colour (sky, floor) and would fail as "blank".
+      const half = (shown: number, size: number, view: number) => shown >= 16 && shown >= Math.min(size, view) / 2;
+      if (half(width, r.width, window.innerWidth) && half(height, r.height, window.innerHeight) && getComputedStyle(c).visibility === "visible") {
         c.setAttribute("data-ev-canvas", String(i));
         out.push({ canvas: i, x, y, width, height });
       }

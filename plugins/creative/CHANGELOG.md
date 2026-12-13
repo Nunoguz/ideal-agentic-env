@@ -1,5 +1,13 @@
 # Changelog — creative
 
+## 0.7.1
+
+- **`experience-verify`: the blank-canvas check uses the same "in view" rule as the text checks.** It sampled any
+  WebGL canvas with 16 px on screen, so a sliver of a scene at the viewport edge (often one flat colour, such as sky or
+  floor) failed as "blank". It now samples a canvas only when at least half of it, or half the viewport, is on screen
+  in each axis; a canvas that is blank on screen is still caught at the steps where it is in view. Found when the React
+  demo re-ran setup on 0.7.0 (the 1.0 gate). Copy the updated `references/experience-verify.spec.ts` into your e2e folder.
+
 ## 0.7.0
 
 Fixes from the C7 trial (a Vite + React, a Nuxt and an Expo demo project; plan §8).

@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.7.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.7.1. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
 > [ADR-0026](../../docs/adr/0026-creative-react-native.md)).
 
