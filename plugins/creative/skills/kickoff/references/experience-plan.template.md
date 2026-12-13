@@ -47,6 +47,8 @@ One animation system per property. New dependencies wait for the user's approval
 - JS for this route: <kB gzip>; 3D and media load lazily: <yes, how>
 - Assets: <textures, models, video, fonts>
 - Frame rate on a mid-range phone: <target>; no layout shift (CLS < 0.1)
+- React Native instead of the rows above: JavaScript-thread work per frame during each moment (none: motion runs on
+  the UI thread), canvases (Skia, 3D) on screen at once, what the low-power tier drops, app size added by new libraries
 
 ## Accessibility
 

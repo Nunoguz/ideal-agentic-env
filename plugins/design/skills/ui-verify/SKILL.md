@@ -9,7 +9,9 @@ The UI is not done until it has been seen. Tests that pass while the page looks 
 
 ## 1. Set up once per app
 
-Add `@playwright/test` and `@axe-core/playwright` as devDependencies (ask first; pick versions past the 14-day cooldown). Copy `references/ui-verify.spec.ts` into the app's e2e folder. Configure `webServer` in `playwright.config.ts` so the spec starts the app itself.
+Add `@playwright/test` and `@axe-core/playwright` as devDependencies (ask first; pick versions past the 14-day cooldown). Copy `references/ui-verify.spec.ts` into the app's e2e folder. Copy `references/playwright.config.ts` to the app's root as `playwright.config.ts` and keep the `webServer` command for its framework, so the spec builds and starts the app itself.
+
+Then wire it into `verify --full` and CI: add `"test:e2e": "playwright test"` to the root `package.json` and run `/stack-web:setup` and `/design:setup` again (and `/creative:setup` when creative is installed). They add the `test:e2e` verify step, the CI step that installs Chromium and the CI steps that upload the evidence, which they skip while `@playwright/test` is missing.
 
 ## 2. Run
 

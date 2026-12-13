@@ -27,7 +27,7 @@ const CONFIG = ".claude/ideal-agentic-env.json";
 
 // SPDX identifiers allowed for third-party dependencies. Changing the project's list is a legal decision.
 // MIT-0 and PostgreSQL were added on 2026-11-23 by the repository owner (CSS tooling and Npgsql, ADR-0009).
-export const DEFAULT_LICENSES = ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0", "Zlib", "BlueOak-1.0.0", "Python-2.0", "MPL-2.0", "PostgreSQL"];
+export const DEFAULT_LICENSES = ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "Unlicense", "CC0-1.0", "Zlib", "BlueOak-1.0.0", "Python-2.0", "MPL-2.0", "PostgreSQL", "OFL-1.1"];
 // ADR-0009: CVSS 7.0 (High) and above blocks; malicious packages and findings without a severity always block.
 export const DEFAULT_BLOCK_AT = 7;
 

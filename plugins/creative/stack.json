@@ -1,10 +1,17 @@
 {
-  "$comment": "Stack contract (ADR-0006, ADR-0025, ADR-0026). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The web profiles never fire in React Native packages; rn-creative fires only there.",
+  "$comment": "Stack contract (ADR-0006, ADR-0025, ADR-0026). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The web profiles never fire in React Native packages; rn-creative fires only there. The assets profile always applies, so setup works before any creative library is installed.",
   "profiles": {
+    "assets": {
+      "$comment": "Always applies (an empty condition): the asset law layer, the provenance file and the asset budget do not depend on a library, and /core:init runs this setup before kickoff installs any.",
+      "scope": "repo",
+      "detect": {},
+      "paths": [],
+      "rules": []
+    },
     "creative": {
       "detect": [
         {
-          "dependencies": ["gsap", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@theatre/core"],
+          "dependencies": ["gsap", "@gsap/react", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@react-three/drei", "@tresjs/core", "@tresjs/nuxt", "@theatre/core"],
           "notDependencies": ["react-native", "expo"]
         },
         {
@@ -13,7 +20,16 @@
         }
       ],
       "paths": ["**/*.{tsx,jsx,vue,svelte,css,scss,glsl,vert,frag,wgsl}"],
-      "rules": ["creative.md"]
+      "rules": ["creative.md"],
+      "config": {
+        "creative": {
+          "budget": {
+            "webglContexts": 1,
+            "fps": { "desktop": 50, "mobile": 30 },
+            "longTasksMs": { "desktop": 400, "mobile": 1200 }
+          }
+        }
+      }
     },
     "webgl": {
       "detect": [
@@ -54,20 +70,47 @@
     }
   },
   "verify": {
-    "full": [{ "name": "asset-budget", "run": "node .github/scripts/asset-budget.mjs" }]
+    "full": [
+      { "name": "asset-budget", "run": "node .github/scripts/asset-budget.mjs" }
+    ]
   },
   "config": {
     "creative": {
       "budget": {
-        "webglContexts": 1,
-        "fps": { "desktop": 50, "mobile": 30 },
-        "longTasksMs": { "desktop": 300, "mobile": 1200 },
         "assets": { "provenance": "assets/PROVENANCE.json", "textureMaxPx": 2048, "textureMaxKb": 2048, "glbMaxKb": 4096, "fontMaxKb": 150 }
       }
     }
   },
   "ci": {
-    "after": [{ "file": "ci/experience-artifacts.yml", "when": { "dependencies": ["@playwright/test"] } }]
+    "after": [
+      {
+        "file": "ci/experience-artifacts.yml",
+        "when": {
+          "dependencies": ["@playwright/test"]
+        }
+      }
+    ]
   },
-  "templates": true
+  "templates": true,
+  "hints": [
+    {
+      "when": {
+        "notDependencies": ["gsap", "@gsap/react", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@tresjs/nuxt", "@theatre/core", "@rive-app/canvas", "@rive-app/webgl2", "@rive-app/react-canvas", "@rive-app/react-webgl2", "@splinetool/runtime", "@splinetool/react-spline", "react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "expo-gl", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
+      },
+      "note": "no creative library is installed yet, so only the asset check, the provenance file and the asset budget were set up. After /creative:kickoff and the build add the libraries (or @playwright/test), run /creative:setup again: it adds the rules, the experience-verify budgets and the CI evidence step"
+    },
+    {
+      "when": {
+        "dependencies": ["gsap", "@gsap/react", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@tresjs/nuxt", "@theatre/core", "@rive-app/canvas", "@rive-app/webgl2", "@rive-app/react-canvas", "@rive-app/react-webgl2", "@splinetool/runtime", "@splinetool/react-spline"],
+        "notDependencies": ["@playwright/test", "react-native", "expo"]
+      },
+      "note": "no @playwright/test yet, so the experience-verify CI evidence step was not added. When the experience-verify skill adds Playwright, add a \"test:e2e\": \"playwright test\" script and run /stack-web:setup, /design:setup and /creative:setup again"
+    },
+    {
+      "when": {
+        "dependencies": ["gsap", "@gsap/react"]
+      },
+      "note": "gsap and @gsap/react use GSAP's own licence (not an SPDX id), so governance's dependency gate blocks them until the project owner accepts it. Ask the owner, then add a [[PackageOverrides]] entry per package to osv-scanner.toml: name, ecosystem = \"npm\", license.ignore = true, effectiveUntil and a reason (motion skill, references/gsap-scrolltrigger.md)"
+    }
+  ]
 }

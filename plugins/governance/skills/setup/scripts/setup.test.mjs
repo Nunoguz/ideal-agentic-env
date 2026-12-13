@@ -119,6 +119,10 @@ test("dependency policy: added to the project config, moved from an older securi
   const fresh = planPolicy(root);
   assert.equal(fresh.action, "merge");
   assert.deepEqual(JSON.parse(fresh.content).governance, { licenses: { allow: DEFAULT_LICENSES }, vulnerabilities: { blockAtOrAbove: 7 } });
+  // OFL-1.1 (open fonts, often installed from npm) is allowed by default since governance 1.2.0; GSAP's own licence is not
+  // an SPDX id and stays a per-project exception (ADR-0025, C7 amendment).
+  assert.ok(DEFAULT_LICENSES.includes("OFL-1.1"));
+  assert.ok(DEFAULT_LICENSES.every((id) => /^[A-Za-z0-9.+-]+$/.test(id)), "SPDX ids only");
 
   write(root, ".github/workflows/security.yml", 'env:\n  LICENSE_ALLOWLIST: "MIT,ISC,LGPL-3.0-only"\n');
   const moved = planPolicy(root);

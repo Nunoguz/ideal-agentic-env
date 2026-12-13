@@ -25,7 +25,7 @@ For each asset give one line: **fits**, **adjust** (what: crop, grade, colour to
 
 Ask the user for what you cannot know: where the asset came from, who made it, under which licence, and on which date it was obtained or generated. Never guess a licence from a file name or a website's look, and never write `unknown`: an asset without a known licence stays out of the repository.
 
-Write or update the record in `assets/PROVENANCE.json` following `references/provenance.md` (schema, licence notes for fonts, stock, 3D marketplaces and CC licences, when a glob key fits). Fonts are assets too: record the foundry and the licence (OFL-1.1 for most open fonts; a commercial font's licence must cover web embedding).
+Write or update the record in `assets/PROVENANCE.json` following `references/provenance.md` (schema, licence notes for fonts, stock, 3D marketplaces and CC licences, when a glob key fits). Fonts are assets too: record the foundry and the licence (OFL-1.1 for most open fonts; a commercial font's licence must cover web embedding). Fonts installed from npm (`@fontsource/*`) never pass through `asset-budget`; see the provenance reference.
 
 **AI-generated assets:** the user generates them outside this plugin, with the tool of their choice. Follow `references/ai-assets.md`: record the model and version, the prompt (or where it is kept), the tool's terms that grant the rights, the date, and `ai: true`. Do not call a generation API or add an MCP server or a paid service.
 

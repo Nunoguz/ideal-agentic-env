@@ -46,7 +46,7 @@ Write down, in the experience plan or your reply:
 ## 4. Build
 
 1. **Lazy load per route.** The scene and its 3D dependencies sit in their own dynamic import (`React.lazy`, `next/dynamic` with `ssr: false`, `defineAsyncComponent`, Nuxt's `<ClientOnly>` or a `.client.vue` component). The page's content and calls to action render without it.
-2. **Check the bundle budget.** A Three.js chunk alone is about 195 KB gzip (r187), which can fail stack-web's `largestChunkKb` even when lazy. Do not raise that budget. If the chunk is truly lazy, propose a separate `web.budget.lazyChunks` budget (stack-web 1.1.0 or newer; the `stack-web:perf-budget` skill explains it) to the user; it is a protected file, so ask.
+2. **Check the bundle budget.** A Three.js chunk alone is about 195 KB gzip (r187), which can fail stack-web's `largestChunkKb` even when lazy. Do not raise that budget. If the chunk is truly lazy, propose a separate `web.budget.lazyChunks` budget (stack-web 1.1.0 or newer; the `stack-web:perf-budget` skill explains it) to the user; it is a protected file, so ask. Vite names the chunk after its module (`Scene-*.js`); Nuxt hashes every chunk name, so name the three.js chunk first (`references/vue-three.md`).
 3. **One context, one loop.** One canvas and one renderer per page; render on demand or pause when the canvas is off screen or the tab is hidden.
 4. **Dispose everything** on unmount: geometries, materials, textures, render targets, controls, listeners and the renderer (`references/three-lifecycle.md`). R3F and TresJS dispose what they create declaratively; what you create imperatively is yours.
 5. **Accessibility.** The canvas is decorative (`aria-hidden="true"`) or has a text equivalent; anything interactive in the scene also exists as real buttons or links. Reduced motion: no camera flights or autoplaying loops, a still composition with the same content.
@@ -54,7 +54,7 @@ Write down, in the experience plan or your reply:
 
 ## 5. Check
 
-1. Run `verify --fast` (token-lint included), the build and `verify --full` (the bundle budget).
+1. Run `verify --fast` (token-lint included on the web), the build and `verify --full` (the bundle budget).
 2. In the browser (the built-in browser when `mcp__Claude_Browser__*` is available): the scene renders (not a blank canvas), the console has no WebGL warnings, navigating away and back leaves one context and no growing memory, the tab-hidden and off-screen pause works, mobile emulation gets the mobile tier, and the fallback appears with WebGL disabled.
 3. Run the `experience-verify` skill: it counts WebGL contexts, catches a blank canvas and WebGL warnings, and measures frame rate with mobile emulation and CPU throttling.
 4. Read the renderer's `info` (`renderer.info.render.calls`, `.triangles`, `info.memory`) against the budget in the plan.

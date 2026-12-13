@@ -105,9 +105,10 @@ test("setup adds creative.budget.assets next to an existing creative.budget and 
   const p = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
   const action = p.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json");
   assert.equal(action.action, "merge");
-  assert.match(action.note, /creative\.budget\.fps\.mobile, creative\.budget\.assets/);
+  assert.match(action.note, /creative\.budget\.assets, creative\.budget\.fps\.mobile/);
   const cfg = JSON.parse(action.content);
   assert.equal(cfg.creative.budget.webglContexts, 2);
+  assert.equal(cfg.creative.budget.longTasksMs.desktop, 300, "the 0.7.0 default (400) never replaces a value the project has");
   assert.deepEqual(cfg.creative.budget.fps, { desktop: 40, mobile: 30 });
   assert.equal(cfg.creative.budget.assets.textureMaxPx, 2048);
 

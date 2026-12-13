@@ -24,7 +24,7 @@ Choose the lightest tool that does the job, and one system per property of an el
 | Hover, focus, press, small state changes | CSS transitions | — |
 | One-off enter or exit, a few elements, no scroll link | CSS or the Web Animations API (`element.animate`) | — |
 | Layout, presence and gesture animation inside React or Vue components | Motion (`motion/react`, `motion-v`) | `references/motion-react-vue.md` |
-| Sequenced timelines, scroll-linked, pinned or scrubbed sections, SVG and text choreography | GSAP with ScrollTrigger | `references/gsap-scrolltrigger.md` |
+| Sequenced timelines, scroll-linked, pinned or scrubbed sections, SVG and text choreography | GSAP with ScrollTrigger (its own licence: the project owner accepts it for governance's licence gate first) | `references/gsap-scrolltrigger.md` |
 | Smooth scrolling, only when the Creative direction gives a reason | Lenis | `references/lenis.md` |
 | Interactive vector animation authored by a designer (state machines) | Rive | `references/rive.md` |
 | Animated headlines and type compositions | CSS or GSAP, with real text in the DOM | `references/kinetic-type.md` |
@@ -53,7 +53,7 @@ Every animation has a reduced-motion version that reaches the **same content and
 1. Put timelines and scroll logic in their own module, hook or composable, created after mount and reverted on unmount.
 2. Animate `transform` and `opacity` (and `clip-path` or filters sparingly); never layout properties in a loop.
 3. Nothing delays input: a click, a key or a scroll is handled at once, even mid-animation. No intro that blocks the page.
-4. Run `verify --fast` (token-lint included) and the build.
+4. Run `verify --fast` (token-lint included on the web; design adds no token-lint in a React Native app) and the build.
 5. In the browser (the built-in browser when `mcp__Claude_Browser__*` is available): scroll through each moment, resize, navigate away and back (no duplicate triggers or leaks), and repeat under emulated `prefers-reduced-motion: reduce`. Check the console.
 
 6. For a whole experience (not one small animation), finish with the `experience-verify` skill: frames, reduced motion, keyboard scrolling and frame rate as repeatable evidence. In React Native it uses simulator screenshots and a recording instead (step 5's browser checks do not apply).

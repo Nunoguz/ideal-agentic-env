@@ -1,5 +1,16 @@
 # Changelog — stack-node
 
+## 1.3.3
+
+- The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):
+  - A CI step that uploads an artifact is now told apart by its artifact name. Before, a second plugin's
+    `actions/upload-artifact` step (creative's `experience-verify` evidence) was skipped as a duplicate of the first
+    (design's `ui-verify`), although the dry run said it would be written. The same action with the same artifact
+    name, or none, is still skipped.
+  - A settings object that the contract and several profiles each add part of is merged at every depth, the first value
+    winning, so no part is lost. An existing value in the project is still never changed.
+  This plugin's setup output does not change.
+
 ## 1.3.2
 
 - The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in

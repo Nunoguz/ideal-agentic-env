@@ -314,6 +314,16 @@ const dependabotOf = (contract, ctx) => (Array.isArray(contract.dependabot) ? co
 // A verify step with `profiles: [..]` applies only when one of those profiles of the plugin is detected.
 const forProfiles = (step, names) => !step.profiles || step.profiles.some((n) => names.has(n));
 
+const isPlainObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/** `base` with the keys of `extra` it lacks added, at any depth; a value `base` already has always wins. */
+export function fillMissing(base, extra) {
+  if (!isPlainObject(base)) return isPlainObject(extra) ? structuredClone(extra) : base;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(extra)) out[k] = k in out ? (isPlainObject(out[k]) && isPlainObject(v) ? fillMissing(out[k], v) : out[k]) : structuredClone(v);
+  return out;
+}
+
 /** Format entries and verify steps whose conditions hold, plus config list entries from the contract and profiles. */
 export function configAdditions(contract, profiles, ctx) {
   const format = (contract.format ?? []).filter((f) => holds(f.when, ctx, null)).map(({ glob, run }) => ({ glob, run }));
@@ -334,8 +344,9 @@ export function configAdditions(contract, profiles, ctx) {
         const seen = new Set((lists[k] ?? []).map(key));
         lists[k] = [...(lists[k] ?? []), ...value.filter((v) => !seen.has(key(v)))];
       }
-      // Plugin-owned settings objects (for example dataSql): the first profile to set a field wins.
-      else if (!RESERVED.has(k) && value && typeof value === "object" && !Array.isArray(value)) objects[k] = { ...value, ...(objects[k] ?? {}) };
+      // Plugin-owned settings objects (for example dataSql): the first source to set a field wins, at any depth, so
+      // the contract and several profiles can each add their own part of one object (creative.budget).
+      else if (!RESERVED.has(k) && value && typeof value === "object" && !Array.isArray(value)) objects[k] = fillMissing(objects[k], value);
     }
   }
   return { format, verify, lists, objects };
@@ -483,7 +494,36 @@ const regionEnd = (kind) => `# <<< ideal-agentic-env:${kind}`;
 const START_RE = /^(\s*)# >>> ideal-agentic-env:(services|steps|after)\b/;
 const END_RE = /^\s*# <<< ideal-agentic-env:(services|steps|after)\b/;
 const BLOCK_RE = /^\s*# --- ([a-z0-9-]+)(?: (\S+))?\s*$/;
-const usesOf = (text) => [...text.matchAll(/uses:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/g)].map((m) => m[1].toLowerCase());
+/**
+ * The action steps of a workflow text, one key each: the action, plus ` name=<x>` when its `with:` sets a `name`.
+ * Two upload-artifact steps with different artifact names are different steps (design's ui-verify and creative's
+ * experience-verify evidence), while a second setup-node is the same step.
+ */
+export function usesOf(text) {
+  const lines = lf(text).split("\n");
+  const indent = (l) => /^(\s*)/.exec(l)[1].length;
+  const out = [];
+  lines.forEach((line, i) => {
+    const m = /^(\s*(?:-\s+)?)uses:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/.exec(line);
+    if (!m) return;
+    const keyCol = m[1].length;
+    let start = i;
+    while (start > 0 && !(/^\s*-\s/.test(lines[start]) && indent(lines[start]) < keyCol)) start--;
+    const stepCol = /^\s*-\s/.test(lines[start]) ? indent(lines[start]) : keyCol - 2;
+    let end = i + 1;
+    while (end < lines.length && (!lines[end].trim() || indent(lines[end]) > stepCol)) end++;
+    let withCol = -1;
+    let name = null;
+    for (const l of lines.slice(start, end)) {
+      const w = /^(\s*(?:-\s+)?)with:\s*$/.exec(l);
+      if (w) withCol = w[1].length;
+      else if (l.trim() && withCol >= 0 && indent(l) <= withCol) withCol = -1;
+      else if (withCol >= 0 && indent(l) > withCol) name = /^\s*name:\s*["']?([^"'#\s]+)/.exec(l)?.[1] ?? name;
+    }
+    out.push(`${m[2].toLowerCase()}${name ? ` name=${name}` : ""}`);
+  });
+  return out;
+}
 const runsOf = (text) => [...text.matchAll(/^\s*-?\s*run:\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\s+/g, " "));
 
 /** The CI fragments of the contract whose conditions hold, rendered for this project. */
@@ -597,12 +637,12 @@ export function planCi(pluginRoot, plugin, contract, ctx, { refresh = false } = 
     const others = [...region.blocks].filter(([n]) => n !== plugin.name).map(([, b]) => b.lines.join("\n")).join("\n");
     const keep = frags[kind].filter((f) => {
       const uses = usesOf(f.text);
-      if (kind !== "services" && uses.length && uses.every((u) => usesOf(elsewhere + others).includes(u))) {
+      if (kind !== "services" && uses.length && uses.every((u) => usesOf(`${elsewhere}\n${others}`).includes(u))) {
         notes.push(`${rel} already uses ${uses.join(", ")}; ${plugin.name}/${f.file} not added`);
         return false;
       }
       const runs = runsOf(f.text);
-      if (kind !== "services" && !uses.length && runs.length && runs.every((r) => runsOf(elsewhere + others).includes(r))) {
+      if (kind !== "services" && !uses.length && runs.length && runs.every((r) => runsOf(`${elsewhere}\n${others}`).includes(r))) {
         notes.push(`${rel} already runs ${runs.join("; ")}; ${plugin.name}/${f.file} not added`);
         return false;
       }

@@ -42,20 +42,26 @@ Expo app so the version matches the SDK (stack-mobile pins these per SDK; never 
 **A shared value, not state.** The animated number lives in `useSharedValue`; `useAnimatedStyle` maps it to
 `transform` and `opacity`. React state changes only when the outcome matters to React (a card was dismissed).
 
+**Read and write shared values with `.get()` and `.set()`.** Expo SDK 58 turns the React Compiler on by default, and
+its lint (`eslint-config-expo`, `react-hooks/immutability`) rejects `x.value = …` with "This value cannot be
+modified". `.get()` and `.set()` do the same thing and pass (checked in the C7 Expo trial). Use them in new code; in a
+project without the compiler, follow what its code already does.
+
 ```tsx
 const x = useSharedValue(0);
 const pan = usePanGesture({
-  onUpdate: (e) => { x.value = e.translationX; },
-  onDeactivate: (e) => {
-    const out = Math.abs(x.value) > motion.swipe.threshold;
-    x.value = out
-      ? withTiming(Math.sign(x.value) * motion.swipe.exit, { duration: motion.duration.exit })
-      : withSpring(0, motion.spring.settle);
-    if (out) scheduleOnRN(onDismiss, x.value > 0 ? "right" : "left");
+  onUpdate: (e) => { x.set(e.translationX); },
+  onDeactivate: () => {
+    const out = Math.abs(x.get()) > motion.swipe.threshold;
+    const side = x.get() > 0 ? "right" : "left";
+    x.set(out
+      ? withTiming(Math.sign(x.get()) * motion.swipe.exit, { duration: motion.duration.exit })
+      : withSpring(0, motion.spring.settle));
+    if (out) scheduleOnRN(onDismiss, side);
   },
 });
 const style = useAnimatedStyle(() => ({
-  transform: [{ translateX: x.value }, { rotate: `${x.value * motion.swipe.tilt}deg` }],
+  transform: [{ translateX: x.get() }, { rotate: `${x.get() * motion.swipe.tilt}deg` }],
 }));
 ```
 
@@ -70,6 +76,25 @@ gesture.
 (`ReduceMotion.System`, the default). Check what still moves: loops (`withRepeat`), scroll parallax, Skia clocks,
 Rive and Lottie autoplay, 3D. Gate those with `useReducedMotion()` and show the same end state still. Layout
 animations accept `.reduceMotion(ReduceMotion.System)` too.
+
+**Skia paths are immutable in Skia 2.14.** `Skia.Path.Make().moveTo(…)` no longer type-checks: an `SkPath` cannot be
+changed. Build paths with `Skia.PathBuilder.Make()`, then `.detach()` (or `.build()`) for the finished `SkPath`. A
+static path goes in `useMemo`; an animated one in `useDerivedValue`, built again from shared values on the UI thread:
+
+```tsx
+const stem = useDerivedValue(() => {
+  const b = Skia.PathBuilder.Make();
+  b.moveTo(cx, height);
+  b.quadTo(cx + mid.get(), height / 2, cx + tip.get(), 0);
+  return b.detach();
+});
+// <Path path={stem} style="stroke" strokeWidth={theme.stroke.stem} color={theme.color.stem} />
+```
+
+**After a reload in Expo Go, Skia may not redraw.** In the C7 trial Skia canvases stayed blank after an in-app
+JavaScript reload and rendered again on a cold start. Before capturing evidence, cold-start the app
+(`xcrun simctl terminate booted host.exp.Exponent`, then open the project URL again) instead of treating a blank
+canvas after a reload as a code bug.
 
 **Frame rate.** Animations are time-based, so a 120 Hz screen runs the same motion in the same time. Never count
 frames in `useFrameCallback`; use its `timeSincePreviousFrame`. The low-power tier from the experience plan drops

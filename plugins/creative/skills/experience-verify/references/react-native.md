@@ -34,14 +34,24 @@ Record each key moment while you (or a simulator tool) perform it. Ask before st
   `adb pull /sdcard/<moment>.mp4 artifacts/experience/<moment>-android.mp4`.
 - Frames for the critic, when `ffmpeg` is installed:
   `ffmpeg -i artifacts/experience/<moment>-ios.mp4 -vf fps=4 artifacts/experience/<moment>-ios-%03d.png`. Without
-  `ffmpeg`, take simulator screenshots at the start, middle and end of the moment instead and say so.
+  `ffmpeg`, take simulator screenshots at the start, middle and end of the moment instead and say so. One contact
+  sheet is easier for the critic to read than many files:
+  `ffmpeg -i artifacts/experience/<moment>-ios.mp4 -vf "fps=4,scale=180:-1,tile=12x6" -frames:v 1 artifacts/experience/<moment>-ios-sheet.png`.
+- **Before capturing in Expo Go, cold-start the app.** After an in-app JavaScript reload, Skia canvases may stay blank
+  until the app is started again (C7 trial); a blank canvas after a reload is not yet a code bug.
+- **When touch cannot be injected** (a simulator tool whose input fails), a dev-only rehearsal can play the key moment:
+  an `EXPO_PUBLIC_*` flag that, in development only, calls the same worklet the gesture's release calls. It proves the
+  motion, not Gesture Handler: report the gesture itself as not tested. Never ship the flag on.
 
 You cannot watch a video; judge motion from the frames and say that timing and feel were judged from stills.
 
 ## 3. Reduced motion
 
 Turn the system setting on, relaunch the app and capture the same moments again:
-- iOS simulator: Settings > Accessibility > Motion > Reduce Motion (by hand, or with a simulator tool).
+- iOS simulator: Settings > Accessibility > Motion > Reduce Motion (by hand, or with a simulator tool). A command
+  that may do it, not yet verified (C7): `xcrun simctl spawn booted defaults write com.apple.Accessibility
+  ReduceMotionEnabled -bool true`, then relaunch the app; check that `useReducedMotion()` really reports it before you
+  trust the capture.
 - Android emulator: `adb shell settings put global transition_animation_scale 0` (Reanimated's `useReducedMotion`
   reads this setting); set it back to `1` afterwards.
 
@@ -63,6 +73,9 @@ Simulator and emulator numbers are a floor for finding JavaScript-thread animati
 phone's frame rate. Report them as such, and never claim 60 or 120 Hz on a device you did not measure.
 
 ## 5. Gestures and alternatives
+
+Xcode 27 has no `Simulator.app` (`open -a Simulator` fails); boot devices with `xcrun simctl boot` and use the
+session's simulator tool or stack-mobile's `device-verify` for screenshots.
 
 For every gesture in the experience: the gesture works on the simulator (a simulator tool or by hand), it stops
 cleanly when released mid-way, and its alternative (a button, or an accessibility action the screen reader offers)

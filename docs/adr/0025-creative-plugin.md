@@ -78,3 +78,27 @@ result must be accessible, fast and maintainable. The text is far too long for a
   them.
 - **One "experience" skill for everything.** A single description cannot trigger reliably for motion, 3D and
   verification requests; the plan splits them into phases and skills with their own evals.
+
+## Amendment (C7, 2026-12-13): licences and setup order
+
+The C7 trial projects found two decisions the plugin had left implicit.
+
+1. **Licences of creative libraries and fonts.** governance's dependency gate (installed in every project by
+   `/core:init`) fails on licences outside `governance.licenses.allow`, an SPDX list.
+   - **OFL-1.1 joins governance's default allowlist** (governance 1.2.0). The SIL Open Font License is OSI-approved,
+     allows bundling and embedding fonts in software and websites, and is the licence of most open fonts, also when
+     they come from npm (`@fontsource/*`). Setup is add-only: existing projects keep their list and add it by hand.
+   - **GSAP stays a per-project exception.** `gsap` and `@gsap/react` use GSAP's own "Standard No Charge" licence, not
+     an SPDX id, and it excludes products that compete with Webflow. Accepting a custom licence is the project owner's
+     legal decision, so it is never in a default list. creative's setup prints a note when either package is
+     installed, and the motion skill's `gsap-scrolltrigger.md` gives the `osv-scanner.toml` `[[PackageOverrides]]`
+     entry (`license.ignore`, `effectiveUntil`, a reason) for the owner to accept in a reviewed pull request. Without
+     that yes, the skill uses CSS, the Web Animations API or Motion (MIT).
+2. **Setup runs before the libraries exist.** `/core:init` runs creative's setup when no creative library is installed
+   yet, so 0.6.0 installed nothing. A new `assets` profile always applies: the asset check, the provenance file and
+   the asset budget do not depend on a library. The rules, the web budgets and the CI evidence step follow the
+   detected libraries, and setup's notes say to run it again after kickoff's libraries and `@playwright/test` arrive.
+   The web budgets (`webglContexts`, `fps`, `longTasksMs`) moved to the `creative` profile, so React Native apps no
+   longer get them.
+
+The trial reports, the triage of every finding and the 1.0 recommendation are in the plan's §8.

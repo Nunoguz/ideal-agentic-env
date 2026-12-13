@@ -143,3 +143,21 @@ test("vue and nuxt profiles: rules for the Vue and Nuxt packages, and a hint whe
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.match(cfg.format[0].glob, /vue\}$/);
 });
+
+test("Playwright without a test:e2e script gets a note; with the script, verify --full runs it", () => {
+  const app = (scripts) =>
+    project({
+      "package.json": { name: "app", scripts, dependencies: { react: "19.2.0", vite: "8.0.0" }, devDependencies: { "@playwright/test": "1.65.1" } },
+      "package-lock.json": "{}",
+      ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] }, format: [] },
+    });
+  const missing = buildStackPlan(PLUGIN_ROOT, plugin, contract, app({ build: "vite build" }));
+  assert.ok(missing.notes.some((n) => /no "test:e2e" script, so verify --full and CI never run the Playwright specs/.test(n)));
+  const full = (plan) => JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content).verify.full.map((s) => s.name);
+  assert.ok(!full(missing).includes("test:e2e"));
+  const wired = buildStackPlan(PLUGIN_ROOT, plugin, contract, app({ build: "vite build", "test:e2e": "playwright test" }));
+  assert.ok(!wired.notes.some((n) => /test:e2e/.test(n)));
+  assert.ok(full(wired).includes("test:e2e"));
+  const noPlaywright = project({ "package.json": { name: "app", dependencies: { react: "19.2.0" } }, "package-lock.json": "{}" });
+  assert.ok(!buildStackPlan(PLUGIN_ROOT, plugin, contract, noPlaywright).notes.some((n) => /test:e2e/.test(n)));
+});

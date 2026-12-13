@@ -61,8 +61,17 @@ These are pointers, not legal advice. When in doubt, the asset stays out until t
 - **Creative Commons:** `CC0-1.0` needs nothing; `CC-BY-*` needs `attribution` shown somewhere a visitor can find; `-NC` (non-commercial) does not fit a commercial site; `-ND` (no derivatives) may forbid recolouring, cropping or remeshing: ask before adapting.
 - **Stock and marketplaces:** record the licence the store granted for this item (`LicenseRef-<store>-<licence name>`) and the order or download id. Marketplace 3D models carry per-item licences: read the item, not the store's front page.
 - **In-house work:** `LicenseRef-Proprietary`, with the author's name or team.
+- **Written by a coding agent** (an SVG favicon, an icon or a pattern drawn as code): `source: "in-house"`,
+  `license: "LicenseRef-Proprietary"`, `ai: true`, `model` (the agent's model name and version), the author as the
+  person or team who asked for it, and the request in `prompt`.
+- **Framework template assets** (the icons and splash screens `create-expo-app` or another starter ships): one glob
+  key record per folder, with the template's package and version as `source`, its licence, and the date. Replace them
+  before release; the record keeps them honest until then.
+- **Fonts from npm** (`@fontsource/*` imported as CSS): the files stay in `node_modules`, so `asset-budget.mjs` never
+  sees them and governance's dependency gate checks their licence instead (`OFL-1.1`). To bring them under the asset
+  budget, copy the WOFF2 files you use into the app (for example `public/fonts/`) and record them.
 - **AI-generated:** see `ai-assets.md`. Whether a generated asset is protected by copyright differs by country and is unsettled; record the generator's terms so the user can judge.
 
 ## Adopting the check in an existing project
 
-`asset-budget.mjs` checks only assets added or changed since the base branch, so existing assets do not turn CI red on day one. Run `node .github/scripts/asset-budget.mjs --all` once to see the backlog, then record the existing assets, folder by folder, with glob keys where one origin covers many files.
+`asset-budget.mjs` checks only assets added or changed since the base branch, so existing assets do not turn CI red on day one. On the base branch itself (a repository that commits straight to `main`), "changed since the base branch" means only uncommitted files: an asset committed without a record is not seen again. Run `--all` there before every push, and prefer branches and pull requests, where CI checks every asset the branch adds. Run `node .github/scripts/asset-budget.mjs --all` once to see the backlog, then record the existing assets, folder by folder, with glob keys where one origin covers many files.

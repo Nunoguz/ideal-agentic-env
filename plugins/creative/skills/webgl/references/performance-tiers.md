@@ -28,6 +28,10 @@ Detect once, before loading the scene chunk, and pass the tier down.
 1. **Capability:** create a throwaway canvas; `getContext("webgl2", { failIfMajorPerformanceCaveat: true })` returning
    null means no WebGL 2 or a software renderer: use the fallback. Release the test context
    (`getExtension("WEBGL_lose_context")?.loseContext()`) so it does not count against the context limit.
+   **Headless Chromium (Playwright, CI) renders with SwiftShader, so this probe returns null there** and every
+   automated check would test only the fallback. Give tests a way in that real visitors never hit, for example a
+   `?tier=high` query read only when `navigator.webdriver` is true, and list the scene's routes in
+   `EXPERIENCE_VERIFY_SCENES` so experience-verify fails when no canvas renders.
 2. **GPU class:** `getGPUTier()` from `@pmndrs/detect-gpu` returns a tier (0–3) from benchmark data. By default it
    fetches that data from a CDN: self-host the benchmark files (its `benchmarksURL` option) when the CSP or privacy
    policy forbids third-party requests. Without the library, the `WEBGL_debug_renderer_info` renderer string and a
