@@ -1,5 +1,11 @@
 # Changelog — governance
 
+## 1.2.1
+
+- `dependency-gate.mjs` no longer trips ESLint's `no-control-regex` rule in projects that lint `.github/scripts/`: its
+  glob helper used a NUL character as a placeholder and now uses a private-use character. Run `/governance:setup
+  --refresh` to update the managed script.
+
 ## 1.2.0
 
 - `OFL-1.1` (the SIL Open Font License, used by most open fonts, also when installed from npm as `@fontsource/*`)
