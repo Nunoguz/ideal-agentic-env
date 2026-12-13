@@ -1,5 +1,27 @@
 # Changelog — stack-mobile
 
+## 0.4.0
+
+Expo's first run, found by the creative C7 trial and checked on a fresh `create-expo-app` (SDK 58)
+([ADR-0027](../../docs/adr/0027-expo-first-run.md)).
+
+- **Typecheck on a fresh clone.** The Expo template git-ignores `expo-env.d.ts`, so `tsc --noEmit` failed on every
+  clone and in CI (`TS2307` for CSS modules). The recommended `typecheck` script is now
+  `expo customize tsconfig.json && tsc --noEmit`: it writes the file and the typed-route types offline and leaves a
+  complete `tsconfig.json` alone. Setup notes a plain `tsc` typecheck in an Expo project.
+- **First `expo lint`.** Without an ESLint config, `expo lint` installs `eslint` and `eslint-config-expo` and writes
+  `eslint.config.js`, exit 0, also in CI. Setup now says so while no config exists: run it once and commit the result.
+  The scaffold skill does that step.
+- **Export folder.** The recommended `expo:export` writes to `dist/`, which the template already ignores, instead of
+  `.expo-export/`. A script that still writes `.expo-export/` without a `.gitignore` line gets a note.
+- **Template agent files.** Setup notes the `expo@claude-plugins-official` plugin the template enables (optional,
+  kept, how to turn it off) instead of offering it again, and notes that `AGENTS.md`'s EAS advice stays under
+  stack-mobile's guards. The scaffold skill says what to do with both files in a workspace.
+
+**Migration note.** Nothing is rewritten. In an existing Expo project, run `/stack-mobile:setup` and act on its
+notes, typically: change `typecheck` to `expo customize tsconfig.json && tsc --noEmit` and add `.expo-export/` to
+`.gitignore` (or export to `dist/`).
+
 ## 0.3.5
 
 - The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):

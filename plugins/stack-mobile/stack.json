@@ -36,14 +36,14 @@
   "formatHint": "add prettier (or @biomejs/biome) as a devDependency and re-run setup",
   "verify": {
     "fast": [
-      { "name": "typecheck", "script": "typecheck", "recommended": "tsc --noEmit in the app" },
+      { "name": "typecheck", "script": "typecheck", "recommended": "expo customize tsconfig.json && tsc --noEmit in an Expo app (customize writes the git-ignored expo-env.d.ts and the typed-route types, offline, and leaves a complete tsconfig.json as it is; plain tsc --noEmit fails on a fresh clone and in CI); tsc --noEmit in a React Native app without Expo" },
       { "name": "lint", "script": "lint", "recommended": "expo lint (eslint-config-expo) plus eslint-plugin-react-native-a11y" },
       { "name": "test:unit", "script": "test:unit" }
     ],
     "full": [
       { "name": "test", "script": "test", "recommended": "jest-expo with @testing-library/react-native" },
       { "name": "expo:check", "script": "expo:check", "recommended": "EXPO_OFFLINE=1 npx expo install --check in the Expo app (versions match the installed SDK; online it demands the newest patch and breaks the 14-day cooldown)" },
-      { "name": "expo:export", "script": "expo:export", "recommended": "npx expo export --platform ios --platform android --output-dir .expo-export (both bundles, no native build)" },
+      { "name": "expo:export", "script": "expo:export", "recommended": "npx expo export --platform ios --platform android --output-dir dist (both bundles, no native build; the Expo template already git-ignores dist/)" },
       {
         "$comment": "Maestro needs a running simulator or emulator. CI has no native build (ADR-0005), so the step is skipped there unless the runner has one and sets E2E_IN_CI=1.",
         "name": "e2e",
@@ -62,7 +62,28 @@
       "note": "no secure storage library (expo-secure-store): tokens must not live in AsyncStorage; add it with npx expo install expo-secure-store when the app stores a session"
     },
     {
-      "when": { "dependencies": ["expo"] },
+      "when": { "dependencies": ["expo"], "fileContains": { "package.json": "\"typecheck\": \"tsc" } },
+      "note": "the typecheck script runs tsc without expo-env.d.ts, which the Expo template git-ignores, so it fails on a fresh clone and in CI: change it to \"expo customize tsconfig.json && tsc --noEmit\" (offline, about a second; it writes expo-env.d.ts and the typed-route types and does not change a complete tsconfig.json)"
+    },
+    {
+      "when": { "fileContains": { "package.json": ".expo-export" }, "notFileContains": { ".gitignore": ".expo-export" } },
+      "note": "expo:export writes .expo-export/, which .gitignore does not list: add .expo-export/ to .gitignore (or export to dist/, which the Expo template already ignores)"
+    },
+    {
+      "$comment": "expo lint with no ESLint config installs eslint and eslint-config-expo and writes eslint.config.js, exit 0, even with CI=1 (checked on SDK 58). verify --fast runs it during /core:init.",
+      "when": { "dependencies": ["expo"], "fileContains": { "package.json": "expo lint" }, "notFiles": ["**/eslint.config.*", "**/.eslintrc*"] },
+      "note": "no ESLint config yet: the first expo lint (verify --fast runs it, also during /core:init) installs eslint and eslint-config-expo and writes eslint.config.js without asking. Run npx expo lint once, review and commit package.json, the lockfile and eslint.config.js; until they are committed, every CI run installs them again and lints nothing"
+    },
+    {
+      "when": { "dependencies": ["expo"], "fileContains": { ".claude/settings.json": "expo@claude-plugins-official" } },
+      "note": "the Expo template enables Expo's official Claude Code plugin (expo@claude-plugins-official) in .claude/settings.json, and /core:init keeps it (add-only). It is optional: its remote Expo MCP server needs a paid EAS plan and nothing in stack-mobile depends on it. Keep it, or set it to false to turn it off for the team"
+    },
+    {
+      "when": { "dependencies": ["expo"], "fileContains": { "AGENTS.md": "eas build" } },
+      "note": "AGENTS.md (from the Expo template) tells agents to build, submit and update with EAS in the cloud. Keep it for its Expo guidance (/core:init imports it into a new CLAUDE.md); stack-mobile's guards still ask before eas submit, a production update, credentials and secrets, CI builds no native binary, and /stack-mobile:release decides between an update and a store build"
+    },
+    {
+      "when": { "dependencies": ["expo"], "notFileContains": { ".claude/settings.json": "expo@claude-plugins-official" } },
       "note": "optional: Expo publishes an official Claude Code plugin (Expo skills plus a remote Expo MCP server; the MCP part needs a paid EAS plan and SDK 54+). Nothing in stack-mobile depends on it; install it only if the team wants it"
     }
   ],

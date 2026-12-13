@@ -404,7 +404,7 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   | S3 | Web budgets written into a React Native project | Fixed | They come with the `creative` profile now (deep-merged settings in the shared library). |
   | S4 | Setup says experience-verify copies a Playwright spec, wrong for React Native | Fixed | setup's text. |
   | S5 | `--all` flags 13 Expo template assets | Documented | `provenance.md`: one glob record per template folder. |
-  | S6, S7, S8 | First `expo lint` installs ESLint unannounced; `expo-env.d.ts` is git-ignored so typecheck fails on a fresh clone; the template's `.claude/settings.json` and `AGENTS.md` | Deferred | stack-mobile and core: `expo-env.d.ts` being git-ignored may break typecheck in CI for every Expo project, which needs its own investigation and fix, not a creative note. |
+  | S6, S7, S8 | First `expo lint` installs ESLint unannounced; `expo-env.d.ts` is git-ignored so typecheck fails on a fresh clone; the template's `.claude/settings.json` and `AGENTS.md` | Fixed | stack-mobile 0.4.0 and core 1.9.0 ([ADR-0027](../adr/0027-expo-first-run.md)): it did break typecheck on every clone; the `typecheck` script now runs `expo customize tsconfig.json` first, setup notes the first lint, the export folder and the template's plugin and `AGENTS.md`, and a new `CLAUDE.md` imports `AGENTS.md`. |
   | D1 | design-direction's token file is CSS only | Fixed | One line for the TypeScript token module. |
   | D2 | art-direction, kickoff and their descriptions are web-only | Fixed | React Native paragraphs; descriptions name React Native (user-only skills, no always-on cost). |
   | D3 | No spring or swipe tokens | Fixed | `motion-tokens.template.ts`. |

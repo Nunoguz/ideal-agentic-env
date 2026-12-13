@@ -145,3 +145,37 @@ test("a project without React Native changes nothing", () => {
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ "package.json": { name: "site", dependencies: { next: "16.0.0" } } }));
   assert.deepEqual(plan.actions, []);
 });
+
+// A fresh `create-expo-app` (SDK 58, default template): typecheck, lint and export as the template or an older
+// setup left them, its .claude/settings.json and AGENTS.md (creative C7 Expo trial, S6-S8).
+const expoApp = (scripts, extra = {}) =>
+  project({
+    "package.json": { name: "app", dependencies: { expo: "~58.1.3", "react-native": "0.88.2", "expo-secure-store": "~58.0.2" }, scripts },
+    ".gitignore": "node_modules/\n.expo/\ndist/\nexpo-env.d.ts\n",
+    ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] }, format: [] },
+    ...extra,
+  });
+
+test("a fresh Expo template gets the first-run hints: typecheck without expo-env.d.ts, the first expo lint, the export folder, its settings and AGENTS.md", () => {
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, expoApp(
+    { typecheck: "tsc --noEmit", lint: "expo lint", "expo:export": "npx expo export --platform ios --platform android --output-dir .expo-export" },
+    { ".claude/settings.json": { enabledPlugins: { "expo@claude-plugins-official": true } }, "AGENTS.md": "Use EAS to build (`eas build`, `eas submit`).\n" },
+  ));
+  assert.ok(plan.notes.some((n) => /expo customize tsconfig\.json && tsc --noEmit/.test(n)), "plain tsc fails on a fresh clone");
+  assert.ok(plan.notes.some((n) => /first expo lint .* installs eslint and eslint-config-expo/.test(n)));
+  assert.ok(plan.notes.some((n) => /add \.expo-export\/ to \.gitignore/.test(n)));
+  assert.ok(plan.notes.some((n) => /template enables Expo's official Claude Code plugin/.test(n)));
+  assert.ok(!plan.notes.some((n) => /^optional: Expo publishes/.test(n)), "no second note about the same plugin");
+  assert.ok(plan.notes.some((n) => /AGENTS\.md \(from the Expo template\)/.test(n)));
+});
+
+test("a set-up Expo app gets none of the first-run hints", () => {
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, expoApp(
+    { typecheck: "expo customize tsconfig.json && tsc --noEmit", lint: "expo lint", "expo:export": "npx expo export --platform ios --platform android --output-dir dist" },
+    { "eslint.config.js": "module.exports = [];\n" },
+  ));
+  for (const re of [/expo customize/, /first expo lint/, /\.expo-export/, /template enables/, /AGENTS\.md/]) assert.ok(!plan.notes.some((n) => re.test(n)), String(re));
+  assert.ok(plan.notes.some((n) => /^optional: Expo publishes/.test(n)), "the optional plugin is still offered");
+  const ignored = buildStackPlan(PLUGIN_ROOT, plugin, contract, expoApp({ "expo:export": "expo export --output-dir .expo-export" }, { ".gitignore": ".expo-export/\n" }));
+  assert.ok(!ignored.notes.some((n) => /\.expo-export/.test(n)), "an ignored export folder needs no note");
+});

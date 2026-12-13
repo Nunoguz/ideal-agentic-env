@@ -223,6 +223,29 @@ function templateFiles(dir = TEMPLATES, base = TEMPLATES) {
 
 // ---------- plan & apply ----------
 
+const AGENTS_IMPORT = "@AGENTS.md";
+
+/**
+ * Claude Code reads a project's AGENTS.md only while no CLAUDE.md exists. A CLAUDE.md that scaffold
+ * creates next to an AGENTS.md (the Expo template ships one) therefore imports it, so the project's
+ * existing agent guidance keeps loading. An existing CLAUDE.md is never edited: the skip note says
+ * when it lacks the import.
+ */
+function agentsImport(root, actions) {
+  if (!existsSync(join(root, "AGENTS.md"))) return;
+  const claude = actions.find((a) => a.rel === "CLAUDE.md");
+  if (!claude) return;
+  if (claude.action === "create") {
+    const [title, ...rest] = claude.content.split("\n");
+    const block = ["", "<!-- AGENTS.md was here first. Claude Code loads it only through this import while a CLAUDE.md exists. -->", AGENTS_IMPORT];
+    claude.content = [title, ...block, ...rest].join("\n");
+    claude.note = `imports ${AGENTS_IMPORT}`;
+  } else if (!new RegExp(`^${AGENTS_IMPORT.replace(".", "\\.")}\\s*$`, "m").test(read(join(root, "CLAUDE.md")))) {
+    claude.notice = true;
+    claude.note = `exists; it does not import AGENTS.md, so Claude Code does not load AGENTS.md: add a line ${AGENTS_IMPORT} if the project wants it`;
+  }
+}
+
 export function buildPlan(target, opts = {}) {
   const root = resolve(target);
   const detected = detect(root);
@@ -244,6 +267,7 @@ export function buildPlan(target, opts = {}) {
     else if (rel === ".github/CODEOWNERS" && !opts.owner) actions.push({ rel, action: "skip", note: "pass --owner @handle to create it" });
     else actions.push({ rel, action: "create", content: render(read(join(TEMPLATES, tmpl)), vars) });
   }
+  agentsImport(root, actions);
 
   const cfgRel = ".claude/ideal-agentic-env.json";
   if (existsSync(join(root, cfgRel))) actions.push({ rel: cfgRel, action: "skip", note: "exists" });

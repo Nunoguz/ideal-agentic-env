@@ -93,6 +93,29 @@ test("scaffold creates the full skeleton and never overwrites existing files", (
   assert.ok(again.actions.every((a) => a.action === "skip"), "second run is a no-op");
 });
 
+test("a created CLAUDE.md imports an existing AGENTS.md; an existing CLAUDE.md is only reported", () => {
+  // Claude Code stops reading AGENTS.md once a CLAUDE.md exists (the Expo template ships AGENTS.md and no CLAUDE.md).
+  const fresh = project({ "AGENTS.md": "# Expo guidance\n", "package.json": { name: "app", dependencies: { expo: "58" } } });
+  apply(buildPlan(fresh, {}));
+  const claude = readFileSync(join(fresh, "CLAUDE.md"), "utf8");
+  assert.match(claude, /^# app\n\n<!-- AGENTS\.md was here first\. .* -->\n@AGENTS\.md\n/);
+  assert.equal(readFileSync(join(fresh, "AGENTS.md"), "utf8"), "# Expo guidance\n", "AGENTS.md untouched");
+  assert.ok(buildPlan(fresh, {}).actions.every((a) => !a.notice), "the import is there: nothing to report");
+
+  const without = project({ "AGENTS.md": "# guidance\n", "CLAUDE.md": "# mine\n" });
+  const skip = buildPlan(without, {}).actions.find((a) => a.rel === "CLAUDE.md");
+  assert.equal(skip.action, "skip");
+  assert.equal(skip.notice, true);
+  assert.match(skip.note, /does not import AGENTS\.md/);
+  apply(buildPlan(without, {}));
+  assert.equal(readFileSync(join(without, "CLAUDE.md"), "utf8"), "# mine\n", "an existing CLAUDE.md is never edited");
+
+  const imported = project({ "AGENTS.md": "# guidance\n", "CLAUDE.md": "# mine\n\n@AGENTS.md\n" });
+  assert.ok(!buildPlan(imported, {}).actions.find((a) => a.rel === "CLAUDE.md").notice);
+  const noAgents = buildPlan(project({}), {}).actions.find((a) => a.rel === "CLAUDE.md");
+  assert.doesNotMatch(noAgents.content, /@AGENTS\.md/, "no AGENTS.md, no import");
+});
+
 test("CODEOWNERS is skipped without an owner", () => {
   const plan = buildPlan(project({}), {});
   assert.equal(plan.actions.find((a) => a.rel === ".github/CODEOWNERS").action, "skip");
