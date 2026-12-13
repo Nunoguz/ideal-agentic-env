@@ -41,7 +41,7 @@ export function globToRegExp(glob) {
     else if (c === "?") re += "[^/]";
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the protected project config (web.budget.lazyChunks), metacharacters escaped
 }
 
 /** The lazy-chunk budget, null when it is not configured, or { error } when it is incomplete (fail closed). */
@@ -153,7 +153,7 @@ export function eagerLazy(root, dir, names) {
   const known = Object.keys(HTML_ROOTS).find((o) => dir === o || dir.endsWith(`/${o}`));
   const htmlRoot = known ? dir.slice(0, dir.length - known.length) + HTML_ROOTS[known] : dir.slice(0, Math.max(dir.lastIndexOf("/"), 0)) || ".";
   const pages = htmlFiles(join(root, htmlRoot)).map((p) => readFileSync(p, "utf8"));
-  const loads = (page, base) => new RegExp(`(?:src|href)\\s*=\\s*["'](?:[^"']*/)?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`).test(page);
+  const loads = (page, base) => new RegExp(`(?:src|href)\\s*=\\s*["'](?:[^"']*/)?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`).test(page); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- a build output file name, every metacharacter escaped
   return names.filter((n) => {
     const base = n.slice(n.lastIndexOf("/") + 1);
     return pages.some((page) => loads(page, base));

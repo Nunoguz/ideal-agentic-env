@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateRepo, frontmatter, unpinnedActions, statusVersion, routineSkillProblems, turkishProse } from "./validate.mjs";
+import { validateRepo, frontmatter, unpinnedActions, statusVersion, routineSkillProblems, turkishProse, unannotatedRegExp } from "./validate.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 
@@ -421,4 +421,42 @@ test("a Turkish document is a warning; eval prompts and dated plans are exempt",
 
 test("this repository has no Turkish prose outside the exemptions", () => {
   assert.deepEqual(validateRepo(REPO_ROOT).warnings.filter((w) => /Turkish/.test(w)), []);
+});
+
+test("shipped scripts: a RegExp from a non-literal needs a nosemgrep with a reason; literals and annotated lines pass", () => {
+  const rule = "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp";
+  const text = [
+    "const a = new RegExp(`^${re}$`);",
+    `const b = new RegExp(\`^\${re}$\`); // nosemgrep: ${rule} -- globs from the protected config, escaped`,
+    `const c = new RegExp(pattern); // nosemgrep: ${rule}`,
+    'const d = new RegExp("^literal$");',
+    "const e = new RegExp('x', 'i');",
+    "const f = /plain/.test(s);",
+    "const g = new RegExp(glob);",
+  ].join("\n");
+  assert.deepEqual(unannotatedRegExp(text), [1, 3, 7]);
+});
+
+test("validate fails on an unannotated RegExp in a plugin template script and passes once annotated", () => {
+  const plugin = (script) => ({
+    marketplace: { name: "m", owner: { name: "o" }, plugins: [{ name: "p", source: "./plugins/p", description: "d" }] },
+    plugins: {
+      p: {
+        ".claude-plugin/plugin.json": { name: "p", version: "0.1.0", description: "d", engines: ENGINES },
+        "README.md": "# p\n",
+        "CHANGELOG.md": "# Changelog\n\n## 0.1.0\n\n- First.\n",
+        "skills/setup/templates/.github/scripts/x.mjs.tmpl": script,
+      },
+    },
+  });
+  const bad = fixture(plugin("export const r = (g) => new RegExp(`^${g}$`);\n"));
+  const good = fixture(plugin("export const r = (g) => new RegExp(`^${g}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- escaped glob\n"));
+  try {
+    const where = join("plugins", "p", "skills", "setup", "templates", ".github", "scripts", "x.mjs.tmpl").replace(/\\/g, "/");
+    assert.ok(validateRepo(bad).errors.some((e) => e.includes(`${where}:1`) && e.includes("nosemgrep")));
+    assert.ok(!validateRepo(good).errors.some((e) => e.includes("nosemgrep")));
+  } finally {
+    rmSync(bad, { recursive: true, force: true });
+    rmSync(good, { recursive: true, force: true });
+  }
 });
