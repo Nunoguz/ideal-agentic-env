@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+// Asset budget and provenance (ideal-agentic-env/creative). Runs in `verify --full`, so the developer and CI run
+// the same check. Zero dependencies (Node >= 20).
+//
+// Two things must never ship: an asset nobody can say the source and licence of, and a texture, model or font
+// that blows the performance budget. For every asset file added or changed since the base branch this check:
+//
+//   - requires a record in the provenance file (default assets/PROVENANCE.json): source, author (or model),
+//     licence, date and whether it is AI-generated; an AI record also needs the model and the prompt;
+//   - limits texture dimensions and bytes (images in 3D folders, and .ktx2, .basis, .dds, .hdr, .exr anywhere);
+//   - rejects PNG, JPEG, WebP, AVIF, TGA and BMP textures in 3D folders (ship KTX2, which stays compressed in GPU
+//     memory);
+//   - limits .glb and .gltf bytes, and font bytes.
+//
+// Thresholds live in .claude/ideal-agentic-env.json (a protected file):
+//
+//   "creative": { "budget": { "assets": {
+//     "provenance": "assets/PROVENANCE.json",
+//     "textureMaxPx": 2048, "textureMaxKb": 2048, "glbMaxKb": 4096, "fontMaxKb": 150,
+//     "sceneGlobs": ["**/{models,textures,3d,gltf,scenes}/**"],
+//     "ignore": ["docs/**"],
+//     "allow": [{ "match": "public/env/studio.hdr", "reason": "the only environment map; 4K is visible", "rules": ["texture-bytes"] }]
+//   } } }
+//
+// `allow` is the only exception: every entry needs a `reason`, and it can lift budget rules only. A missing
+// provenance record is never allowed. Existing assets are not checked until they change; --all checks every
+// tracked asset.
+//
+//   node .github/scripts/asset-budget.mjs [--base <ref>] [--all]
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const DEFAULTS = {
+  provenance: "assets/PROVENANCE.json",
+  textureMaxPx: 2048,
+  textureMaxKb: 2048,
+  glbMaxKb: 4096,
+  fontMaxKb: 150,
+  sceneGlobs: ["**/{models,model,textures,texture,3d,gltf,glb,scenes,scene}/**"],
+};
+export const BUDGET_RULES = ["texture-dimensions", "texture-bytes", "texture-uncompressed", "model-bytes", "font-bytes"];
+const IGNORED = [
+  "**/node_modules/**", "**/dist/**", "**/build/**", "**/.next/**", "**/.nuxt/**", "**/.output/**", "**/coverage/**",
+  ".github/**", "docs/**", "**/*-snapshots/**", "**/__screenshots__/**", "**/__snapshots__/**", "**/test-results/**",
+  "**/playwright-report/**", "artifacts/**", "**/{test,tests,__tests__,e2e,fixtures}/**",
+];
+
+const IMAGE = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp", "tif", "tiff", "tga"];
+const GPU_TEXTURE = ["ktx2", "basis", "dds", "hdr", "exr"];
+const MODEL = ["glb", "gltf", "obj", "fbx", "usdz", "usd", "stl", "ply", "splinecode"];
+const FONT = ["woff2", "woff", "ttf", "otf", "eot"];
+const MOTION = ["riv", "lottie"];
+const MEDIA = ["mp3", "ogg", "oga", "wav", "m4a", "aac", "flac", "opus", "mp4", "webm", "mov", "m4v"];
+const ASSET = new Set([...IMAGE, ...GPU_TEXTURE, ...MODEL, ...FONT, ...MOTION, ...MEDIA]);
+const RASTER_IN_SCENE = new Set(["png", "jpg", "jpeg", "webp", "avif", "tga", "bmp"]);
+
+const ext = (path) => (/\.([^./]+)$/.exec(path)?.[1] ?? "").toLowerCase();
+export const isAsset = (path) => ASSET.has(ext(path));
+
+// ---------- globs ----------
+
+function expand(glob) {
+  const m = /\{([^{}]*)\}/.exec(glob);
+  return m ? m[1].split(",").flatMap((alt) => expand(glob.slice(0, m.index) + alt + glob.slice(m.index + m[0].length))) : [glob];
+}
+function globRe(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        const slash = glob[i + 2] === "/";
+        re += slash ? "(?:.*/)?" : ".*";
+        i += slash ? 2 : 1;
+      } else re += "[^/]*";
+    } else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the protected project config and the provenance file, metacharacters escaped
+}
+export const matcher = (globs) => {
+  const res = globs.flatMap(expand).map(globRe);
+  return (path) => res.some((re) => re.test(path));
+};
+
+// ---------- settings ----------
+
+const strings = (v) => Array.isArray(v) && v.every((g) => typeof g === "string" && g.trim());
+const positive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/** The asset settings with defaults filled in, plus `errors` for settings that are present but wrong (fail closed). */
+export function loadSettings(root) {
+  let cfg = {};
+  const errors = [];
+  const text = (() => {
+    try {
+      return readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8");
+    } catch {
+      return null;
+    }
+  })();
+  if (text !== null) {
+    try {
+      cfg = JSON.parse(text);
+    } catch {
+      errors.push(".claude/ideal-agentic-env.json is not valid JSON");
+    }
+  }
+  const a = cfg?.creative?.budget?.assets ?? {};
+  const s = { ...DEFAULTS, ignore: [], allow: [] };
+  if (typeof a !== "object" || Array.isArray(a)) return { ...s, errors: [...errors, "creative.budget.assets must be an object"] };
+  for (const k of ["textureMaxPx", "textureMaxKb", "glbMaxKb", "fontMaxKb"]) {
+    if (a[k] === undefined) continue;
+    if (positive(a[k])) s[k] = a[k];
+    else errors.push(`creative.budget.assets.${k} must be a positive number`);
+  }
+  if (a.provenance !== undefined) {
+    if (typeof a.provenance === "string" && a.provenance.trim()) s.provenance = a.provenance.replace(/\\/g, "/").replace(/^\.\//, "");
+    else errors.push("creative.budget.assets.provenance must be a path");
+  }
+  for (const k of ["sceneGlobs", "ignore"]) {
+    if (a[k] === undefined) continue;
+    if (strings(a[k]) && (k === "ignore" || a[k].length)) s[k] = a[k];
+    else errors.push(`creative.budget.assets.${k} must be a list of globs`);
+  }
+  if (a.allow !== undefined) {
+    if (!Array.isArray(a.allow)) errors.push("creative.budget.assets.allow must be a list");
+    else {
+      a.allow.forEach((e, i) => {
+        const where = `creative.budget.assets.allow[${i}]`;
+        if (!e || typeof e.match !== "string" || !e.match.trim()) errors.push(`${where} needs a \`match\` glob`);
+        else if (typeof e.reason !== "string" || e.reason.trim().length < 10) errors.push(`${where} (${e.match}) needs a \`reason\` that says why`);
+        else if (e.rules !== undefined && !(strings(e.rules) && e.rules.every((r) => BUDGET_RULES.includes(r)))) {
+          errors.push(`${where} (${e.match}): \`rules\` may list only ${BUDGET_RULES.join(", ")}`);
+        } else s.allow.push({ match: e.match, reason: e.reason, rules: e.rules ?? BUDGET_RULES, test: matcher([e.match]) });
+      });
+    }
+  }
+  return { ...s, errors };
+}
+
+// ---------- provenance ----------
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PLACEHOLDER = /^(unknown|tbd|todo|n\/?a|none|-|\?+)$/i;
+const filled = (v) => typeof v === "string" && v.trim() !== "" && !PLACEHOLDER.test(v.trim());
+
+/** Problems with one provenance record; an empty list means it is complete. */
+export function recordProblems(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return ["the record is not an object"];
+  const out = [];
+  if (!filled(r.source)) out.push("`source` (a URL, a store or `in-house`)");
+  if (!filled(r.license)) out.push("`license` (an SPDX id such as CC-BY-4.0 or OFL-1.1, or the licence's name and where it is kept)");
+  if (typeof r.date !== "string" || !ISO_DATE.test(r.date) || Number.isNaN(Date.parse(r.date))) out.push("`date` (YYYY-MM-DD)");
+  if (typeof r.ai !== "boolean") out.push("`ai` (true or false)");
+  if (r.ai === true) {
+    if (!filled(r.model)) out.push("`model` (the generator and its version)");
+    if (!filled(r.prompt)) out.push("`prompt` (the prompt, or where it is kept)");
+  } else if (!filled(r.author)) out.push("`author` (a person, studio or foundry)");
+  return out.length ? [`missing or empty: ${out.join(", ")}`] : [];
+}
+
+/** { records: [{ key, test, record }], error } from the provenance file; a missing file has no records. */
+export function loadProvenance(root, rel) {
+  const p = join(root, rel);
+  if (!existsSync(p)) return { records: [], missing: true };
+  let data;
+  try {
+    data = JSON.parse(readFileSync(p, "utf8"));
+  } catch {
+    return { records: [], error: `${rel} is not valid JSON` };
+  }
+  if (!data || typeof data.assets !== "object" || Array.isArray(data.assets) || data.assets === null) {
+    return { records: [], error: `${rel} needs an \`assets\` object (file path or glob → record)` };
+  }
+  const records = Object.entries(data.assets).map(([key, record]) => {
+    const k = key.replace(/\\/g, "/").replace(/^\.\//, "");
+    return { key: k, test: /[*?{]/.test(k) ? matcher([k]) : (path) => path.toLowerCase() === k.toLowerCase(), record };
+  });
+  return { records };
+}
+
+/** The record for `path`: an exact key wins over a glob key. */
+export function recordFor(records, path) {
+  return records.find((r) => !/[*?{]/.test(r.key) && r.test(path)) ?? records.find((r) => r.test(path)) ?? null;
+}
+
+// ---------- reading files ----------
+
+const u16be = (b, o) => b.readUInt16BE(o);
+const u24le = (b, o) => b[o] | (b[o + 1] << 8) | (b[o + 2] << 16);
+
+/** Pixel dimensions from a file's header, or null when the format is not read here or the header is broken. */
+export function imageSize(buf, extension) {
+  try {
+    const e = extension.toLowerCase();
+    if (e === "png" && buf.toString("ascii", 1, 4) === "PNG") return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    if ((e === "jpg" || e === "jpeg") && buf[0] === 0xff && buf[1] === 0xd8) {
+      let o = 2;
+      while (o + 9 < buf.length) {
+        if (buf[o] !== 0xff) return null;
+        const marker = buf[o + 1];
+        if (marker === 0xff) {
+          o++;
+          continue;
+        }
+        const len = u16be(buf, o + 2);
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { width: u16be(buf, o + 7), height: u16be(buf, o + 5) };
+        o += 2 + len;
+      }
+      return null;
+    }
+    if (e === "gif" && buf.toString("ascii", 0, 3) === "GIF") return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+    if (e === "webp" && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+      const chunk = buf.toString("ascii", 12, 16);
+      if (chunk === "VP8X") return { width: u24le(buf, 24) + 1, height: u24le(buf, 27) + 1 };
+      if (chunk === "VP8L") {
+        const bits = buf.readUInt32LE(21);
+        return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+      }
+      if (chunk === "VP8 ") return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+      return null;
+    }
+    if (e === "avif") {
+      const at = buf.indexOf("ispe", 0, "ascii");
+      return at > 0 ? { width: buf.readUInt32BE(at + 8), height: buf.readUInt32BE(at + 12) } : null;
+    }
+    if (e === "ktx2" && buf.toString("ascii", 1, 7) === "KTX 20") return { width: buf.readUInt32LE(20), height: Math.max(1, buf.readUInt32LE(24)) };
+    if (e === "hdr") {
+      const head = buf.toString("ascii", 0, Math.min(buf.length, 4096));
+      const m = /\n[-+]Y (\d+) [-+]X (\d+)/.exec(head);
+      return m ? { width: Number(m[2]), height: Number(m[1]) } : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+const isLfsPointer = (buf) => buf.length < 1024 && buf.toString("ascii", 0, 40).startsWith("version https://git-lfs.github.com/spec/");
+
+// ---------- git ----------
+
+function git(root, args) {
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true, timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : null;
+}
+const list = (out) => (out ?? "").split("\0").filter(Boolean);
+
+/** Same base rules as design's token-lint: --base, the PR base in CI, else the merge base locally. */
+export function resolveBase(root, { base, env = process.env } = {}) {
+  const verify = (ref) => git(root, ["rev-parse", "--verify", "--quiet", ref]) !== null;
+  if (base) return verify(`${base}^{commit}`) ? { ref: base } : { error: `base ${base} not found` };
+  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "push") return { skip: "push to the default branch; the pull request already ran this check" };
+  if (env.GITHUB_BASE_REF) {
+    const ref = `origin/${env.GITHUB_BASE_REF}`;
+    if (!verify(ref)) git(root, ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${env.GITHUB_BASE_REF}:refs/remotes/${ref}`]);
+    return verify(ref) ? { ref } : { error: `cannot fetch ${ref}` };
+  }
+  const head = git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
+  for (const candidate of [head, "origin/main", "origin/master", "main", "master"].filter(Boolean)) {
+    if (!verify(candidate)) continue;
+    const mb = git(root, ["merge-base", "HEAD", candidate])?.trim();
+    if (mb) return { ref: mb };
+  }
+  return { skip: "no base branch found" };
+}
+
+/** Files added or changed since `base` (working tree included), plus untracked files that are not ignored. */
+export function changedFiles(root, base) {
+  const changed = list(git(root, ["-c", "core.quotepath=off", "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base]));
+  const untracked = list(git(root, ["-c", "core.quotepath=off", "ls-files", "-z", "--others", "--exclude-standard"]));
+  return [...new Set([...changed, ...untracked])];
+}
+
+// ---------- checks ----------
+
+/** Findings for one asset file: [{ rule, message }]. */
+export function checkAsset(root, file, settings, provenance) {
+  const findings = [];
+  let buf;
+  try {
+    buf = readFileSync(join(root, file));
+  } catch {
+    return [{ rule: "unreadable", message: "cannot be read" }];
+  }
+  if (isLfsPointer(buf)) return [{ rule: "lfs-pointer", message: "is a Git LFS pointer; check out with LFS (actions/checkout `lfs: true`) so it can be measured" }];
+
+  const record = provenance.error ? null : recordFor(provenance.records, file);
+  if (!record) findings.push({ rule: "provenance-missing", message: `has no record in ${settings.provenance}; add its source, author or model, licence, date and ai flag` });
+  else for (const p of recordProblems(record.record)) findings.push({ rule: "provenance-invalid", message: `${settings.provenance} record "${record.key}": ${p}` });
+
+  const e = ext(file);
+  const kb = statSync(join(root, file)).size / 1024;
+  const inScene = matcher(settings.sceneGlobs)(file);
+  const isTexture = GPU_TEXTURE.includes(e) || (inScene && IMAGE.includes(e) && e !== "svg" && e !== "ico");
+  const budget = [];
+  if (isTexture) {
+    if (inScene && RASTER_IN_SCENE.has(e)) {
+      budget.push({ rule: "texture-uncompressed", message: `is a .${e} texture in a 3D folder; it is decoded to raw pixels in GPU memory. Ship KTX2 (gltf-transform etc1s or uastc, or ktx create)` });
+    }
+    const size = imageSize(buf, e);
+    if (size && Math.max(size.width, size.height) > settings.textureMaxPx) {
+      budget.push({ rule: "texture-dimensions", message: `is ${size.width}×${size.height} px; the texture budget is ${settings.textureMaxPx} px on the longest side` });
+    }
+    if (kb > settings.textureMaxKb) budget.push({ rule: "texture-bytes", message: `is ${Math.round(kb)} KB; the texture budget is ${settings.textureMaxKb} KB` });
+  }
+  if ((e === "glb" || e === "gltf") && kb > settings.glbMaxKb) {
+    budget.push({ rule: "model-bytes", message: `is ${Math.round(kb)} KB; the model budget is ${settings.glbMaxKb} KB (try gltf-transform optimize with Draco or meshopt and KTX2 textures)` });
+  }
+  if (FONT.includes(e) && kb > settings.fontMaxKb) {
+    budget.push({ rule: "font-bytes", message: `is ${Math.round(kb)} KB; the font budget is ${settings.fontMaxKb} KB (subset it and ship WOFF2)` });
+  }
+  for (const f of budget) {
+    const allowed = settings.allow.find((a) => a.test(file) && a.rules.includes(f.rule));
+    findings.push(allowed ? { ...f, allowed: allowed.reason } : f);
+  }
+  return findings;
+}
+
+// ---------- main ----------
+
+export function run(root, { base, all = false, env = process.env } = {}) {
+  const settings = loadSettings(root);
+  if (settings.errors.length) return { code: 1, lines: [...settings.errors.map((e) => `error   ${e}`), "asset-budget: fix the settings above (a protected file; a reviewed change)"] };
+  let files;
+  if (all) files = list(git(root, ["-c", "core.quotepath=off", "ls-files", "-z"]));
+  else {
+    const b = resolveBase(root, { base, env });
+    if (b.error) return { code: 2, lines: [`asset-budget: ${b.error}`] };
+    if (b.skip) return { code: 0, lines: [`asset-budget: skipped (${b.skip})`] };
+    files = changedFiles(root, b.ref);
+  }
+  const ignored = matcher([...IGNORED, ...settings.ignore]);
+  const assets = files.filter((f) => isAsset(f) && !ignored(f) && existsSync(join(root, f))).sort();
+  const lines = [];
+  const provenance = loadProvenance(root, settings.provenance);
+  if (provenance.error && assets.length) lines.push(`error   ${provenance.error}`);
+  let errors = provenance.error && assets.length ? 1 : 0;
+  for (const file of assets) {
+    for (const f of checkAsset(root, file, settings, provenance)) {
+      if (f.allowed) {
+        lines.push(`allowed ${file}: [${f.rule}] ${f.message} — reason: ${f.allowed}`);
+        continue;
+      }
+      errors++;
+      lines.push(`error   ${file}: [${f.rule}] ${f.message}`);
+    }
+  }
+  lines.push(`asset-budget: ${assets.length} asset(s) checked, ${errors} problem(s)`);
+  if (errors) lines.push("Record every asset's provenance and optimize it (/creative:assets). A justified budget exception goes in creative.budget.assets.allow with a reason.");
+  return { code: errors ? 1 : 0, lines };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const args = process.argv.slice(2);
+  const i = args.indexOf("--base");
+  const result = run(process.cwd(), { base: i >= 0 ? args[i + 1] : undefined, all: args.includes("--all") });
+  for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

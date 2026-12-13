@@ -1,5 +1,13 @@
 # Changelog — stack-java-spring
 
+## 1.0.3
+
+- The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in
+  `.claude/ideal-agentic-env.json` are now merged add-only at every depth, so setup and `--refresh` add a missing
+  nested setting. An existing value is never changed, but a nested key that was deliberately deleted comes back on the
+  next setup or refresh; set it to a value instead of deleting it. This plugin's own settings have no nested defaults,
+  so its setup output does not change today.
+
 ## 1.0.2
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).

@@ -1,5 +1,13 @@
 # Changelog — stack-mobile
 
+## 0.3.4
+
+- The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in
+  `.claude/ideal-agentic-env.json` are now merged add-only at every depth, so setup and `--refresh` add a missing
+  nested setting. An existing value is never changed, but a nested key that was deliberately deleted comes back on the
+  next setup or refresh; set it to a value instead of deleting it. This plugin's own settings have no nested defaults,
+  so its setup output does not change today.
+
 ## 0.3.3
 
 - In an Expo app, the `npm` Dependabot entry that setup writes now has an `ignore:` list for the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `eslint-config-expo`, `jest-expo`, `react`, `react-dom`, `react-native`, `react-native-web` and the community native modules in Expo's `bundledNativeModules.json` (gesture handler, Reanimated, worklets, screens, safe area context, SVG, Skia, FlashList and others; the full list is in `stack.json`). Before, the `npm-minor-and-patch` group bumped them (for example `react` 19.3.0 to 19.3.1, `react-native-reanimated` 4.7.1 to 4.8.0) and `expo:check` (`expo install --check`) failed. They move only with `npx expo install --fix` or an SDK upgrade (`/stack-mobile:upgrade-deps`). A React Native app without Expo gets the entry without the list.

@@ -44,12 +44,21 @@
       "rules": ["motion.md"]
     }
   },
+  "verify": {
+    "full": [{ "name": "asset-budget", "run": "node .github/scripts/asset-budget.mjs" }]
+  },
   "config": {
     "creative": {
-      "budget": { "webglContexts": 1, "fps": { "desktop": 50, "mobile": 30 }, "longTasksMs": { "desktop": 300, "mobile": 1200 } }
+      "budget": {
+        "webglContexts": 1,
+        "fps": { "desktop": 50, "mobile": 30 },
+        "longTasksMs": { "desktop": 300, "mobile": 1200 },
+        "assets": { "provenance": "assets/PROVENANCE.json", "textureMaxPx": 2048, "textureMaxKb": 2048, "glbMaxKb": 4096, "fontMaxKb": 150 }
+      }
     }
   },
   "ci": {
     "after": [{ "file": "ci/experience-artifacts.yml", "when": { "dependencies": ["@playwright/test"] } }]
-  }
+  },
+  "templates": true
 }
