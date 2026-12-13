@@ -513,6 +513,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 - **C2, creative 0.2.0:** profile `motion` and the `motion.md` rule; skill `motion` with references for GSAP and
   ScrollTrigger, Motion, Lenis, Rive, kinetic type and framework lifecycle. core 1.8.0 lists `creative` in
   `/core:plugins` and `/core:update`.
+- **C3, creative 0.3.0:** profile `webgl` and the `webgl.md` rule; skill `webgl` with references for the Three.js
+  lifecycle, React Three Fiber and Drei, TresJS and plain Three.js in Vue, GLSL, performance tiers, Spline, Theatre.js
+  (optional) and WebGPU. stack-web 1.1.0 adds a separate `web.budget.lazyChunks` budget, because a lazy Three.js chunk
+  alone is close to the default chunk budget.
 
 ---
 
@@ -521,5 +525,5 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
-[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C2–C7 are tracked in
+[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C4–C7 are tracked in
 [plans/2026-12-creative.md](plans/2026-12-creative.md).

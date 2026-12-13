@@ -1,5 +1,14 @@
 # Changelog — stack-web
 
+## 1.1.0
+
+- `bundle-budget.mjs` can hold a **separate budget for lazy chunks**: `web.budget.lazyChunks` with `match` (file
+  patterns), `largestChunkKb` and `totalKb`, all required. Matched files (a 3D scene, an editor, a map loaded on
+  demand) are measured against it and left out of `largestChunkKb` and `totalJsKb`. A matched file that an HTML page
+  of the build loads at once (a script or a preload) turns red, because it is not lazy; an incomplete `lazyChunks`
+  turns red too. Without the key nothing changes, and no default lazy budget is set: adding one is a reviewed change
+  to a protected file. Run `/stack-web:setup --refresh` (or `/core:update`) to get the new script.
+
 ## 1.0.2
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).

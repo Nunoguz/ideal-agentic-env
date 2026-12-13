@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0) and C2 (0.2.0) are done; C3–C7 are open (§9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0) and C3 (0.3.0) are done; C4–C7 are open (§9).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -225,12 +225,12 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - The GSAP licence, and whether its plugins (SplitText, MorphSVG, ScrollSmoother) are free.
 - The `motion` package names (`motion/react`; `motion-v` for Vue).
 - The `lenis` package name and its ScrollTrigger integration.
-- TresJS's current version and its Nuxt module.
-- Theatre.js maintenance (if weak, mark it optional).
+- TresJS's current version and its Nuxt module. (Checked in C3, §8.)
+- Theatre.js maintenance (if weak, mark it optional). (Checked in C3: weak, optional, §8.)
 - Rive's web and React runtime packages and their Vue support.
-- The Spline runtime's size.
-- The maturity of Three.js WebGPURenderer and TSL.
-- How `stack-web`'s `bundle-budget.mjs` counts lazy chunks.
+- The Spline runtime's size. (Checked in C3, §8.)
+- The maturity of Three.js WebGPURenderer and TSL. (Checked in C3, §8.)
+- How `stack-web`'s `bundle-budget.mjs` counts lazy chunks. (Checked in C3, §8.)
 
 ## 8. Findings
 
@@ -253,11 +253,46 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   runtime: Vue uses `@rive-app/canvas`. Design's token-lint flags lengths (px, rem, em) and colours, not durations or
   easings; the motion skill takes distances as numbers from `tokens.ts`.
 
+- **Library facts for 3D (C3, 2026-12-13).** Checked with `npm view` and gzip measurements of the published builds on
+  jsDelivr unless a link says otherwise.
+  - **Three.js** r187 (`three@0.187.0`): `three.module.min.js` with `three.core.min.js` is about 195 KB gzip; the
+    WebGPU build (`three.webgpu.min.js` with the core) about 228 KB.
+  - **TresJS:** `@tresjs/core` 5.12.0 (Vue `>=3.4`), `@tresjs/cientos` 5.13.0, `@tresjs/post-processing` 3.14.0, and
+    the Nuxt module `@tresjs/nuxt` 5.10.0 (`npx nuxi module add tresjs`, Nuxt 4 support,
+    [nuxt.com/modules/tresjs](https://nuxt.com/modules/tresjs), [github.com/Tresjs/nuxt](https://github.com/Tresjs/nuxt)).
+    `TresCanvas` has `renderMode: 'always' | 'on-demand' | 'manual'` and `dpr`; per-frame work goes through
+    `useLoop`; `@tresjs/core/webgpu` is a separate entry (read from the 5.12.0 type definitions).
+  - **Theatre.js is weak, so it is optional.** `@theatre/core`, `/studio` and `/r3f` are at 0.7.2 (May 2024); the
+    public repository's last commit (April 2024) announces 1.0 and says development moved to a private repository
+    ([github.com/theatre-js/theatre](https://github.com/theatre-js/theatre)). `@theatre/r3f` requires
+    `@react-three/fiber ^8`, so it does not work with R3F 9 and React 19. The studio is AGPL-3.0-only, the core
+    Apache-2.0. The skill proposes Theatre.js only on request and prefers a GSAP timeline.
+  - **Spline runtime size:** `@splinetool/runtime` 2.0.248 is about 640 KB gzip in full (`build/runtime.cjs`, 2.4 MB
+    raw); its ESM entry (37 KB gzip) loads the rest as chunks, and physics (`physics.js` and a 1.5 MB `physics.wasm`)
+    loads separately. The `.splinecode` scene comes on top. The package has no licence field.
+    `@splinetool/react-spline` 4.2.0 has a `/next` entry; there is no official Vue component.
+  - **WebGPURenderer and TSL:** `three/webgpu` and `three/tsl`. The renderer falls back to WebGL 2; compute does not
+    run there ([three.js manual](https://threejs.org/manual/en/webgpurenderer),
+    [three.js forum](https://discourse.threejs.org/t/tsl-and-webgl2-vs-webgpu/87974)). WebGPU ships in Chrome and
+    Edge, Safari 26, Firefox 141 on Windows and 145 on Apple-silicon macOS; Linux, Android Firefox and Intel Macs are
+    in progress ([web.dev](https://web.dev/blog/webgpu-supported-major-browsers)). Sources disagree on production
+    readiness, so `WebGLRenderer` stays the default and WebGPU is chosen for compute or scale.
+  - **React:** `@react-three/fiber` 9.8.2 (React `>=19 <19.4`), `@react-three/drei` 10.7.9. GPU tiers:
+    `@pmndrs/detect-gpu` 6.0.34 replaces `detect-gpu` (last release 5.0.70, February 2025); its benchmark data comes
+    from unpkg unless `benchmarksURL` points elsewhere.
+- **Bundle budget and lazy chunks (C3).** `bundle-budget.mjs` (stack-web 1.0.2) counts every `.js` file of a build
+  output the same way: a lazy chunk counts toward `largestChunkKb` and `totalJsKb` like the entry chunk. A lazy chunk
+  with Three.js alone is about 195 KB gzip, so a scene with R3F or TresJS fails the default 200 KB chunk budget even
+  when it is correctly split. stack-web 1.1.0 adds `web.budget.lazyChunks` (`match`, `largestChunkKb`, `totalKb`, all
+  required, no default): matched files are measured against it instead of the main budget, a matched file that an
+  HTML page of the build loads at once fails, and an incomplete setting fails. Bundlers that give async chunks only
+  hashed names (Next.js) need a stable chunk name before a pattern can match.
+
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
 - [x] C2: motion system, creative 0.2.0 (and core 1.8.0, which lists `creative`).
-- [ ] C3: 3D and WebGL, creative 0.3.0.
+- [x] C3: 3D and WebGL, creative 0.3.0 (and stack-web 1.1.0, which adds `web.budget.lazyChunks`).
 - [ ] C4: experience verification, creative 0.4.0.
 - [ ] C5: assets and the law layer, creative 0.5.0.
 - [ ] C6: React Native creative layer, creative 0.6.0.

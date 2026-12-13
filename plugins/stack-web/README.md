@@ -21,7 +21,9 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
     TypeScript on 6.0.x (TypeScript 7 has no JS API).
 - **Bundle budget:** `.github/scripts/bundle-budget.mjs` runs after the build in `verify --full`. It turns red when the
   gzipped JS exceeds the budget. Default budget: 200 KB for the largest chunk, 600 KB in total. The budget lives in
-  `web.budget`; changing it is a reviewed decision.
+  `web.budget`; changing it is a reviewed decision. Chunks that load on demand (a 3D scene, an editor) can get a
+  separate, explicit budget in `web.budget.lazyChunks` (`match`, `largestChunkKb`, `totalKb`); a matched chunk that a
+  page loads at once still fails.
 - **Formatter, verify steps, the `npm` Dependabot entry (14-day cooldown) and `typescript-language-server`:** the same
   contract as stack-node ([ADR-0006](../../docs/adr/0006-stack-contract.md)). When both plugins are installed they
   register the same LSP; Claude Code uses one of them.
