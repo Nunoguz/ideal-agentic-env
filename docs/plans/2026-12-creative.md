@@ -449,7 +449,16 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   The final run was green: the security scans with GSAP's licence exception, `verify --full` with 11 of 11 end-to-end
   tests (performance shown as warnings), and both evidence artifacts uploaded. Found on the way, for core: the
   pre-push hook blocks the first push of `main` to an empty repository, so a new project has no path but
-  `--no-verify`.
+  `--no-verify`. (Fixed in core 1.9.1.)
+- **React Native gate (2026-12-14).** The Expo trial re-ran on an iOS 27.1 simulator (the only device type that
+  runtime accepts here was iPhone Duo). E1 was the old runtime: real Gesture Handler swipes and taps worked. Reduce
+  Motion through `simctl spawn … defaults write` with a cold start was read by `useReducedMotion` (E4 verified). The
+  blank Skia canvas after a reload (B5) did not reproduce. `creative-critic` worked unchanged on React Native captures,
+  scored eight dimensions and marked responsiveness and performance as not judged (E7). New findings, fixed in 1.1.0:
+  `recordVideo` on a two-screen simulator recorded the wrong screen without an error (E8); the critic wanted small and
+  large phones, dark mode, the full end state and a screen reader pass (E11); stills cannot show a loop stopping, which
+  hid a bent resting pose under reduced motion (E12). The trial's other blockers (B3, B4, E2) were already fixed in
+  0.7.0. iOS frame rate stays unmeasured on a simulator.
 
 ## 9. Progress
 
@@ -462,4 +471,4 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - [x] C7: real-world trial and the 1.0 decision: three demo projects, the fix PR (creative 0.7.0) and the owner's
   decision (web 1.0, React Native experimental; §8).
 - [x] creative 1.0.0: the React demo ran setup and CI green on 0.7.2 (with stack-web 1.1.3 and governance 1.2.1; §8).
-- [ ] React Native out of experimental: after the Expo trial's gesture, reduce-motion and critic steps (E1, E7).
+- [x] React Native out of experimental, creative 1.1.0: the Expo trial's gesture, reduce-motion and critic steps ran on iOS 27.1 (§8).

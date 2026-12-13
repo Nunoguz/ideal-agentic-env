@@ -1,8 +1,8 @@
 # creative
 
-> **Status:** Stable, 1.x, for the web (React, Next.js, Vue, Nuxt): it follows the versioning promise of
-> [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). The React Native layer is **experimental**: it may change in a
-> minor release ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
+> **Status:** Stable, 1.x, for the web (React, Next.js, Vue, Nuxt) and React Native (Expo): it follows the versioning
+> promise of [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). In React Native it builds on `stack-mobile`, which
+> is still experimental itself; iOS frame rate is not measured on a simulator ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
 > [ADR-0026](../../docs/adr/0026-creative-react-native.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -11,8 +11,7 @@ scenes) that are accessible, fast and maintainable, not a collage of award-site 
 Creative direction, a motion language and an interaction language. Product UI (forms, tables, settings, dashboards)
 stays with `design:ui-build`.
 
-React (with Next.js) and Vue (with Nuxt) are first-class. The React Native layer is experimental: it may change in a
-minor release until its simulator evidence has been proven end to end. In React Native and Expo apps it adds the expressive layer
+React (with Next.js) and Vue (with Nuxt) are first-class. In React Native and Expo apps it adds the expressive layer
 (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) on top of
 [`stack-mobile`](../stack-mobile/README.md), which keeps the platform: rendering, accessibility, the theme module,
 device checks and releases.

@@ -1,8 +1,5 @@
 # Verify a React Native experience
 
-> **Experimental.** The React Native layer of creative is outside the 1.x versioning promise: it may change in a
-> minor release until its simulator evidence has been proven end to end (creative README).
-
 The web checks (design's ui-verify, `experience-verify.spec.ts`, the built-in browser) do not run in a React Native
 app. The device side belongs to stack-mobile; this file adds what an expressive screen needs on top. Everything here
 runs locally on a simulator or emulator. Never start an EAS cloud build or a device cloud for it.
@@ -20,7 +17,9 @@ runs locally on a simulator or emulator. Never start an EAS cloud build or a dev
 
 **When stack-mobile is installed** (its `device-verify` skill is available): run it for the screens of the
 experience. It boots the simulator or emulator (asking first), captures each route in light and dark mode and checks
-large text and labels against DESIGN.md. Its PNGs in `artifacts/device/` are the static evidence.
+large text and labels against DESIGN.md. Its PNGs in `artifacts/device/` are the static evidence. Capture on one
+small and one large phone (for example the smallest and largest iPhone the installed runtime offers), in light and
+dark.
 
 **When it is not:** say that device screenshots were not taken, and that `stack-mobile` (`/core:plugins`) gives the
 device checks. If the session has a simulator tool (for example Claude Code's iOS Simulator tool), you may still use
@@ -32,7 +31,13 @@ see.
 Record each key moment while you (or a simulator tool) perform it. Ask before starting a simulator.
 
 - iOS simulator: `xcrun simctl io booted recordVideo --codec=h264 artifacts/experience/<moment>-ios.mp4`, stopped
-  with Ctrl+C (run it in the background and stop it by its process id).
+  with Ctrl+C (run it in the background and stop it by its process id). On a device with more than one screen (a
+  foldable such as iPhone Duo), list the screens with `xcrun simctl io <udid> enumerate` and pass the lit one with
+  `--display=<id>`: without it the recording can be the wrong screen, a file of a fraction of a second with no error.
+- **Check every recording** before you use it: `ffprobe -v error -show_entries format=duration -of csv=p=0 <file>`
+  must show about as long as the moment took. A recording of under a second is a failed capture, not evidence.
+- Record each moment through to its end state (the next screen or card, the resting pose), with full motion and with
+  reduced motion.
 - Android emulator: `adb shell screenrecord --time-limit 30 /sdcard/<moment>.mp4`, then
   `adb pull /sdcard/<moment>.mp4 artifacts/experience/<moment>-android.mp4`.
 - Frames for the critic, when `ffmpeg` is installed:
@@ -51,15 +56,19 @@ You cannot watch a video; judge motion from the frames and say that timing and f
 ## 3. Reduced motion
 
 Turn the system setting on, relaunch the app and capture the same moments again:
-- iOS simulator: Settings > Accessibility > Motion > Reduce Motion (by hand, or with a simulator tool). A command
-  that may do it, not yet verified (C7): `xcrun simctl spawn booted defaults write com.apple.Accessibility
-  ReduceMotionEnabled -bool true`, then relaunch the app; check that `useReducedMotion()` really reports it before you
-  trust the capture.
+- iOS simulator: `xcrun simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`,
+  then cold-start the app (terminate and launch it; a JavaScript reload is not enough). Verified on iOS 27.1 with
+  Reanimated's `useReducedMotion()`. Settings > Accessibility > Motion > Reduce Motion does the same by hand. Write
+  `false` afterwards.
 - Android emulator: `adb shell settings put global transition_animation_scale 0` (Reanimated's `useReducedMotion`
   reads this setting); set it back to `1` afterwards.
 
 The check fails when content that is visible with full motion is missing, hidden or left mid-animation, when a loop,
 parallax or camera flight still runs, or when the end state differs. Turn the setting off again afterwards.
+
+Stills cannot show that a loop stopped. With reduced motion on, take two screenshots of the resting screen about a
+second apart: they must be identical (compare them, for example with `cmp`), and the resting pose must be the one the
+design names (a straight stem, a centred card), not a frame frozen mid-loop.
 
 ## 4. Dropped frames, when a tool is available
 
@@ -82,7 +91,8 @@ session's simulator tool or stack-mobile's `device-verify` for screenshots.
 
 For every gesture in the experience: the gesture works on the simulator (a simulator tool or by hand), it stops
 cleanly when released mid-way, and its alternative (a button, or an accessibility action the screen reader offers)
-reaches the same outcome. Screen reader checks (VoiceOver, TalkBack) are by hand unless a tool can drive them; say
+reaches the same outcome. Screen reader checks (VoiceOver, TalkBack) are by hand unless a tool can drive them: give the
+user the short list (each gesture's alternative is announced and works, the moment's outcome is announced) and say
 which were done.
 
 ## 6. Then

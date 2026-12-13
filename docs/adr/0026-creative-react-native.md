@@ -64,6 +64,13 @@ respect reduced motion").
 - Simulator evidence is a floor: it finds JavaScript-thread animation and heavy shaders, not a real phone's frame rate.
   The skill says so in every report.
 
+## Amendment (2026-12-14, creative 1.1.0)
+
+The Expo trial ran the React Native path end to end on an iOS 27.1 simulator (creative plan §8), and the React Native
+layer left experimental. A React Native frame-rate budget is still not set: no free tool measures iOS frame rate on a
+simulator, so reports keep saying "not measured" for it. The layer builds on stack-mobile, which stays experimental
+under its own label.
+
 ## Considered and not done
 
 - **A separate `creative-native` plugin.** It would duplicate art direction, kickoff, assets and the critic, which
