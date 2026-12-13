@@ -1,5 +1,8 @@
 # Motion in React Native
 
+> **Experimental.** The React Native layer of creative is outside the 1.x versioning promise: it may change in a
+> minor release until its simulator evidence has been proven end to end (creative README).
+
 Read this when the package is a React Native or Expo app. The web tools in the main table (CSS, the Web Animations
 API, Motion, GSAP, Lenis) do not apply. stack-mobile owns the platform (rendering, accessibility, Maestro, device
 checks, releases); this file covers the expressive layer. Package facts checked on 2026-12-13 with `npm view` and the

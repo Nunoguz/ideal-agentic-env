@@ -1,5 +1,21 @@
 # Changelog — creative
 
+## 1.0.0
+
+**Stable for the web.** From this release the web layer (React, Next.js, Vue, Nuxt) follows the versioning promise of
+ADR-0012: skill names and arguments, the `stack.json` profiles, the `creative.budget` keys in
+`.claude/ideal-agentic-env.json`, the `ci.yml` block, the managed `asset-budget.mjs` and `assets/PROVENANCE.json`
+change only in a major release with a migration note.
+
+- **Evidence.** Three demo projects (Vite + React + React Three Fiber + GSAP, Nuxt + TresJS, Expo) used the plugin end
+  to end in the C7 trial. Their findings were fixed in 0.7.0 to 0.7.2 (with design 1.1.0, governance 1.2.0 and 1.2.1,
+  stack-web 1.1.2 and 1.1.3). The React demo then re-ran setup and ran its first CI on GitHub green: security scans
+  with GSAP's licence exception, `verify --full` with 11 of 11 end-to-end tests, and the evidence artifacts uploaded.
+- **React Native stays experimental.** The `rn-creative` profile and rule and the React Native references are outside
+  the promise and may change in a minor release, until the Expo trial's gesture, reduce-motion and critic steps run end
+  to end on a current iOS runtime. Each of those files now says so.
+- No behaviour change from 0.7.2. Nothing to migrate: `/core:update` picks the release up.
+
 ## 0.7.2
 
 - **`experience-verify`: performance budgets are reported, not enforced, where WebGL is drawn in software.** GitHub's

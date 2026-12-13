@@ -51,7 +51,7 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | [`devops-selfhosted`](plugins/devops-selfhosted/README.md) | Dockerfile, Compose, container scanning, deploy (Kubernetes experimental) | Stable |
 | [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
 | [`growth`](plugins/growth/README.md) | Being found and kept: SEO, AI-search and store listing checks in CI, deep links, keyword maps, launch plans, honest growth loops, A/B experiments | Experimental |
-| [`creative`](plugins/creative/README.md) | Art-directed experiences on top of design: creative direction, motion language, scroll storytelling, WebGL for React and Vue, an expressive layer for React Native | Experimental |
+| [`creative`](plugins/creative/README.md) | Art-directed experiences on top of design: creative direction, motion language, scroll storytelling, WebGL for React and Vue, an expressive layer for React Native (experimental) | Stable |
 
 Stable plugins follow semantic versioning: a breaking change comes only in a major version with a migration note ([ADR-0012](docs/adr/0012-v1-versioning-promise.md)). Experimental plugins may change without notice.
 

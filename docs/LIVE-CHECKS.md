@@ -7,7 +7,7 @@ real session can show.
 **When:** once after every change of the Claude Code floor (`engines` in the plugins) or of the CI pin, and before a
 plugin that depends on one of these behaviours goes stable.
 
-**Who:** `npm run live-checks` runs checks 1–6 in real headless sessions (see "Automated" below). Checks 7–10 need
+**Who:** `npm run live-checks` runs checks 1–6 in real headless sessions (see "Automated" below). Checks 7–11 need
 the repository owner. Run 1–6 by hand as well when one fails and you want to watch it happen.
 
 **Evidence:** open one issue per run, titled `[live-checks] Claude Code <version>`, and copy the result table below
@@ -145,6 +145,18 @@ Claude Code gives up on a silent language server after 60 seconds by default; st
 3. **Must happen:** an answer from the LSP tool, not from reading the file. Record how long the first answer took. If
    it times out, raise `startupTimeout` and record the value that works.
 
+### 11. Creative experience verification on a GPU and in CI (`experience-verify`, creative 1.0)
+
+Needs a web project with creative, design, stack-web and governance set up, a WebGL scene, and a GitHub repository for
+it (private is fine).
+
+1. On a Mac or Windows machine, run `npm run test:e2e`.
+2. **Must happen:** each `artifacts/experience/*-performance-*.json` names a hardware renderer (for example "ANGLE Metal
+   Renderer") with `enforced: true`. A frame rate or long-task time over `creative.budget` fails the test.
+3. Push a branch and open a pull request.
+4. **Must happen:** the security job and `verify --full` are green. The performance tests show a warning that names a
+   software renderer (SwiftShader) instead of failing. The `experience-verify` and `ui-verify` artifacts are uploaded.
+
 ## Result table
 
 Copy into the run's issue.
@@ -161,3 +173,4 @@ Copy into the run's issue.
 | 8 | Routines | | |
 | 9 | Search Console fetch | | |
 | 10 | jdtls | | |
+| 11 | Creative experience verification | | |
