@@ -218,8 +218,9 @@ React and Vue first-class. It depends on `design` and extends it: a "Creative di
 tokens, path-scoped `creative.md`, `motion.md` and `webgl.md` rules, `art-direction`, `kickoff`, `experience-build`,
 `motion`, `webgl`, `experience-verify`, `assets` and the read-only `creative-critic` agent. Its law layer is
 `asset-budget.mjs` in `verify --full`: a new asset without a provenance record in `assets/PROVENANCE.json`, or a
-texture, model or font over budget, fails CI. Product UI stays with `design:ui-build`. React Native follows in a later
-phase
+texture, model or font over budget, fails CI. Product UI stays with `design:ui-build`. In React Native apps an
+`rn-creative` rule (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) replaces the web
+rules, on top of stack-mobile
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
@@ -527,6 +528,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 - **C5, creative 0.5.0:** skill `assets` (user-invoked: fit check, provenance, optimization with free CLIs) and the
   managed `asset-budget.mjs` in `verify --full`: a new asset without a record in `assets/PROVENANCE.json`, or a
   texture, model or font over `creative.budget.assets`, fails CI. Setup now adds missing settings keys at every depth.
+- **C6, creative 0.6.0:** profile `rn-creative` and the `rn-creative.md` rule for React Native and Expo packages
+  (the web profiles never fire there); React Native references for `motion`, `webgl` and `experience-verify`, which
+  uses `stack-mobile:device-verify`, simulator recordings, reduced motion and Android frame stats
+  ([ADR-0026](adr/0026-creative-react-native.md)).
 
 ---
 
@@ -535,5 +540,5 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
-[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C6 and C7 are tracked in
+[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phase C7 is tracked in
 [plans/2026-12-creative.md](plans/2026-12-creative.md).

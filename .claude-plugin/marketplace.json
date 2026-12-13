@@ -33,7 +33,7 @@
     {
       "name": "creative",
       "source": "./plugins/creative",
-      "description": "[experimental] Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, accessible and fast.",
+      "description": "[experimental] Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, an expressive layer for React Native, accessible and fast.",
       "category": "design"
     },
     {

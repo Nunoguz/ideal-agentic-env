@@ -38,7 +38,8 @@ result must be accessible, fast and maintainable. The text is far too long for a
    (`ui-build-boundary`, `experience-build-trigger`).
 5. **React Native is deferred to C6.** The first releases target the web, with React (and Next.js) and Vue (and Nuxt)
    as first-class targets. React Native's animation and graphics stack (Reanimated, Skia, `expo-gl`) is different
-   enough to need its own profile, rules and ADR amendment.
+   enough to need its own profile, rules and ADR amendment. **Done in C6:**
+   [ADR-0026](0026-creative-react-native.md) records the React Native scope and the boundary with stack-mobile.
 6. **No MCP servers for Spline, Rive or Hugging Face.** The admission policy prefers a CLI or a library over an MCP
    server. The runtime libraries (`@splinetool/runtime`, `@rive-app/*`) and asset CLIs (`gltf-transform`, KTX tools)
    do the job in the project's own code; an MCP server would add always-on tool definitions, a credential and a third

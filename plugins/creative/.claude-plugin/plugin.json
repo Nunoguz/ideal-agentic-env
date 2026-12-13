@@ -1,7 +1,7 @@
 {
   "name": "creative",
-  "version": "0.5.0",
-  "description": "Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, held to an accessible, fast, production-ready quality bar.",
+  "version": "0.6.0",
+  "description": "Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, and an expressive layer for React Native, held to an accessible, fast, production-ready quality bar.",
   "author": {
     "name": "Nunoguz"
   },

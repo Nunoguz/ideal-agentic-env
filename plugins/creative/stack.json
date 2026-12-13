@@ -1,5 +1,5 @@
 {
-  "$comment": "Stack contract (ADR-0006, ADR-0025). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The rn-creative profile comes in C6 (docs/plans/2026-12-creative.md).",
+  "$comment": "Stack contract (ADR-0006, ADR-0025, ADR-0026). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The web profiles never fire in React Native packages; rn-creative fires only there.",
   "profiles": {
     "creative": {
       "detect": [
@@ -28,6 +28,15 @@
       ],
       "paths": ["**/*.{ts,tsx,js,jsx,mjs,vue,svelte,glsl,vert,frag,wgsl}"],
       "rules": ["webgl.md"]
+    },
+    "rn-creative": {
+      "$comment": "A React Native or Expo package that also uses an expressive animation or graphics library (ADR-0026). dependencyPrefixes is the second any-of list: every name here is a full package name, so a prefix match is that package (or an add-on that needs it).",
+      "detect": {
+        "dependencies": ["react-native", "expo"],
+        "dependencyPrefixes": ["react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "@react-three/fiber", "expo-gl", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
+      },
+      "paths": ["**/*.{ts,tsx,js,jsx}"],
+      "rules": ["rn-creative.md"]
     },
     "motion": {
       "detect": [
