@@ -1,0 +1,256 @@
+# Plan: creative plugin (art-directed digital experiences on the web)
+
+- **Status:** In progress. C1 ships with this plan (creative 0.1.0); C2–C7 are open (§9).
+- **Date:** 2026-12-13
+- **Audience:** a Claude Code session that implements one phase of this plan in this repository
+- **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
+- **Decision record:** [ADR-0025](../adr/0025-creative-plugin.md)
+
+## 0. How to use this plan
+
+1. Read `CLAUDE.md`, ADR-0006, ADR-0010, ADR-0012, ADR-0014, ADR-0015 and ADR-0025, and the `design` plugin: `creative`
+   builds on it and never copies it.
+2. Re-check every fact in §7 that your phase relies on. Animation and 3D libraries change their packages, licences and
+   APIs often.
+3. Work one phase per session and per PR, in order. Branch from an up-to-date `main` (`feat/creative-<area>`),
+   Conventional Commits (`feat(creative): …`), `npm run check` green before every commit.
+4. Restate the phase's short plan to the owner before starting it. Decisions are in §2; do not re-ask them.
+5. Push, open the PR and wait for every check. Ask the owner before running the billed `npm run evals`.
+6. After a PR merges, tick its boxes in §9.
+
+## 1. Why
+
+The marketplace has a good **product UI** layer: `design` (DESIGN.md, tokens, token-lint, ui-verify, design-critic)
+and `stack-web` (React, Vue, Next and Nuxt rules, bundle budgets). What it lacks is the **expressive digital
+experience** side: art direction, kinetic typography, scroll storytelling with GSAP and ScrollTrigger, Three.js, React
+Three Fiber and GLSL, Rive, an interaction and motion language. And all of it delivered on the principle that a visual
+effect is not quality: accessible, fast and production-ready.
+
+The owner's long master instruction text and five draft skills are the source of this plan. Their content goes into
+skills, path-scoped rules and `references/` files, never into always-on context.
+
+## 2. Decisions (2026-12-13)
+
+Decided before implementation started. Do not ask them again.
+
+1. **A new `creative` plugin that depends on `design`** (`dependencies: ["core", "design"]`), experimental 0.x.
+   `design` 1.x stays untouched; if a change is ever needed, it is a backward-compatible minor.
+2. **React Native comes in its own phase (C6).** The first releases target the web: React (with Next.js) and Vue (with
+   Nuxt) are first-class.
+3. **The master text never goes into always-on context.** It is split into skills (workflow), path-scoped rules (loaded
+   when creative files are open) and `references/` files (read on demand). The only always-on cost is the descriptions
+   of model-invocable skills and agents, at most ~900 tokens, enforced by `validate.mjs`.
+4. **AI-generated assets: records and optimization only.** Generation happens outside; the plugin gives a provenance
+   record, an art-direction fit check and an optimization pipeline. No Hugging Face, Spline or Rive MCP server is added
+   (admission policy; reasons in ADR-0025).
+
+## 3. Mapping the owner's drafts
+
+| Owner's draft | In the plugin | Invocation |
+| --- | --- | --- |
+| 01 creative-art-direction | `creative:art-direction`: a "Creative direction" section on top of `design-direction`, with a visual research step | `/creative:art-direction` (user-only) |
+| Project kickoff prompt | `creative:kickoff`: discovery → art direction → technical plan → `docs/experience/<name>.md` | `/creative:kickoff` (user-only) |
+| 02 experimental-ui | `creative:experience-build`: composition, typography, interaction; hands off to motion and webgl | automatic |
+| 03 motion-design | `creative:motion` | automatic |
+| 04 webgl-development | `creative:webgl` (Three, R3F and Drei, TresJS or plain Three in Vue, GLSL, Spline, Theatre.js) | automatic |
+| 05 visual-quality-assurance | `creative:experience-verify` and the read-only `creative-critic` agent | automatic |
+| (new) | `creative:assets`: provenance, KTX2, Draco and meshopt, AVIF, font subsetting | `/creative:assets` (user-only) |
+| (new) | `creative:setup`: applies the `stack.json` contract | `/creative:setup` (user-only) |
+
+The drafts' `.claude/skills/...` paths become plugin skills: they are not copied into each project, and `/core:update`
+updates them. Sections of the master text: §2–3 and §6 go to the art-direction and experience-build references; §5 and
+§7 to motion; §5.2 to webgl; §9–12 to path-scoped rules; §13 to kickoff; §14–15 to experience-verify and the critic;
+§16–17 to the rules.
+
+**The routing boundary matters.** `design:ui-build` is for product UI (forms, tables, settings, dashboards).
+`creative:experience-build` is for expressive surfaces (landing, campaign, portfolio, storytelling, immersive scenes).
+Evals prove it in both directions.
+
+## 4. Target layout
+
+```
+plugins/creative/
+  .claude-plugin/plugin.json      # dependencies: core, design; engines >=2.1.332
+  stack.json                      # profiles: creative, motion, webgl (C6: rn-creative)
+  rules/creative.md motion.md webgl.md
+  skills/setup/ art-direction/ kickoff/ experience-build/ motion/ webgl/ experience-verify/ assets/
+  agents/creative-critic.md       # tools: Read, Glob, Grep
+  ci/experience-artifacts.yml     # video, frame strip and report as artifacts
+  evals/<skill>-trigger/ ... off-topic/ ui-build-boundary/
+```
+
+`stack.json` profiles are detected by dependency: `gsap`, `motion`, `framer-motion`, `motion-v`, `lenis`, `three`,
+`@react-three/fiber`, `@tresjs/core`, `@rive-app/*`, `@theatre/core`, `@splinetool/*`. Rules load only for those
+packages' files. Setup's code is the shared `shared/stack-setup.mjs` with its `stack-lib.mjs` and `scaffold-lib.mjs`
+copies, listed in `shared/manifest.json` and written by `npm run sync`.
+
+## 5. Phases (one session and one PR each)
+
+The order is C1 → C2 → C3 → C4 → C5 → C6 → C7. C2 and C3 do not depend on each other and may run in parallel sessions,
+but both change `plugin.json`'s version, the CHANGELOG and `stack.json`, so the second one needs a rebase.
+
+### C1: foundation (creative 0.1.0)
+
+- **ADR-0025** "creative plugin": why a separate plugin, the dependency on `design`, the always-on budget, React Native
+  deferred, no MCP servers (Spline, Rive, Hugging Face: runtime libraries and CLIs are enough), the AI asset policy,
+  the library selection principle (no dependency because it is popular; one animation system per property).
+- This plan, `docs/PLAN.md` §4.8 and a §8 entry, the root README catalog row, the `.claude-plugin/marketplace.json`
+  entry.
+- `creative:setup` (user-only), `stack.json` (profile `creative`) and `rules/creative.md`: the quality bar in short, no
+  effect without a purpose, no scroll hijacking, essential information never only in an animation or on hover, a touch
+  alternative, one animation system per property.
+- `creative:art-direction` (user-only): an interview (emotion, audience, signature moment), **visual research** (with
+  the built-in browser or WebFetch; never pretend to have studied a reference it could not open), two proposed
+  directions, a "Creative direction" section in DESIGN.md (concept, visual keywords, type system, texture and shape
+  language, composition principles, **motion language** and **interaction language**), motion tokens (duration, easing,
+  stagger) in the token file. References: `directions.md` (the visual languages of master §3: when each fits, its
+  risks), `creative-cliches.md` (award-site defaults: a 0→100 counting preloader, split-text reveals everywhere, a blob
+  that follows the cursor, random noise gradients, smooth scroll without a reason…), `typography-composition.md`
+  (master §6), `quality-bar.md` (master §15; the critic uses it too).
+- `creative:kickoff` (user-only): the kickoff prompt as a procedure. It studies the project, proposes art direction if
+  there is none, and writes `docs/experience/<name>.md` (key moments, technology choice and why, mobile strategy,
+  performance budget, stages).
+- `creative:experience-build` (model-invocable): reads DESIGN.md and the experience plan; composition, typography and
+  interaction principles; respects the existing architecture (master §9); separates layers (layout, presentation,
+  interaction, animation, 3D, tokens); builds in stages; ends with experience-verify (until C4: `design:ui-verify` plus
+  a manual reduced-motion and keyboard check).
+- **Token-lint interaction:** scene colours are read from a token file such as `tokens.ts` (covered by
+  `design.tokenFiles`); shader files (`.glsl`, `.vert`, `.frag`, `.wgsl`) are outside `uiGlobs`. If C1 finds a real
+  conflict, `design` gains `design.ignoreGlobs` in a minor; if not, `design` does not change.
+  **Result:** no conflict (§8), `design` unchanged.
+- Evals: `experience-build-trigger` (an English and a Turkish prompt), `ui-build-boundary` (a settings form fires
+  `design:ui-build`, not `creative:experience-build`), `off-topic`.
+
+### C2: motion system (0.2.0)
+
+- `creative:motion` (model-invocable): GSAP and ScrollTrigger, Motion, CSS and WAAPI, Lenis, Rive; which one for which
+  job (master §5.1 table); timing and easing language from DESIGN.md; a reduced-motion strategy (`gsap.matchMedia`, the
+  same end state).
+- `rules/motion.md` (profile `motion`): lifecycle cleanup (React: `useGSAP` or `gsap.context().revert()`; Vue:
+  `onScopeDispose` or `onUnmounted` with a context), ScrollTrigger `refresh` and the Lenis integration, transform and
+  opacity, never two libraries driving one property, no motion while reading, no animation that delays input.
+- References: `gsap-scrolltrigger.md`, `motion-react-vue.md` (`motion/react`, `motion-v` for Vue), `lenis.md`,
+  `rive.md` (`@rive-app/canvas` and the React runtime, state machines, the canvas runtime in Vue), `kinetic-type.md`,
+  `framework-lifecycle.md` (React, Vue, Next and Nuxt SSR pitfalls: hydration, `window` access, client-only).
+- Motion distances: GSAP takes unitless numbers as pixels and token-lint does not see them, while a `"-24px"` string
+  fails it (§8). The skill takes distances from motion or spacing tokens.
+- core minor: `/core:plugins` and `/core:update` know `creative` (today `bootstrap.mjs` rejects unknown plugin names,
+  so the plugin is installed by hand and its setup run by hand).
+- Eval: `motion-trigger`.
+
+### C3: 3D and WebGL (0.3.0)
+
+- `creative:webgl` (model-invocable): Three.js, R3F with Drei (React), TresJS or a plain Three composable in Vue (a
+  React-only library is never forced onto Vue), GLSL, Spline (when visual authoring is more efficient), Theatre.js (a
+  scene with a timeline). A gate: no 3D unless it adds something meaningful to the experience.
+- `rules/webgl.md` (profile `webgl`): `dispose()` (geometry, material, texture, render target, renderer), one WebGL
+  context, a DPR cap, `frameloop="demand"` or pausing when hidden (IntersectionObserver, `visibilitychange`), lazy
+  loading per route, a fallback without WebGL or on a weak GPU, a simpler scene on mobile, a draw call budget.
+- References: `three-lifecycle.md`, `r3f-drei.md`, `vue-three.md`, `glsl-patterns.md` (noise, distortion, post-processing,
+  precision), `performance-tiers.md` (desktop and mobile quality tiers, GPU detection in the style of `detect-gpu`),
+  `spline.md`, `theatre.md`, `webgpu.md` (WebGPURenderer and TSL: when, and the fallback).
+- Fit with `stack-web`'s bundle budget: 3D dependencies belong in a separate lazy chunk. If `bundle-budget.mjs` cannot
+  tell lazy chunks apart, `stack-web` gains `web.budget.lazyChunks` in a minor (a separate budget, not a higher one).
+  The budget is never raised silently.
+- Eval: `webgl-trigger`.
+
+### C4: experience verification (0.4.0)
+
+- `creative:experience-verify` (model-invocable): runs `design:ui-verify` (375 and 1280 px, light and dark, axe), then:
+  - **Repeatable evidence (Playwright, also in CI):** `references/experience-verify.spec.ts`: a frame strip at scroll
+    steps (0, 25, 50, 75, 100 %), a Playwright video; under `prefers-reduced-motion: reduce` the content is visible and
+    the end state is the same (no `opacity: 0` or hidden text left in the main content); no console errors or WebGL
+    warnings; WebGL contexts per route ≤ `creative.budget.webglContexts` (default 1); the canvas is not blank (pixel
+    variance); keyboard scrolling works (no scroll hijacking); CLS < 0.1; median FPS measured with rAF under mobile
+    emulation and 4× CPU throttling ≥ `creative.budget.fps` (desktop 50, mobile 30); total long tasks under budget.
+  - **Exploration:** when the built-in browser is available (`mcp__Claude_Browser__*` in the desktop app), hover, drag,
+    cursor and gesture interactions are tried live; when it is not, the limit is stated.
+- `agents/creative-critic.md` (Read, Glob, Grep): scores frame strips and screenshots against DESIGN.md's Creative
+  direction and `quality-bar.md` (identity, composition, typography, motion, interaction, originality, consistency,
+  responsiveness, performance, engineering; 1–5 with evidence), finds generic and cliché choices, sorts findings into
+  must fix, should fix and polish, and says what a still image cannot judge. It never approves its own work.
+- Loop: verify → critic → targeted fix → again (a few rounds at most; report what remains).
+- `ci/experience-artifacts.yml`: video, frame strip and report as artifacts (the pattern of design's
+  `ui-verify-artifacts.yml`).
+- The `creative.budget` setting goes into `.claude/ideal-agentic-env.json` through setup (a protected file; ask first).
+- Eval: `experience-verify-trigger`.
+
+### C5: assets and the law layer (0.5.0)
+
+- `creative:assets` (user-only): a fit check against the art direction, optimization recipes (glTF with
+  `gltf-transform`: Draco or meshopt; textures as KTX2/Basis; images as AVIF or WebP with the right crops; font subsets
+  and `font-display`; Rive and Lottie sizes), a workflow for AI-generated assets (the user generates; prompt, model and
+  licence are recorded).
+- **Provenance record:** `assets/PROVENANCE.json` (file → source, author or model, licence, date, AI or not). Font
+  licences included.
+- **`asset-budget.mjs`** (a managed script in `verify.full`, with a `*.test.mjs` covering the block and allow paths):
+  maximum texture size and bytes, `.glb` size, uncompressed textures in 3D folders, font file size, and **a new asset
+  without a provenance record turns red**. Thresholds in `creative.budget.assets`.
+- This is the CI counterpart of the "must never happen" list (CLAUDE.md's layering rule): unlicensed assets, textures
+  over budget, content that disappears under reduced motion (the C4 spec in CI), more than one WebGL context (C4).
+
+### C6: React Native creative layer (0.6.0)
+
+- An `rn-creative` profile in `stack.json` (react-native or expo with reanimated, skia, r3f, rive-react-native or
+  lottie).
+- `rules/rn-creative.md`: Reanimated worklets on the UI thread, Gesture Handler, Skia, `@react-three/fiber/native` with
+  `expo-gl`, Rive for React Native, `useReducedMotion`, a low-power device tier, 60 and 120 Hz.
+- `references/react-native.md` for the motion and webgl skills; experience-verify takes device screenshots and a
+  recording with `stack-mobile:device-verify`.
+- An ADR amendment (or ADR-0026): the React Native scope and the boundary with stack-mobile. Eval: a Turkish React
+  Native animation request → `creative:motion`.
+
+### C7: real-world trial and maturity (the owner's work plus a small fix PR)
+
+- End to end in one React project (Vite or Next) and one Vue project (Nuxt): `/creative:setup` → `art-direction` →
+  `kickoff` → one experience → `experience-verify` and the critic → CI.
+- Creative checks in `LIVE-CHECKS.md`; fixes for what the trial finds; the 1.0 decision (ADR-0012's maturity promise).
+
+## 6. Rules for every PR
+
+- Branch from `main`, Conventional Commits (`feat(creative): …`), `npm run check` green before every commit.
+- Every version bump adds a CHANGELOG section; the version lives only in `plugin.json`. The README status line matches
+  the version.
+- A skill's `name` equals its directory; its `description` says when to use it with trigger phrases, at most 1024
+  characters, with no `" #"` or `": "`.
+- Every model-invocable skill has a trigger eval; the always-on total in `npm run validate`'s output stays ≤ 900.
+- Skills propose adding a library and ask the user; the 14-day cooldown applies (the upgrade-deps policy).
+- No hooks (none are needed); if one is ever added, it decides fail-open or fail-closed and has tests for both paths.
+- Repository content in English; Turkish only in eval prompts.
+
+## 7. Facts to re-check during implementation
+
+Not verified on 2026-12-13. Re-check the ones your phase relies on, and date them in the references you write.
+
+- The GSAP licence, and whether its plugins (SplitText, MorphSVG, ScrollSmoother) are free.
+- The `motion` package names (`motion/react`; `motion-v` for Vue).
+- The `lenis` package name and its ScrollTrigger integration.
+- TresJS's current version and its Nuxt module.
+- Theatre.js maintenance (if weak, mark it optional).
+- Rive's web and React runtime packages and their Vue support.
+- The Spline runtime's size.
+- The maturity of Three.js WebGPURenderer and TSL.
+- How `stack-web`'s `bundle-budget.mjs` counts lazy chunks.
+
+## 8. Findings
+
+- **Token-lint and 3D scenes (C1, 2026-12-13).** Tried with design's `token-lint.mjs` in a scratch repository: an R3F
+  scene in `.tsx` whose colours come from `src/styles/tokens.ts` (hex values in the token file), an inline GLSL vertex
+  shader with `#define`, and a `.frag` file. Result: 0 findings. A `color="#ff0000"` literal in the scene is still
+  flagged. Shader files are outside `uiGlobs`, and the token file is inside `tokenFiles`. No conflict, so `design` does
+  not change and `design.ignoreGlobs` is not needed. Two notes for later phases: Three.js cannot parse
+  `var(--color-…)`, so scenes read colours from a TypeScript token file or from `getComputedStyle` at runtime; GSAP
+  distances written as `"-24px"` strings fail token-lint while unitless numbers pass (C2 takes them from tokens).
+- **core does not know `creative` yet (C1).** `bootstrap.mjs` lists the plugins `/core:plugins` and `/core:update`
+  handle; an unknown name is rejected. Until the core minor in C2, install with
+  `claude plugin install creative@ideal-agentic-env --scope project` and run `/creative:setup` by hand.
+
+## 9. Progress
+
+- [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
+- [ ] C2: motion system, creative 0.2.0 (and the core minor that lists `creative`).
+- [ ] C3: 3D and WebGL, creative 0.3.0.
+- [ ] C4: experience verification, creative 0.4.0.
+- [ ] C5: assets and the law layer, creative 0.5.0.
+- [ ] C6: React Native creative layer, creative 0.6.0.
+- [ ] C7: real-world trial and the 1.0 decision.

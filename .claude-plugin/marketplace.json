@@ -31,6 +31,12 @@
       "category": "design"
     },
     {
+      "name": "creative",
+      "source": "./plugins/creative",
+      "description": "[experimental] Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, accessible and fast.",
+      "category": "design"
+    },
+    {
       "name": "growth",
       "source": "./plugins/growth",
       "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, keyword maps, launch plans, honest growth loops and A/B experiments.",

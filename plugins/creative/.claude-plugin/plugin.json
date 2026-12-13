@@ -1,0 +1,22 @@
+{
+  "name": "creative",
+  "version": "0.1.0",
+  "description": "Art-directed digital experiences on top of design: creative direction, motion language, scroll storytelling, WebGL and 3D for React and Vue, held to an accessible, fast, production-ready quality bar.",
+  "author": {
+    "name": "Nunoguz"
+  },
+  "repository": "https://github.com/Nunoguz/ideal-agentic-env",
+  "keywords": [
+    "creative",
+    "motion",
+    "webgl",
+    "art-direction"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "dependencies": [
+    "core",
+    "design"
+  ]
+}
