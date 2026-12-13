@@ -25,6 +25,7 @@ Run the same command without `--dry-run`. It installs:
 ## 3. Act on the notes
 
 - **A recommended script is missing:** propose it in the root `package.json` (in a workspace, delegate with `--workspace <app>`), for example `"expo:check": "npm exec --workspace @acme/mobile -- expo install --check"`. Ask, add it, then re-run setup.
+- **Expo first run** (a fresh `create-expo-app`): change `typecheck` to `expo customize tsconfig.json && tsc --noEmit`; run `npx expo lint` once and commit `package.json`, the lockfile and `eslint.config.js`; add `.expo-export/` to `.gitignore` if `expo:export` writes there. The Expo plugin the template enables and its `AGENTS.md` are kept: say what each note says and let the user decide.
 - **No secure storage library:** if the app keeps a session, propose `npx expo install expo-secure-store`.
 - **npm already configured, but its entry does not ignore …:** the `npm` entry in `.github/dependabot.yml` was there before (written by hand or by another stack plugin), so setup left it alone. Show the user the named packages and, on their yes, add each as `- dependency-name: "<name>"` under that entry's `ignore:` (create the key if it is missing). Leave the rest of the entry as it is.
 - **No formatter:** propose `prettier`. Ask before installing.

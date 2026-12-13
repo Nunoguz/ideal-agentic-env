@@ -1,5 +1,13 @@
 # Changelog — core
 
+## 1.9.0
+
+- `/core:init` keeps an existing `AGENTS.md` loading. Claude Code reads `AGENTS.md` only while no `CLAUDE.md` exists,
+  so the `CLAUDE.md` that init created (for example next to the Expo template's `AGENTS.md`) silently turned it off.
+  A `CLAUDE.md` that init creates now imports it (`@AGENTS.md` under the title). An existing `CLAUDE.md` is still never
+  edited; when it lacks the import, init's report says so
+  ([ADR-0027](../../docs/adr/0027-expo-first-run.md)).
+
 ## 1.8.0
 
 - `/core:init`, `/core:plugins` and `/core:update` know the experimental `creative` plugin. It is never detected; it is offered unticked in the "Frontend and mobile" question. Picking it also brings `design`, whose setup runs first, and `design` cannot be removed while `creative` stays. Before, `bootstrap.mjs` rejected the name, so `creative` had to be installed and set up by hand.

@@ -270,13 +270,14 @@ export function bootstrap(target, opts = {}) {
   // 1. Core's scaffold (add-only; skips what exists, merges the plugin list into settings.json).
   const plan = buildPlan(root, { stacks: plugins.filter((p) => OPTIONAL.includes(p)), owner: opts.owner, docsLanguage: opts.docsLanguage });
   report.scaffold = plan.actions.filter((a) => a.action !== "skip").map((a) => `${a.action} ${a.rel}`);
+  report.notes = plan.actions.filter((a) => a.notice).map((a) => `${a.rel}: ${a.note}`);
   if (!opts.dryRun) applyScaffold(plan);
   // The pre-push hook guards this clone only once git uses .githooks (another hooks path, such as husky, stays).
   const hooksPath = spawnSync("git", ["-C", root, "config", "--get", "core.hooksPath"], { encoding: "utf8", windowsHide: true });
   if (hooksPath.status !== 0 && existsSync(join(root, ".git"))) {
     if (!opts.dryRun) spawnSync("git", ["-C", root, "config", "core.hooksPath", ".githooks"], { windowsHide: true });
     report.scaffold.push("git config core.hooksPath .githooks");
-  } else if (hooksPath.status === 0 && hooksPath.stdout.trim() !== ".githooks") report.notes = [`core.hooksPath is ${hooksPath.stdout.trim()}: call .githooks/pre-push from that hook`];
+  } else if (hooksPath.status === 0 && hooksPath.stdout.trim() !== ".githooks") report.notes.push(`core.hooksPath is ${hooksPath.stdout.trim()}: call .githooks/pre-push from that hook`);
 
   // 2. Plugins in and out, at project scope (the same as `claude plugin install … --scope project`).
   for (const p of plugins) {

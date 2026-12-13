@@ -536,6 +536,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   the CI evidence step appear next to design's, run setup before any library exists, make the spec see the whole page
   and a blank first frame, and settle GSAP's and OFL's licences (ADR-0025 amendment). The owner decided: web 1.0
   (released after a web demo runs green on 0.7.0), React Native stays experimental (creative plan §8).
+- **Expo first run, stack-mobile 0.4.0 and core 1.9.0:** the C7 Expo trial's deferred S6 to S8. `typecheck` failed on
+  every fresh Expo clone (git-ignored `expo-env.d.ts`) and now runs `expo customize tsconfig.json` first; setup notes
+  the first `expo lint`, the export folder and the template's plugin and `AGENTS.md`; a `CLAUDE.md` that `/core:init`
+  creates imports an existing `AGENTS.md` ([ADR-0027](adr/0027-expo-first-run.md)).
 
 ---
 
