@@ -1,5 +1,30 @@
 # Changelog — creative
 
+## 0.4.0
+
+- New skill `experience-verify` (automatic): runs `design:ui-verify` first, then a Playwright spec,
+  `references/experience-verify.spec.ts`, that the project copies next to ui-verify's and that also runs in CI. Per
+  route it saves a frame strip at 0, 25, 50, 75 and 100 % scroll and a video for desktop and mobile, and fails on:
+  console errors or WebGL warnings; more WebGL contexts at once than `creative.budget.webglContexts`; a blank WebGL
+  canvas (pixel variance); main-content text hidden under `prefers-reduced-motion: reduce` or missing compared with
+  full motion; PageDown, End, Home or the wheel not scrolling; CLS of 0.1 or more; a median frame rate under
+  `creative.budget.fps` (desktop, and mobile with 4x CPU throttling); long tasks over `creative.budget.longTasksMs`.
+  Hover, drag, cursor and gestures are explored in the built-in browser when it is available; otherwise the skill
+  says they were not checked. Proven on a local demo: hidden content under reduced motion, two WebGL contexts, a
+  blank canvas, a scroll hijack, a janky main thread and a console error with a layout shift each turn their check
+  red, and a clean scene passes.
+- New agent `creative-critic` (read-only: Read, Glob, Grep): scores frame strips and screenshots against DESIGN.md's
+  Creative direction and the quality bar on ten dimensions, 1–5 with evidence, names clichés, ranks findings as must
+  fix, should fix or polish, and lists what still images cannot show. `experience-verify` loops verify → critic →
+  targeted fix → verify for three rounds at most and reports what remains.
+- `setup` adds the `creative.budget` defaults to `.claude/ideal-agentic-env.json` (webglContexts 1, fps 50 and 30,
+  longTasksMs 300 and 1200; an existing value is never changed) and, with `@playwright/test`, a CI step after
+  `verify --full` that uploads `artifacts/experience/` as the `experience-verify` artifact. Run `/creative:setup`
+  with `--refresh` (or `/core:update`) to get them.
+- `experience-build`, `motion` and `webgl` now finish with `experience-verify` instead of a manual check.
+- Eval: `experience-verify-trigger` (Turkish, a finished GSAP and React Three Fiber launch page); `off-topic` also
+  checks that `experience-verify` does not start.
+
 ## 0.3.0
 
 - New skill `webgl` (automatic): a gate first (3D only when depth, light or manipulation does a job nothing lighter

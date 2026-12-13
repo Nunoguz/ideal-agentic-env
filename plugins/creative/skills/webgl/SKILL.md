@@ -54,6 +54,7 @@ Write down, in the experience plan or your reply:
 
 1. Run `verify --fast` (token-lint included), the build and `verify --full` (the bundle budget).
 2. In the browser (the built-in browser when `mcp__Claude_Browser__*` is available): the scene renders (not a blank canvas), the console has no WebGL warnings, navigating away and back leaves one context and no growing memory, the tab-hidden and off-screen pause works, mobile emulation gets the mobile tier, and the fallback appears with WebGL disabled.
-3. Read the renderer's `info` (`renderer.info.render.calls`, `.triangles`, `info.memory`) against the budget in the plan.
+3. Run the `experience-verify` skill: it counts WebGL contexts, catches a blank canvas and WebGL warnings, and measures frame rate with mobile emulation and CPU throttling.
+4. Read the renderer's `info` (`renderer.info.render.calls`, `.triangles`, `info.memory`) against the budget in the plan.
 
 Report the scene, the tier choices, the measured draw calls and chunk size, what the fallback shows, and what you could not verify. A screenshot cannot judge frame rate on a real phone; say so rather than claim it.

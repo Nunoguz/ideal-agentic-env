@@ -10,6 +10,10 @@ on:
         description: "Comma-separated plugin names (empty: every plugin with an evals/ directory)"
         required: false
         default: ""
+      cases:
+        description: "Comma-separated cases, <plugin>/<case> or a unique case name (empty: every case of the selected plugins)"
+        required: false
+        default: ""
       runs:
         description: "Runs per case"
         required: false
@@ -34,6 +38,7 @@ jobs:
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       PLUGINS: ${{ inputs.plugins }}
+      CASES: ${{ inputs.cases }}
       RUNS: ${{ inputs.runs }}
       MAX_COST_USD: ${{ inputs.max_cost_usd }}
     steps:
@@ -54,6 +59,7 @@ jobs:
           set -o pipefail
           args=(--runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
           if [ -n "$PLUGINS" ]; then args+=(--plugins "$PLUGINS"); fi
+          if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           node scripts/evals.mjs "${args[@]}" | tee evals-summary.txt
       - name: Summary
         if: always()

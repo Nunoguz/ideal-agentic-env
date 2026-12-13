@@ -1,7 +1,8 @@
 # Creative quality bar
 
 Judge a significant experience against these before calling it done. The `experience-build` skill checks them at the
-end; later releases' `creative-critic` agent scores them 1–5 with evidence.
+end; the `creative-critic` agent scores ten of them 1–5 with evidence. Accessibility is tested instead of scored, by
+`design:ui-verify` and `experience-verify`.
 
 | Area | Question | Evidence |
 | --- | --- | --- |

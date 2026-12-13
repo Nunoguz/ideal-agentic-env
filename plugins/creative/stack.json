@@ -43,5 +43,13 @@
       "paths": ["**/*.{ts,tsx,js,jsx,mjs,vue,svelte,css,scss}"],
       "rules": ["motion.md"]
     }
+  },
+  "config": {
+    "creative": {
+      "budget": { "webglContexts": 1, "fps": { "desktop": 50, "mobile": 30 }, "longTasksMs": { "desktop": 300, "mobile": 1200 } }
+    }
+  },
+  "ci": {
+    "after": [{ "file": "ci/experience-artifacts.yml", "when": { "dependencies": ["@playwright/test"] } }]
   }
 }
