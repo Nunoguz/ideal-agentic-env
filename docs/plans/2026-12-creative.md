@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 ships with this plan (creative 0.1.0); C2–C7 are open (§9).
+- **Status:** In progress. C1 (creative 0.1.0) and C2 (0.2.0) are done; C3–C7 are open (§9).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -243,12 +243,20 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   distances written as `"-24px"` strings fail token-lint while unitless numbers pass (C2 takes them from tokens).
 - **core does not know `creative` yet (C1).** `bootstrap.mjs` lists the plugins `/core:plugins` and `/core:update`
   handle; an unknown name is rejected. Until the core minor in C2, install with
-  `claude plugin install creative@ideal-agentic-env --scope project` and run `/creative:setup` by hand.
+  `claude plugin install creative@ideal-agentic-env --scope project` and run `/creative:setup` by hand. **Resolved in C2:** core 1.8.0 lists `creative` (never detected, offered unticked; picking it also brings
+  `design`, whose setup runs first).
+- **Library facts for motion (C2, 2026-12-13).** GSAP 3.13 and newer ship every plugin (SplitText, MorphSVG,
+  ScrollSmoother…) free in the public `gsap` package under GSAP's own "Standard No Charge" licence, which excludes
+  Webflow-competing visual builders. Motion for React is `motion` imported from `motion/react` (React 18.2+); Vue is
+  `motion-v` (with `motion-v/nuxt`). Lenis is `lenis` (`@studio-freight/*` is deprecated) with `lenis/react` and
+  `lenis/vue`; with ScrollTrigger, GSAP's ticker drives `lenis.raf` and `autoRaf` stays off. Rive has no official Vue
+  runtime: Vue uses `@rive-app/canvas`. Design's token-lint flags lengths (px, rem, em) and colours, not durations or
+  easings; the motion skill takes distances as numbers from `tokens.ts`.
 
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
-- [ ] C2: motion system, creative 0.2.0 (and the core minor that lists `creative`).
+- [x] C2: motion system, creative 0.2.0 (and core 1.8.0, which lists `creative`).
 - [ ] C3: 3D and WebGL, creative 0.3.0.
 - [ ] C4: experience verification, creative 0.4.0.
 - [ ] C5: assets and the law layer, creative 0.5.0.

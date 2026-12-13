@@ -1,5 +1,23 @@
 # Changelog — creative
 
+## 0.2.0
+
+- New skill `motion` (automatic): picks the tool for each animation job (CSS and the Web Animations API, Motion for
+  React and Vue, GSAP with ScrollTrigger, Lenis, Rive), takes durations, easings, staggers and distances from the
+  motion tokens, and builds a reduced-motion version with the same end state (`gsap.matchMedia`,
+  `MotionConfig reducedMotion="user"`). References: `gsap-scrolltrigger.md`, `motion-react-vue.md`, `lenis.md`,
+  `rive.md`, `kinetic-type.md` and `framework-lifecycle.md` (React, Vue, Next and Nuxt cleanup and SSR pitfalls).
+  Library facts checked on 2026-12-13: GSAP and all its plugins are free under GSAP's own licence since 3.13;
+  `motion/react` and `motion-v`; `lenis` with `lenis/react` and `lenis/vue`; no official Rive runtime for Vue.
+- New rule `motion.md` with a `motion` profile in `stack.json`, detected by gsap, @gsap/react, motion, framer-motion,
+  motion-v, lenis and @rive-app/* (not in React Native projects). It covers cleanup on unmount, client-only code,
+  ScrollTrigger refresh and the Lenis integration, transform and opacity, one library per property, distances from
+  tokens (a `"-24px"` string fails design's token-lint), reduced motion, no motion while reading and no delayed input.
+  Run `/creative:setup` with `--refresh` (or `/core:update`) to install it.
+- `experience-build` hands the animation work to `motion`.
+- `/core:plugins` and `/core:update` now know `creative` (core 1.8.0), so it no longer needs a manual install and setup.
+- Evals: `motion-trigger` (Turkish); `off-topic` also checks that a quick GSAP question does not start `motion`.
+
 ## 0.1.0
 
 - New experimental plugin for art-directed digital experiences on the web, depending on `core` and `design`

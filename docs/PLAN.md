@@ -215,8 +215,8 @@ rest: checks in verify, sources for every claim, drafts instead of automatic pos
 
 Art-directed digital experiences on the web (landing, campaign, portfolio, storytelling and immersive pages), with
 React and Vue first-class. It depends on `design` and extends it: a "Creative direction" section in DESIGN.md, motion
-tokens, a path-scoped `creative.md` rule, `art-direction`, `kickoff` and `experience-build`. Product UI stays with
-`design:ui-build`. Motion, WebGL, experience verification, assets and React Native follow in later phases
+tokens, path-scoped `creative.md` and `motion.md` rules, `art-direction`, `kickoff`, `experience-build` and `motion`.
+Product UI stays with `design:ui-build`. WebGL, experience verification, assets and React Native follow in later phases
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
@@ -510,6 +510,9 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 - **C1, creative 0.1.0:** profile `creative` and the `creative.md` rule; skills `setup`, `art-direction`, `kickoff` and
   `experience-build`; evals prove that a settings form stays with `design:ui-build`. Token-lint passes 3D scenes that
   read colours from a token file, so `design` did not change.
+- **C2, creative 0.2.0:** profile `motion` and the `motion.md` rule; skill `motion` with references for GSAP and
+  ScrollTrigger, Motion, Lenis, Rive, kinetic type and framework lifecycle. core 1.8.0 lists `creative` in
+  `/core:plugins` and `/core:update`.
 
 ---
 
