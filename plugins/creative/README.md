@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.2.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.3.0. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -29,6 +29,10 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 - **`motion`** (automatic): picks the lightest tool for each animation job (CSS, the Web Animations API, Motion,
   GSAP with ScrollTrigger, Lenis, Rive), takes timing, easing and distances from the motion tokens, builds a
   reduced-motion version with the same end state, and cleans up on unmount in React, Vue, Next and Nuxt.
+- **`webgl`** (automatic): decides whether 3D earns its place, then builds the scene with the right tool for the
+  framework (Three.js, React Three Fiber and Drei, TresJS or a plain Three.js composable in Vue, GLSL, Spline,
+  optionally Theatre.js, WebGPU with its WebGL 2 fallback), with desktop and mobile tiers, a designed fallback, a
+  draw-call budget, colours from tokens and a lazy chunk.
 - **Rule (path-scoped):** `creative.md`, for UI, style and shader files in packages that use a creative library.
   - Every effect has a job; content is readable before any script runs.
   - Nothing essential only in motion or on hover; touch and keyboard alternatives.
@@ -37,19 +41,22 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
   - Tokens in scenes too; transform and opacity; lazy loading; cleanup on unmount.
 - **Rule (path-scoped):** `motion.md`, for code in packages that use GSAP, Motion, Lenis or Rive: cleanup, client-only
   code, ScrollTrigger refresh and Lenis, one library per property, values from tokens, reduced motion, no delayed input.
+- **Rule (path-scoped):** `webgl.md`, for code and shaders in packages that use Three.js, React Three Fiber, TresJS,
+  Spline or Theatre.js: disposal, one WebGL context, a DPR cap, on-demand rendering or pausing, lazy loading, a
+  fallback, a simpler mobile scene, a draw-call budget, colours from tokens.
 
 ## Skills
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, and the motion rule for those that use GSAP, Motion, Lenis or Rive. |
+| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, and the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js. |
 | `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
 | `kickoff` | `/creative:kickoff` | Writes the experience plan. |
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
 | `motion` | Automatically | Designs and builds animation: tool choice, tokens, reduced motion, cleanup. |
+| `webgl` | Automatically | Designs and builds 3D and WebGL scenes: the gate, tool choice, tiers, fallback, budgets. |
 
-Coming in later releases: `webgl` (Three.js, React Three Fiber,
-TresJS, GLSL, Spline, Theatre.js), `experience-verify` with the `creative-critic` agent, and `assets` (provenance and
+Coming in later releases: `experience-verify` with the `creative-critic` agent, and `assets` (provenance and
 optimization).
 
 ## Installation
@@ -66,6 +73,8 @@ Installing it also installs `core` and `design`. Then run `/creative:setup` (whe
 
 ## What it cannot do
 
+- A 3D scene in a lazy chunk often exceeds stack-web's default chunk budget. A separate `web.budget.lazyChunks` budget
+  (stack-web 1.1.0 or newer) is proposed to you, never set silently.
 - It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face.
 - A screenshot cannot judge motion quality or frame rate. Until the `experience-verify` release, motion is checked by
   hand in the browser, and the skill says what it could not verify.

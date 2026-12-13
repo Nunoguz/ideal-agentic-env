@@ -1,5 +1,5 @@
 {
-  "$comment": "Stack contract (ADR-0006, ADR-0025). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The webgl profile comes in C3, rn-creative in C6 (docs/plans/2026-12-creative.md).",
+  "$comment": "Stack contract (ADR-0006, ADR-0025). Applied add-only by /creative:setup; validated by scripts/validate.mjs. The rn-creative profile comes in C6 (docs/plans/2026-12-creative.md).",
   "profiles": {
     "creative": {
       "detect": [
@@ -14,6 +14,20 @@
       ],
       "paths": ["**/*.{tsx,jsx,vue,svelte,css,scss,glsl,vert,frag,wgsl}"],
       "rules": ["creative.md"]
+    },
+    "webgl": {
+      "detect": [
+        {
+          "dependencies": ["three", "@react-three/fiber", "@react-three/drei", "@tresjs/core", "@tresjs/nuxt", "@theatre/core"],
+          "notDependencies": ["react-native", "expo"]
+        },
+        {
+          "dependencyPrefixes": ["@splinetool/"],
+          "notDependencies": ["react-native", "expo"]
+        }
+      ],
+      "paths": ["**/*.{ts,tsx,js,jsx,mjs,vue,svelte,glsl,vert,frag,wgsl}"],
+      "rules": ["webgl.md"]
     },
     "motion": {
       "detect": [

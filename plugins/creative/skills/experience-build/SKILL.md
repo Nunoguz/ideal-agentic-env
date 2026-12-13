@@ -34,7 +34,7 @@ Visual foundation → layout → typography → assets → interaction → anima
 - **Interaction:** discoverable, with feedback within 100 ms, and a touch and keyboard equivalent for every pointer effect.
 - **Motion:** each animation has a purpose from the motion language; nothing moves while people read; never all at once. CSS and the Web Animations API first. A library (GSAP and ScrollTrigger, Motion, Lenis, Rive, Three.js, React Three Fiber, TresJS) only when the plan names it or the user approves it; ask before installing. One animation system per property. For the animation itself (tool choice, tokens, reduced motion, cleanup), use the `creative:motion` skill.
 - **React:** sensible component boundaries, no animation state in React state that re-renders every frame, cleanup in effects (or `useGSAP`). **Vue:** the project's Composition API conventions, cleanup in `onScopeDispose` or `onUnmounted`. **Next and Nuxt:** browser-only code (`window`, canvas, scroll libraries) runs on the client only, without hydration mismatches.
-- **Scenes:** colours from the token file, shader colours as uniforms, one WebGL context, paused when off screen, disposed on unmount, a lighter mobile version and a fallback without WebGL.
+- **Scenes:** any 3D, canvas or shader work goes to the `creative:webgl` skill: whether 3D earns its place, the tool (Three.js, React Three Fiber, TresJS, GLSL, Spline), quality tiers, the fallback and the lazy chunk budget. The basics stay: colours from the token file, shader colours as uniforms, one WebGL context, paused when off screen, disposed on unmount.
 - **Performance:** `transform` and `opacity`, lazy loading for heavy parts, optimized images and fonts, no layout shift, no leaks.
 
 ## 4. Verify and refine

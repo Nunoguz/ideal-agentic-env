@@ -76,6 +76,56 @@ test("bundle-budget fails over budget, honors the configured budget and dirs, an
   assert.match(bb.run(missing).lines[0], /configured in web\.budget\.dirs but missing/);
 });
 
+test("lazyChunks: a matched lazy chunk is measured against its own budget, not largestChunkKb", () => {
+  const files = {
+    "dist/index.html": '<script type="module" src="/assets/index-a1.js"></script><link rel="modulepreload" href="/assets/vendor-b2.js">',
+    "dist/assets/index-a1.js": chunk(20),
+    "dist/assets/vendor-b2.js": chunk(10),
+    "dist/assets/Scene-c3.js": chunk(60),
+  };
+  const lazy = (l) => project({ ...files, ".claude/ideal-agentic-env.json": { web: { budget: { largestChunkKb: 50, totalJsKb: 100, ...(l && { lazyChunks: l }) } } } });
+  // Without lazyChunks the behaviour is unchanged: the 60 KB scene fails largestChunkKb.
+  const before = bb.run(lazy());
+  assert.equal(before.code, 1);
+  assert.match(before.lines[0], /largest 6\d(\.\d)? KB dist\/assets\/Scene-c3\.js \(budget 50\)/);
+  // With it, the scene is left out of the main budget and passes its own.
+  const ok = bb.run(lazy({ match: ["Scene-*.js"], largestChunkKb: 80, totalKb: 100 }));
+  assert.equal(ok.code, 0, ok.lines.join("\n"));
+  assert.match(ok.lines[0], /^ok {6}dist\/assets: 2 JS file\(s\)/);
+  assert.match(ok.lines[1], /^ok {6}dist\/assets \(lazy\): 1 JS file\(s\), .*Scene-c3\.js \(budget 80\)/);
+  // The separate budget is a real budget: a lazy chunk over it fails.
+  const over = bb.run(lazy({ match: ["**/Scene-*.js"], largestChunkKb: 40, totalKb: 100 }));
+  assert.equal(over.code, 1);
+  assert.match(over.lines[1], /^error {3}dist\/assets \(lazy\)/);
+});
+
+test("lazyChunks fails closed: an incomplete budget, or a matched chunk that the HTML loads at once", () => {
+  const cfg = (l) => ({ ".claude/ideal-agentic-env.json": { web: { budget: { lazyChunks: l } } } });
+  for (const l of [{ match: ["Scene-*.js"] }, { match: [], largestChunkKb: 80, totalKb: 100 }, { match: ["x.js", 3], largestChunkKb: 80, totalKb: 100 }, true]) {
+    const r = bb.run(project({ "dist/assets/a.js": chunk(1), ...cfg(l) }));
+    assert.equal(r.code, 1, JSON.stringify(l));
+    assert.match(r.lines[0], /web\.budget\.lazyChunks needs/);
+  }
+  // Matching the entry chunk does not move it out of the main budget.
+  const eager = bb.run(project({
+    "dist/index.html": '<script type="module" src="/assets/index-a1.js"></script>',
+    "dist/assets/index-a1.js": chunk(5),
+    ...cfg({ match: ["index-*.js"], largestChunkKb: 80, totalKb: 100 }),
+  }));
+  assert.equal(eager.code, 1);
+  assert.match(eager.lines.join("\n"), /dist\/assets\/index-a1\.js: matches web\.budget\.lazyChunks but an HTML page of the build loads it at once/);
+  // Next.js: prerendered pages live under .next/server.
+  const next = bb.run(project({
+    "apps/web/.next/server/app/index.html": '<script src="/_next/static/chunks/scene-9.js" async=""></script>',
+    "apps/web/.next/static/chunks/scene-9.js": chunk(5),
+    "apps/web/.next/static/chunks/lazy-scene-7.js": chunk(5),
+    ...cfg({ match: ["*scene-*.js"], largestChunkKb: 80, totalKb: 100 }),
+  }));
+  assert.equal(next.code, 1);
+  assert.match(next.lines.join("\n"), /chunks\/scene-9\.js: matches/);
+  assert.ok(!/lazy-scene-7\.js: matches/.test(next.lines.join("\n")));
+});
+
 test("vue and nuxt profiles: rules for the Vue and Nuxt packages, and a hint when the TS plugin is missing", () => {
   const root = project({
     "package.json": { name: "mono", workspaces: ["apps/*"], devDependencies: { prettier: "3.6.2" } },

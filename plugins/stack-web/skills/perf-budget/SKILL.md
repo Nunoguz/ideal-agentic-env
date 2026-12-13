@@ -18,7 +18,8 @@ When it fails:
    - A large `"use client"` boundary pulling server-only or heavy code into the client: move the boundary down to the leaf.
    - A heavy widget (editor, chart, map) on first load: load it with `next/dynamic` / `React.lazy` when it is needed.
    - Duplicated dependency versions: deduplicate in the lockfile.
-3. **Raising the budget is a decision, not a fix.** Propose it to the user with the numbers and the reason. It is a protected file.
+3. **A heavy part that is truly on demand** (a 3D scene, an editor, a map) can get a separate budget instead of a higher one: `web.budget.lazyChunks` with `match` (file patterns for its chunks, for example `"Scene-*.js"`; Vite names a dynamic chunk after its module), `largestChunkKb` and `totalKb`. Matched files leave the main budget and are measured against this one; a matched file that an HTML page of the build loads at once fails. Bundlers that give async chunks only hashed names (Next.js) need a stable chunk name before a pattern can match it; check the build output. Proposing it is the same decision as below.
+4. **Raising the budget is a decision, not a fix.** Propose it to the user with the numbers and the reason. It is a protected file.
 
 ## 2. Core Web Vitals
 

@@ -8,6 +8,14 @@
 // build/static/js, .output/public/_nuxt). This is a coarse guard against regressions, not a substitute for
 // measuring Core Web Vitals. Raising the budget is a reviewed change to a protected file. Zero dependencies.
 //
+// `lazyChunks` is optional: a separate budget for chunks that load on demand (a 3D scene, an editor, a map):
+//
+//   "lazyChunks": { "match": ["**/Scene-*.js", "three-*.js"], "largestChunkKb": 450, "totalKb": 700 }
+//
+// Files whose path (relative to the build output; a pattern without "/" matches the file name) matches `match`
+// are measured against this budget instead of largestChunkKb and totalJsKb. All three keys are required. A
+// matched file that an HTML page of the build loads (a script or a preload) fails: it is not lazy.
+//
 //   node .github/scripts/bundle-budget.mjs [--json]
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +25,42 @@ import { gzipSync } from "node:zlib";
 const SKIP = new Set(["node_modules", ".git", "coverage", ".turbo", "cache"]);
 const OUTPUTS = [".next/static", "dist/assets", "build/static/js", ".output/public/_nuxt"];
 export const DEFAULT_BUDGET = { largestChunkKb: 200, totalJsKb: 600 };
+
+/** A small glob: `**` crosses directories, `*` and `?` do not. A pattern without "/" matches the file name. */
+export function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      i++;
+      if (glob[i + 1] === "/") {
+        i++;
+        re += "(?:.*/)?";
+      } else re += ".*";
+    } else if (c === "*") re += "[^/]*";
+    else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** The lazy-chunk budget, null when it is not configured, or { error } when it is incomplete (fail closed). */
+function loadLazy(b) {
+  if (b.lazyChunks === undefined) return null;
+  const l = b.lazyChunks;
+  const ok = (v) => typeof v === "number" && v > 0;
+  const match = Array.isArray(l?.match) ? l.match.filter((m) => typeof m === "string" && m.trim()) : [];
+  if (!match.length || !ok(l.largestChunkKb) || !ok(l.totalKb) || match.length !== l.match.length) {
+    return { error: "web.budget.lazyChunks needs `match` (a list of file patterns), `largestChunkKb` and `totalKb` (positive numbers)" };
+  }
+  return { match, res: match.map(globToRegExp), largestChunkKb: l.largestChunkKb, totalKb: l.totalKb };
+}
+
+export function isLazy(lazy, rel) {
+  if (!lazy || lazy.error) return false;
+  const base = rel.slice(rel.lastIndexOf("/") + 1);
+  return lazy.match.some((m, i) => lazy.res[i].test(m.includes("/") ? rel : base));
+}
 
 export function loadBudget(root) {
   let cfg = {};
@@ -31,6 +75,7 @@ export function loadBudget(root) {
     largestChunkKb: num(b.largestChunkKb, DEFAULT_BUDGET.largestChunkKb),
     totalJsKb: num(b.totalJsKb, DEFAULT_BUDGET.totalJsKb),
     dirs: Array.isArray(b.dirs) ? b.dirs.filter((d) => typeof d === "string") : null,
+    lazy: loadLazy(b),
   };
 }
 
@@ -64,10 +109,55 @@ function jsFiles(dir) {
 
 const kb = (bytes) => Math.round((bytes / 1024) * 10) / 10;
 
-export function measure(root, dir) {
-  const files = jsFiles(join(root, dir)).map((p) => ({ file: p.slice(root.length + 1).replace(/\\/g, "/"), gzip: gzipSync(readFileSync(p)).length }));
+function summarize(dir, files) {
   files.sort((a, b) => b.gzip - a.gzip);
   return { dir, files: files.length, totalKb: kb(files.reduce((s, f) => s + f.gzip, 0)), largest: files[0] ? { file: files[0].file, kb: kb(files[0].gzip) } : null };
+}
+
+/** Eager and lazy JS of one build output; `lazy` is null without a lazyChunks budget. */
+export function measure(root, dir, lazyBudget = null) {
+  const all = jsFiles(join(root, dir)).map((p) => {
+    const file = p.slice(root.length + 1).replace(/\\/g, "/");
+    return { file, rel: file.slice(dir.length + 1), gzip: gzipSync(readFileSync(p)).length };
+  });
+  const lazyFiles = lazyBudget ? all.filter((f) => isLazy(lazyBudget, f.rel)) : [];
+  const eager = all.filter((f) => !lazyFiles.includes(f));
+  const m = summarize(dir, eager);
+  m.lazy = lazyBudget ? { ...summarize(dir, lazyFiles), names: lazyFiles.map((f) => f.file) } : null;
+  return m;
+}
+
+// Where a build writes its HTML pages, for each known output; any other output uses its parent directory.
+const HTML_ROOTS = { ".next/static": ".next/server", "dist/assets": "dist", "build/static/js": "build", ".output/public/_nuxt": ".output/public" };
+
+function htmlFiles(dir, depth = 8) {
+  const out = [];
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) {
+      if (depth > 0 && !SKIP.has(e.name)) out.push(...htmlFiles(p, depth - 1));
+    } else if (e.name.endsWith(".html")) out.push(p);
+  }
+  return out;
+}
+
+/** Lazy-matched files that an HTML page of the build loads at once (script src or preload href). */
+export function eagerLazy(root, dir, names) {
+  if (!names.length) return [];
+  const known = Object.keys(HTML_ROOTS).find((o) => dir === o || dir.endsWith(`/${o}`));
+  const htmlRoot = known ? dir.slice(0, dir.length - known.length) + HTML_ROOTS[known] : dir.slice(0, Math.max(dir.lastIndexOf("/"), 0)) || ".";
+  const pages = htmlFiles(join(root, htmlRoot)).map((p) => readFileSync(p, "utf8"));
+  const loads = (page, base) => new RegExp(`(?:src|href)\\s*=\\s*["'](?:[^"']*/)?${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']`).test(page);
+  return names.filter((n) => {
+    const base = n.slice(n.lastIndexOf("/") + 1);
+    return pages.some((page) => loads(page, base));
+  });
 }
 
 export function run(root) {
@@ -75,6 +165,7 @@ export function run(root) {
   const dirs = budget.dirs ?? findOutputs(root);
   const lines = [];
   if (!dirs.length) return { code: 1, lines: ["bundle-budget: no build output found. Run the production build first, or set web.budget.dirs."] };
+  if (budget.lazy?.error) return { code: 1, lines: [`error   ${budget.lazy.error} in .claude/ideal-agentic-env.json`] };
   let failed = false;
   for (const dir of dirs) {
     if (!existsSync(join(root, dir)) || !statSync(join(root, dir)).isDirectory()) {
@@ -82,11 +173,20 @@ export function run(root) {
       failed = true;
       continue;
     }
-    const m = measure(root, dir);
+    const m = measure(root, dir, budget.lazy);
     const overTotal = m.totalKb > budget.totalJsKb;
     const overChunk = m.largest && m.largest.kb > budget.largestChunkKb;
     failed ||= overTotal || overChunk;
     lines.push(`${overTotal || overChunk ? "error  " : "ok     "} ${dir}: ${m.files} JS file(s), ${m.totalKb} KB gzip total (budget ${budget.totalJsKb}), largest ${m.largest ? `${m.largest.kb} KB ${m.largest.file}` : "-"} (budget ${budget.largestChunkKb})`);
+    if (!m.lazy) continue;
+    const l = m.lazy;
+    const overLazy = l.totalKb > budget.lazy.totalKb || (l.largest && l.largest.kb > budget.lazy.largestChunkKb);
+    failed ||= Boolean(overLazy);
+    lines.push(`${overLazy ? "error  " : "ok     "} ${dir} (lazy): ${l.files} JS file(s), ${l.totalKb} KB gzip total (budget ${budget.lazy.totalKb}), largest ${l.largest ? `${l.largest.kb} KB ${l.largest.file}` : "-"} (budget ${budget.lazy.largestChunkKb})`);
+    for (const f of eagerLazy(root, dir, l.names)) {
+      failed = true;
+      lines.push(`error   ${f}: matches web.budget.lazyChunks but an HTML page of the build loads it at once; it is not lazy`);
+    }
   }
   if (failed) lines.push("Over budget: find what grew (a new dependency, an eager import) before raising web.budget in .claude/ideal-agentic-env.json.");
   return { code: failed ? 1 : 0, lines };

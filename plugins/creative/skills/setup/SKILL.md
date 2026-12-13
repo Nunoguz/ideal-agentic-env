@@ -2,7 +2,7 @@
 name: setup
 description: Wire the creative plugin into the current project - path-scoped creative experience and motion rules for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js. Add-only. Use only when the user runs /creative:setup or explicitly asks to set up the creative plugin.
 disable-model-invocation: true
-argument-hint: "[--refresh] [--profiles creative,motion]"
+argument-hint: "[--refresh] [--profiles creative,motion,webgl]"
 ---
 
 # Set up the creative plugin
@@ -18,11 +18,11 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Sh
 
 Ask them to confirm.
 
-- **No profile detected:** the project does not use a creative library yet. Do not add one to make setup pass. If the user plans an expressive surface, they can run setup with `--profiles creative` (and `motion`) to get the rules now, or start with `/creative:art-direction` and `/creative:kickoff`, which propose the libraries the experience really needs.
+- **No profile detected:** the project does not use a creative library yet. Do not add one to make setup pass. If the user plans an expressive surface, they can run setup with `--profiles creative` (and `motion`) (and `webgl`) to get the rules now, or start with `/creative:art-direction` and `/creative:kickoff`, which propose the libraries the experience really needs.
 
 ## 2. Apply
 
-Run the same command without `--dry-run`. It installs `.claude/rules/creative/creative.md`, loaded only for UI, style and shader files of the detected packages, and `.claude/rules/creative/motion.md` for the code of packages that use GSAP, Motion, Lenis or Rive.
+Run the same command without `--dry-run`. It installs `.claude/rules/creative/creative.md`, loaded only for UI, style and shader files of the detected packages, `.claude/rules/creative/motion.md` for the code of packages that use GSAP, Motion, Lenis or Rive, and `.claude/rules/creative/webgl.md` for the code and shaders of packages that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js.
 
 ## 3. Next
 
