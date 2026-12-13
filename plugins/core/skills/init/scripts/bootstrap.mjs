@@ -28,7 +28,10 @@ const CORE_ROOT = resolve(HERE, "..", "..", "..");
 export const MANDATORY = ["core", "governance", "work-github"];
 // The order setups run in: governance first (it creates dependabot.yml that stack setups extend).
 // growth comes after the stacks: its seo verify step runs after their build step.
-export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "growth", "devops-selfhosted"];
+// creative builds on design (its plugin.json dependency), so design's setup runs first.
+export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "creative", "growth", "devops-selfhosted"];
+// Optional plugins that need another optional plugin: picking one brings the other, and the other cannot be removed alone.
+const NEEDS = { creative: ["design"] };
 const SETUP_ORDER = ["governance", "work-github", ...OPTIONAL];
 const SETTINGS = ".claude/settings.json";
 const CONFIG = ".claude/ideal-agentic-env.json";
@@ -68,6 +71,12 @@ export function desiredPlugins(root, { detect: useDetect = false, add = [], remo
   const detected = useDetect ? detect(root).stacks : [];
   const set = new Set([...MANDATORY, ...enabledPlugins(root), ...detected, ...add]);
   for (const p of remove) set.delete(p);
+  for (const [p, needs] of Object.entries(NEEDS)) {
+    if (!set.has(p)) continue;
+    const missing = needs.filter((n) => remove.includes(n));
+    if (missing.length) throw new Error(`${missing.join(", ")} cannot be removed while ${p} stays: ${p} builds on it; remove ${p} too`);
+    for (const n of needs) set.add(n);
+  }
   return { plugins: ["core", ...SETUP_ORDER.filter((p) => set.has(p))], detected };
 }
 

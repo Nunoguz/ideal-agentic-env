@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.8.0
+
+- `/core:init`, `/core:plugins` and `/core:update` know the experimental `creative` plugin. It is never detected; it is offered unticked in the "Frontend and mobile" question. Picking it also brings `design`, whose setup runs first, and `design` cannot be removed while `creative` stays. Before, `bootstrap.mjs` rejected the name, so `creative` had to be installed and set up by hand.
+- To keep four options per question, `growth` moved to the third question, now "Data, operations and growth".
+
 ## 1.7.1
 
 - `/core:plugins` knows every plugin Anthropic publishes in `claude-plugins-official`. It now offers `lua-lsp` to projects with Lua sources, and `code-modernization` when the user wants to move legacy code to another language or architecture, or the project is on a platform no stack plugin here upgrades. Seven more are listed as not offered, with the reason: `claude-code-setup`, `mcp-tunnels`, `project-artifact`, `champion-kit`, `math-olympiad`, `math-proof` and `cwc-makers`.

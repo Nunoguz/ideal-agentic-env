@@ -34,6 +34,11 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   assert.deepEqual(desiredPlugins(root, { add: ["devops-selfhosted"], remove: ["design"] }).plugins, ["core", "governance", "work-github", "devops-selfhosted"]);
   // growth is never detected, only picked, and its setup runs after the stacks' (its seo step follows their build).
   assert.deepEqual(desiredPlugins(root, { detect: true, add: ["growth", "stack-web"] }).plugins, ["core", "governance", "work-github", "stack-web", "stack-node", "data-sql", "design", "growth"]);
+  // creative is never detected; picking it brings design (its dependency), whose setup runs first.
+  const web = project({ "package.json": { name: "site", dependencies: { gsap: "^3.13.0" } } });
+  assert.deepEqual(desiredPlugins(web, { add: ["creative"] }).plugins, ["core", "governance", "work-github", "design", "creative"]);
+  assert.throws(() => desiredPlugins(web, { add: ["creative"], remove: ["design"] }), /design cannot be removed while creative stays/);
+  assert.deepEqual(desiredPlugins(web, { remove: ["creative", "design"] }).plugins, ["core", "governance", "work-github"]);
   assert.throws(() => desiredPlugins(root, { remove: ["governance"] }), /cannot be removed/);
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });

@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.1.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.2.0. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -26,23 +26,29 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 - **`experience-build`** (automatic): builds the experience in stages with layout, presentation, interaction, animation,
   3D and tokens kept apart, then verifies with `design:ui-verify`, a reduced-motion and keyboard pass, and the quality
   bar.
+- **`motion`** (automatic): picks the lightest tool for each animation job (CSS, the Web Animations API, Motion,
+  GSAP with ScrollTrigger, Lenis, Rive), takes timing, easing and distances from the motion tokens, builds a
+  reduced-motion version with the same end state, and cleans up on unmount in React, Vue, Next and Nuxt.
 - **Rule (path-scoped):** `creative.md`, for UI, style and shader files in packages that use a creative library.
   - Every effect has a job; content is readable before any script runs.
   - Nothing essential only in motion or on hover; touch and keyboard alternatives.
   - No scroll hijacking; reduced motion keeps the same content and end state.
   - One animation system per property; libraries are proposed, not added.
   - Tokens in scenes too; transform and opacity; lazy loading; cleanup on unmount.
+- **Rule (path-scoped):** `motion.md`, for code in packages that use GSAP, Motion, Lenis or Rive: cleanup, client-only
+  code, ScrollTrigger refresh and Lenis, one library per property, values from tokens, reduced motion, no delayed input.
 
 ## Skills
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js. |
+| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, and the motion rule for those that use GSAP, Motion, Lenis or Rive. |
 | `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
 | `kickoff` | `/creative:kickoff` | Writes the experience plan. |
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
+| `motion` | Automatically | Designs and builds animation: tool choice, tokens, reduced motion, cleanup. |
 
-Coming in later releases: `motion` (GSAP, ScrollTrigger, Motion, Lenis, Rive), `webgl` (Three.js, React Three Fiber,
+Coming in later releases: `webgl` (Three.js, React Three Fiber,
 TresJS, GLSL, Spline, Theatre.js), `experience-verify` with the `creative-critic` agent, and `assets` (provenance and
 optimization).
 
@@ -54,9 +60,9 @@ Run `/core:init` and `/design:setup` first.
 claude plugin install creative@ideal-agentic-env --scope project
 ```
 
-Installing it also installs `core` and `design`. Then run `/creative:setup`, `/creative:art-direction` and
-`/creative:kickoff`. `/core:plugins` and `/core:update` do not list `creative` yet; run its setup by hand after an
-update (`/creative:setup` with `--refresh`).
+Or run `/core:plugins` and tick `creative`: it installs the plugin and runs its setup (core 1.8.0 or newer).
+Installing it also installs `core` and `design`. Then run `/creative:setup` (when installed by hand),
+`/creative:art-direction` and `/creative:kickoff`. `/core:update` updates it and refreshes its rules.
 
 ## What it cannot do
 

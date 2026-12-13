@@ -28,8 +28,8 @@ Otherwise ask with one AskUserQuestion call, multiSelect, three questions. Put t
 | Question (header) | Options |
 | --- | --- |
 | Backend (`Backend`) | `stack-node` Node, Fastify, NestJS · `stack-dotnet` .NET, ASP.NET Core · `stack-java-spring` Java, Spring Boot |
-| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `stack-mobile` React Native, Expo (experimental) · `growth` search, AI search and keyword checks for websites (experimental; never detected, offer it unticked) |
-| Data and operations (`Data/ops`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy |
+| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (experimental; never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo (experimental) |
+| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (experimental; never detected, offer it unticked) |
 
 `core`, `governance` and `work-github` are always installed; do not offer them. The picked plugins are the project's optional set: everything picked is `--add`, everything detected or enabled but not picked is `--remove`.
 
