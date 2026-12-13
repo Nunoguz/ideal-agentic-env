@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.3.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.4.0. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -33,6 +33,14 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
   framework (Three.js, React Three Fiber and Drei, TresJS or a plain Three.js composable in Vue, GLSL, Spline,
   optionally Theatre.js, WebGPU with its WebGL 2 fallback), with desktop and mobile tiers, a designed fallback, a
   draw-call budget, colours from tokens and a lazy chunk.
+- **`experience-verify`** (automatic): runs `design:ui-verify`, then a Playwright spec that also runs in CI: a frame
+  strip and a video, reduced motion that keeps every piece of content, console and WebGL warnings, the WebGL context
+  count, a blank canvas, keyboard and wheel scrolling, CLS, frame rate with mobile emulation and 4x CPU throttling, and
+  long tasks, against the `creative.budget` settings. It tries hover, drag and gestures in the built-in browser when
+  it can, and says so when it cannot.
+- **`creative-critic`** (agent, read-only): scores the frames against the Creative direction and the quality bar on ten
+  dimensions with evidence, flags clichés, ranks findings, and names what still images cannot show. Verify, critique
+  and fix run for three rounds at most.
 - **Rule (path-scoped):** `creative.md`, for UI, style and shader files in packages that use a creative library.
   - Every effect has a job; content is readable before any script runs.
   - Nothing essential only in motion or on hover; touch and keyboard alternatives.
@@ -55,9 +63,10 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
 | `motion` | Automatically | Designs and builds animation: tool choice, tokens, reduced motion, cleanup. |
 | `webgl` | Automatically | Designs and builds 3D and WebGL scenes: the gate, tool choice, tiers, fallback, budgets. |
+| `experience-verify` | Automatically | Verifies an experience with the Playwright spec, live exploration and the critic. |
+| `creative-critic` | Agent, by `experience-verify` | Scores the evidence against the Creative direction and the quality bar. |
 
-Coming in later releases: `experience-verify` with the `creative-critic` agent, and `assets` (provenance and
-optimization).
+Coming in later releases: `assets` (provenance and optimization).
 
 ## Installation
 
@@ -76,5 +85,5 @@ Installing it also installs `core` and `design`. Then run `/creative:setup` (whe
 - A 3D scene in a lazy chunk often exceeds stack-web's default chunk budget. A separate `web.budget.lazyChunks` budget
   (stack-web 1.1.0 or newer) is proposed to you, never set silently.
 - It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face.
-- A screenshot cannot judge motion quality or frame rate. Until the `experience-verify` release, motion is checked by
-  hand in the browser, and the skill says what it could not verify.
+- A screenshot cannot judge motion quality. `experience-verify` measures frame rate in Chromium (software WebGL in CI,
+  so a floor, not a real phone) and judges motion from frames; it does not test real devices, real GPUs or sound.

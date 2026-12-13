@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Wire the creative plugin into the current project - path-scoped creative experience and motion rules for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js. Add-only. Use only when the user runs /creative:setup or explicitly asks to set up the creative plugin.
+description: Wire the creative plugin into the current project - path-scoped creative, motion and webgl rules for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the experience-verify budgets and its CI evidence step. Add-only. Use only when the user runs /creative:setup or explicitly asks to set up the creative plugin.
 disable-model-invocation: true
 argument-hint: "[--refresh] [--profiles creative,motion,webgl]"
 ---
@@ -22,13 +22,18 @@ Ask them to confirm.
 
 ## 2. Apply
 
-Run the same command without `--dry-run`. It installs `.claude/rules/creative/creative.md`, loaded only for UI, style and shader files of the detected packages, `.claude/rules/creative/motion.md` for the code of packages that use GSAP, Motion, Lenis or Rive, and `.claude/rules/creative/webgl.md` for the code and shaders of packages that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js.
+Run the same command without `--dry-run`. It installs:
+- **Rules:** `.claude/rules/creative/creative.md`, loaded only for UI, style and shader files of the detected packages, `.claude/rules/creative/motion.md` for the code of packages that use GSAP, Motion, Lenis or Rive, and `.claude/rules/creative/webgl.md` for the code and shaders of packages that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js.
+- **Settings:** `creative.budget` in `.claude/ideal-agentic-env.json`, the budgets the `experience-verify` spec checks: `webglContexts` 1, `fps` 50 on desktop and 30 on a throttled phone, `longTasksMs` 300 and 1200. This is a protected file, so ask first. An existing `creative.budget` is never changed.
+- **CI evidence:** with `@playwright/test` in the project, a step after `verify --full` that uploads `artifacts/experience/` (frame strips, videos, measurements) as the `experience-verify` artifact.
+
+- **A CI block was not added** (`ci.yml` has no `ideal-agentic-env` region, or the verify job declares `services:` outside the markers): show the user the fragment from this plugin's `ci/` folder and where it belongs. `.github/` is protected, so ask before editing it.
 
 ## 3. Next
 
 - If `DESIGN.md` has no "Creative direction" section, suggest `/creative:art-direction`. If `DESIGN.md` does not exist at all, suggest `/design:design-direction` first.
-- Then `/creative:kickoff` for the experience plan, and build with the `experience-build` skill.
+- Then `/creative:kickoff` for the experience plan, build with the `experience-build` skill, and verify with `experience-verify` (it copies its Playwright spec into the app's e2e folder).
 
 ## Updating after a plugin upgrade
 
-Run the dry run with `--refresh`. It rewrites this plugin's rule files where nobody edited them (ADR-0008).
+Run the dry run with `--refresh`. It rewrites this plugin's rule files and its block in `.github/workflows/ci.yml` where nobody edited them (ADR-0008).

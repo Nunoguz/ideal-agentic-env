@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0) and C3 (0.3.0) are done; C4–C7 are open (§9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0) and C4 (0.4.0) are done; C5–C7 are open (§9).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -288,12 +288,32 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   HTML page of the build loads at once fails, and an incomplete setting fails. Bundlers that give async chunks only
   hashed names (Next.js) need a stable chunk name before a pattern can match.
 
+- **Experience verification (C4, 2026-12-13).** Proven with `@playwright/test` 1.65.1 and Chromium on a local demo (a
+  raw WebGL shader and scroll reveals, nothing from the network). Each broken variant failed exactly its check and
+  nothing else: text left at opacity 0 under reduced motion, a second live WebGL context, a canvas cleared to one
+  colour, `wheel` and `keydown` listeners calling `preventDefault`, a 45 ms busy loop per frame (20 fps, over 5 s
+  of long tasks) and a console error with a late banner (CLS 0.23). The clean page passed every check (60 fps,
+  CLS 0, luminance deviation about 28). What the spec has to work around:
+  - Software WebGL prints "GPU stall due to ReadPixels" whenever the spec takes a screenshot, so that warning is
+    ignored. Playwright already starts Chromium with `--enable-unsafe-swiftshader`, so CI gets WebGL without a flag.
+  - Keyboard scrolling is animated: a check that reads `scrollY` as soon as it moves lets the next key land mid-way
+    (Home seemed broken). The spec waits until the position holds still.
+  - A throwaway feature-detection canvas (`WebGL.isWebGL2Available`) creates a context; only canvases attached to
+    the document count against `webglContexts`.
+  - Reduced motion is judged per text node while it is in view, in half-viewport steps, because scrubbed reveals are
+    legitimately hidden off screen; split-text output is compared as text, not as nodes.
+  - Invisible elements never count as layout shift, so a banner that pushes text still at opacity 0 scores CLS 0.
+- **Eval subsets (C4).** `claude plugin eval --case <glob>` (2.1.334) takes one glob: `*` works, braces and
+  character classes do not, and a repeated `--case` keeps only the last. Checked for free with a model name that does
+  not exist. `scripts/evals.mjs --cases a,b` therefore runs one `claude plugin eval` per case; the `evals` workflow
+  has a matching `cases` input.
+
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
 - [x] C2: motion system, creative 0.2.0 (and core 1.8.0, which lists `creative`).
 - [x] C3: 3D and WebGL, creative 0.3.0 (and stack-web 1.1.0, which adds `web.budget.lazyChunks`).
-- [ ] C4: experience verification, creative 0.4.0.
+- [x] C4: experience verification, creative 0.4.0 (and `scripts/evals.mjs --cases`).
 - [ ] C5: assets and the law layer, creative 0.5.0.
 - [ ] C6: React Native creative layer, creative 0.6.0.
 - [ ] C7: real-world trial and the 1.0 decision.

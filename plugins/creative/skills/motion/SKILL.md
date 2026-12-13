@@ -54,4 +54,6 @@ Every animation has a reduced-motion version that reaches the **same content and
 4. Run `verify --fast` (token-lint included) and the build.
 5. In the browser (the built-in browser when `mcp__Claude_Browser__*` is available): scroll through each moment, resize, navigate away and back (no duplicate triggers or leaks), and repeat under emulated `prefers-reduced-motion: reduce`. Check the console.
 
+6. For a whole experience (not one small animation), finish with the `experience-verify` skill: frames, reduced motion, keyboard scrolling and frame rate as repeatable evidence.
+
 Report what moves, why, with which tool, what reduced motion shows, and what you could not verify. A screenshot cannot judge timing or frame rate; say so rather than claim it.

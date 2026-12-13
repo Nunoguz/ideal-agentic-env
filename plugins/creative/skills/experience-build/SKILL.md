@@ -41,9 +41,7 @@ Visual foundation → layout → typography → assets → interaction → anima
 
 Do not stop when it compiles or when it technically works.
 1. Run `verify --fast` (token-lint included) and the build.
-2. Run the `design:ui-verify` skill: 375 and 1280 px, light and dark, axe.
-3. Check what `ui-verify` does not: the page under `prefers-reduced-motion: reduce` (same content, nothing left hidden), keyboard scrolling and focus through every moment, touch emulation for pointer effects, console errors and WebGL warnings.
-4. When the built-in browser (`mcp__Claude_Browser__*`) is available, open the route, scroll through it, try the interactions, and capture the key moments. When it is not, say so.
-5. Judge the result against the `art-direction` skill's `references/quality-bar.md`, fix the weakest areas, and inspect again. Ask the `design-critic` agent to review the screenshots against `DESIGN.md`.
+2. Run the `experience-verify` skill. It runs `design:ui-verify` (375 and 1280 px, light and dark, axe), then the experience spec (frame strip and video, reduced motion with the same content, console and WebGL warnings, WebGL contexts, blank canvas, keyboard scrolling, CLS, frame rate and long tasks), explores interactions in the browser when one is available, and loops with the `creative-critic` agent.
+3. Fix what it finds in targeted changes, not a restyle, and let it verify again.
 
 Report what was inspected, what was improved, what was verified and what remains. Never claim visual verification that did not happen; a screenshot cannot judge motion or frame rate.

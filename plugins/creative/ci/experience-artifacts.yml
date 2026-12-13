@@ -1,0 +1,10 @@
+# experience-verify evidence (frame strips, videos, measurement JSON), kept for review (creative).
+- name: Upload experience-verify frames, videos and measurements
+  if: always()
+  uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  with:
+    name: experience-verify
+    path: |
+      {{DIR}}/artifacts/experience/
+    if-no-files-found: ignore
+    retention-days: 14

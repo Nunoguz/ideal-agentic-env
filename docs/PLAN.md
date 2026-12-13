@@ -215,8 +215,9 @@ rest: checks in verify, sources for every claim, drafts instead of automatic pos
 
 Art-directed digital experiences on the web (landing, campaign, portfolio, storytelling and immersive pages), with
 React and Vue first-class. It depends on `design` and extends it: a "Creative direction" section in DESIGN.md, motion
-tokens, path-scoped `creative.md` and `motion.md` rules, `art-direction`, `kickoff`, `experience-build` and `motion`.
-Product UI stays with `design:ui-build`. WebGL, experience verification, assets and React Native follow in later phases
+tokens, path-scoped `creative.md`, `motion.md` and `webgl.md` rules, `art-direction`, `kickoff`, `experience-build`,
+`motion`, `webgl`, `experience-verify` and the read-only `creative-critic` agent. Product UI stays with
+`design:ui-build`. Assets and React Native follow in later phases
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
@@ -517,6 +518,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   lifecycle, React Three Fiber and Drei, TresJS and plain Three.js in Vue, GLSL, performance tiers, Spline, Theatre.js
   (optional) and WebGPU. stack-web 1.1.0 adds a separate `web.budget.lazyChunks` budget, because a lazy Three.js chunk
   alone is close to the default chunk budget.
+- **C4, creative 0.4.0:** skill `experience-verify` with a Playwright spec that also runs in CI (frames and video,
+  reduced motion, WebGL contexts, blank canvas, scroll hijacking, CLS, throttled frame rate, long tasks), the
+  `creative-critic` agent, `creative.budget` settings and an `experience-verify` CI artifact. `scripts/evals.mjs
+  --cases` runs only the eval cases a change needs.
 
 ---
 
