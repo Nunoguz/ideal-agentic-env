@@ -172,12 +172,59 @@ test("generated pre-push hook blocks protected branches and lets feature branche
   if (process.platform !== "win32") assert.ok(statSync(hook).mode & 0o111, "hook is executable");
   const sha = "a".repeat(40);
   const push = (remoteRef) =>
-    spawnSync(process.execPath, [hook, "origin", "https://example.invalid/r.git"], { input: `refs/heads/x ${sha} ${remoteRef} ${"0".repeat(40)}\n`, encoding: "utf8" });
+    spawnSync(process.execPath, [hook, "origin", "https://example.invalid/r.git"], { cwd: root, input: `refs/heads/x ${sha} ${remoteRef} ${"0".repeat(40)}\n`, encoding: "utf8" });
   const main = push("refs/heads/main");
   assert.equal(main.status, 1);
   assert.match(main.stderr, /protected branch main/);
   assert.equal(push("refs/heads/release/1.2").status, 1);
   assert.equal(push("refs/heads/feat/12-login").status, 0);
   assert.equal(push("refs/tags/v1.0.0").status, 0);
-  assert.equal(spawnSync(process.execPath, [hook], { input: "", encoding: "utf8" }).status, 0, "nothing to push");
+  assert.equal(spawnSync(process.execPath, [hook], { cwd: root, input: "", encoding: "utf8" }).status, 0, "nothing to push");
+});
+
+test("generated pre-push hook lets the first push create main on an empty remote and blocks it once main exists", () => {
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const root = project({});
+  apply(buildPlan(root, { stacks: ["stack-node"] }));
+  const hook = join(root, ".githooks", "pre-push");
+  const remote = mkdtempSync(join(tmpdir(), "iae-remote-"));
+  git(remote, "init", "--bare", "-q");
+  git(root, "init", "-q");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "init");
+  const sha = git(root, "rev-parse", "HEAD");
+  const zero = "0".repeat(40);
+  const run = (remoteName, remoteSha, localSha = sha) =>
+    spawnSync(process.execPath, [hook, remoteName, remote], { cwd: root, input: `refs/heads/main ${localSha} refs/heads/main ${remoteSha}\n`, encoding: "utf8" });
+
+  const first = run(remote, zero);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stderr, /remote has no branches yet/);
+  assert.equal(run(join(remote, "missing"), zero).status, 1, "fails closed when the remote cannot be listed");
+  assert.equal(run("", zero).status, 1, "fails closed without a remote name");
+  assert.equal(run(remote, zero, zero).status, 1, "a deletion is never a first push");
+
+  git(root, "push", "-q", "--no-verify", remote, "HEAD:refs/heads/feat/x");
+  assert.equal(run(remote, zero).status, 1, "a remote that has any branch is not empty");
+
+  git(root, "push", "-q", "--no-verify", remote, "HEAD:refs/heads/main");
+  const again = run(remote, sha);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /protected branch main is blocked/);
+
+  // End to end: a real `git push` runs the hook through core.hooksPath.
+  const fresh = mkdtempSync(join(tmpdir(), "iae-remote-"));
+  git(fresh, "init", "--bare", "-q");
+  git(root, "config", "core.hooksPath", ".githooks");
+  git(root, "push", "-q", fresh, "HEAD:refs/heads/main");
+  assert.equal(git(fresh, "rev-parse", "main"), sha);
+  git(root, "commit", "-q", "--allow-empty", "-m", "next");
+  const blocked = spawnSync("git", ["push", fresh, "HEAD:refs/heads/main"], { cwd: root, encoding: "utf8" });
+  assert.notEqual(blocked.status, 0, "pushing main again is blocked");
+  assert.match(blocked.stderr, /protected branch main is blocked/);
+  assert.equal(git(fresh, "rev-parse", "main"), sha);
 });
