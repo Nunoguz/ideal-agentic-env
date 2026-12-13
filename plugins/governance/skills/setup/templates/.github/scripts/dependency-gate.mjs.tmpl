@@ -97,7 +97,7 @@ export function firstPartyNames(root) {
 
 const isLocal = (pkg) => /[?&]source=LOCAL\b/.test(pkg?.purl ?? "") || pkg?.ecosystem === "Maven";
 
-const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*")}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the protected project config, metacharacters escaped
+const globRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?/g, "\uE000").replace(/\*/g, "[^/]*").replace(/\uE000/g, ".*")}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the protected project config, metacharacters escaped
 
 /** Directories (relative, "" for the root) of the outermost pom.xml files, outside excluded globs. */
 export function mavenRoots(root, exclude = []) {

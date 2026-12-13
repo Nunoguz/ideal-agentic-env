@@ -10,6 +10,12 @@
 // EXPERIENCE_VERIFY_SCENES=/,/story lists the routes that must render a WebGL canvas: a route that shows only its
 // fallback (for example because a GPU probe chose it in headless Chromium) fails instead of passing with nothing checked.
 // EXPERIENCE_VERIFY_PERF_RUNS (default 3): the performance check runs this many times and judges the median.
+// EXPERIENCE_VERIFY_PERF=auto|enforce|report (default auto): on a software WebGL renderer (SwiftShader, llvmpipe: a CI
+// runner without a GPU) a route that uses WebGL has its frame-rate and long-task budgets reported, not enforced, because
+// the CPU draws the scene there. `enforce` always fails over budget; `report` never does.
+// Headless Chromium draws WebGL in software by default, even on a machine with a GPU. This spec asks for the platform's
+// GPU backend (Metal on macOS, Direct3D 11 on Windows); Chromium falls back to software where there is none.
+// EXPERIENCE_VERIFY_GPU=0 keeps Chromium's default. On Linux the default stays; pass a GPU flag in playwright.config.
 //
 // Opting text out of the reduced-motion comparison (the page still has to show it, unless it is motion-only):
 //   data-ev-live         text that changes with scroll or time (a scrubbed clock, a counter, a live readout)
@@ -25,6 +31,9 @@ const SKIP = new Set((process.env.EXPERIENCE_VERIFY_SKIP ?? "").split(",").map((
 const SETTLE_MS = Number(process.env.EXPERIENCE_VERIFY_SETTLE_MS ?? 800);
 const SCENES = new Set((process.env.EXPERIENCE_VERIFY_SCENES ?? "").split(",").map((r) => r.trim()).filter(Boolean));
 const PERF_RUNS = Math.max(1, Number(process.env.EXPERIENCE_VERIFY_PERF_RUNS ?? 3));
+const PERF_MODE = (process.env.EXPERIENCE_VERIFY_PERF ?? "auto").trim().toLowerCase();
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render driver/i;
+const GPU_ANGLE = process.env.EXPERIENCE_VERIFY_GPU === "0" ? undefined : ({ darwin: "metal", win32: "d3d11" } as Record<string, string>)[process.platform];
 const STEPS = [0, 25, 50, 75, 100];
 const CLS_LIMIT = 0.1;
 // Console warnings that point at a WebGL or GPU problem. Plain warnings from the app are reported, not failed.
@@ -109,7 +118,9 @@ async function open(browser: Browser, name: ViewportName, extra: BrowserContextO
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
     else if (m.type() !== "warning" || !WEBGL_WARNING.test(m.text()) || HARNESS_WARNING.test(m.text())) return;
-    else if (UPSTREAM_DEPRECATION.test(m.text())) deprecations.includes(m.text()) || deprecations.push(m.text());
+    else if (UPSTREAM_DEPRECATION.test(m.text())) {
+      if (!deprecations.includes(m.text())) deprecations.push(m.text());
+    }
     else warnings.push(m.text());
   });
   return { context, page, errors, warnings, deprecations };
@@ -278,6 +289,8 @@ async function waitFor<T>(read: () => Promise<T>, ok: (v: T) => boolean, timeout
   }
 }
 
+if (GPU_ANGLE) test.use({ launchOptions: { args: [`--use-angle=${GPU_ANGLE}`] } });
+
 test.describe("experience-verify", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Chromium only (DevTools protocol, WebGL instrumentation)");
   test.describe.configure({ timeout: 120_000 });
@@ -420,10 +433,11 @@ test.describe("experience-verify", () => {
               }),
           );
           const longTasks = await page.evaluate(() => (window as any).__ev.longTasks as number[]);
+          const webgl = await page.evaluate(() => (window as any).__ev.canvases.length + (window as any).__ev.offscreen > 0);
           await context.close();
           const sorted = [...frames].sort((a, b) => a - b);
           const medianFrame = sorted[Math.floor(sorted.length / 2)] ?? Infinity;
-          return { frames: frames.length, medianFrameMs: Math.round(medianFrame * 100) / 100, fps: Math.round((1000 / medianFrame) * 10) / 10, longTasks: longTasks.length, longTaskMs: Math.round(longTasks.reduce((a, b) => a + b, 0)) };
+          return { frames: frames.length, medianFrameMs: Math.round(medianFrame * 100) / 100, fps: Math.round((1000 / medianFrame) * 10) / 10, longTasks: longTasks.length, longTaskMs: Math.round(longTasks.reduce((a, b) => a + b, 0)), webgl };
         };
         const load = { loadAverage1m: Math.round(loadavg()[0] * 100) / 100, cpus: cpus().length };
         const runs: Awaited<ReturnType<typeof measure>>[] = [];
@@ -432,7 +446,28 @@ test.describe("experience-verify", () => {
         const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
         const fps = median(runs.map((r) => r.fps));
         const longTaskMs = median(runs.map((r) => r.longTaskMs));
-        report(route, `performance-${name}`, { cpuThrottle: throttle, runs, fps, longTaskMs, machine: load, note: "fps and longTaskMs are the medians of the runs; a local result on a busy machine (load average near or above the CPU count) is not evidence" });
+        // Which WebGL renderer this browser has, read in a page of its own (a probe canvas there touches no app count).
+        const probe = await browser.newPage();
+        const renderer = await probe.evaluate(() => {
+          const gl = document.createElement("canvas").getContext("webgl");
+          if (!gl) return "none";
+          const info = gl.getExtension("WEBGL_debug_renderer_info");
+          return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        });
+        await probe.close();
+        const usesWebGL = runs.some((r) => r.webgl);
+        const software = renderer === "none" || SOFTWARE_RENDERER.test(renderer);
+        const enforced = PERF_MODE === "enforce" || (PERF_MODE !== "report" && !(usesWebGL && software));
+        report(route, `performance-${name}`, { cpuThrottle: throttle, runs, fps, longTaskMs, machine: load, renderer, enforced, note: "fps and longTaskMs are the medians of the runs; a local result on a busy machine (load average near or above the CPU count) is not evidence. enforced is false where WebGL is drawn in software (no GPU): the numbers are recorded, not judged" });
+
+        if (!enforced) {
+          const over = [fps < BUDGET.fps[name] ? `fps ${fps} < ${BUDGET.fps[name]}` : "", longTaskMs > BUDGET.longTasksMs[name] ? `long tasks ${longTaskMs} ms > ${BUDGET.longTasksMs[name]} ms` : ""].filter(Boolean).join(", ");
+          const why = PERF_MODE === "report" ? "EXPERIENCE_VERIFY_PERF=report" : `software WebGL renderer (${renderer})`;
+          const message = `performance ${route} ${name}: budgets reported, not enforced (${why}); ${over || "within budget"}. Enforce them on a machine with a GPU.`;
+          test.info().annotations.push({ type: "warning", description: message });
+          console.log(process.env.GITHUB_ACTIONS ? `::warning title=experience-verify::${message}` : `warning: ${message}`);
+          return;
+        }
 
         expect.soft(fps, `median frame rate while scrolling, median of ${PERF_RUNS} run(s), ${name}${throttle > 1 ? ` with ${throttle}x CPU throttle` : ""} (creative.budget.fps.${name})`).toBeGreaterThanOrEqual(BUDGET.fps[name]);
         expect.soft(longTaskMs, `total long-task time from load through scroll, median of ${PERF_RUNS} run(s), ${name} (creative.budget.longTasksMs.${name})`).toBeLessThanOrEqual(BUDGET.longTasksMs[name]);

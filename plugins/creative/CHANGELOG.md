@@ -1,5 +1,19 @@
 # Changelog — creative
 
+## 0.7.2
+
+- **`experience-verify`: performance budgets are reported, not enforced, where WebGL is drawn in software.** GitHub's
+  hosted runners have no GPU, so Chromium draws WebGL with SwiftShader on the CPU: the React demo's first CI run measured
+  1779 ms of long tasks on desktop (300 ms locally) and failed every time. The spec now reads the WebGL renderer; on a
+  software renderer, a route that uses WebGL keeps its frame-rate and long-task numbers in the JSON (with `renderer`
+  and `enforced: false`) and shows a warning instead of failing. On a GPU the budgets are enforced as before.
+  `EXPERIENCE_VERIFY_PERF=enforce` or `report` overrides the choice.
+- **Local runs measure on the GPU.** Headless Chromium also draws WebGL with SwiftShader on a Mac with a GPU, so the
+  0.7.x numbers were software numbers everywhere. The spec now asks for Metal on macOS and Direct3D 11 on Windows
+  (`EXPERIENCE_VERIFY_GPU=0` keeps Chromium's default); on Linux, pass a GPU flag in `playwright.config`.
+- The spec no longer trips the `no-unused-expressions` lint rule. Copy the updated
+  `references/experience-verify.spec.ts` into your e2e folder.
+
 ## 0.7.1
 
 - **`experience-verify`: the blank-canvas check uses the same "in view" rule as the text checks.** It sampled any
