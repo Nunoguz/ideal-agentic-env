@@ -1,5 +1,13 @@
 # Changelog — design
 
+## 1.0.5
+
+- The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in
+  `.claude/ideal-agentic-env.json` are now merged add-only at every depth, so setup and `--refresh` add a missing
+  nested setting. An existing value is never changed, but a nested key that was deliberately deleted comes back on the
+  next setup or refresh; set it to a value instead of deleting it. This plugin's own settings have no nested defaults,
+  so its setup output does not change today.
+
 ## 1.0.4
 
 - `design-direction`'s list of generic-AI clichés names the newer editorial default too: a cream page, an italic accent word in the headline, numbered "01 / 02 / 03" section labels, monospace captions and pill buttons, all at once. New `DESIGN.md` files start their "Avoid" list from it. Found by `/doctor prompt-audit`.

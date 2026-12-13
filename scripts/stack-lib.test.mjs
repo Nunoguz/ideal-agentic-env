@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apply } from "../shared/scaffold-lib.mjs";
-import { buildStackPlan, contextFor, dotnetProjects, ensureRegions, javaVersion, jvmProjects, listFiles, planCi } from "../shared/stack-lib.mjs";
+import { buildStackPlan, contextFor, dotnetProjects, ensureRegions, javaVersion, jvmProjects, listFiles, planCi, planConfig } from "../shared/stack-lib.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CORE_CI = readFileSync(join(REPO, "plugins/core/skills/init/templates/.github/workflows/ci.yml.tmpl"), "utf8").replace("{{STACK_SETUP}}\n", "      - run: npm ci\n");
@@ -237,4 +237,55 @@ test("jvm contract: dependency prefixes, platform verify commands, Dependabot li
   assert.match(dependabot.content, /package-ecosystem: maven\n    directory: "\/"\n/);
   assert.match(plan.actions.find((a) => a.rel === ".github/workflows/ci.yml").content, /java-version: "25"/);
   assert.ok(!plan.notes.some((n) => /no lockfile/.test(n)), "Maven has no lockfile to ask for");
+});
+
+// planConfig merges plugin-owned settings objects add-only at every depth.
+const objectsOnly = (objects) => ({ format: [], verify: { fast: [], full: [] }, lists: {}, objects });
+const DEFAULTS = {
+  creative: { budget: { webglContexts: 1, fps: { desktop: 50, mobile: 30 }, assets: { textureMaxPx: 2048, fontMaxKb: 150 } } },
+  web: { budget: { largestChunkKb: 200, totalJsKb: 600 } },
+};
+const configIn = (settings) => contextFor(tree({ ".claude/ideal-agentic-env.json": settings }));
+
+test("planConfig adds a missing nested key next to an existing settings object", () => {
+  const ctx = configIn({ verify: {}, creative: { budget: { webglContexts: 1, fps: { desktop: 50, mobile: 30 } } } });
+  const a = planConfig(ctx, objectsOnly({ creative: DEFAULTS.creative }));
+  assert.equal(a.action, "merge");
+  assert.equal(a.rel, ".claude/ideal-agentic-env.json");
+  assert.match(a.note, /creative\.budget\.assets/);
+  assert.doesNotMatch(a.note, /creative\.budget\.fps|webglContexts/);
+  const cfg = JSON.parse(a.content);
+  assert.deepEqual(cfg.creative.budget.assets, { textureMaxPx: 2048, fontMaxKb: 150 });
+  assert.deepEqual(cfg.creative.budget.fps, { desktop: 50, mobile: 30 });
+  assert.ok(existsSync(join(ctx.root, ".claude", "ideal-agentic-env.json")));
+});
+
+test("planConfig never changes an existing value at any depth, and adds only what is missing", () => {
+  const ctx = configIn({ creative: { budget: { webglContexts: 3, fps: { desktop: 40 }, assets: { textureMaxPx: 4096 } } }, web: { budget: { largestChunkKb: 450 } } });
+  const a = planConfig(ctx, objectsOnly(DEFAULTS));
+  const cfg = JSON.parse(a.content);
+  assert.equal(cfg.creative.budget.webglContexts, 3);
+  assert.deepEqual(cfg.creative.budget.fps, { desktop: 40, mobile: 30 });
+  assert.deepEqual(cfg.creative.budget.assets, { textureMaxPx: 4096, fontMaxKb: 150 });
+  assert.deepEqual(cfg.web.budget, { largestChunkKb: 450, totalJsKb: 600 });
+  assert.match(a.note, /creative\.budget\.fps\.mobile, creative\.budget\.assets\.fontMaxKb; web\.budget\.totalJsKb/);
+});
+
+test("planConfig leaves a key the project set to something other than an object alone, at any depth", () => {
+  const ctx = configIn({ creative: { budget: { fps: 60, assets: false } }, web: "off" });
+  const a = planConfig(ctx, objectsOnly(DEFAULTS));
+  assert.equal(a.action, "merge");
+  assert.equal(a.note, "adds creative.budget.webglContexts");
+  const cfg = JSON.parse(a.content);
+  assert.equal(cfg.creative.budget.fps, 60);
+  assert.equal(cfg.creative.budget.assets, false);
+  assert.equal(cfg.web, "off");
+});
+
+test("planConfig skips when nothing is missing", () => {
+  const ctx = configIn(structuredClone(DEFAULTS));
+  const a = planConfig(ctx, objectsOnly(DEFAULTS));
+  assert.equal(a.action, "skip");
+  assert.equal(a.note, "already configured");
+  assert.equal(a.content, undefined);
 });

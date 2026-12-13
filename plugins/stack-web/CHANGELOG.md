@@ -1,5 +1,13 @@
 # Changelog — stack-web
 
+## 1.1.1
+
+- The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in
+  `.claude/ideal-agentic-env.json` are now merged add-only at every depth, so setup and `--refresh` add a missing
+  nested setting. An existing value is never changed, but a nested key that was deliberately deleted comes back on the
+  next setup or refresh; set it to a value instead of deleting it. For this plugin: a missing
+  `web.budget.largestChunkKb` or `web.budget.totalJsKb` is now added next to an existing `web.budget`.
+
 ## 1.1.0
 
 - `bundle-budget.mjs` can hold a **separate budget for lazy chunks**: `web.budget.lazyChunks` with `match` (file

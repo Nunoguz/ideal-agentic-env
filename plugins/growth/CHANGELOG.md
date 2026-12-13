@@ -1,5 +1,13 @@
 # Changelog: growth
 
+## 0.6.1
+
+- The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in
+  `.claude/ideal-agentic-env.json` are now merged add-only at every depth, so setup and `--refresh` add a missing
+  nested setting. An existing value is never changed, but a nested key that was deliberately deleted comes back on the
+  next setup or refresh; set it to a value instead of deleting it. This plugin's own settings have no nested defaults,
+  so its setup output does not change today.
+
 ## 0.6.0
 
 - **Search Console API fetch** ([ADR-0023](../../docs/adr/0023-search-console-api-read-only.md)). New managed script
