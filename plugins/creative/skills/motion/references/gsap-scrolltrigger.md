@@ -9,6 +9,23 @@ Facts checked on 2026-12-13; re-check before relying on them.
 - The licence is GSAP's own "Standard No Charge" licence, not MIT. It allows commercial sites and apps. It excludes
   products that compete with Webflow, such as a visual, no-code animation builder: for that case read the licence and
   ask the user.
+- **The governance licence gate blocks it.** `npm view gsap license` reports "Standard 'no charge' license" and
+  `@gsap/react` "SEE LICENSE AT …": neither is an SPDX id, so governance's dependency gate (installed in every project
+  by `/core:init`) fails CI on them. That is right: accepting a custom licence is the project owner's decision, made
+  once per project (ADR-0025, C7 amendment). Before proposing GSAP, say so. When the owner accepts it, add one entry
+  per package to `osv-scanner.toml`, reviewed in a pull request:
+
+  ```toml
+  [[PackageOverrides]]
+  name = "gsap"
+  ecosystem = "npm"
+  license.ignore = true
+  effectiveUntil = 2027-12-31
+  reason = "GSAP Standard No Charge licence, accepted by <owner> on <date>: a website, not a Webflow-competing builder"
+  ```
+
+  The same entry with `name = "@gsap/react"` covers the React helper. Re-read the licence when the entry expires.
+  Without the owner's yes, use CSS, the Web Animations API or Motion (MIT) instead.
 - React helper: `@gsap/react` (`useGSAP`). Register plugins once, at module level of the client code:
   `gsap.registerPlugin(ScrollTrigger, useGSAP)`.
 

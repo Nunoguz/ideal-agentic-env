@@ -532,6 +532,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   (the web profiles never fire there); React Native references for `motion`, `webgl` and `experience-verify`, which
   uses `stack-mobile:device-verify`, simulator recordings, reduced motion and Android frame stats
   ([ADR-0026](adr/0026-creative-react-native.md)).
+- **C7 fix PR, creative 0.7.0:** three trial projects (Vite + React, Nuxt, Expo) found plumbing bugs; the fixes make
+  the CI evidence step appear next to design's, run setup before any library exists, make the spec see the whole page
+  and a blank first frame, and settle GSAP's and OFL's licences (ADR-0025 amendment). The owner decided: web 1.0
+  (released after a web demo runs green on 0.7.0), React Native stays experimental (creative plan §8).
 
 ---
 

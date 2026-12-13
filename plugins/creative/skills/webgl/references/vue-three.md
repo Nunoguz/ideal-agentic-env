@@ -17,11 +17,48 @@ never used in Vue.
 - Nuxt: `npx nuxi module add tresjs` adds `@tresjs/nuxt`, which registers the components and renders the canvas on the
   client only. Vite + Vue: register the template compiler options (`@tresjs/core/template-compiler-options`) in
   `vite.config` so Three elements are not treated as unknown components.
+- **The Nuxt module is heavy to install.** `@tresjs/nuxt` 5.10.0 depends on `@nuxt/ui` ^4.11 (with Tailwind 4, reka-ui
+  and about 65 direct dependencies of its own). The client bundle of a page that does not use Nuxt UI is not affected
+  (C7 trial), but install size, the audit surface and the licence gate are. Say so when you propose it. The lighter
+  path, not built in the C7 trial: `@tresjs/core` alone, its compiler options in `nuxt.config.ts`
+  (`vue: { compilerOptions: templateCompilerOptions.template.compilerOptions }`, imported from
+  `@tresjs/core/template-compiler-options`), and the scene in a `.client.vue` component or inside `<ClientOnly>`, with
+  `TresCanvas` imported from `@tresjs/core`.
+- **Tone mapping changes token colours.** `TresCanvas` defaults to `ACESFilmicToneMapping` (its type definitions call
+  it an opinionated default), which shifts every colour in the scene away from the token values. When scene colours
+  must match the tokens, set `:tone-mapping="NoToneMapping"` (from `three`) or check the tokens under ACES on purpose.
+  A `ShaderMaterial` that writes token colours ends with `#include <colorspace_fragment>` so it gets the same output
+  colour space as the built-in materials.
 - `<TresCanvas :dpr="[1, tier.dprCap]" render-mode="on-demand">` renders only when something changes; `invalidate()`
   from the context requests a frame. `render-mode` is `'always' | 'on-demand' | 'manual'`.
 - Per-frame work goes in `useLoop().onBeforeRender(({ delta }) => …)`, mutating template refs, never reactive state.
 - Load the scene component lazily: `defineAsyncComponent(() => import("./Scene.vue"))`, or a `.client.vue` component
   in Nuxt, so three stays out of the main chunk.
+- **The bundle budget.** The lazy chunk with three.js is about 200 KB gzip and Nuxt names every chunk
+  `_nuxt/<hash>.js`, so `web.budget.lazyChunks` cannot match it until the chunk has a name. Checked with Nuxt 4.7 and
+  Vite 8 on 2026-12-13 (the chunk became `_nuxt/three-<hash>.js` and matched `"match": ["three-*.js"]`):
+
+  ```ts
+  // nuxt.config.ts
+  export default defineNuxtConfig({
+    hooks: {
+      "vite:extendConfig"(config, { isClient }) {
+        if (!isClient) return;
+        const output = config.build?.rollupOptions?.output;
+        for (const o of Array.isArray(output) ? output : [output]) {
+          if (!o) continue;
+          const base = o.chunkFileNames;
+          o.chunkFileNames = (chunk) =>
+            chunk.moduleIds.some((id) => id.includes("/node_modules/three/"))
+              ? "_nuxt/three-[hash].js"
+              : typeof base === "function" ? base(chunk) : (base ?? "_nuxt/[hash].js");
+        }
+      },
+    },
+  });
+  ```
+
+  Then propose `lazyChunks` with the measured size (the `stack-web:perf-budget` skill); never raise the main budget.
 - TresJS disposes what the template created on unmount. Textures and objects you create in script are yours.
 - TresJS 5 renamed events (for example `@pointerdown`); check the migration guide when upgrading from 4.
 

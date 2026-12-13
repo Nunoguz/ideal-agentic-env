@@ -1,5 +1,13 @@
 # Changelog — governance
 
+## 1.2.0
+
+- `OFL-1.1` (the SIL Open Font License, used by most open fonts, also when installed from npm as `@fontsource/*`)
+  joins the default licence allowlist (`DEFAULT_LICENSES`) that setup writes to `governance.licenses.allow`. Setup is
+  add-only, so an existing project keeps its list: add `"OFL-1.1"` there by hand if you want it. GSAP's own licence is
+  not an SPDX id and stays a per-project exception in `osv-scanner.toml` that the project owner accepts (ADR-0025, C7
+  amendment); creative's setup prints a note when `gsap` is installed.
+
 ## 1.1.2
 
 - `change-audit`: a squash or merge commit is no longer reported as "not from a merged pull request" when GitHub links it to its pull request late. The lookup now waits up to about two minutes (5, 15, 30 and 60 seconds) for the first unlinked commit of a push, and while the link lags it accepts the pull request named in the commit subject (`title (#12)` or `Merge pull request #12 from …`) only if GitHub reports that pull request as merged into the audited branch with exactly this commit as its merge commit. Update it in a project with `/governance:setup --refresh`.

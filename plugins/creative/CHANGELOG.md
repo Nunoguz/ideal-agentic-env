@@ -1,5 +1,50 @@
 # Changelog — creative
 
+## 0.7.0
+
+Fixes from the C7 trial (a Vite + React, a Nuxt and an Expo demo project; plan §8).
+
+- **The CI evidence step is added again.** design's `ui-verify` upload step made setup skip creative's
+  `experience-verify` upload as a duplicate action, although the dry run said it would write it; CI uploaded nothing.
+  The shared setup library now tells upload steps apart by artifact name.
+- **Setup works before any library exists.** A new `assets` profile always applies, so `/core:init` (which runs this
+  setup before kickoff installs anything) now installs the asset check, `assets/PROVENANCE.json` and the asset budget,
+  and a note says to run `/creative:setup` again after the libraries and `@playwright/test` arrive. Kickoff, setup and
+  experience-verify say the same.
+- **The web budgets stay on the web.** `webglContexts`, `fps` and `longTasksMs` now come with the `creative` profile,
+  so a React Native app gets only `creative.budget.assets` (ADR-0026).
+- **Long-task default 400 ms on desktop** (was 300; one lazy R3F scene measured 293 to 351 ms on a quiet machine).
+  An existing value is never changed: a project set up with 0.4.0 to 0.6.0 keeps 300 until you change it.
+- **`experience-verify.spec.ts`:**
+  - Reduced motion reads the whole page, not only `main`, and checks split kinetic type (an `aria-label` with
+    `aria-hidden` pieces) through its pieces. `data-ev-live` (a scrubbed readout) and `data-ev-motion-only` (a
+    "scroll to…" instruction) opt text out of the word-for-word comparison; the JSON lists what was opted out.
+  - A frame of the strip that is one flat colour fails (a page hidden at load passed every check before), and each
+    WebGL canvas in view is sampled at every scroll step, not only at the end. `EXPERIENCE_VERIFY_SCENES` lists routes
+    that must render a canvas, so a GPU probe that falls back in headless Chromium no longer passes with nothing
+    checked.
+  - three.js deprecation notices (`THREE.Clock`, logged by React Three Fiber 9.8 with three r183 and newer) are
+    reported, not failed.
+  - Frame rate and long tasks are the medians of three runs (`EXPERIENCE_VERIFY_PERF_RUNS`), with the machine's load
+    average in the JSON. CPU throttling was checked to start before navigation; it does not slow GPU work.
+  - Proven on nine local test pages: each broken variant fails exactly its check, the clean page passes; the 0.6.0
+    spec missed the late canvas, the blank start and the missing scene, failed on the Clock notice and was red on the
+    clean page.
+- **Honest wiring.** experience-verify no longer claims the spec runs in `verify --full` by itself: it says to add a
+  `test:e2e` script and re-run the setups (stack-web 1.1.2 notes a missing script; design 1.1.0 ships a
+  `playwright.config.ts`).
+- **Licences.** `gsap-scrolltrigger.md` and a setup note give the `osv-scanner.toml` exception for GSAP's own licence,
+  for the project owner to accept; OFL fonts pass governance 1.2.0's default allowlist (ADR-0025, C7 amendment).
+- **Detection:** the `creative` profile also fires on `@tresjs/nuxt`, `@react-three/drei` and `@gsap/react`.
+- **React Native:** shared values with `.get()` and `.set()` (Expo SDK 58's React Compiler lint rejects `x.value =`),
+  Skia 2.14's immutable paths built with `Skia.PathBuilder`, `expo-battery` for the low-power tier, a TypeScript
+  motion-token template with springs and the swipe language, React Native paragraphs in art-direction, kickoff and the
+  plan template, a contact-sheet command, a cold-start note for Skia in Expo Go and Xcode 27's missing `Simulator.app`.
+- **References:** R3F shadows with three r183+ (`shadows="percentage"`), TresJS's tone mapping and the weight of the
+  `@tresjs/nuxt` module, the Nuxt lazy-chunk name, the headless GPU-probe override, Vue's `:global(html.js .reveal)`
+  with a failsafe, provenance for agent-written and template assets and npm fonts. Interviews skip what `DESIGN.md`
+  already answers.
+
 ## 0.6.0
 
 - New profile `rn-creative` and rule `rn-creative.md` for React Native and Expo packages that use

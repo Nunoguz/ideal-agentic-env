@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7 is open (§9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7 is done: trial, fix PR (0.7.0) and the 1.0 decision (§8). The 1.0.0 release follows once a web demo runs green on 0.7.0.
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -358,6 +358,84 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
     "react-native or expo, and any of these" is written as `dependencies` plus `dependencyPrefixes` of full package
     names. `shared/stack-lib.mjs` did not change.
 
+- **C7 real-world trial (2026-12-13).** Three new demo projects used creative 0.6.0 end to end, each in its own
+  session: a Vite + React page (GSAP ScrollTrigger and one React Three Fiber scene), a Nuxt 4 page (TresJS and GSAP
+  variable-font type) and an Expo SDK 58 screen (Reanimated, Gesture Handler and Skia). Each wrote a findings report
+  (17, 16 and 26 findings) and a 1.0 verdict: "not yet, close". The skills produced distinctive work and the critic's
+  findings were concrete; plumbing bugs broke CI on first setup or left a check blind. The Vue trial stopped before
+  the critic rounds (a usage limit), and the Expo trial could not inject touch on the simulator (Xcode 27.1 with only
+  the iOS 17.5 runtime), so its gesture, reduce-motion and critic steps were not done.
+
+  **Triage.** R = React report, V = Vue report, S/D/B/E = Expo report (setup, direction, build, verification). Fixed
+  means changed in the C7 fix PR (creative 0.7.0, design 1.1.0, governance 1.2.0, stack-web 1.1.2, stack-mobile
+  0.3.5, and a patch for every plugin with the shared setup library).
+
+  | # | Finding | Decision | What was done, or why not |
+  | --- | --- | --- | --- |
+  | R1 | creative's CI evidence block never added next to design's | Fixed | The shared `usesOf` keys an action step by its `with.name`, so two `upload-artifact` steps with different artifact names are different steps. A test with design's block present; checked on a copy of the React demo. The dry run and the real run disagreed only because design's block was written between them. |
+  | R2 | Playwright specs not in `verify --full` | Fixed | Nothing added them: stack-web's `test:e2e` step needs a `test:e2e` script. stack-web now notes a missing script when `@playwright/test` is installed; ui-verify and experience-verify say to add `"test:e2e": "playwright test"` and re-run the setups; design ships `playwright.config.ts`. The step stays script-based, so a Cypress `test:e2e` still runs. |
+  | R3 | `THREE.Clock` deprecation fails every R3F project | Fixed | three.js deprecation notices are reported, not failed (checked in three r187's build). `r3f-drei.md`: `shadows="percentage"` with r183+, because `PCFSoftShadowMap` was removed (a real warning, still failed). |
+  | R4, V8 | GSAP licence and OFL fonts vs governance's licence gate | Fixed | Decision on record (ADR-0025 amendment): OFL-1.1 joins governance's default allowlist; GSAP stays a per-project `osv-scanner.toml` exception the owner accepts, shown by a setup note and `gsap-scrolltrigger.md`. |
+  | R5, V10 | `/core:init` runs creative setup before any library | Fixed | New always-on `assets` profile (asset check, provenance file, asset budget) and a note to re-run setup; kickoff's hand-over says so. Passing `--profiles creative` from init was not chosen: it would load web rules in a React Native app. |
+  | R6 | Nothing says to re-run setups after adding Playwright | Fixed | Setup notes in creative and stack-web; ui-verify, experience-verify and design's setup say which setups to re-run. |
+  | R7, V1 | Reduced-motion check reads only `main`, skips `aria-hidden`, false positives on live text | Fixed | The whole body is read; an `aria-hidden` subtree under an `aria-label` (split kinetic type) is checked through its pieces; `data-ev-live` and `data-ev-motion-only` opt text out of the comparison, listed in the JSON. |
+  | R8, V2 | A blank first frame or a fallback-only route passes | Fixed | Each frame of the strip must not be one flat colour; each canvas in view is sampled at every step; `EXPERIENCE_VERIFY_SCENES` fails a scene route with no canvas. Nine local test pages: each broken variant fails exactly its check, the clean one passes; the 0.6.0 spec missed three of them and was red on the clean page. |
+  | R9 | `lazyChunks` works in Vite without `manualChunks` | Documented | `stack-web:perf-budget` and the webgl skill. |
+  | R10 | Desktop long-task default 300 ms is too tight | Fixed | Default 400 ms (existing settings keep their value), the median of three runs, the load average in the JSON. The "throttling starts after load" hypothesis was checked and refuted: 4x throttling set before `goto` slowed fixed load-time work from 65 to 246 ms. More likely, the scene's first shader compile runs in the GPU process, which CPU throttling does not slow; the skill says so. |
+  | R11 | ui-verify sees only the reduced-motion page | Documented | experience-verify §1 says so. An extra axe run with full motion is deferred: the spec would need `@axe-core/playwright`. |
+  | R12 | No breakpoint, tracking or layout tokens; token-lint flags a `matchMedia` string but not CSS `@media` | Deferred | A change to design's token template and token-lint; it needs its own design minor and a check on real code. |
+  | R13 | (a) on `main`, asset-budget sees only uncommitted files; (b) no example for agent-written assets | (a) Documented, (b) Fixed | (a) The base rules are shared with design's token-lint and changing one alone would split them; `provenance.md` says to run `--all` before pushing on the base branch. (b) An example in `provenance.md`. |
+  | R14 | Three interviews ask overlapping questions | Fixed | art-direction and kickoff quote what `DESIGN.md` answers and ask only what is new. |
+  | R15 | create-vite scaffolds TypeScript 7; the rule says 6.0 | Deferred | A setup note needs a version condition the shared condition format does not have; stack-web follow-up. |
+  | R16 | bootstrap's detection differs between `--detect` and `--add` dry runs; an oxlint warning in governance's managed gate | Deferred | core and governance, outside creative; follow-up. |
+  | R17, V14, V15 | The chain, rules and Vue support work | — | No change. |
+  | V3 | `:global(html.js) .reveal` in a scoped Vue style hides the page | Fixed | `framework-lifecycle.md` gives `:global(html.js .reveal)` and a CSS failsafe; the blank-frame check catches the symptom. |
+  | V4 | `creative` profile misses `@tresjs/nuxt` | Fixed | Also `@react-three/drei` and `@gsap/react`, so `creative` fires whenever `webgl` or `motion` does; profile tests. |
+  | V5 | `@tresjs/nuxt` pulls in `@nuxt/ui` | Documented | `vue-three.md` (checked in 5.10.0's `package.json`), with the lighter `@tresjs/core` path marked as not built in the trial. |
+  | V6 | TresCanvas's ACES tone mapping shifts token colours | Documented | `vue-three.md`, checked in `@tresjs/core` 5.12.0's types. |
+  | V7 | Nuxt's hashed chunk names defeat `lazyChunks` | Fixed (documented recipe) | A `vite:extendConfig` hook names the chunk `_nuxt/three-<hash>.js`; built on a copy of the Vue demo with Nuxt 4.7 and Vite 8, and `bundle-budget.mjs` measured it against `lazyChunks` (200.3 KB). In `vue-three.md` and `perf-budget`. |
+  | V9 | No `playwright.config.ts` template | Fixed | `design/skills/ui-verify/references/playwright.config.ts`, production build for Vite, Next.js and Nuxt. |
+  | V11 | Frame rate measured only while scrolling | Deferred, documented | An interaction hook needs its own design and trial; the skill says an on-demand interaction scene is not measured by the spec. |
+  | V12 | `failIfMajorPerformanceCaveat` is null in headless Chromium | Fixed | `performance-tiers.md` gives a test-only override; `EXPERIENCE_VERIFY_SCENES` turns a fallback-only run red. |
+  | V13 | stack-web's notes give no cooldown-safe versions | Deferred | Printing versions needs a registry lookup in setup (network); stack-web follow-up. |
+  | V16 | npm-shipped fonts bypass asset-budget | Documented | `assets/SKILL.md` and `provenance.md`; governance's licence gate covers them (OFL-1.1). |
+  | S1, B1, B2, E6 | Detection, routing and the React Native facts were right | — | No change. |
+  | S2 | design adds no token-lint in React Native | Documented | design's setup explains it; a React Native token-lint (StyleSheet literals) is deferred to a design minor with a trial. |
+  | S3 | Web budgets written into a React Native project | Fixed | They come with the `creative` profile now (deep-merged settings in the shared library). |
+  | S4 | Setup says experience-verify copies a Playwright spec, wrong for React Native | Fixed | setup's text. |
+  | S5 | `--all` flags 13 Expo template assets | Documented | `provenance.md`: one glob record per template folder. |
+  | S6, S7, S8 | First `expo lint` installs ESLint unannounced; `expo-env.d.ts` is git-ignored so typecheck fails on a fresh clone; the template's `.claude/settings.json` and `AGENTS.md` | Deferred | stack-mobile and core: `expo-env.d.ts` being git-ignored may break typecheck in CI for every Expo project, which needs its own investigation and fix, not a creative note. |
+  | D1 | design-direction's token file is CSS only | Fixed | One line for the TypeScript token module. |
+  | D2 | art-direction, kickoff and their descriptions are web-only | Fixed | React Native paragraphs; descriptions name React Native (user-only skills, no always-on cost). |
+  | D3 | No spring or swipe tokens | Fixed | `motion-tokens.template.ts`. |
+  | D4 | Plan template has web budget rows only | Fixed | React Native rows. |
+  | B3 | `x.value = …` fails SDK 58's React Compiler lint | Fixed | `.get()` and `.set()` in the reference and the rule. |
+  | B4 | Skia 2.14's `SkPath` is immutable | Fixed | `Skia.PathBuilder` snippet, checked against 2.14's types. |
+  | B5 | Skia blank after an Expo Go reload | Documented | Cold-start note in the motion and verify references. |
+  | B6 | Low Power Mode needs `expo-battery` | Fixed | The rule names it as a proposal (58.0.4's `isLowPowerModeEnabledAsync`, `useLowPowerMode`). |
+  | B7 | "token-lint included" in React Native | Fixed | motion and webgl say token-lint is web only. |
+  | E1 | No current iOS runtime; simulator input failed | Owner | Install a current runtime (several GB), then re-run the Expo trial's gesture, reduce-motion and critic steps. |
+  | E2 | `open -a Simulator` fails on Xcode 27 | Fixed | stack-mobile's `device-verify` (checked on this machine: Xcode 27.1 has `DeviceHub.app`, no `Simulator.app`). |
+  | E3 | A contact-sheet command helped | Fixed | In the React Native verify reference. |
+  | E4 | No command to turn Reduce Motion on | Documented | A candidate command, marked as not verified. |
+  | E5 | No way to drive a moment without touch | Documented | A dev-only rehearsal flag that is reported as not testing the gesture. |
+  | E7 | Critic not run in React Native | Owner | After E1. |
+
+- **1.0 recommendation (C7 fix PR, 2026-12-13).** For the web (React and Vue): **ready for 1.0 once this PR is merged
+  and one of the web demos re-runs setup and CI green on it** (the new spec on its real pages, the evidence artifact
+  uploaded, GSAP's exception accepted by its owner). Every blocker the two web trials named is fixed and covered by a
+  test or a check on a demo copy; the deferred items are additions, not defects. For React Native: **not yet**. The
+  references are now right, but the verification path has never run end to end: the gesture, reduce-motion and critic
+  steps wait on a current iOS runtime (E1). Options for the owner: release 1.0 with React Native marked experimental
+  inside the plugin, or hold 1.0 until the Expo trial is finished. The first is recommended: the web layer is ready,
+  and ADR-0026 already keeps React Native's evidence honest about what a simulator cannot show.
+- **1.0 decision (owner, 2026-12-13): web 1.0, React Native experimental.** The owner accepted the recommendation.
+  creative 1.0.0 is released in its own PR after this fix PR is merged and one web demo (React or Vue) re-runs
+  `/creative:setup` and CI green on 0.7.0; from 1.0.0 the web layer follows ADR-0012's versioning promise. The React
+  Native layer (the `rn-creative` profile and rule, the React Native references) stays experimental inside the
+  plugin: it may change in a minor until the Expo trial's gesture, reduce-motion and critic steps run end to end on a
+  current iOS runtime (E1, E7).
+
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
@@ -366,4 +444,7 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - [x] C4: experience verification, creative 0.4.0 (and `scripts/evals.mjs --cases`).
 - [x] C5: assets and the law layer, creative 0.5.0 (`creative:assets`, `asset-budget.mjs`, `assets/PROVENANCE.json`).
 - [x] C6: React Native creative layer, creative 0.6.0 (`rn-creative` profile and rule, React Native references, ADR-0026).
-- [ ] C7: real-world trial and the 1.0 decision.
+- [x] C7: real-world trial and the 1.0 decision: three demo projects, the fix PR (creative 0.7.0) and the owner's
+  decision (web 1.0, React Native experimental; §8).
+- [ ] creative 1.0.0: after a web demo runs green on 0.7.0.
+- [ ] React Native out of experimental: after the Expo trial's gesture, reduce-motion and critic steps (E1, E7).

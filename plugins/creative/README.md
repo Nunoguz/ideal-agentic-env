@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.6.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.7.0. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
 > [ADR-0026](../../docs/adr/0026-creative-react-native.md)).
 
@@ -10,7 +10,8 @@ scenes) that are accessible, fast and maintainable, not a collage of award-site 
 Creative direction, a motion language and an interaction language. Product UI (forms, tables, settings, dashboards)
 stays with `design:ui-build`.
 
-React (with Next.js) and Vue (with Nuxt) are first-class. In React Native and Expo apps it adds the expressive layer
+React (with Next.js) and Vue (with Nuxt) are first-class. The React Native layer is experimental even after 1.0: it may
+change in a minor until its simulator evidence has been proven end to end. In React Native and Expo apps it adds the expressive layer
 (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) on top of
 [`stack-mobile`](../stack-mobile/README.md), which keeps the platform: rendering, accessibility, the theme module,
 device checks and releases.
@@ -43,10 +44,11 @@ device checks and releases.
   framework (Three.js, React Three Fiber and Drei, TresJS or a plain Three.js composable in Vue, GLSL, Spline,
   optionally Theatre.js, WebGPU with its WebGL 2 fallback), with desktop and mobile tiers, a designed fallback, a
   draw-call budget, colours from tokens and a lazy chunk.
-- **`experience-verify`** (automatic): runs `design:ui-verify`, then a Playwright spec that also runs in CI: a frame
-  strip and a video, reduced motion that keeps every piece of content, console and WebGL warnings, the WebGL context
-  count, a blank canvas, keyboard and wheel scrolling, CLS, frame rate with mobile emulation and 4x CPU throttling, and
-  long tasks, against the `creative.budget` settings. It tries hover, drag and gestures in the built-in browser when
+- **`experience-verify`** (automatic): runs `design:ui-verify`, then a Playwright spec that also runs in CI once the
+  project has a `test:e2e` script: a frame strip and a video, no blank frame, reduced motion that keeps every piece of
+  content on the whole page (split kinetic type included), console and WebGL warnings, the WebGL context count, a blank
+  canvas at any scroll step, keyboard and wheel scrolling, CLS, frame rate with mobile emulation and 4x CPU throttling,
+  and long tasks (the median of three runs), against the `creative.budget` settings. It tries hover, drag and gestures in the built-in browser when
   it can, and says so when it cannot.
 - **`creative-critic`** (agent, read-only): scores the frames against the Creative direction and the quality bar on ten
   dimensions with evidence, flags clichés, ranks findings, and names what still images cannot show. Verify, critique
@@ -79,7 +81,7 @@ device checks and releases.
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/creative:setup` | Installs the asset-budget check and `assets/PROVENANCE.json`, the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js, and in React Native apps the rn-creative rule instead. |
+| `setup` | `/creative:setup` | Installs the asset-budget check and `assets/PROVENANCE.json` (always, even before any creative library), the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js, and in React Native apps the rn-creative rule instead. |
 | `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
 | `kickoff` | `/creative:kickoff` | Writes the experience plan. |
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
@@ -100,6 +102,11 @@ claude plugin install creative@ideal-agentic-env --scope project
 Or run `/core:plugins` and tick `creative`: it installs the plugin and runs its setup (core 1.8.0 or newer).
 Installing it also installs `core` and `design`. Then run `/creative:setup` (when installed by hand),
 `/creative:art-direction` and `/creative:kickoff`. `/core:update` updates it and refreshes its rules.
+
+Setup runs before your experience has any library, so at first it installs only the asset check. **Run
+`/creative:setup` again after kickoff's libraries are installed, and again after `@playwright/test`**: that adds the
+rules, the web budgets and the CI evidence step. GSAP's licence is not an SPDX id: governance's dependency gate blocks
+it until you accept it in `osv-scanner.toml` (the setup note and the motion skill show the entry).
 
 ## What it cannot do
 

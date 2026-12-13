@@ -7,7 +7,7 @@ description: Check a React Native or Expo app visually on the iOS simulator and 
 
 ## 1. Run the app
 
-- **iOS simulator** (macOS with Xcode): boot one (`xcrun simctl list devices available`, `xcrun simctl boot <udid>`, `open -a Simulator`). With Expo Go: `npx expo start --ios`. With a development build: `npx expo run:ios` (needs CocoaPods).
+- **iOS simulator** (macOS with Xcode): boot one (`xcrun simctl list devices available`, `xcrun simctl boot <udid>`). A booted simulator runs without a window, and screenshots work without one. To show its window on Xcode 26 or older: `open -a Simulator`. Xcode 27 has no `Simulator.app` (`open -a Simulator` fails; its `DeviceHub.app` sits in `Xcode.app/Contents/Applications`), so rely on `xcrun simctl` and the session's simulator tool there. With Expo Go: `npx expo start --ios`. With a development build: `npx expo run:ios` (needs CocoaPods).
 - **Android emulator:** start an AVD (`emulator -list-avds`, `emulator -avd <name>`). With Expo Go: `npx expo start --android`.
 - Metro uses port 8081. If another project uses it, pass `--port`.
 

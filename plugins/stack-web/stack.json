@@ -62,6 +62,10 @@
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" },
   "hints": [
     {
+      "when": { "dependencies": ["@playwright/test"], "notFileContains": { "package.json": "\"test:e2e\"" } },
+      "note": "@playwright/test is installed but the root package.json has no \"test:e2e\" script, so verify --full and CI never run the Playwright specs (design ui-verify, creative experience-verify); add \"test:e2e\": \"playwright test\" and run /stack-web:setup again"
+    },
+    {
       "when": { "dependencies": ["vue", "nuxt"], "notDependencies": ["@vue/typescript-plugin"] },
       "note": "add @vue/typescript-plugin (the same version as vue-tsc) as a devDependency: the TypeScript language server loads it for code intelligence in .vue files"
     }

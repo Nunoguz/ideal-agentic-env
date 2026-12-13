@@ -1,5 +1,21 @@
 # Changelog — stack-web
 
+## 1.1.2
+
+- The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):
+  - A CI step that uploads an artifact is now told apart by its artifact name. Before, a second plugin's
+    `actions/upload-artifact` step (creative's `experience-verify` evidence) was skipped as a duplicate of the first
+    (design's `ui-verify`), although the dry run said it would be written. The same action with the same artifact
+    name, or none, is still skipped.
+  - A settings object that the contract and several profiles each add part of is merged at every depth, the first value
+    winning, so no part is lost. An existing value in the project is still never changed.
+- A note when `@playwright/test` is installed but the root `package.json` has no `test:e2e` script: until it does,
+  `verify --full` and CI never run the Playwright specs (design ui-verify, creative experience-verify). The `test:e2e`
+  step itself is unchanged (added whenever the script exists, whatever runs it).
+- `perf-budget`: how to target a lazy chunk with `web.budget.lazyChunks` per bundler. Vite names it after its module,
+  so a pattern matches without `manualChunks` (C7 React trial); Nuxt hashes every chunk name, so the chunk needs a
+  name first, through the `vite:extendConfig` hook (checked with Nuxt 4.7 and Vite 8: `_nuxt/three-<hash>.js`).
+
 ## 1.1.1
 
 - The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in

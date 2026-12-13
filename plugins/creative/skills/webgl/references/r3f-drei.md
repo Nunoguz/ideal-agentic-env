@@ -18,6 +18,12 @@ minor range, so a React upgrade can wait on R3F.
   `frameloop="demand"` renders after changes; call `invalidate()` (from `useThree`) after an imperative change.
   Switch `frameloop` to `"never"` or `"demand"` when the canvas is off screen (an `IntersectionObserver` on the
   wrapper) or the tab is hidden.
+- **Shadows:** with three r183 or newer, `<Canvas shadows>` asks for `PCFSoftShadowMap`, which three has removed: it
+  logs "PCFSoftShadowMap has been removed. Using PCFShadowMap instead." on every load, and experience-verify fails it as
+  a WebGL warning. Write `shadows="percentage"` (PCF) or `shadows="variance"` (VSM) instead.
+- **The `THREE.Clock` deprecation notice** ("This module has been deprecated. Please use THREE.Timer instead.") comes
+  from R3F 9.8 itself with three r183 and newer; the app cannot remove it. experience-verify lists it and does not fail
+  on it; do not filter the console to hide it.
 - **Colours from tokens:** `<meshStandardMaterial color={palette.accent} />` with `palette` imported from the token
   file; never a literal such as `color="#ff3b00"` (design's token-lint flags it).
 

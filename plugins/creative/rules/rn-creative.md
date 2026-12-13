@@ -12,13 +12,16 @@ module); this rule adds the expressive layer. For choosing a tool and building, 
   per-frame values: they run on the JavaScript thread and stutter as soon as it is busy.
 - **Worklets stay small and pure.** Code in a worklet reads shared values and calls other worklets. Calling back into
   React (navigation, state, analytics) goes through `scheduleOnRN` from `react-native-worklets` (`runOnJS` is
-  deprecated), at the end of a gesture or animation, never every frame. Do not read `.value` during render.
+  deprecated), at the end of a gesture or animation, never every frame. Read and write shared values with `.get()`
+  and `.set()` (the React Compiler's lint, on by default in Expo SDK 58, rejects `x.value = …`), and never during
+  render.
 - **Gestures drive shared values directly.** Gesture Handler callbacks run as worklets and write shared values; the
   release hands the velocity to `withSpring` or `withDecay`. Compose gestures with the library's composition API
   (simultaneous, exclusive, competing) instead of nesting detectors. Every gesture has a tappable alternative with an
   `accessibilityRole` and label, and an `accessibilityActions` entry where a screen reader cannot perform it.
 - **Skia draws, Reanimated animates.** Skia scenes (`@shopify/react-native-skia`) take shared values as props
-  directly. Shaders (`Skia.RuntimeEffect.Make`) are compiled once at module level or in `useMemo`, never per render,
+  directly. Paths are immutable since Skia 2.14: build them with `Skia.PathBuilder` (in `useMemo`, or in
+  `useDerivedValue` when they move). Shaders (`Skia.RuntimeEffect.Make`) are compiled once at module level or in `useMemo`, never per render,
   and take colours as uniforms from the theme tokens.
 - **3D uses `@react-three/fiber/native` with `expo-gl`.** One `Canvas` per screen, `frameloop="demand"` when nothing
   moves, the loop stopped when the screen loses focus, and everything created with `new` disposed on unmount
@@ -36,7 +39,8 @@ module); this rule adds the expressive layer. For choosing a tool and building, 
   essential exists only inside an animation or behind a gesture.
 - **A low-power tier.** The experience plan names what the slowest supported device gets (fewer particles, no blur or
   post-processing, a lower `dpr` on the 3D canvas, a still frame instead of a loop). Battery saver or low-power mode is
-  treated like that tier where the app can detect it.
+  treated like that tier where the app can detect it: in Expo that needs `expo-battery`
+  (`isLowPowerModeEnabledAsync`, `useLowPowerMode`), a new dependency to propose, not to add silently.
 - **60 and 120 Hz.** Durations and springs are time-based, never frame-counted; nothing assumes 16.7 ms per frame. A
   ProMotion or 120 Hz Android screen gets the same motion in the same time.
 - **Values from the theme module.** Durations, easings, spring configs, distances and colours come from the design

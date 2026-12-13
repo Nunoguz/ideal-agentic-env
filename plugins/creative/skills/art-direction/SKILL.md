@@ -1,6 +1,6 @@
 ---
 name: art-direction
-description: Define the art direction of an expressive web experience (landing, campaign, portfolio, storytelling or immersive page) - concept, emotion, visual research, two proposed directions, then a Creative direction section in DESIGN.md with type system, composition, motion language and interaction language, plus motion tokens. Use only when the user runs /creative:art-direction or explicitly asks to define the art direction or creative direction.
+description: Define the art direction of an expressive web or React Native experience (landing, campaign, portfolio, storytelling or immersive page, or an expressive app moment) - concept, emotion, visual research, two proposed directions, then a Creative direction section in DESIGN.md with type system, composition, motion language and interaction language, plus motion tokens. Use only when the user runs /creative:art-direction or explicitly asks to define the art direction or creative direction.
 disable-model-invocation: true
 argument-hint: "[experience or campaign name]"
 ---
@@ -13,16 +13,17 @@ The goal is an experience with an idea of its own, not a collage of award-site e
 
 - Read `DESIGN.md` and its token file. If `DESIGN.md` does not exist, stop and suggest `/design:design-direction`: the product's base language (colour, type, accessibility, tokens) comes first, and the Creative direction extends it.
 - If `DESIGN.md` already has a Creative direction, ask whether this is a new direction or a revision, and for which surface.
+- **React Native or Expo:** the surface is a screen or a moment in the app (onboarding, a card swipe, a celebration, a product viewer). Read "visitor" as user, "page" as screen, and "pointer and scroll" as touch and gestures; the token file is the TypeScript theme module.
 
 ## 1. Interview (ask, do not assume)
 
-In a few short rounds:
+In a few short rounds. `DESIGN.md` already answers some of this (audience, feel, references, constraints from design-direction): quote those answers and ask only what is new for this surface, never the same question twice.
 1. **The surface and its job:** what it is (launch, campaign, portfolio, story, product reveal), what the visitor should do or feel at the end, and how it is measured.
 2. **Audience and context:** who arrives, from where (ad, social, search, press), on which devices, with how much attention.
 3. **Emotion:** three to five words for the feeling, and their opposites to avoid.
 4. **The signature moment:** the one moment people should remember or share. One, not five.
 5. **Material:** brand assets, photography, product renders, video, 3D models, copy. What exists, what must be made, and who makes it.
-6. **Constraints:** deadline, the stack (React or Vue, Next or Nuxt), performance targets, languages and scripts, accessibility needs beyond AA.
+6. **Constraints:** deadline, the stack (React or Vue, Next or Nuxt, or React Native with Expo), performance targets, languages and scripts, accessibility needs beyond AA.
 
 ## 2. Visual research (honest)
 
@@ -46,7 +47,8 @@ Name the clichés this experience will avoid, starting from `references/creative
 ## 4. Write
 
 - **`DESIGN.md`:** add a `## Creative direction` section from `references/creative-direction.template.md`. Keep the existing sections; the product's tokens and accessibility rules still hold.
-- **Motion tokens:** add duration, easing, stagger and distance tokens to the token file from `references/motion-tokens.template.css`, with its reduced-motion override. If scenes or animation code need numbers (GSAP takes seconds, Three.js cannot read `var(--…)`), mirror them in a TypeScript token file covered by `design.tokenFiles` (for example `src/styles/tokens.ts`). Name tokens by intent, not by value.
+- **Motion tokens:** add duration, easing, stagger and distance tokens to the token file from `references/motion-tokens.template.css`, with its reduced-motion override. In React Native use `references/motion-tokens.template.ts` instead: durations, easings, spring configs and the swipe language (threshold, velocity, exit, tilt) in the TypeScript theme module. If scenes or animation code need numbers (GSAP takes seconds, Three.js cannot read `var(--…)`), mirror them in a TypeScript token file covered by `design.tokenFiles` (for example `src/styles/tokens.ts`). Name tokens by intent, not by value.
+- **Interaction language in React Native** names gestures and their thresholds, what follows the finger, what springs back, haptics, and the tappable alternative for each gesture.
 - **Contrast:** text over imagery, video or a canvas still meets WCAG 2.2 AA. Say how (a scrim token, a solid band, a text shadow token) and check the worst frame, not the average.
 
 ## 5. Hand over

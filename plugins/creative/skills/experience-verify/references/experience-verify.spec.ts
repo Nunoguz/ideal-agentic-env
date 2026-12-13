@@ -7,7 +7,15 @@
 // and one JSON file of measurements per check. Budgets come from `creative.budget` in .claude/ideal-agentic-env.json
 // (found by walking up from the working directory); missing values use the defaults below.
 // EXPERIENCE_VERIFY_SKIP=perf skips the frame-rate and long-task checks (they show as skipped, never as passed).
+// EXPERIENCE_VERIFY_SCENES=/,/story lists the routes that must render a WebGL canvas: a route that shows only its
+// fallback (for example because a GPU probe chose it in headless Chromium) fails instead of passing with nothing checked.
+// EXPERIENCE_VERIFY_PERF_RUNS (default 3): the performance check runs this many times and judges the median.
+//
+// Opting text out of the reduced-motion comparison (the page still has to show it, unless it is motion-only):
+//   data-ev-live         text that changes with scroll or time (a scrubbed clock, a counter, a live readout)
+//   data-ev-motion-only  text that only makes sense with motion (an instruction such as "Scroll to move the sun")
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpus, loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type Browser, type BrowserContextOptions, type Page, expect, test } from "@playwright/test";
 
@@ -15,12 +23,17 @@ const OUT = "artifacts/experience";
 const ROUTES = (process.env.EXPERIENCE_VERIFY_ROUTES ?? process.env.UI_VERIFY_ROUTES ?? "/").split(",").map((r) => r.trim()).filter(Boolean);
 const SKIP = new Set((process.env.EXPERIENCE_VERIFY_SKIP ?? "").split(",").map((s) => s.trim()).filter(Boolean));
 const SETTLE_MS = Number(process.env.EXPERIENCE_VERIFY_SETTLE_MS ?? 800);
+const SCENES = new Set((process.env.EXPERIENCE_VERIFY_SCENES ?? "").split(",").map((r) => r.trim()).filter(Boolean));
+const PERF_RUNS = Math.max(1, Number(process.env.EXPERIENCE_VERIFY_PERF_RUNS ?? 3));
 const STEPS = [0, 25, 50, 75, 100];
 const CLS_LIMIT = 0.1;
 // Console warnings that point at a WebGL or GPU problem. Plain warnings from the app are reported, not failed.
 // "GPU stall due to ReadPixels" comes from software GL when this spec takes screenshots, so it is not the app's.
 const WEBGL_WARNING = /webgl|GL_[A-Z_]+|THREE\.|shader|GPU stall|context lost|too many active/i;
 const HARNESS_WARNING = /GPU stall due to ReadPixels/;
+// Deprecation notices from three.js itself are reported in the JSON, not failed: "THREE.Clock: This module has been
+// deprecated" comes from React Three Fiber 9.8 with three r183 and newer on every page, and the app cannot change it.
+const UPSTREAM_DEPRECATION = /^THREE\.[\w.]+: .*\bdeprecated\b/i;
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1280, height: 800 } },
@@ -29,7 +42,7 @@ const VIEWPORTS = {
 type ViewportName = keyof typeof VIEWPORTS;
 
 type Budget = { webglContexts: number; fps: { desktop: number; mobile: number }; longTasksMs: { desktop: number; mobile: number } };
-const DEFAULTS: Budget = { webglContexts: 1, fps: { desktop: 50, mobile: 30 }, longTasksMs: { desktop: 300, mobile: 1200 } };
+const DEFAULTS: Budget = { webglContexts: 1, fps: { desktop: 50, mobile: 30 }, longTasksMs: { desktop: 400, mobile: 1200 } };
 
 function loadBudget(): Budget {
   for (let dir = resolve(process.cwd()); ; dir = dirname(dir)) {
@@ -91,12 +104,15 @@ async function open(browser: Browser, name: ViewportName, extra: BrowserContextO
   const page = await context.newPage();
   const errors: string[] = [];
   const warnings: string[] = [];
+  const deprecations: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
-    else if (m.type() === "warning" && WEBGL_WARNING.test(m.text()) && !HARNESS_WARNING.test(m.text())) warnings.push(m.text());
+    else if (m.type() !== "warning" || !WEBGL_WARNING.test(m.text()) || HARNESS_WARNING.test(m.text())) return;
+    else if (UPSTREAM_DEPRECATION.test(m.text())) deprecations.includes(m.text()) || deprecations.push(m.text());
+    else warnings.push(m.text());
   });
-  return { context, page, errors, warnings };
+  return { context, page, errors, warnings, deprecations };
 }
 
 async function settle(page: Page, ms = SETTLE_MS) {
@@ -134,66 +150,84 @@ const cls = (page: Page) =>
     return Math.max(best, sum);
   });
 
-/** Luminance standard deviation of each visible WebGL canvas, with everything else hidden. Under ~1 the canvas is one flat colour. */
-async function canvasVariance(page: Page) {
-  const count = await page.evaluate(() => {
+/** A blank page in its own context that decodes PNGs: no app CSP in the way, and no video recorded for it. */
+async function luminanceProbe(browser: Browser) {
+  const context = await browser.newContext();
+  const probe = await context.newPage();
+  /** Luminance standard deviation of a PNG. Under ~1 the image is one flat colour. */
+  const stddev = async (png: Buffer) => {
+    const v = await probe.evaluate(async (bytes) => {
+      const bmp = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+      const c = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d")!;
+      c.drawImage(bmp, 0, 0);
+      const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
+      let n = 0, mean = 0, m2 = 0;
+      for (let p = 0; p < d.length; p += 16) {
+        const y = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
+        n++;
+        const delta = y - mean;
+        mean += delta / n;
+        m2 += delta * (y - mean);
+      }
+      return n > 1 ? Math.sqrt(m2 / (n - 1)) : 0;
+    }, [...png]);
+    return Math.round(v * 100) / 100;
+  };
+  return { stddev, close: () => context.close() };
+}
+
+/**
+ * Each live WebGL canvas in view now, shown alone (everything else hidden) and clipped to the viewport, with its
+ * luminance standard deviation. Sampled at every frame-strip step, so a canvas that is blank on its first frame fails too.
+ */
+async function canvasesInView(page: Page, stddev: (png: Buffer) => Promise<number>) {
+  const rects = await page.evaluate(() => {
     const live = ((window as any).__ev.canvases as HTMLCanvasElement[]).filter((c) => c.isConnected && c.width > 0 && c.height > 0);
-    live.forEach((c, i) => c.setAttribute("data-ev-canvas", String(i)));
-    const style = document.createElement("style");
-    style.id = "ev-only-canvas";
-    style.textContent = "body * { visibility: hidden !important; } canvas[data-ev-canvas] { visibility: visible !important; }";
-    document.head.append(style);
-    return live.length;
+    const out: { canvas: number; x: number; y: number; width: number; height: number }[] = [];
+    live.forEach((c, i) => {
+      const r = c.getBoundingClientRect();
+      const x = Math.max(0, r.left), y = Math.max(0, r.top);
+      const width = Math.min(window.innerWidth, r.right) - x, height = Math.min(window.innerHeight, r.bottom) - y;
+      if (width >= 16 && height >= 16 && getComputedStyle(c).visibility === "visible") {
+        c.setAttribute("data-ev-canvas", String(i));
+        out.push({ canvas: i, x, y, width, height });
+      }
+    });
+    if (out.length) {
+      const style = document.createElement("style");
+      style.id = "ev-only-canvas";
+      style.textContent = "body * { visibility: hidden !important; } canvas[data-ev-canvas] { visibility: visible !important; }";
+      document.head.append(style);
+    }
+    return out;
   });
   const result: { canvas: number; stddev: number }[] = [];
-  // A blank page in its own context decodes the PNG: no app CSP in the way, and no video recorded for it.
-  const probeContext = await page.context().browser()!.newContext();
-  const probe = await probeContext.newPage();
   try {
-    for (let i = 0; i < count; i++) {
-      const el = page.locator(`canvas[data-ev-canvas="${i}"]`);
-      await el.scrollIntoViewIfNeeded();
-      await settle(page, 300);
-      const png = await el.screenshot({ animations: "allow" });
-      const stddev = await probe.evaluate(async (bytes) => {
-        const bmp = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
-        const c = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d")!;
-        c.drawImage(bmp, 0, 0);
-        const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
-        let n = 0, mean = 0, m2 = 0;
-        for (let p = 0; p < d.length; p += 16) {
-          const y = 0.2126 * d[p] + 0.7152 * d[p + 1] + 0.0722 * d[p + 2];
-          n++;
-          const delta = y - mean;
-          mean += delta / n;
-          m2 += delta * (y - mean);
-        }
-        return n > 1 ? Math.sqrt(m2 / (n - 1)) : 0;
-      }, [...png]);
-      result.push({ canvas: i, stddev: Math.round(stddev * 100) / 100 });
-    }
+    for (const { canvas, ...clip } of rects) result.push({ canvas, stddev: await stddev(await page.screenshot({ clip, animations: "allow" })) });
   } finally {
-    await probeContext.close();
     await page.evaluate(() => document.getElementById("ev-only-canvas")?.remove());
   }
   return result;
 }
 
 /**
- * Text nodes of the main content (or the body) that are in view now, with their visibility: effective opacity below
- * 0.05, `visibility: hidden` or a zero-size box counts as hidden. `display: none`, `[hidden]` and `aria-hidden` subtrees
- * are deliberate and skipped. A node is in view when at least half of it (or half the viewport) is on screen.
+ * Text nodes of the whole page (header, hero, main, footer) that are in view now, with their visibility: effective
+ * opacity below 0.05, `visibility: hidden` or a zero-size box counts as hidden. `display: none` and `[hidden]` subtrees
+ * are deliberate and skipped. An `aria-hidden` subtree is skipped too, unless an ancestor has an `aria-label`: that is
+ * split kinetic type (the label carries the words for assistive technology, the hidden pieces show them), so the pieces
+ * are checked. A node is in view when at least half of it (or half the viewport) is on screen.
  */
 const textInView = (page: Page) =>
   page.evaluate(() => {
-    const root = document.querySelector("main") ?? document.body;
-    const out: { key: string; text: string; visible: boolean; why: string }[] = [];
+    const out: { key: string; text: string; visible: boolean; why: string; live: boolean; motionOnly: boolean }[] = [];
     const count = new Map<string, number>();
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const el = n.parentElement;
       const text = n.textContent?.trim().replace(/\s+/g, " ") ?? "";
-      if (!el || !text || el.closest("script,style,noscript,template,[hidden],[aria-hidden='true']")) continue;
+      if (!el || !text || el.closest("script,style,noscript,template,[hidden]")) continue;
+      const hiddenRoot = el.closest("[aria-hidden='true']");
+      if (hiddenRoot && !hiddenRoot.parentElement?.closest("[aria-label]")) continue;
       const seen = (count.get(text) ?? 0) + 1;
       count.set(text, seen);
       let opacity = 1;
@@ -210,14 +244,14 @@ const textInView = (page: Page) =>
       const onScreen = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
       if (onScreen < Math.min(r.height, window.innerHeight) / 2 || onScreen <= 0) continue;
       const why = opacity < 0.05 ? `opacity ${opacity.toFixed(2)}` : getComputedStyle(el).visibility !== "visible" ? `visibility ${getComputedStyle(el).visibility}` : r.width * r.height === 0 ? "zero size" : "";
-      out.push({ key: `${text}#${seen}`, text: text.slice(0, 80), visible: !why, why });
+      out.push({ key: `${text}#${seen}`, text: text.slice(0, 80), visible: !why, why, live: Boolean(el.closest("[data-ev-live]")), motionOnly: Boolean(el.closest("[data-ev-motion-only]")) });
     }
     return out;
   });
 
 /** Scroll from top to bottom in half-viewport steps; each text node keeps the state it had the last time it was in view. */
 async function textThroughScroll(page: Page) {
-  const last = new Map<string, { text: string; visible: boolean; why: string }>();
+  const last = new Map<string, Awaited<ReturnType<typeof textInView>>[number]>();
   const max = await maxScroll(page);
   const step = Math.max(1, Math.round((await page.evaluate(() => window.innerHeight)) / 2));
   for (let y = 0; ; y = Math.min(max, y + step)) {
@@ -249,29 +283,40 @@ test.describe("experience-verify", () => {
     for (const name of Object.keys(VIEWPORTS) as ViewportName[]) {
       test(`frames, console, contexts, canvas and CLS ${route} ${name}`, async ({ browser }) => {
         const size = VIEWPORTS[name].viewport;
-        const { context, page, errors, warnings } = await open(browser, name, { recordVideo: { dir: join(OUT, ".video"), size } });
+        const { context, page, errors, warnings, deprecations } = await open(browser, name, { recordVideo: { dir: join(OUT, ".video"), size } });
+        const probe = await luminanceProbe(browser);
         await page.goto(route);
         await page.waitForLoadState("networkidle");
         await settle(page);
         let peak = 0;
-        for (const step of STEPS) {
-          await scrollTo(page, step);
-          peak = Math.max(peak, await liveContexts(page));
-          await page.screenshot({ path: join(OUT, `${slug(route)}-${name}-scroll-${pct(step)}.png`) });
+        const frames: { step: number; stddev: number }[] = [];
+        const canvases: { step: number; canvas: number; stddev: number }[] = [];
+        try {
+          for (const step of STEPS) {
+            await scrollTo(page, step);
+            peak = Math.max(peak, await liveContexts(page));
+            const png = await page.screenshot({ path: join(OUT, `${slug(route)}-${name}-scroll-${pct(step)}.png`) });
+            frames.push({ step, stddev: await probe.stddev(png) });
+            for (const c of await canvasesInView(page, probe.stddev)) canvases.push({ step, ...c });
+          }
+        } finally {
+          await probe.close();
         }
         const shift = await cls(page);
-        const canvases = await canvasVariance(page);
         const video = page.video();
         await context.close();
         await video?.saveAs(join(OUT, `${slug(route)}-${name}.webm`));
         await video?.delete();
-        report(route, `evidence-${name}`, { errors, webglWarnings: warnings, webglContextsPeak: peak, cls: shift, canvases });
+        const scene = SCENES.has(route);
+        report(route, `evidence-${name}`, { errors, webglWarnings: warnings, upstreamDeprecations: deprecations, webglContextsPeak: peak, cls: shift, frames, canvases, sceneExpected: scene });
 
         expect.soft(errors, "console errors and uncaught exceptions").toEqual([]);
         expect.soft(warnings, "WebGL warnings in the console").toEqual([]);
         expect.soft(peak, `WebGL contexts alive at once (creative.budget.webglContexts = ${BUDGET.webglContexts})`).toBeLessThanOrEqual(BUDGET.webglContexts);
         expect.soft(shift, "cumulative layout shift").toBeLessThan(CLS_LIMIT);
-        for (const c of canvases) expect.soft(c.stddev, `WebGL canvas ${c.canvas} is blank (luminance standard deviation)`).toBeGreaterThanOrEqual(1);
+        for (const f of frames) expect.soft(f.stddev, `the frame at ${f.step} % scroll is one flat colour (blank page)`).toBeGreaterThanOrEqual(1);
+        for (const c of canvases) expect.soft(c.stddev, `WebGL canvas ${c.canvas} is blank at ${c.step} % scroll (luminance standard deviation)`).toBeGreaterThanOrEqual(1);
+        if (scene) expect.soft(canvases.length, "no WebGL canvas rendered in view on a route listed in EXPERIENCE_VERIFY_SCENES (only the fallback?)").toBeGreaterThan(0);
       });
 
       test(`reduced motion keeps content and end state ${route} ${name}`, async ({ browser }) => {
@@ -287,14 +332,17 @@ test.describe("experience-verify", () => {
         };
         const reduced = await pass("reduce");
         const normal = await pass("no-preference");
-        const hidden = reduced.filter((t) => !t.visible).map((t) => `${t.why}: "${t.text}"`);
+        // Motion-only text may disappear under reduced motion; live text may change, so it is not compared, only checked.
+        const hidden = reduced.filter((t) => !t.visible && !t.motionOnly).map((t) => `${t.why}: "${t.text}"`);
         // Compared as text, not as nodes: split-text effects turn one sentence into many nodes under full motion.
         const flat = (s: string) => s.replace(/\s+/g, "");
         const reducedText = flat(reduced.filter((t) => t.visible).map((t) => t.text).join(""));
-        const missing = [...new Set(normal.filter((t) => t.visible && !reducedText.includes(flat(t.text))).map((t) => `"${t.text}"`))];
-        report(route, `reduced-motion-${name}`, { textNodes: reduced.length, hidden, missingComparedToFullMotion: missing });
+        const compared = normal.filter((t) => !t.live && !t.motionOnly);
+        const missing = [...new Set(compared.filter((t) => t.visible && !reducedText.includes(flat(t.text))).map((t) => `"${t.text}"`))];
+        const optedOut = { live: [...new Set(normal.filter((t) => t.live).map((t) => t.text))], motionOnly: [...new Set(normal.filter((t) => t.motionOnly).map((t) => t.text))] };
+        report(route, `reduced-motion-${name}`, { textNodes: reduced.length, hidden, missingComparedToFullMotion: missing, notCompared: optedOut });
 
-        expect(reduced.length, "main content has text").toBeGreaterThan(0);
+        expect(reduced.length, "the page has text").toBeGreaterThan(0);
         expect.soft(hidden, "text left hidden under prefers-reduced-motion: reduce").toEqual([]);
         expect.soft(missing, "text visible with full motion but not under reduced motion").toEqual([]);
       });
@@ -339,41 +387,52 @@ test.describe("experience-verify", () => {
     for (const name of Object.keys(VIEWPORTS) as ViewportName[]) {
       test(`frame rate and long tasks ${route} ${name}`, async ({ browser }) => {
         test.skip(SKIP.has("perf"), "EXPERIENCE_VERIFY_SKIP=perf");
-        const { context, page } = await open(browser, name);
+        test.setTimeout(60_000 + PERF_RUNS * 45_000);
         const throttle = name === "mobile" ? 4 : 1;
-        if (throttle > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: throttle });
-        await page.goto(route);
-        await page.waitForLoadState("networkidle");
-        await settle(page);
-        // Scroll from top to bottom over 4 s, one step per frame, and record every frame's duration.
-        const frames = await page.evaluate(
-          () =>
-            new Promise<number[]>((done) => {
-              const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-              const deltas: number[] = [];
-              const start = performance.now();
-              let last = start;
-              const tick = (now: number) => {
-                deltas.push(now - last);
-                last = now;
-                const t = Math.min(1, (now - start) / 4000);
-                window.scrollTo({ top: max * t, behavior: "instant" });
-                if (t < 1) requestAnimationFrame(tick);
-                else done(deltas.slice(1));
-              };
-              requestAnimationFrame(tick);
-            }),
-        );
-        const sorted = [...frames].sort((a, b) => a - b);
-        const median = sorted[Math.floor(sorted.length / 2)] ?? Infinity;
-        const fps = Math.round((1000 / median) * 10) / 10;
-        const longTasks = await page.evaluate(() => (window as any).__ev.longTasks as number[]);
-        const longTaskMs = Math.round(longTasks.reduce((a, b) => a + b, 0));
-        await context.close();
-        report(route, `performance-${name}`, { cpuThrottle: throttle, frames: frames.length, medianFrameMs: Math.round(median * 100) / 100, fps, longTasks: longTasks.length, longTaskMs });
+        // Throttling is set before navigation, so it covers loading too (checked: 4x slows the page's own load work
+        // about 4x). It slows the page's main thread only: GPU work such as shader compilation is not throttled.
+        const measure = async () => {
+          const { context, page } = await open(browser, name);
+          if (throttle > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: throttle });
+          await page.goto(route);
+          await page.waitForLoadState("networkidle");
+          await settle(page);
+          // Scroll from top to bottom over 4 s, one step per frame, and record every frame's duration.
+          const frames = await page.evaluate(
+            () =>
+              new Promise<number[]>((done) => {
+                const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                const deltas: number[] = [];
+                const start = performance.now();
+                let last = start;
+                const tick = (now: number) => {
+                  deltas.push(now - last);
+                  last = now;
+                  const t = Math.min(1, (now - start) / 4000);
+                  window.scrollTo({ top: max * t, behavior: "instant" });
+                  if (t < 1) requestAnimationFrame(tick);
+                  else done(deltas.slice(1));
+                };
+                requestAnimationFrame(tick);
+              }),
+          );
+          const longTasks = await page.evaluate(() => (window as any).__ev.longTasks as number[]);
+          await context.close();
+          const sorted = [...frames].sort((a, b) => a - b);
+          const medianFrame = sorted[Math.floor(sorted.length / 2)] ?? Infinity;
+          return { frames: frames.length, medianFrameMs: Math.round(medianFrame * 100) / 100, fps: Math.round((1000 / medianFrame) * 10) / 10, longTasks: longTasks.length, longTaskMs: Math.round(longTasks.reduce((a, b) => a + b, 0)) };
+        };
+        const load = { loadAverage1m: Math.round(loadavg()[0] * 100) / 100, cpus: cpus().length };
+        const runs: Awaited<ReturnType<typeof measure>>[] = [];
+        for (let i = 0; i < PERF_RUNS; i++) runs.push(await measure());
+        // The median run of each measure: one noisy run (a busy machine, a first shader compile) does not decide it.
+        const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
+        const fps = median(runs.map((r) => r.fps));
+        const longTaskMs = median(runs.map((r) => r.longTaskMs));
+        report(route, `performance-${name}`, { cpuThrottle: throttle, runs, fps, longTaskMs, machine: load, note: "fps and longTaskMs are the medians of the runs; a local result on a busy machine (load average near or above the CPU count) is not evidence" });
 
-        expect.soft(fps, `median frame rate while scrolling, ${name}${throttle > 1 ? ` with ${throttle}x CPU throttle` : ""} (creative.budget.fps.${name})`).toBeGreaterThanOrEqual(BUDGET.fps[name]);
-        expect.soft(longTaskMs, `total long-task time from load through scroll, ${name} (creative.budget.longTasksMs.${name})`).toBeLessThanOrEqual(BUDGET.longTasksMs[name]);
+        expect.soft(fps, `median frame rate while scrolling, median of ${PERF_RUNS} run(s), ${name}${throttle > 1 ? ` with ${throttle}x CPU throttle` : ""} (creative.budget.fps.${name})`).toBeGreaterThanOrEqual(BUDGET.fps[name]);
+        expect.soft(longTaskMs, `total long-task time from load through scroll, median of ${PERF_RUNS} run(s), ${name} (creative.budget.longTasksMs.${name})`).toBeLessThanOrEqual(BUDGET.longTasksMs[name]);
       });
     }
   }

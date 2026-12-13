@@ -1,5 +1,23 @@
 # Changelog — design
 
+## 1.1.0
+
+- `ui-verify` ships `references/playwright.config.ts`: a `webServer` that builds and serves the production build for
+  Vite, Next.js or Nuxt, and the HTML report in `playwright-report/`, which design's CI step uploads. The skill now
+  says how to run the specs in `verify --full` and CI: a `test:e2e` script, then `/stack-web:setup`, `/design:setup`
+  (and `/creative:setup`) again, because the CI steps are added only once `@playwright/test` exists.
+- `setup` explains "no matching profile detected" in a React Native app: React Native UI belongs to stack-mobile, so
+  design gives `DESIGN.md` and the critic there but no token-lint. `design-direction` says the React Native token file
+  is a TypeScript module read by stack-mobile's theme module.
+- The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):
+  - A CI step that uploads an artifact is now told apart by its artifact name. Before, a second plugin's
+    `actions/upload-artifact` step (creative's `experience-verify` evidence) was skipped as a duplicate of the first
+    (design's `ui-verify`), although the dry run said it would be written. The same action with the same artifact
+    name, or none, is still skipped.
+  - A settings object that the contract and several profiles each add part of is merged at every depth, the first value
+    winning, so no part is lost. An existing value in the project is still never changed.
+  design's own CI evidence block is unchanged.
+
 ## 1.0.5
 
 - The shared setup library (`stack-lib.mjs`) was updated: plugin-owned settings objects in

@@ -18,6 +18,8 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Sh
 
 Ask them to confirm.
 
+- **"No matching profile detected" in a React Native or Expo app** is expected: the UI rules and token-lint are for web UI files, and React Native UI belongs to stack-mobile (its rules and theme module). design still gives the app `DESIGN.md` (`/design:design-direction`) and the design-critic review, but nothing checks literal colours or sizes in React Native styles; say so to the user.
+
 ## 2. Apply
 
 Run the same command without `--dry-run`. It installs:
@@ -32,7 +34,7 @@ Run the same command without `--dry-run`. It installs:
 
 - If `DESIGN.md` does not exist, suggest `/design:design-direction`. Every UI task depends on it.
 - To see how existing code scores, run `node .github/scripts/token-lint.mjs --all`. That is information, not a task: existing code is only checked once it is touched.
-- For visual verification, set up the Playwright spec from the `ui-verify` skill.
+- For visual verification, set up the Playwright spec from the `ui-verify` skill. After `@playwright/test` is installed, run this setup again: it adds the CI evidence step only then.
 
 ## Updating after a plugin upgrade
 

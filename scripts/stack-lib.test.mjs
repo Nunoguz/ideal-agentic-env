@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apply } from "../shared/scaffold-lib.mjs";
-import { buildStackPlan, contextFor, dotnetProjects, ensureRegions, javaVersion, jvmProjects, listFiles, planCi, planConfig } from "../shared/stack-lib.mjs";
+import { buildStackPlan, configAdditions, contextFor, detectProfiles, dotnetProjects, ensureRegions, fillMissing, javaVersion, jvmProjects, listFiles, planCi, planConfig, usesOf } from "../shared/stack-lib.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CORE_CI = readFileSync(join(REPO, "plugins/core/skills/init/templates/.github/workflows/ci.yml.tmpl"), "utf8").replace("{{STACK_SETUP}}\n", "      - run: npm ci\n");
@@ -288,4 +288,71 @@ test("planConfig skips when nothing is missing", () => {
   assert.equal(a.action, "skip");
   assert.equal(a.note, "already configured");
   assert.equal(a.content, undefined);
+});
+
+// C7: design's ui-verify upload ran first and creative's experience-verify upload was never added.
+test("usesOf keys an action step by its with.name, so artifact uploads with different names are different steps", () => {
+  const sha = "c".repeat(40);
+  const two = [
+    `- name: Upload ui`,
+    `  uses: actions/upload-artifact@${sha} # v7`,
+    `  with:`,
+    `    name: ui-verify`,
+    `    path: artifacts/ui/`,
+    `- uses: actions/setup-node@${sha} # v6`,
+    `  with:`,
+    `    node-version: 24`,
+    `- uses: "actions/upload-artifact@${sha}"`,
+    `  with: `,
+    `    path: x`,
+    `  env:`,
+    `    name: not-the-artifact`,
+  ].join("\n");
+  assert.deepEqual(usesOf(two), ["actions/upload-artifact name=ui-verify", "actions/setup-node", "actions/upload-artifact"]);
+  assert.deepEqual(usesOf(`      - uses: actions/upload-artifact@${sha}\n        with:\n          name: "experience-verify"\n`), ["actions/upload-artifact name=experience-verify"]);
+});
+
+test("planCi adds an artifact upload next to another plugin's upload with a different artifact name, and skips the same name", () => {
+  const sha = "c".repeat(40);
+  const upload = (name, dir) => `# ${name} evidence\n- name: Upload ${name}\n  if: always()\n  uses: actions/upload-artifact@${sha} # v7.0.2\n  with:\n    name: ${name}\n    path: |\n      {{DIR}}/artifacts/${dir}/\n    if-no-files-found: ignore\n`;
+  const contract = { profiles: CI_CONTRACT.profiles, ci: { after: [{ file: "ci/a.yml", when: { dependencies: ["@playwright/test"] } }] } };
+  const root = tree({ "package.json": { name: "app", dependencies: { next: "16" }, devDependencies: { "@playwright/test": "1" } }, ".github/workflows/ci.yml": CORE_CI });
+  const design = { name: "design", version: "1.0.5" };
+  apply(root, [planCi(pluginDir(contract, { "ci/a.yml": upload("ui-verify", "ui") }), design, contract, contextFor(root)).action]);
+  const creative = { name: "creative", version: "0.7.0" };
+  const dir = pluginDir(contract, { "ci/a.yml": upload("experience-verify", "experience") });
+  const dry = planCi(dir, creative, contract, contextFor(root));
+  assert.equal(dry.action.action, "merge", dry.notes.join("; "));
+  assert.match(dry.action.note, /writes creative's after block/);
+  assert.equal(dry.notes.filter((n) => /already uses/.test(n)).length, 0);
+  apply(root, [dry.action]);
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  assert.match(ci, /# --- creative 0\.7\.0\n[\s\S]*name: experience-verify\n[\s\S]*# --- design 1\.0\.5\n[\s\S]*name: ui-verify\n/);
+  assert.equal(planCi(dir, creative, contract, contextFor(root)).action.action, "skip", "idempotent");
+  // The same artifact name is still a duplicate: the project's own upload step wins.
+  const own = tree({
+    "package.json": { name: "app", dependencies: { next: "16" }, devDependencies: { "@playwright/test": "1" } },
+    ".github/workflows/ci.yml": CORE_CI.replace("      - run: npm ci\n", `      - run: npm ci\n      - uses: actions/upload-artifact@${sha}\n        with:\n          name: experience-verify\n          path: out/\n`),
+  });
+  const skipped = planCi(dir, creative, contract, contextFor(own));
+  assert.equal(skipped.action.action, "skip");
+  assert.ok(skipped.notes.some((n) => /already uses actions\/upload-artifact name=experience-verify; creative\/ci\/a\.yml not added/.test(n)));
+});
+
+test("configAdditions merges one settings object from the contract and several profiles, the first value winning at any depth", () => {
+  const contract = {
+    profiles: {
+      base: { scope: "repo", detect: {} },
+      web: { detect: { dependencies: ["three"] }, paths: ["**/*.ts"], config: { creative: { budget: { fps: { desktop: 50 }, webglContexts: 1 } } } },
+      other: { detect: { dependencies: ["three"] }, paths: ["**/*.ts"], config: { creative: { budget: { fps: { desktop: 99, mobile: 30 }, webglContexts: 7 } } } },
+    },
+    config: { creative: { budget: { assets: { fontMaxKb: 150 } } } },
+  };
+  const web = contextFor(tree({ "package.json": { name: "a", dependencies: { three: "0.187.0" } } }));
+  assert.deepEqual(configAdditions(contract, detectProfiles(contract, web), web).objects.creative, { budget: { assets: { fontMaxKb: 150 }, fps: { desktop: 50, mobile: 30 }, webglContexts: 1 } });
+  const plain = contextFor(tree({ "package.json": { name: "a", dependencies: { react: "19" } } }));
+  assert.deepEqual(detectProfiles(contract, plain).map((p) => p.name), ["base"], "a repo profile with an empty condition always applies");
+  assert.deepEqual(configAdditions(contract, detectProfiles(contract, plain), plain).objects.creative, { budget: { assets: { fontMaxKb: 150 } } });
+  assert.deepEqual(fillMissing({ a: { b: 1 }, c: false }, { a: { b: 2, d: 3 }, c: { x: 1 }, e: [1] }), { a: { b: 1, d: 3 }, c: false, e: [1] });
+  assert.deepEqual(fillMissing(undefined, { a: 1 }), { a: 1 });
 });
