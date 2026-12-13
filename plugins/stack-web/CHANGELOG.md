@@ -1,5 +1,15 @@
 # Changelog — stack-web
 
+## 1.1.3
+
+- **`bundle-budget.mjs` no longer turns governance's semgrep scan red.** Since 1.1.0 (`web.budget.lazyChunks`) the
+  script builds two regular expressions at run time: one from the configured chunk globs, one from a build output file
+  name. Both escape every metacharacter, but semgrep's `p/default` rule `detect-non-literal-regexp` blocks any
+  non-literal `RegExp`, so a project with stack-web and governance failed its `secrets, SAST, dependencies, licenses`
+  job on first setup. Both lines now carry a `nosemgrep` with the reason, as design's `token-lint` already did. Found
+  when the creative React demo ran its first CI on GitHub. Run `/stack-web:setup --refresh` to update the script
+  (it is a managed file; a hand-edited copy shows as `skip`, see ADR-0008).
+
 ## 1.1.2
 
 - The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):

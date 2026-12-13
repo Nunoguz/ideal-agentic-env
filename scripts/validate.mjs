@@ -81,6 +81,7 @@ export function validateRepo(root) {
 
   for (const e of checkShared(root)) errors.push(e);
   validateActionPins(root, err);
+  validateShippedRegExp(root, err);
   for (const e of checkPins(root)) errors.push(e);
   validateLanguage(root, warn);
 
@@ -465,6 +466,32 @@ function validateActionPins(root, err) {
     for (const { ref, line } of unpinnedActions(readFileSync(join(root, rel), "utf8")))
       err(`${rel.replace(/\\/g, "/")}:${line}`, `action "${ref}" is not pinned to a full commit SHA`);
   }
+}
+
+// Scripts we install into projects (`skills/*/templates/**/*.mjs.tmpl`) run under governance's semgrep `p/default`
+// scan, which blocks a RegExp built from a non-literal. Each such line carries a `nosemgrep` with the rule id and a
+// reason after `--`, or the project's CI turns red on first setup (stack-web's bundle-budget did, found in the C7 trial).
+const NOSEMGREP_REGEXP = /nosemgrep:\s*javascript\.lang\.security\.audit\.detect-non-literal-regexp\.detect-non-literal-regexp\s+--\s+\S/;
+export function unannotatedRegExp(text) {
+  return text
+    .split(/\r?\n/)
+    .map((src, i) => ({ src, line: i + 1 }))
+    .filter(({ src }) => /\bnew RegExp\(\s*[^"'\s/)]/.test(src) && !NOSEMGREP_REGEXP.test(src))
+    .map(({ line }) => line);
+}
+
+function validateShippedRegExp(root, err) {
+  if (!existsSync(join(root, "plugins"))) return;
+  const visit = (rel) => {
+    for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
+      const child = join(rel, e.name);
+      if (e.isDirectory()) visit(child);
+      else if (/\.m?js\.tmpl$/.test(e.name) && /[\\/]templates[\\/]/.test(child))
+        for (const line of unannotatedRegExp(readFileSync(join(root, child), "utf8")))
+          err(`${child.replace(/\\/g, "/")}:${line}`, "RegExp built from a non-literal; semgrep p/default blocks it in the project's CI. Add `// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- <why it is safe>`");
+    }
+  };
+  visit("plugins");
 }
 
 function validateHooks(dir, rel, err, warn) {
