@@ -1,6 +1,6 @@
 # creative
 
-> **Status:** Experimental, 0.4.0. It may change without notice until a real React and a real Vue project have used it
+> **Status:** Experimental, 0.5.0. It may change without notice until a real React and a real Vue project have used it
 > end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -41,6 +41,13 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 - **`creative-critic`** (agent, read-only): scores the frames against the Creative direction and the quality bar on ten
   dimensions with evidence, flags clichés, ranks findings, and names what still images cannot show. Verify, critique
   and fix run for three rounds at most.
+- **`/creative:assets`:** checks each image, texture, model, font, Rive or Lottie file against the Creative
+  direction, records its source, author or model, licence and date in `assets/PROVENANCE.json` (AI-generated assets
+  with their model and prompt; you generate them, outside the plugin), and optimizes it with free CLIs:
+  `gltf-transform` with meshopt or Draco, KTX2 textures, AVIF and WebP with art-directed crops, WOFF2 subsets.
+- **`asset-budget`** (CI and `verify --full`): a new asset without a complete provenance record fails, and so do
+  textures, models and fonts over `creative.budget.assets` and PNG or JPEG textures in 3D folders. Exceptions need a
+  reason; provenance has none.
 - **Rule (path-scoped):** `creative.md`, for UI, style and shader files in packages that use a creative library.
   - Every effect has a job; content is readable before any script runs.
   - Nothing essential only in motion or on hover; touch and keyboard alternatives.
@@ -57,16 +64,17 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/creative:setup` | Installs the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, and the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js. |
+| `setup` | `/creative:setup` | Installs the asset-budget check and `assets/PROVENANCE.json`, the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, and the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js. |
 | `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
 | `kickoff` | `/creative:kickoff` | Writes the experience plan. |
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
 | `motion` | Automatically | Designs and builds animation: tool choice, tokens, reduced motion, cleanup. |
 | `webgl` | Automatically | Designs and builds 3D and WebGL scenes: the gate, tool choice, tiers, fallback, budgets. |
+| `assets` | `/creative:assets` | Checks fit, records provenance and optimizes images, textures, models, fonts, Rive and Lottie files. |
 | `experience-verify` | Automatically | Verifies an experience with the Playwright spec, live exploration and the critic. |
 | `creative-critic` | Agent, by `experience-verify` | Scores the evidence against the Creative direction and the quality bar. |
 
-Coming in later releases: `assets` (provenance and optimization).
+Coming in a later release: the React Native creative layer.
 
 ## Installation
 
@@ -84,6 +92,7 @@ Installing it also installs `core` and `design`. Then run `/creative:setup` (whe
 
 - A 3D scene in a lazy chunk often exceeds stack-web's default chunk budget. A separate `web.budget.lazyChunks` budget
   (stack-web 1.1.0 or newer) is proposed to you, never set silently.
-- It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face.
+- It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face. It
+  records the licence you give it; it cannot tell whether a licence is real or covers your use.
 - A screenshot cannot judge motion quality. `experience-verify` measures frame rate in Chromium (software WebGL in CI,
   so a floor, not a real phone) and judges motion from frames; it does not test real devices, real GPUs or sound.

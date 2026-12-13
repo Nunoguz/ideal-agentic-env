@@ -1,5 +1,28 @@
 # Changelog — creative
 
+## 0.5.0
+
+- New skill `assets` (user-invoked: `/creative:assets`): a fit check of each asset against DESIGN.md's Creative
+  direction, a provenance record in `assets/PROVENANCE.json` (source, author or model, licence, date, `ai`; an
+  AI-generated asset also records its model and prompt; fonts included), and optimization recipes with free,
+  open-source CLIs, checked on 2026-12-13: `gltf-transform optimize` (4.5.1) with meshopt or Draco and KTX2 textures,
+  gltfpack, KTX-Software's `ktx create` (ETC1S and UASTC), `avifenc` and `cwebp` with art-directed crops,
+  `fonttools subset` to WOFF2 with `font-display`, and Rive and dotLottie sizes. AI generation stays with the user,
+  outside the plugin: no generation API, MCP server or paid service. References: `provenance.md` (the schema and
+  licence notes), `optimize.md` and `ai-assets.md`.
+- New managed script `.github/scripts/asset-budget.mjs`, installed by `setup` and run in `verify --full`, so CI
+  enforces it. For every asset added or changed since the base branch (`--all`: every tracked asset) it fails on a
+  missing or incomplete provenance record, a texture over `textureMaxPx` or `textureMaxKb`, a PNG, JPEG, WebP, AVIF,
+  TGA or BMP texture in a 3D folder (ship KTX2), a `.glb` or `.gltf` over `glbMaxKb`, a font over `fontMaxKb`, and a
+  Git LFS pointer it cannot measure. Exceptions go in `creative.budget.assets.allow` with a reason and lift budget
+  rules only; a missing provenance record has no exception. Broken settings or a broken provenance file fail
+  closed.
+- `setup` adds `creative.budget.assets` (`provenance`, `textureMaxPx` 2048, `textureMaxKb` 2048, `glbMaxKb` 4096,
+  `fontMaxKb` 150) and creates `assets/PROVENANCE.json` when it is missing. Settings objects are now merged add-only
+  at every depth (the shared `stack-lib.mjs`), so a project that already has `creative.budget` from 0.4.0 gets
+  `creative.budget.assets` without any existing value changing. Run `/creative:setup` with `--refresh` (or
+  `/core:update`) to get them.
+
 ## 0.4.0
 
 - New skill `experience-verify` (automatic): runs `design:ui-verify` first, then a Playwright spec,

@@ -216,8 +216,10 @@ rest: checks in verify, sources for every claim, drafts instead of automatic pos
 Art-directed digital experiences on the web (landing, campaign, portfolio, storytelling and immersive pages), with
 React and Vue first-class. It depends on `design` and extends it: a "Creative direction" section in DESIGN.md, motion
 tokens, path-scoped `creative.md`, `motion.md` and `webgl.md` rules, `art-direction`, `kickoff`, `experience-build`,
-`motion`, `webgl`, `experience-verify` and the read-only `creative-critic` agent. Product UI stays with
-`design:ui-build`. Assets and React Native follow in later phases
+`motion`, `webgl`, `experience-verify`, `assets` and the read-only `creative-critic` agent. Its law layer is
+`asset-budget.mjs` in `verify --full`: a new asset without a provenance record in `assets/PROVENANCE.json`, or a
+texture, model or font over budget, fails CI. Product UI stays with `design:ui-build`. React Native follows in a later
+phase
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
@@ -522,6 +524,9 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   reduced motion, WebGL contexts, blank canvas, scroll hijacking, CLS, throttled frame rate, long tasks), the
   `creative-critic` agent, `creative.budget` settings and an `experience-verify` CI artifact. `scripts/evals.mjs
   --cases` runs only the eval cases a change needs.
+- **C5, creative 0.5.0:** skill `assets` (user-invoked: fit check, provenance, optimization with free CLIs) and the
+  managed `asset-budget.mjs` in `verify --full`: a new asset without a record in `assets/PROVENANCE.json`, or a
+  texture, model or font over `creative.budget.assets`, fails CI. Setup now adds missing settings keys at every depth.
 
 ---
 
@@ -530,5 +535,5 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
 Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
-[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C4–C7 are tracked in
+[plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phases C6 and C7 are tracked in
 [plans/2026-12-creative.md](plans/2026-12-creative.md).

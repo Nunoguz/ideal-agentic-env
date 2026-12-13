@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0) and C4 (0.4.0) are done; C5–C7 are open (§9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0) and C5 (0.5.0) are done; C6 and C7 are open (§9).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -308,12 +308,28 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   not exist. `scripts/evals.mjs --cases a,b` therefore runs one `claude plugin eval` per case; the `evals` workflow
   has a matching `cases` input.
 
+- **Asset tools and the law layer (C5, 2026-12-13).** Checked against the tools' sources and docs:
+  `@gltf-transform/cli` 4.5.1: `optimize` takes `--compress draco|meshopt|quantize|false` (default meshopt),
+  `--texture-compress ktx2|webp|avif|auto|false` (default auto), `--texture-size` (default 2048) and `--simplify`
+  (default on); its KTX2 path (and the `etc1s` and `uastc` commands) calls KTX-Software's `toktx`, while
+  KTX-Software's current docs describe `ktx create` (`--encode basis-lz` or `uastc-ldr-4x4`; bare `uastc` is a
+  deprecated alias). gltfpack 1.3.0 (`-cc`, `-tc`, `-si`) recommends the native binary for texture compression.
+  fontTools documents `fonttools subset` (`--flavor=woff2` needs brotli). The dotLottie web player is
+  `@lottiefiles/dotlottie-web` 0.83.2. Two findings in our own code:
+  - **Nested settings were never added.** The shared `planConfig` merged plugin-owned settings objects one level
+    deep, so a project with `creative.budget` from 0.4.0 would never get `creative.budget.assets`. It now adds missing
+    keys at every depth and still never changes a value (`stack-lib.mjs`; every plugin with settings benefits).
+  - **What counts as an asset** is decided by extension (images, KTX2 and other GPU textures, models, fonts, Rive,
+    dotLottie, audio, video). A Lottie `.json` cannot be told apart from other JSON, so it is recorded but not
+    checked. Build output, tests, Playwright snapshots and `docs/` are ignored; `creative.budget.assets.ignore` adds
+    more.
+
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
 - [x] C2: motion system, creative 0.2.0 (and core 1.8.0, which lists `creative`).
 - [x] C3: 3D and WebGL, creative 0.3.0 (and stack-web 1.1.0, which adds `web.budget.lazyChunks`).
 - [x] C4: experience verification, creative 0.4.0 (and `scripts/evals.mjs --cases`).
-- [ ] C5: assets and the law layer, creative 0.5.0.
+- [x] C5: assets and the law layer, creative 0.5.0 (`creative:assets`, `asset-budget.mjs`, `assets/PROVENANCE.json`).
 - [ ] C6: React Native creative layer, creative 0.6.0.
 - [ ] C7: real-world trial and the 1.0 decision.

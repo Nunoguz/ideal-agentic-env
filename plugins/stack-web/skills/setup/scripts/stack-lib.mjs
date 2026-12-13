@@ -380,13 +380,26 @@ export function planConfig(ctx, additions) {
       added.push(`${k} ${missing.map((v) => (typeof v === "string" ? v : v.reason ?? v.pattern ?? "entry")).join(", ")}`);
     }
   }
+  // Plugin-owned settings objects are merged add-only at every depth: a key the project lacks is added (so a
+  // plugin upgrade can add creative.budget.assets next to an existing creative.budget), a value the project
+  // has is never changed, and a key the project set to something other than an object is left alone.
+  const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  const addMissing = (target, value, path) => {
+    const paths = [];
+    for (const [x, v] of Object.entries(value)) {
+      if (!(x in target)) {
+        target[x] = v;
+        paths.push(`${path}.${x}`);
+      } else if (isObj(target[x]) && isObj(v)) paths.push(...addMissing(target[x], v, `${path}.${x}`));
+    }
+    return paths;
+  };
   for (const [k, value] of Object.entries(additions.objects ?? {})) {
-    const current = cfg[k] && typeof cfg[k] === "object" && !Array.isArray(cfg[k]) ? cfg[k] : null;
-    if (!current && k in cfg) continue; // the project set something else; leave it alone
-    const missing = Object.keys(value).filter((x) => !current || !(x in current));
-    if (!missing.length) continue;
-    cfg[k] = { ...(current ?? {}), ...Object.fromEntries(missing.map((x) => [x, value[x]])) };
-    added.push(missing.map((x) => `${k}.${x}`).join(", "));
+    if (k in cfg && !isObj(cfg[k])) continue; // the project set something else; leave it alone
+    const current = isObj(cfg[k]) ? cfg[k] : (cfg[k] = {});
+    const paths = addMissing(current, structuredClone(value), k);
+    if (!Object.keys(current).length) delete cfg[k];
+    if (paths.length) added.push(paths.join(", "));
   }
   if (!added.length) return { rel, action: "skip", note: "already configured" };
   return { rel, action: "merge", note: `adds ${added.join("; ")}`, content: `${JSON.stringify(cfg, null, 2)}\n` };
