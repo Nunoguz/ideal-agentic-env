@@ -435,6 +435,21 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   Native layer (the `rn-creative` profile and rule, the React Native references) stays experimental inside the
   plugin: it may change in a minor until the Expo trial's gesture, reduce-motion and critic steps run end to end on a
   current iOS runtime (E1, E7).
+- **The 1.0 gate (2026-12-13).** The React demo re-ran `/creative:setup` on 0.7.0 and ran its first CI on GitHub (a
+  private repository, through a pull request). Three plugin bugs surfaced and were fixed before the release:
+  - the blank-canvas check sampled a sliver of a scene at the viewport edge; it now uses the text checks' in-view rule
+    (creative 0.7.1);
+  - `bundle-budget.mjs` built two regular expressions at run time without a `nosemgrep`, so governance's semgrep scan
+    failed every project with stack-web 1.1.x; validate now fails on any such line in a shipped script (stack-web 1.1.3);
+  - a runner without a GPU draws WebGL with SwiftShader, so the long-task budget failed every time (1779 ms against
+    300 ms). Headless Chromium did the same on a Mac, so the earlier local numbers were software numbers too. The spec
+    now asks for the GPU backend on macOS and Windows, enforces budgets on a GPU, and only reports them on a software
+    renderer (creative 0.7.2).
+
+  The final run was green: the security scans with GSAP's licence exception, `verify --full` with 11 of 11 end-to-end
+  tests (performance shown as warnings), and both evidence artifacts uploaded. Found on the way, for core: the
+  pre-push hook blocks the first push of `main` to an empty repository, so a new project has no path but
+  `--no-verify`.
 
 ## 9. Progress
 
@@ -446,5 +461,5 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - [x] C6: React Native creative layer, creative 0.6.0 (`rn-creative` profile and rule, React Native references, ADR-0026).
 - [x] C7: real-world trial and the 1.0 decision: three demo projects, the fix PR (creative 0.7.0) and the owner's
   decision (web 1.0, React Native experimental; §8).
-- [ ] creative 1.0.0: after a web demo runs green on 0.7.0.
+- [x] creative 1.0.0: the React demo ran setup and CI green on 0.7.2 (with stack-web 1.1.3 and governance 1.2.1; §8).
 - [ ] React Native out of experimental: after the Expo trial's gesture, reduce-motion and critic steps (E1, E7).

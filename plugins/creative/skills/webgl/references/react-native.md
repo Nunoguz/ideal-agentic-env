@@ -1,5 +1,8 @@
 # 3D and shaders in React Native
 
+> **Experimental.** The React Native layer of creative is outside the 1.x versioning promise: it may change in a
+> minor release until its simulator evidence has been proven end to end (creative README).
+
 Read this when the package is a React Native or Expo app. The gate in the skill still comes first: on a phone, 3D
 costs battery and heat as well as frames, so a Rive file, a Skia drawing or a video usually wins. Package facts
 checked on 2026-12-13 with `npm view` and the published packages (plan §8).

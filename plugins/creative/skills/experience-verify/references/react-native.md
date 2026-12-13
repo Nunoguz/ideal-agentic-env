@@ -1,5 +1,8 @@
 # Verify a React Native experience
 
+> **Experimental.** The React Native layer of creative is outside the 1.x versioning promise: it may change in a
+> minor release until its simulator evidence has been proven end to end (creative README).
+
 The web checks (design's ui-verify, `experience-verify.spec.ts`, the built-in browser) do not run in a React Native
 app. The device side belongs to stack-mobile; this file adds what an expressive screen needs on top. Everything here
 runs locally on a simulator or emulator. Never start an EAS cloud build or a device cloud for it.

@@ -211,7 +211,7 @@ Search and AI search, app stores, launch, activation, monetization and experimen
 rest: checks in verify, sources for every claim, drafts instead of automatic posting
 ([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)).
 
-### 4.8 `creative` (experimental)
+### 4.8 `creative`
 
 Art-directed digital experiences on the web (landing, campaign, portfolio, storytelling and immersive pages), with
 React and Vue first-class. It depends on `design` and extends it: a "Creative direction" section in DESIGN.md, motion
@@ -220,7 +220,7 @@ tokens, path-scoped `creative.md`, `motion.md` and `webgl.md` rules, `art-direct
 `asset-budget.mjs` in `verify --full`: a new asset without a provenance record in `assets/PROVENANCE.json`, or a
 texture, model or font over budget, fails CI. Product UI stays with `design:ui-build`. In React Native apps an
 `rn-creative` rule (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) replaces the web
-rules, on top of stack-mobile
+rules, on top of stack-mobile. Stable since 1.0.0 for the web; the React Native layer stays experimental
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
 ---
@@ -540,6 +540,10 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   every fresh Expo clone (git-ignored `expo-env.d.ts`) and now runs `expo customize tsconfig.json` first; setup notes
   the first `expo lint`, the export folder and the template's plugin and `AGENTS.md`; a `CLAUDE.md` that `/core:init`
   creates imports an existing `AGENTS.md` ([ADR-0027](adr/0027-expo-first-run.md)).
+- **creative 1.0.0:** the React demo re-ran setup and ran its first CI on GitHub green. On the way, 0.7.1 and 0.7.2
+  fixed the blank-canvas rule and made performance budgets report-only where WebGL is drawn in software (a CI runner
+  without a GPU), while local runs now use the GPU; stack-web 1.1.3 annotated its run-time regular expressions for
+  semgrep, and validate guards every shipped script. The web layer is stable; React Native stays experimental.
 
 ---
 

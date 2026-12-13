@@ -4,7 +4,7 @@ These files are in a React Native or Expo package that uses Reanimated, Gesture 
 `expo-gl`, Rive or Lottie. stack-mobile's React Native and Expo rules still apply (rendering, accessibility, the theme
 module); this rule adds the expressive layer. For choosing a tool and building, use the `creative:motion` skill
 (`references/react-native.md`) and, for 3D and shaders, the `creative:webgl` skill. The web rules (`creative.md`,
-`motion.md`, `webgl.md`) do not apply here.
+`motion.md`, `webgl.md`) do not apply here. This layer is experimental: it may change in a minor release.
 
 - **Animation runs on the UI thread.** Animated values are Reanimated shared values (`useSharedValue`), read in
   `useAnimatedStyle` or `useAnimatedProps` and driven by `withTiming`, `withSpring`, `withDecay` or a gesture. Never
