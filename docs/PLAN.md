@@ -534,8 +534,8 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   ([ADR-0026](adr/0026-creative-react-native.md)).
 - **C7 fix PR, creative 0.7.0:** three trial projects (Vite + React, Nuxt, Expo) found plumbing bugs; the fixes make
   the CI evidence step appear next to design's, run setup before any library exists, make the spec see the whole page
-  and a blank first frame, and settle GSAP's and OFL's licences (ADR-0025 amendment). The 1.0 decision waits on the
-  owner (creative plan §8 and §9).
+  and a blank first frame, and settle GSAP's and OFL's licences (ADR-0025 amendment). The owner decided: web 1.0
+  (released after a web demo runs green on 0.7.0), React Native stays experimental (creative plan §8).
 
 ---
 

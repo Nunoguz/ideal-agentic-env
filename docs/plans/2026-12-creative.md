@@ -1,6 +1,6 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7's trial and fix PR (0.7.0) are done, the 1.0 decision is open (§8, §9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7 is done: trial, fix PR (0.7.0) and the 1.0 decision (§8). The 1.0.0 release follows once a web demo runs green on 0.7.0.
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
@@ -429,6 +429,12 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
   steps wait on a current iOS runtime (E1). Options for the owner: release 1.0 with React Native marked experimental
   inside the plugin, or hold 1.0 until the Expo trial is finished. The first is recommended: the web layer is ready,
   and ADR-0026 already keeps React Native's evidence honest about what a simulator cannot show.
+- **1.0 decision (owner, 2026-12-13): web 1.0, React Native experimental.** The owner accepted the recommendation.
+  creative 1.0.0 is released in its own PR after this fix PR is merged and one web demo (React or Vue) re-runs
+  `/creative:setup` and CI green on 0.7.0; from 1.0.0 the web layer follows ADR-0012's versioning promise. The React
+  Native layer (the `rn-creative` profile and rule, the React Native references) stays experimental inside the
+  plugin: it may change in a minor until the Expo trial's gesture, reduce-motion and critic steps run end to end on a
+  current iOS runtime (E1, E7).
 
 ## 9. Progress
 
@@ -438,5 +444,7 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - [x] C4: experience verification, creative 0.4.0 (and `scripts/evals.mjs --cases`).
 - [x] C5: assets and the law layer, creative 0.5.0 (`creative:assets`, `asset-budget.mjs`, `assets/PROVENANCE.json`).
 - [x] C6: React Native creative layer, creative 0.6.0 (`rn-creative` profile and rule, React Native references, ADR-0026).
-- [ ] C7: real-world trial and the 1.0 decision. The trial (three demo projects) and its fix PR (creative 0.7.0) are
-  done; the 1.0 decision waits on the owner (§8).
+- [x] C7: real-world trial and the 1.0 decision: three demo projects, the fix PR (creative 0.7.0) and the owner's
+  decision (web 1.0, React Native experimental; §8).
+- [ ] creative 1.0.0: after a web demo runs green on 0.7.0.
+- [ ] React Native out of experimental: after the Expo trial's gesture, reduce-motion and critic steps (E1, E7).
