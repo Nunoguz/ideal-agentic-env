@@ -1,5 +1,15 @@
 # Changelog — core
 
+## 1.9.1
+
+- The `.githooks/pre-push` hook that `/core:init` scaffolds lets a new project make its first push of `main` to an
+  empty remote (for example right after `gh repo create --source . --push`). Before, it blocked that push and left
+  only `--no-verify`, because no pull request can target a branch that does not exist yet. The push is allowed only
+  when every protected branch in it is being created and `git ls-remote --heads` shows the remote has no branches at
+  all; the hook prints a line saying so. Every other direct push to a protected branch is still blocked, and the hook
+  fails closed: when the remote cannot be listed, the push is blocked. Existing projects pick it up by copying the
+  template over their `.githooks/pre-push`, since init never overwrites a file.
+
 ## 1.9.0
 
 - `/core:init` keeps an existing `AGENTS.md` loading. Claude Code reads `AGENTS.md` only while no `CLAUDE.md` exists,

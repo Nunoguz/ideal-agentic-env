@@ -66,7 +66,7 @@ The blocking patterns are a safety net, not the boundary. The boundary is CI plu
 
 ## Git hook: `.githooks/pre-push`
 
-`/core:init` installs it and enables it in the current clone. It stops direct pushes to a protected branch. Every teammate enables it once per clone:
+`/core:init` installs it and enables it in the current clone. It stops direct pushes to a protected branch. The one exception is the first push to an empty remote (no branches at all), which may create the default branch, because no pull request can target a branch that does not exist yet; if the remote cannot be listed, the push is blocked. Every teammate enables it once per clone:
 
 ```bash
 git config core.hooksPath .githooks

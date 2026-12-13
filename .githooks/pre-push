@@ -3,11 +3,17 @@
 // requests. Where the hosting plan has no branch protection, this is the preventive control for
 // humans; the governance change-audit workflow is the detective one.
 //
+// One exception: the first push to an empty remote (no branches at all) may create a protected
+// branch, because no pull request can target a branch that does not exist yet.
+// Fail closed: when the remote cannot be listed, the push is blocked as before.
+//
 // Activate once per clone:   git config core.hooksPath .githooks
 // Emergency bypass:          git push --no-verify   (change-audit still records the push)
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const PROTECTED = /^refs\/heads\/(main|master|develop|trunk|release[\w./-]*|prod(uction)?)$/i;
+const ZERO = /^0+$/;
 
 let input = "";
 try {
@@ -17,14 +23,27 @@ try {
 }
 
 // Each line: <local ref> <local sha> <remote ref> <remote sha>
-const blocked = input
+const updates = input
   .split(/\r?\n/)
   .map((line) => line.trim().split(/\s+/))
-  .filter(([, , remoteRef]) => remoteRef && PROTECTED.test(remoteRef))
-  .map(([, , remoteRef]) => remoteRef.replace(/^refs\/heads\//, ""));
+  .filter(([, , remoteRef]) => remoteRef && PROTECTED.test(remoteRef));
 
-if (blocked.length) {
-  console.error(`pre-push: direct push to protected branch ${[...new Set(blocked)].join(", ")} is blocked.`);
+// True only when every protected update creates its branch and the remote has no branches at all.
+function firstPushToEmptyRemote() {
+  const remote = process.argv[2];
+  if (!remote) return false;
+  if (!updates.every(([, localSha, , remoteSha]) => remoteSha && ZERO.test(remoteSha) && localSha && !ZERO.test(localSha))) return false;
+  const heads = spawnSync("git", ["ls-remote", "--heads", "--", remote], { encoding: "utf8", timeout: 30000 });
+  return heads.status === 0 && !heads.error && heads.stdout.trim() === "";
+}
+
+if (updates.length) {
+  const names = [...new Set(updates.map(([, , remoteRef]) => remoteRef.replace(/^refs\/heads\//, "")))].join(", ");
+  if (firstPushToEmptyRemote()) {
+    console.error(`pre-push: allowed creating ${names}: the remote has no branches yet, so this first push sets up the default branch.`);
+    process.exit(0);
+  }
+  console.error(`pre-push: direct push to protected branch ${names} is blocked.`);
   console.error("Push a feature branch and open a pull request instead.");
   console.error("Emergency only: git push --no-verify (the change-audit workflow will record it).");
   process.exit(1);
