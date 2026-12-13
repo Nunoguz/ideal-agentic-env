@@ -80,6 +80,6 @@ test("evals: one run per plugin, or one run per case with --cases and its own --
   ]);
   const opts = parseArgs(["--out", "/tmp/ev"]);
   const args = evalArgs("creative", opts, "0.50", "j.json", "off-topic");
-  assert.deepEqual(args.slice(args.indexOf("--output-dir"), args.indexOf("--output-dir") + 4), ["--output-dir", join("/tmp/ev", "creative", "off-topic"), "--case", "off-topic"]);
+  assert.deepEqual(args.slice(args.indexOf("--output-dir"), args.indexOf("--output-dir") + 4), ["--output-dir", join(opts.out, "creative", "off-topic"), "--case", "off-topic"]);
   assert.ok(!evalArgs("creative", opts, "0.50", "j.json").includes("--case"));
 });
