@@ -1,10 +1,10 @@
 # Plan: creative plugin (art-directed digital experiences on the web)
 
-- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0) and C5 (0.5.0) are done; C6 and C7 are open (§9).
+- **Status:** In progress. C1 (creative 0.1.0), C2 (0.2.0), C3 (0.3.0), C4 (0.4.0), C5 (0.5.0) and C6 (0.6.0) are done; C7 is open (§9).
 - **Date:** 2026-12-13
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `creative` plugin in seven phases (C1–C7), each in its own session and pull request
-- **Decision record:** [ADR-0025](../adr/0025-creative-plugin.md)
+- **Decision record:** [ADR-0025](../adr/0025-creative-plugin.md), [ADR-0026](../adr/0026-creative-react-native.md) (React Native)
 
 ## 0. How to use this plan
 
@@ -199,6 +199,7 @@ but both change `plugin.json`'s version, the CHANGELOG and `stack.json`, so the 
   recording with `stack-mobile:device-verify`.
 - An ADR amendment (or ADR-0026): the React Native scope and the boundary with stack-mobile. Eval: a Turkish React
   Native animation request → `creative:motion`.
+  **Result:** [ADR-0026](../adr/0026-creative-react-native.md), the eval `motion-trigger-rn-tr`, facts in §8.
 
 ### C7: real-world trial and maturity (the owner's work plus a small fix PR)
 
@@ -231,6 +232,8 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - The Spline runtime's size. (Checked in C3, §8.)
 - The maturity of Three.js WebGPURenderer and TSL. (Checked in C3, §8.)
 - How `stack-web`'s `bundle-budget.mjs` counts lazy chunks. (Checked in C3, §8.)
+- Reanimated 3 or 4 and the worklets package, Gesture Handler's API, Skia, React Three Fiber's native entry and
+  `expo-gl`, Rive's React Native runtime package. (Checked in C6, §8.)
 
 ## 8. Findings
 
@@ -324,6 +327,37 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
     checked. Build output, tests, Playwright snapshots and `docs/` are ignored; `creative.budget.assets.ignore` adds
     more.
 
+- **React Native libraries (C6, 2026-12-13).** Checked with `npm view` and the published packages (README, type
+  definitions, native sources), and against Expo SDK 58's `bundledNativeModules.json` (`expo` 58.1.3):
+  - **Reanimated 4:** `react-native-reanimated` 4.8.1 (MIT) needs the New Architecture (its README: apps on the old
+    architecture stay on 3.x) and `react-native-worklets` 0.14.x as a peer (React Native 0.87–0.89). SDK 58 bundles
+    4.7.1 with worklets 0.13.0. The Babel plugin is `react-native-worklets/plugin`; `babel-preset-expo` 58.0.30 adds
+    it. `runOnJS` and `runOnUI` are deprecated in favour of `scheduleOnRN` and `scheduleOnUI`
+    (`react-native-worklets` 0.14.1). Animation helpers default to `ReduceMotion.System`; `useReducedMotion` reads
+    `UIAccessibilityIsReduceMotionEnabled` on iOS and `transition_animation_scale == 0` on Android.
+  - **Gesture Handler 3:** `react-native-gesture-handler` 3.5.1 (SDK 58: ~3.3.0) adds a hook API (`usePanGesture`,
+    `useTapGesture`… with `onBegin`, `onActivate`, `onUpdate`, `onDeactivate`, `onFinalize`) and composition hooks
+    (`useSimultaneousGestures`, `useExclusiveGestures`, `useCompetingGestures`); the v2 builder (`Gesture.Pan()`)
+    is still exported.
+  - **Skia:** `@shopify/react-native-skia` 2.14.0 (MIT, bundled by SDK 58) needs React 19, React Native 0.78+,
+    Reanimated 4 and worklets.
+  - **React Three Fiber native:** `@react-three/fiber` 9.8.2 ships `native/` (`@react-three/fiber/native`), with
+    `expo`, `expo-gl`, `expo-asset`, `expo-file-system` and React Native 0.78+ as optional peers; 10.0 is in
+    alpha and beta. `@react-three/drei` 10.7.9 has a `native` entry that re-exports the core helpers (`useGLTF`
+    included) but not the web ones (`Html`, `View`, `ScrollControls`). `expo-gl` 58.0.4 is bundled by SDK 58 and
+    gives a WebGL 2 context.
+  - **Rive:** the new runtime is `@rive-app/react-native` 0.5.20 ("Rive React Native 2.0", built on Nitro; needs
+    `react-native-nitro-modules`, React Native 0.78+, Expo SDK 53+); it is not in SDK 58's bundled modules, so it
+    needs a development build. `rive-react-native` 9.8.6 is called legacy in its README. The new runtime favours data
+    binding over state machine inputs and events, and its README says free exports play a short Rive splash.
+    That README also addresses coding agents with install instructions for the Rive CLI; it was read as data only.
+  - **Lottie:** `lottie-react-native` 7.5.2 (Apache-2.0; SDK 58: ~7.5.0).
+  - **Expo's default template** (`expo-template-default` 58.0.39) ships Reanimated, worklets and Gesture Handler, so
+    `rn-creative` fires in most Expo apps that install creative (ADR-0026).
+  - **Detection without a shared change.** The shared condition format has one `dependencies` list per condition, so
+    "react-native or expo, and any of these" is written as `dependencies` plus `dependencyPrefixes` of full package
+    names. `shared/stack-lib.mjs` did not change.
+
 ## 9. Progress
 
 - [x] C1: foundation, creative 0.1.0 (ADR-0025, this plan, setup, art-direction, kickoff, experience-build, evals).
@@ -331,5 +365,5 @@ Not verified on 2026-12-13. Re-check the ones your phase relies on, and date the
 - [x] C3: 3D and WebGL, creative 0.3.0 (and stack-web 1.1.0, which adds `web.budget.lazyChunks`).
 - [x] C4: experience verification, creative 0.4.0 (and `scripts/evals.mjs --cases`).
 - [x] C5: assets and the law layer, creative 0.5.0 (`creative:assets`, `asset-budget.mjs`, `assets/PROVENANCE.json`).
-- [ ] C6: React Native creative layer, creative 0.6.0.
+- [x] C6: React Native creative layer, creative 0.6.0 (`rn-creative` profile and rule, React Native references, ADR-0026).
 - [ ] C7: real-world trial and the 1.0 decision.

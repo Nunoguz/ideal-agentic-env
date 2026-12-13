@@ -1,11 +1,13 @@
 ---
 name: experience-verify
-description: Verify an expressive web experience - a landing or launch page, scroll story, kinetic type, motion or 3D/WebGL scene - with evidence. Runs design's ui-verify, then a Playwright spec (frame strip and video, reduced motion keeps the content, console and WebGL warnings, WebGL context count, blank canvas, keyboard scrolling, CLS, frame rate under CPU throttling, long tasks), live interaction checks in the browser, and a creative-critic review. Use after experience-build, motion or webgl work, or when the user asks to check, test, QA or review such an experience. Product UI goes to design ui-verify.
+description: Verify an expressive web or React Native experience - a landing or launch page, scroll story, kinetic type, motion or 3D/WebGL scene - with evidence. Runs design's ui-verify, then a Playwright spec (frame strip and video, reduced motion keeps the content, console and WebGL warnings, WebGL context count, blank canvas, keyboard scrolling, CLS, frame rate under CPU throttling, long tasks), live interaction checks in the browser, and a creative-critic review. Use after experience-build, motion or webgl work, or when the user asks to check, test, QA or review such an experience. Product UI goes to design ui-verify.
 ---
 
 # Verify an experience
 
 An experience is not done until it has been seen moving, with motion turned off, on a throttled phone and from the keyboard. A screenshot that looks good proves very little about motion.
+
+**A React Native or Expo app?** Sections 1 to 5 are for the web (ui-verify, Playwright, the browser) and do not apply. Follow `references/react-native.md` in this skill's directory instead, then continue with sections 6 and 7.
 
 ## 1. Run design's checks first
 
@@ -61,6 +63,6 @@ Stop after three rounds at most. What is still open goes in the report; it is no
 ## 7. Report
 
 - The routes and viewports checked, and each check's result with its numbers (contexts, CLS, fps, long-task time).
-- What was explored live, and what could not be (no browser tool, no real device, no real GPU, sound).
+- What was explored live, and what could not be (no browser tool, no real device, no real GPU, sound; in React Native, no stack-mobile, no simulator or no frame measurement).
 - The critic's scores, what you changed per round, and the findings that remain.
 - Where the evidence is: `artifacts/experience/`, or the `experience-verify` CI artifact.

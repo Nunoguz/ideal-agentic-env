@@ -1,5 +1,27 @@
 # Changelog — creative
 
+## 0.6.0
+
+- New profile `rn-creative` and rule `rn-creative.md` for React Native and Expo packages that use
+  `react-native-reanimated`, `react-native-gesture-handler`, `@shopify/react-native-skia`, `@react-three/fiber`,
+  `expo-gl`, `rive-react-native`, `@rive-app/react-native` or `lottie-react-native`: animation on the UI thread with
+  shared values (never React state or JavaScript-thread loops), small worklets with `scheduleOnRN`, gestures that
+  write shared values, Skia for 2D drawing and shaders, `@react-three/fiber/native` on `expo-gl` with one canvas per
+  focused screen and disposal, Rive and Lottie paused when unseen, reduced motion with the same end state, a
+  low-power tier, time-based motion for 60 and 120 Hz, and values from the theme module. The `creative`, `motion` and
+  `webgl` profiles still never fire in React Native packages; tests prove both directions, monorepos included.
+- `motion` and `webgl` gain `references/react-native.md` (tool choice, Reanimated 4 with `react-native-worklets`,
+  Gesture Handler 3's hook API, Skia, React Three Fiber's native entry, Rive's Nitro runtime `@rive-app/react-native`
+  and Lottie, checked on 2026-12-13), and their descriptions name React Native.
+- `experience-verify` in React Native: `references/react-native.md` replaces the web checks with
+  `stack-mobile:device-verify` screenshots (when stack-mobile is installed; otherwise it says so), simulator and
+  emulator recordings with frames from `ffmpeg`, the same moments with reduce motion on, Android's dropped-frame stats
+  from `dumpsys gfxinfo`, and gesture alternatives. Local simulators only.
+- `experience-build` and `setup` know React Native packages. New eval `motion-trigger-rn-tr`: a Turkish Reanimated and
+  Gesture Handler card swipe in an Expo app, with stack-mobile installed, fires `creative:motion`.
+- Run `/creative:setup` (or `/core:update`) in a React Native app to get the rule; it is a new file, so `--refresh`
+  is not needed ([ADR-0026](../../docs/adr/0026-creative-react-native.md)).
+
 ## 0.5.0
 
 - New skill `assets` (user-invoked: `/creative:assets`): a fit check of each asset against DESIGN.md's Creative

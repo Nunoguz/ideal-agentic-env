@@ -1,7 +1,8 @@
 # creative
 
-> **Status:** Experimental, 0.5.0. It may change without notice until a real React and a real Vue project have used it
-> end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md)).
+> **Status:** Experimental, 0.6.0. It may change without notice until a real React and a real Vue project have used it
+> end to end ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
+> [ADR-0026](../../docs/adr/0026-creative-react-native.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
 scenes) that are accessible, fast and maintainable, not a collage of award-site effects. It builds on
@@ -9,7 +10,10 @@ scenes) that are accessible, fast and maintainable, not a collage of award-site 
 Creative direction, a motion language and an interaction language. Product UI (forms, tables, settings, dashboards)
 stays with `design:ui-build`.
 
-React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in a later release.
+React (with Next.js) and Vue (with Nuxt) are first-class. In React Native and Expo apps it adds the expressive layer
+(Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) on top of
+[`stack-mobile`](../stack-mobile/README.md), which keeps the platform: rendering, accessibility, the theme module,
+device checks and releases.
 
 ## What it does
 
@@ -29,6 +33,12 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 - **`motion`** (automatic): picks the lightest tool for each animation job (CSS, the Web Animations API, Motion,
   GSAP with ScrollTrigger, Lenis, Rive), takes timing, easing and distances from the motion tokens, builds a
   reduced-motion version with the same end state, and cleans up on unmount in React, Vue, Next and Nuxt.
+- **React Native:** in a React Native or Expo app, `motion` builds with Reanimated shared values and worklets,
+  Gesture Handler, Skia, Rive or Lottie, and `webgl` with Skia shaders or React Three Fiber's native entry on
+  `expo-gl`; both read their `references/react-native.md`. `experience-verify` uses `stack-mobile:device-verify` for
+  simulator screenshots when stack-mobile is installed, records each key moment, captures it again with reduce motion
+  on and reads Android's dropped-frame stats; it says what it could not check (no stack-mobile, no iOS frame numbers
+  without a real device).
 - **`webgl`** (automatic): decides whether 3D earns its place, then builds the scene with the right tool for the
   framework (Three.js, React Three Fiber and Drei, TresJS or a plain Three.js composable in Vue, GLSL, Spline,
   optionally Theatre.js, WebGPU with its WebGL 2 fallback), with desktop and mobile tiers, a designed fallback, a
@@ -59,22 +69,25 @@ React (with Next.js) and Vue (with Nuxt) are first-class. React Native comes in 
 - **Rule (path-scoped):** `webgl.md`, for code and shaders in packages that use Three.js, React Three Fiber, TresJS,
   Spline or Theatre.js: disposal, one WebGL context, a DPR cap, on-demand rendering or pausing, lazy loading, a
   fallback, a simpler mobile scene, a draw-call budget, colours from tokens.
+- **Rule (path-scoped):** `rn-creative.md`, for code in React Native or Expo packages that use Reanimated, Gesture
+  Handler, Skia, React Three Fiber, `expo-gl`, Rive or Lottie: animation on the UI thread with shared values, gestures
+  composed with Reanimated, Skia shaders compiled once, one 3D canvas per focused screen with disposal, Rive and Lottie
+  paused when unseen, reduced motion with the same end state, a low-power tier, 60 and 120 Hz, values from the theme
+  module. The web rules never load in those packages.
 
 ## Skills
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/creative:setup` | Installs the asset-budget check and `assets/PROVENANCE.json`, the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, and the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js. |
+| `setup` | `/creative:setup` | Installs the asset-budget check and `assets/PROVENANCE.json`, the creative rule for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the motion rule for those that use GSAP, Motion, Lenis or Rive, the webgl rule for those that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js, and in React Native apps the rn-creative rule instead. |
 | `art-direction` | `/creative:art-direction` | Writes the Creative direction and the motion tokens. |
 | `kickoff` | `/creative:kickoff` | Writes the experience plan. |
 | `experience-build` | Automatically | Builds and verifies an expressive page or scene. |
-| `motion` | Automatically | Designs and builds animation: tool choice, tokens, reduced motion, cleanup. |
+| `motion` | Automatically | Designs and builds animation on the web and in React Native: tool choice, tokens, reduced motion, cleanup. |
 | `webgl` | Automatically | Designs and builds 3D and WebGL scenes: the gate, tool choice, tiers, fallback, budgets. |
 | `assets` | `/creative:assets` | Checks fit, records provenance and optimizes images, textures, models, fonts, Rive and Lottie files. |
 | `experience-verify` | Automatically | Verifies an experience with the Playwright spec, live exploration and the critic. |
 | `creative-critic` | Agent, by `experience-verify` | Scores the evidence against the Creative direction and the quality bar. |
-
-Coming in a later release: the React Native creative layer.
 
 ## Installation
 
@@ -96,3 +109,5 @@ Installing it also installs `core` and `design`. Then run `/creative:setup` (whe
   records the licence you give it; it cannot tell whether a licence is real or covers your use.
 - A screenshot cannot judge motion quality. `experience-verify` measures frame rate in Chromium (software WebGL in CI,
   so a floor, not a real phone) and judges motion from frames; it does not test real devices, real GPUs or sound.
+- In React Native it checks on local simulators and emulators only (never an EAS cloud build or a device cloud).
+  Simulator frame numbers are a floor; iOS frame rate needs Instruments on a real device, which it does not run.

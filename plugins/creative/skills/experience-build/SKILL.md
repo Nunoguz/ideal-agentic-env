@@ -13,6 +13,7 @@ Creative quality never comes at the expense of engineering quality. `design`'s U
 - Read the experience plan in `docs/experience/`. If there is none and the work is more than one section, suggest `/creative:kickoff`. For a small change, restate the relevant key moment instead.
 - Inspect the project before changing it: framework, routing, rendering mode, component architecture, styling approach, existing animation and 3D dependencies, assets, build and dev commands. Do not replace the architecture unnecessarily.
 - Read the `art-direction` skill's `references/typography-composition.md` and `references/creative-cliches.md`.
+- In a React Native or Expo app, stack-mobile's rules own the platform (rendering, accessibility, the theme module); the layers below still apply, with animation from the `motion` skill's `references/react-native.md` and no web-only tool.
 
 ## 2. Plan the layers
 

@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Wire the creative plugin into the current project - path-scoped creative, motion and webgl rules for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the experience-verify and asset budgets, the asset-budget check with its provenance file, and the CI evidence step. Add-only. Use only when the user runs /creative:setup or explicitly asks to set up the creative plugin.
+description: Wire the creative plugin into the current project - path-scoped creative, motion and webgl rules for the packages that use gsap, motion, lenis, three, React Three Fiber, TresJS, Rive, Spline or Theatre.js, the rn-creative rule for React Native apps that use Reanimated, Gesture Handler, Skia, R3F, expo-gl, Rive or Lottie, the experience-verify and asset budgets, the asset-budget check with its provenance file, and the CI evidence step. Add-only. Use only when the user runs /creative:setup or explicitly asks to set up the creative plugin.
 disable-model-invocation: true
-argument-hint: "[--refresh] [--profiles creative,motion,webgl]"
+argument-hint: "[--refresh] [--profiles creative,motion,webgl,rn-creative]"
 ---
 
 # Set up the creative plugin
@@ -24,6 +24,7 @@ Ask them to confirm.
 
 Run the same command without `--dry-run`. It installs:
 - **Rules:** `.claude/rules/creative/creative.md`, loaded only for UI, style and shader files of the detected packages, `.claude/rules/creative/motion.md` for the code of packages that use GSAP, Motion, Lenis or Rive, and `.claude/rules/creative/webgl.md` for the code and shaders of packages that use Three.js, React Three Fiber, TresJS, Spline or Theatre.js.
+  - In a React Native or Expo package that uses Reanimated, Gesture Handler, Skia, React Three Fiber, `expo-gl`, Rive or Lottie: `.claude/rules/creative/rn-creative.md` instead. The three web rules never load there. stack-mobile's rules (`/stack-mobile:setup`) own the platform; this rule adds the expressive layer.
 - **Settings:** `creative.budget` in `.claude/ideal-agentic-env.json`. This is a protected file, so ask first. Setup only adds missing keys, at any depth; an existing value is never changed.
   - The budgets the `experience-verify` spec checks: `webglContexts` 1, `fps` 50 on desktop and 30 on a throttled phone, `longTasksMs` 300 and 1200.
   - `creative.budget.assets`, the thresholds `asset-budget` checks: `textureMaxPx` 2048, `textureMaxKb` 2048, `glbMaxKb` 4096, `fontMaxKb` 150, and `provenance` (the record file's path).

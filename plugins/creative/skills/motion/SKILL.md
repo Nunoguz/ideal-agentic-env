@@ -1,11 +1,13 @@
 ---
 name: motion
-description: Design and build motion for an expressive web experience in React or Vue - scroll storytelling with GSAP and ScrollTrigger, pinned or scrubbed sections, page and element transitions with Motion, CSS and Web Animations, smooth scrolling with Lenis, Rive state machines, kinetic typography - with timing from the motion tokens and a reduced-motion version. Use when adding, choosing or fixing animation. Not for a quick API question.
+description: Design and build motion for an expressive experience in React, Vue or React Native - scroll storytelling with GSAP and ScrollTrigger, pinned or scrubbed sections, page and element transitions with Motion, CSS and Web Animations, smooth scrolling with Lenis, Rive state machines, kinetic typography, and in React Native Reanimated with Gesture Handler, Skia, Rive or Lottie - with timing from the motion tokens and a reduced-motion version. Use when adding, choosing or fixing animation. Not for a quick API question.
 ---
 
 # Motion
 
 Motion explains, guides, reveals or expresses the concept. It never decorates for its own sake, never moves while people read, and never stands between the user and an action. The project's motion rule (`.claude/rules/creative/motion.md`, when setup installed it) applies to every file you touch.
+
+**React Native or Expo app?** The web tools below do not apply. Read `references/react-native.md` (Reanimated, Gesture Handler, Skia, Rive, Lottie) and follow the `.claude/rules/creative/rn-creative.md` rule. Sections 1 and 3 and the principle of section 4 (the same end state) still apply, with tokens from the theme module.
 
 ## 1. Ground it
 
@@ -54,6 +56,6 @@ Every animation has a reduced-motion version that reaches the **same content and
 4. Run `verify --fast` (token-lint included) and the build.
 5. In the browser (the built-in browser when `mcp__Claude_Browser__*` is available): scroll through each moment, resize, navigate away and back (no duplicate triggers or leaks), and repeat under emulated `prefers-reduced-motion: reduce`. Check the console.
 
-6. For a whole experience (not one small animation), finish with the `experience-verify` skill: frames, reduced motion, keyboard scrolling and frame rate as repeatable evidence.
+6. For a whole experience (not one small animation), finish with the `experience-verify` skill: frames, reduced motion, keyboard scrolling and frame rate as repeatable evidence. In React Native it uses simulator screenshots and a recording instead (step 5's browser checks do not apply).
 
 Report what moves, why, with which tool, what reduced motion shows, and what you could not verify. A screenshot cannot judge timing or frame rate; say so rather than claim it.
