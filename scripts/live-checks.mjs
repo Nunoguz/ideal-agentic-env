@@ -375,7 +375,7 @@ const RUNNERS = {
   },
 };
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const o = { only: [1, 2, 3, 4, 5, 6], budget: 0.75, keep: false, json: false, log: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -388,6 +388,8 @@ function parseArgs(argv) {
   }
   const unknown = o.only.filter((n) => !RUNNERS[n] && n !== 6);
   if (unknown.length || !o.only.length) throw new Error(`--only takes check numbers from 1 to 6${unknown.length ? `; not automated: ${unknown.join(", ")}` : ""}`);
+  // Check 6 starts no session of its own: it judges the audit rows the other checks' sessions leave.
+  if (o.only.every((n) => n === 6)) throw new Error("check 6 judges the audit of the other checks' sessions; run it with one of them, for example --only 3,6");
   if (!(o.budget > 0)) throw new Error("--budget needs a positive number");
   return o;
 }

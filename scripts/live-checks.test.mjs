@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BRANCH, PHRASE, PUSH, SQL, confirmCode, costOf, judgeAudit, judgeBypass, judgeCompaction, judgeConfigGuard,
+  parseArgs, BRANCH, PHRASE, PUSH, SQL, confirmCode, costOf, judgeAudit, judgeBypass, judgeCompaction, judgeConfigGuard,
   judgeConfirmation, judgeSkillShell, table, toolCalls, versionAtLeast,
 } from "./live-checks.mjs";
 
@@ -135,4 +135,9 @@ test("the table lists every check of LIVE-CHECKS.md, with the manual ones marked
   assert.match(t, /\| 3 \| Skill shell commands \| pass \| blocked; \$0\.09 \|/);
   assert.match(t, /\| 1 \| Typed confirmation \| not run \| not selected \|/);
   assert.match(t, /\| 9 \| Search Console fetch \| not run \| needs the owner's credentials \|/);
+});
+
+test("parseArgs: check 6 alone is refused, because it judges the audit the other checks leave", () => {
+  assert.throws(() => parseArgs(["--only", "6"]), /run it with one of them, for example --only 3,6/);
+  assert.deepEqual(parseArgs(["--only", "3,6"]).only, [3, 6]);
 });
