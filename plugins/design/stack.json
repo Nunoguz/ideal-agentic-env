@@ -5,6 +5,11 @@
       "detect": { "dependencies": ["react", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "solid-js", "@angular/core"], "notDependencies": ["react-native", "expo"] },
       "paths": ["**/*.{tsx,jsx,vue,svelte,css,scss}"],
       "rules": ["ui.md"]
+    },
+    "native": {
+      "detect": { "dependencies": ["react-native", "expo"] },
+      "paths": ["**/*.{tsx,jsx}"],
+      "rules": ["ui.md"]
     }
   },
   "verify": {
@@ -12,7 +17,7 @@
   },
   "config": {
     "design": {
-      "tokenFiles": ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "DESIGN.md"],
+      "tokenFiles": ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "**/theme.{ts,js}", "DESIGN.md"],
       "uiGlobs": ["**/*.{tsx,jsx,vue,svelte,css,scss}"]
     }
   },

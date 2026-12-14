@@ -5,6 +5,12 @@
 // UI code takes colors and sizes from the design tokens (DESIGN.md), never as literals. This check reads
 // the lines added since the base branch in UI files (design.uiGlobs) outside the token files
 // (design.tokenFiles) and reports literal colors (hex, rgb(), hsl(), oklch(), ...) and lengths (px, rem, em).
+// Media queries (@media, @container, matchMedia(), a "(min-width: ...)" string) cannot use var(--...), so their
+// lengths must equal a breakpoint from a token file (--bp-*, $bp-*, or a media query string such as
+// "(min-width: 48em)" in a TypeScript token module), give or take 1px for `max-width: 47.99em`; with no
+// breakpoints in the token files they are not checked.
+// In React Native packages (a package.json with react-native or expo) unitless numbers in style properties
+// (padding: 16, fontSize: 14) are lengths too; 0 and 1 are allowed.
 // Existing code is not flagged until it is touched; --all checks every line.
 // A justified exception sits on the same line or the line above:   token-lint: allow <reason>
 //
@@ -15,7 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = {
-  tokenFiles: ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "DESIGN.md"],
+  tokenFiles: ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "**/theme.{ts,js}", "DESIGN.md"],
   uiGlobs: ["**/*.{tsx,jsx,vue,svelte,css,scss}"],
 };
 const IGNORED = ["**/node_modules/**", "**/*.{test,spec,stories}.*", "**/__tests__/**", "**/dist/**", "**/.next/**", "**/build/**"];
@@ -118,30 +124,84 @@ function allLines(root, file) {
 
 // ---------- rules ----------
 
+const MEDIA_RE = /^@(media|container)\b|\b(?:matchMedia|useMediaQuery)\s*\(|\((?:min-|max-)(?:width|height)\s*:|\((?:width|height)\s*[<>]/;
+const FEATURE_RE = /\((?:min-|max-)?(?:width|height)\s*(?::|[<>]=?)\s*(\d*\.?\d+(?:px|rem|em))\b/gi;
+const NATIVE_PROPS = "margin|padding|gap|rowGap|columnGap|width|height|minWidth|maxWidth|minHeight|maxHeight|top|right|bottom|left|start|end|inset|fontSize|lineHeight|letterSpacing|border|shadowRadius|elevation|translateX|translateY";
+const NATIVE_SUFFIX = "(?:Top|Bottom|Left|Right|Start|End|Horizontal|Vertical|Block|Inline)*(?:Width|Radius)?";
+// A style property (paddingTop, borderTopLeftRadius, ...) set to a bare number: `padding: 16`, not `padding: "50%"`
+// and not `endTime: 300` (only React Native's edge and corner suffixes follow the property name).
+const NATIVE_RE = new RegExp(`\\b(?:${NATIVE_PROPS})${NATIVE_SUFFIX}\\s*:\\s*(-?\\d*\\.?\\d+)(?![\\w.%])`, "g"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from a constant list
+const toPx = (len) => {
+  const m = /^(-?\d*\.?\d+)(px|rem|em)$/i.exec(len);
+  return m ? Number(m[1]) * (m[2].toLowerCase() === "px" ? 1 : 16) : null;
+};
+
+/** Breakpoint values in px from the token files: `--bp-*` / `$bp-*` declarations and media query strings. */
+export function breakpointsOf(texts) {
+  const out = new Set();
+  for (const t of texts) {
+    for (const m of t.matchAll(/(?:--|\$)bp-[\w-]+\s*:\s*(\d*\.?\d+(?:px|rem|em))\b/gi)) out.add(toPx(m[1]));
+    for (const m of t.matchAll(FEATURE_RE)) out.add(toPx(m[1]));
+  }
+  return out;
+}
+const isBreakpoint = (breakpoints, len) => [...breakpoints].some((b) => Math.abs(b - toPx(len)) <= 1);
+
 const COLOR_RE = /(?<![\w&-])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/gi;
 const LENGTH_RE = /(?<![\w.-])-?\d*\.?\d+(?:px|rem|em)\b/gi;
 const ALLOW_RE = /token-lint:\s*allow\s+\S/i;
 
-/** Findings for one line. Hairlines (0, 1px, 0.5px), media/container queries and comments are not flagged. */
-export function lintLine(text) {
+/**
+ * Findings for one line. Hairlines (0, 1px, 0.5px) and comments are not flagged. `breakpoints` (px values) checks
+ * the lengths of a media query; `native` adds unitless style numbers (React Native).
+ */
+export function lintLine(text, { breakpoints = new Set(), native = false } = {}) {
   const trimmed = text.trim();
   if (!trimmed || /^(\/\/|\/\*|\*|<!--)/.test(trimmed)) return [];
-  if (/^@(media|container|supports|import|font-face)\b/.test(trimmed)) return [];
+  if (/^@(supports|import|font-face)\b/.test(trimmed)) return [];
+  if (MEDIA_RE.test(trimmed)) {
+    if (!breakpoints.size) return [];
+    return [...text.matchAll(LENGTH_RE)].filter((m) => !isBreakpoint(breakpoints, m[0])).map((m) => ({ rule: "literal-breakpoint", value: m[0] }));
+  }
   const findings = [];
   for (const m of text.matchAll(COLOR_RE)) findings.push({ rule: "literal-color", value: m[0] });
   for (const m of text.matchAll(LENGTH_RE)) {
     if (/^-?(0|0?\.5|1)px$/i.test(m[0]) || /^-?0(rem|em)$/i.test(m[0])) continue;
     findings.push({ rule: "literal-length", value: m[0] });
   }
+  if (native) for (const m of text.matchAll(NATIVE_RE)) if (!/^-?(0|1|0?\.5)$/.test(m[1])) findings.push({ rule: "literal-length", value: m[0].replace(/\s+/g, " ") });
   return findings;
 }
 
-export function lintFile(lines, allLinesOfFile = lines) {
+const HINT = {
+  "literal-color": "use a design token (var(--...)) from the token file",
+  "literal-length": "use a design token (var(--...)) from the token file",
+  "literal-breakpoint": "use a breakpoint from the token file (--bp-* or its media query strings)",
+  "literal-length-native": "use a token from the theme module",
+};
+
+export function lintFile(lines, allLinesOfFile = lines, opts = {}) {
   const byNumber = new Map(allLinesOfFile.map((l) => [l.line, l.text]));
   const out = [];
   for (const { line, text } of lines) {
     if (ALLOW_RE.test(text) || ALLOW_RE.test(byNumber.get(line - 1) ?? "")) continue;
-    for (const f of lintLine(text)) out.push({ line, ...f });
+    for (const f of lintLine(text, opts)) out.push({ line, ...f });
+  }
+  return out;
+}
+
+/** Directories ("" for the root) of the package.json files that depend on react-native or expo. */
+export function nativePackages(root, manifests) {
+  const out = [];
+  for (const f of manifests) {
+    let pkg = {};
+    try {
+      pkg = JSON.parse(readFileSync(join(root, f), "utf8"));
+    } catch {
+      continue;
+    }
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
+    if ("react-native" in deps || "expo" in deps) out.push(f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "");
   }
   return out;
 }
@@ -153,6 +213,10 @@ export function run(root, { base, all = false, env = process.env } = {}) {
   const isUi = matcher(settings.uiGlobs);
   const isToken = matcher(settings.tokenFiles);
   const isIgnored = matcher(IGNORED);
+  const tracked = (git(root, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n").filter(Boolean);
+  const breakpoints = breakpointsOf(tracked.filter((f) => isToken(f) && !isIgnored(f)).map((f) => allLines(root, f).map((l) => l.text).join("\n")));
+  const nativeDirs = nativePackages(root, tracked.filter((f) => /(^|\/)package\.json$/.test(f) && !isIgnored(f)));
+  const isNative = (file) => nativeDirs.some((d) => d === "" || file.startsWith(`${d}/`));
   let files;
   if (all) {
     files = new Map((git(root, ["ls-files"]) ?? "").split("\n").filter(Boolean).map((f) => [f, null]));
@@ -169,9 +233,11 @@ export function run(root, { base, all = false, env = process.env } = {}) {
     if (!isUi(file) || isToken(file) || isIgnored(file) || !existsSync(join(root, file))) continue;
     checked++;
     const whole = allLines(root, file);
-    for (const f of lintFile(added ?? whole, whole)) {
+    const native = isNative(file);
+    for (const f of lintFile(added ?? whole, whole, { breakpoints, native })) {
       count++;
-      lines.push(`error   ${file}:${f.line}: [${f.rule}] ${f.value} — use a design token (var(--...)) from the token file`);
+      const hint = HINT[native && f.rule === "literal-length" ? "literal-length-native" : f.rule];
+      lines.push(`error   ${file}:${f.line}: [${f.rule}] ${f.value} — ${hint}`);
     }
   }
   lines.push(`token-lint: ${checked} UI file(s) checked, ${count} literal(s) found`);

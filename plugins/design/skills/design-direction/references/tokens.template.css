@@ -30,6 +30,9 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-bold: 650;
+  --tracking-tight: -0.01em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
 
   /* Space (4 px base) */
   --space-1: 0.25rem;
@@ -56,7 +59,18 @@
 
   /* Layout */
   --content-max: 72rem;
+  --content-narrow: 40rem;
+  --gutter: var(--space-4);
+  --header-height: 3.5rem;
   --touch-target: 2.75rem;
+
+  /* Breakpoints (mobile first, min-width). CSS cannot read a custom property inside @media, so media
+     queries repeat these values; token-lint checks that every length in @media, @container and
+     matchMedia() is one of them. */
+  --bp-sm: 40rem;
+  --bp-md: 48rem;
+  --bp-lg: 64rem;
+  --bp-xl: 80rem;
 }
 
 @media (prefers-color-scheme: dark) {

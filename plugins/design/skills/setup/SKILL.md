@@ -18,13 +18,13 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Sh
 
 Ask them to confirm.
 
-- **"No matching profile detected" in a React Native or Expo app** is expected: the UI rules and token-lint are for web UI files, and React Native UI belongs to stack-mobile (its rules and theme module). design still gives the app `DESIGN.md` (`/design:design-direction`) and the design-critic review, but nothing checks literal colours or sizes in React Native styles; say so to the user.
+- **A React Native or Expo app** gets the `native` profile: the UI rules for `.tsx`/`.jsx` files and token-lint, which in a React Native package also flags bare numbers in style properties (`padding: 16`, `fontSize: 14`; 0 and 1 are allowed). The theme module (`theme.ts`, `tokens.ts`) is a token file, so its literals are allowed.
 
 ## 2. Apply
 
 Run the same command without `--dry-run`. It installs:
 - **Rules:** `.claude/rules/design/ui.md`, loaded only for UI files of the detected packages.
-- **Token lint:** `.github/scripts/token-lint.mjs` and a `token-lint` step in `verify.fast`. Lines added to UI files may not contain literal colors or lengths outside the token files.
+- **Token lint:** `.github/scripts/token-lint.mjs` and a `token-lint` step in `verify.fast`. Lines added to UI files may not contain literal colors or lengths outside the token files. Lengths in `@media`, `@container` and `matchMedia()` must equal a breakpoint token (`--bp-*`); a project without breakpoint tokens is not checked there.
 - **Settings:** `design.tokenFiles` and `design.uiGlobs` in `.claude/ideal-agentic-env.json`. Adjust them if the project's token file has another name. This is a protected file, so ask first.
 - **CI evidence:** with `@playwright/test` in a UI package, a step after `verify --full` that uploads the `ui-verify` screenshots and the Playwright report as an artifact.
 

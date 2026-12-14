@@ -1,5 +1,9 @@
 # Changelog — creative
 
+## 1.1.2
+
+- The motion skill no longer says React Native apps have no token-lint: design 1.2.0 checks React Native styles.
+
 ## 1.1.1
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

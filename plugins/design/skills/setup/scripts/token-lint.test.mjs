@@ -86,3 +86,69 @@ test("a clean change passes; --all reports existing literals; CI pushes are skip
   assert.equal(tl.run(root, { all: true }).code, 1);
   assert.match(tl.run(root, { env: { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" } }).lines[0], /skipped/);
 });
+
+test("media queries: lengths must equal a breakpoint token; without breakpoint tokens they are not checked", () => {
+  const bp = tl.breakpointsOf([":root {\n  --bp-sm: 40rem;\n  --bp-md: 48rem;\n}", "$bp-xl: 1280px;"]);
+  assert.deepEqual([...bp].sort((a, b) => a - b), [640, 768, 1280]);
+  const media = (line, breakpoints = bp) => tl.lintLine(line, { breakpoints }).map((f) => `${f.rule}:${f.value}`);
+  assert.deepEqual(media("@media (min-width: 768px) {"), [], "768px equals --bp-md (48rem)");
+  assert.deepEqual(media("@container card (min-width: 40rem) {"), []);
+  assert.deepEqual(media("@media (min-width: 700px) and (max-width: 1280px) {"), ["literal-breakpoint:700px"]);
+  // The same check in JavaScript, which token-lint used to flag as a plain length (creative trial R12).
+  assert.deepEqual(media('const wide = window.matchMedia("(min-width: 48rem)").matches;'), []);
+  assert.deepEqual(media('const wide = useMediaQuery("(min-width: 700px)");'), ["literal-breakpoint:700px"]);
+  assert.deepEqual(media('const wide = window.matchMedia("(min-width: 700px)").matches;', new Set()), []);
+  assert.deepEqual(media("@media (prefers-reduced-motion: reduce) {"), []);
+  // "Just below" a breakpoint for max-width, and a query string passed on its own line (gsap.matchMedia().add).
+  assert.deepEqual(media("@media (max-width: 47.99em) {"), []);
+  assert.deepEqual(media("@media (max-width: 767px) {"), []);
+  assert.deepEqual(media('  mm.add("(min-width: 700px)", () => {'), ["literal-breakpoint:700px"]);
+  assert.deepEqual(media("@media (width >= 48rem) {"), []);
+  // A TypeScript token module that keeps the breakpoints as media query strings (the creative React trial).
+  const fromTs = tl.breakpointsOf(['export const breakpoint = { wide: "(min-width: 48em)", narrow: "(max-width: 47.99em)" } as const;']);
+  assert.deepEqual(media("@media (max-width: 47.99em) {", fromTs), []);
+  assert.deepEqual(media("@media (min-width: 60em) {", fromTs), ["literal-breakpoint:60em"]);
+});
+
+test("React Native: bare numbers in style properties are lengths; other numbers and tokens are not", () => {
+  const rn = (line) => tl.lintLine(line, { native: true }).map((f) => `${f.rule}:${f.value}`);
+  assert.deepEqual(rn("  card: { padding: 16, borderRadius: 12 },"), ["literal-length:padding: 16", "literal-length:borderRadius: 12"]);
+  assert.deepEqual(rn("  row: { paddingHorizontal: 12, borderTopLeftRadius: 8, marginTop: -4 },"), ["literal-length:paddingHorizontal: 12", "literal-length:borderTopLeftRadius: 8", "literal-length:marginTop: -4"]);
+  assert.deepEqual(rn('<Text style={{ fontSize: 14, color: "#222" }}>'), ["literal-color:#222", "literal-length:fontSize: 14"]);
+  assert.deepEqual(rn("  fill: { flex: 1, top: 0, borderWidth: 1, opacity: 0.6, zIndex: 2 },"), []);
+  assert.deepEqual(rn('  half: { width: "50%", padding: theme.space[3], gap: space.md },'), []);
+  assert.deepEqual(rn("const timing = { endTime: 300, startDelay: 120, leftCount: 3 };"), [], "only React Native's edge and corner suffixes");
+  assert.deepEqual(tl.lintLine("  card: { padding: 16 },").length, 0, "web code is not checked for bare numbers");
+});
+
+test("run: native rules apply inside React Native packages only; media lengths are checked against the token file", () => {
+  const root = repo({
+    "package.json": { name: "mono", workspaces: ["apps/*"] },
+    "apps/mobile/package.json": { dependencies: { expo: "55.0.0", "react-native": "0.83.0" } },
+    "apps/mobile/src/theme.ts": "export const space = { md: 16 };\n",
+    "apps/web/package.json": { dependencies: { react: "19.2.0" } },
+    "apps/web/src/tokens.css": ":root {\n  --bp-md: 48rem;\n}\n",
+  });
+  put(root, "apps/mobile/src/Card.tsx", "const s = StyleSheet.create({ card: { padding: 16 } });\nconst t = { gap: space.md };\n");
+  put(root, "apps/mobile/src/theme.ts", "export const space = { md: 16, lg: 24 };\n");
+  put(root, "apps/web/src/page.css", "@media (min-width: 768px) {\n}\n@media (min-width: 700px) {\n}\n");
+  put(root, "apps/web/src/Chart.tsx", "const size = { width: 800, height: 600 };\n");
+  const r = tl.run(root, { env: LOCAL });
+  const errors = r.lines.filter((l) => l.startsWith("error"));
+  assert.deepEqual(errors, [
+    "error   apps/mobile/src/Card.tsx:1: [literal-length] padding: 16 — use a token from the theme module",
+    "error   apps/web/src/page.css:3: [literal-breakpoint] 700px — use a breakpoint from the token file (--bp-* or its media query strings)",
+  ]);
+  assert.equal(r.code, 1);
+});
+
+test("design setup gives a React Native app the native profile and token-lint", () => {
+  const app = mkdtempSync(join(tmpdir(), "iae-design-rn-"));
+  put(app, "package.json", { dependencies: { expo: "55.0.0", react: "19.2.0", "react-native": "0.83.0" } });
+  put(app, ".claude/ideal-agentic-env.json", { verify: { fast: [], full: [] } });
+  const p = buildStackPlan(PLUGIN_ROOT, plugin, contract, app);
+  assert.deepEqual(p.profiles, ["native"]);
+  const cfg = JSON.parse(p.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
+  assert.deepEqual(cfg.verify.fast, [{ name: "token-lint", run: "node .github/scripts/token-lint.mjs" }]);
+  assert.ok(p.actions.some((a) => a.rel === ".github/scripts/token-lint.mjs"));
+});

@@ -26,12 +26,13 @@ Defined in `<path to tokens.css>`. Components use only these.
 | Group | Tokens | Notes |
 | --- | --- | --- |
 | Color | `--color-bg`, `--color-surface`, `--color-surface-raised`, `--color-border`, `--color-text`, `--color-text-muted`, `--color-accent`, `--color-accent-contrast`, `--color-focus`, `--color-success`, `--color-warning`, `--color-danger` | Light and dark values; contrast pairs listed below |
-| Type | `--font-sans`, `--font-mono`, `--text-xs` … `--text-2xl`, `--leading-tight`, `--leading-normal`, `--weight-regular`, `--weight-medium`, `--weight-bold` | Scale ratio <1.2> |
+| Type | `--font-sans`, `--font-mono`, `--text-xs` … `--text-2xl`, `--leading-tight`, `--leading-normal`, `--weight-regular`, `--weight-medium`, `--weight-bold`, `--tracking-tight`, `--tracking-normal`, `--tracking-wide` | Scale ratio <1.2> |
 | Space | `--space-1` … `--space-8` | 4 px base |
 | Shape | `--radius-sm`, `--radius-md`, `--radius-lg`, `--border-width` | |
 | Elevation | `--shadow-sm`, `--shadow-md` | Used for overlays only |
 | Motion | `--duration-fast`, `--duration-normal`, `--ease-standard` | Disabled under reduced motion |
-| Layout | `--content-max`, `--touch-target` | |
+| Layout | `--content-max`, `--content-narrow`, `--gutter`, `--header-height`, `--touch-target` | |
+| Breakpoints | `--bp-sm`, `--bp-md`, `--bp-lg`, `--bp-xl` | Mobile first (`min-width`); media queries repeat these values, token-lint checks them |
 
 ### Contrast pairs (WCAG 2.2 AA)
 
