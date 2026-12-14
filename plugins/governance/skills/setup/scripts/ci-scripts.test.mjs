@@ -23,6 +23,12 @@ const gate = await import(pathToFileURL(rendered["compliance-gate.mjs"]).href);
 const audit = await import(pathToFileURL(rendered["change-audit.mjs"]).href);
 const depgate = await import(pathToFileURL(rendered["dependency-gate.mjs"]).href);
 
+test("managed scripts: no pattern that the project's own linters warn about", () => {
+  // The scripts land in the project, so its linters see them: oxlint's default unicorn/no-new-array warned on
+  // `new Array(n)` in the embedded personal-data rules (creative trial, finding R16).
+  for (const [name, file] of Object.entries(rendered)) assert.doesNotMatch(readFileSync(file, "utf8"), /\bnew Array\(/, name);
+});
+
 // ---------- compliance gate ----------
 
 const GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];

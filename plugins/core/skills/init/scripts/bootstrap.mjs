@@ -62,14 +62,18 @@ export function enabledPlugins(root) {
     .map(([k]) => k.slice(0, -MARKETPLACE.length - 1));
 }
 
-/** The plugin set after the change: mandatory, plus enabled (and detected), plus added, minus removed. */
+/**
+ * The plugin set after the change: mandatory, plus enabled (and detected), plus added, minus removed.
+ * Detection always runs, so `--detect` and `--add` report the same `detected`; only `--detect` puts it in the set.
+ * `left` is what was detected but is neither in the set nor removed, so an `--add` run cannot drop a stack silently.
+ */
 export function desiredPlugins(root, { detect: useDetect = false, add = [], remove = [] } = {}) {
   const unknown = [...add, ...remove].filter((p) => !MANDATORY.includes(p) && !OPTIONAL.includes(p));
   if (unknown.length) throw new Error(`unknown plugin(s): ${unknown.join(", ")}; choose from ${OPTIONAL.join(", ")}`);
   const blocked = remove.filter((p) => MANDATORY.includes(p));
   if (blocked.length) throw new Error(`${blocked.join(", ")} cannot be removed: every project needs ${MANDATORY.join(", ")}`);
-  const detected = useDetect ? detect(root).stacks : [];
-  const set = new Set([...MANDATORY, ...enabledPlugins(root), ...detected, ...add]);
+  const detected = detect(root).stacks;
+  const set = new Set([...MANDATORY, ...enabledPlugins(root), ...(useDetect ? detected : []), ...add]);
   for (const p of remove) set.delete(p);
   for (const [p, needs] of Object.entries(NEEDS)) {
     if (!set.has(p)) continue;
@@ -77,7 +81,8 @@ export function desiredPlugins(root, { detect: useDetect = false, add = [], remo
     if (missing.length) throw new Error(`${missing.join(", ")} cannot be removed while ${p} stays: ${p} builds on it; remove ${p} too`);
     for (const n of needs) set.add(n);
   }
-  return { plugins: ["core", ...SETUP_ORDER.filter((p) => set.has(p))], detected };
+  const plugins = ["core", ...SETUP_ORDER.filter((p) => set.has(p))];
+  return { plugins, detected, left: detected.filter((p) => !set.has(p) && !remove.includes(p)) };
 }
 
 /** Where a plugin's files are: the installed copy for this project, a sibling of core (--plugin-dir or the marketplace clone), any installed copy. */
@@ -263,7 +268,7 @@ export function bootstrap(target, opts = {}) {
   const root = resolve(target);
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`target is not a directory: ${target}`);
   const before = enabledPlugins(root);
-  const { plugins, detected } = desiredPlugins(root, opts);
+  const { plugins, detected, left } = desiredPlugins(root, opts);
   const removing = (opts.remove ?? []).filter((p) => before.includes(p) || existsSync(join(root, ".claude", "rules", p)));
   const report = { root, dryRun: Boolean(opts.dryRun), detected, plugins, installed: [], removed: [], manual: [], setups: [], cleanup: [], kept: [], scaffold: [], verify: null };
 
@@ -271,6 +276,7 @@ export function bootstrap(target, opts = {}) {
   const plan = buildPlan(root, { stacks: plugins.filter((p) => OPTIONAL.includes(p)), owner: opts.owner, docsLanguage: opts.docsLanguage });
   report.scaffold = plan.actions.filter((a) => a.action !== "skip").map((a) => `${a.action} ${a.rel}`);
   report.notes = plan.actions.filter((a) => a.notice).map((a) => `${a.rel}: ${a.note}`);
+  if (left.length) report.notes.push(`detected but not in the plugin set: ${left.join(", ")}; add with --add ${left.join(",")}, or leave out with --remove ${left.join(",")}`);
   if (!opts.dryRun) applyScaffold(plan);
   // The pre-push hook guards this clone only once git uses .githooks (another hooks path, such as husky, stays).
   const hooksPath = spawnSync("git", ["-C", root, "config", "--get", "core.hooksPath"], { encoding: "utf8", windowsHide: true });

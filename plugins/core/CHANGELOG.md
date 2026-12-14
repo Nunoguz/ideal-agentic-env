@@ -1,5 +1,14 @@
 # Changelog — core
 
+## 1.9.2
+
+- `bootstrap.mjs` (`/core:init`, `/core:plugins`) detects the project's stacks in every run, so `--detect` and `--add`
+  dry runs report the same `detected` list. Before, an `--add` run skipped detection and printed `detected: (none)`.
+  `--add` is still an explicit pick and does not add detected stacks on its own. When a detected stack is neither
+  picked nor removed, the run adds a note naming it and the `--add`/`--remove` flag that settles it. That way a run
+  like `--add creative` in a React project can no longer drop `stack-web` without saying so (creative trial, R16).
+- `/core:init` no longer offers `creative` as experimental: it has been stable since 1.0.0.
+
 ## 1.9.1
 
 - The `.githooks/pre-push` hook that `/core:init` scaffolds lets a new project make its first push of `main` to an
