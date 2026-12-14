@@ -1,5 +1,23 @@
 # Changelog — design
 
+## 1.2.0
+
+- **Breakpoint, tracking and layout tokens.** The token template adds `--bp-sm` … `--bp-xl` (mobile first),
+  `--tracking-tight`, `--tracking-normal`, `--tracking-wide`, `--content-narrow`, `--gutter` and `--header-height`.
+  `DESIGN.template.md` lists them. Existing projects keep their token file; add the groups by hand if you want them.
+- **token-lint checks media queries the same way everywhere.** A length in `@media`, `@container`, `matchMedia()`,
+  `useMediaQuery()` or a `"(min-width: …)"` string must be a breakpoint from a token file: a `--bp-*` or `$bp-*`
+  declaration, or a media query string in a TypeScript token module. A 1px margin allows `max-width: 47.99em`.
+  Before, `@media` lines were never checked while the same length in `matchMedia()` was flagged as a plain length
+  (creative trial R12). A project without breakpoints in its token files is not checked there.
+- **React Native.** A new `native` profile (react-native or expo) gives the app the UI rules and token-lint. In a
+  React Native package token-lint also flags bare numbers in style properties (`padding: 16`, `fontSize: 14`,
+  `borderTopLeftRadius: 8`); 0 and 1 are allowed, and `theme.{ts,js}` joins the default token files (S2).
+- Tried read-only on the creative React, Vue and Expo demos: no findings on their code; in scratch clones a planted
+  `@media (min-width: 900px)` and `padding: 16` were flagged while `max-width: 47.99em`, `flex: 1` and
+  `endTime: 300` were not.
+- Run `/design:setup --refresh` to update the managed `token-lint.mjs` and the rule.
+
 ## 1.1.1
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):
