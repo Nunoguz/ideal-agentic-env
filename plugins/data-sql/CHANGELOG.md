@@ -1,5 +1,15 @@
 # Changelog — data-sql
 
+## 1.1.4
+
+- The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):
+  - A condition can test a dependency's declared major version: `dependencyMajor: { "<name>": "N" | ">=N" | "<N" }`.
+    The major is read from the spec in `package.json` (`^7.0.0`, `~7.1`); a spec without one (`latest`, `*`,
+    `workspace:*`) never matches.
+  - A hint's note can name `{{COOLDOWN_DATE}}`, the last publish date the 14-day release cooldown allows
+    (YYYY-MM-DD, UTC), for `npm install --before`. Setup makes no network call for it.
+  This plugin's setup output does not change.
+
 ## 1.1.3
 
 - The shared setup library (`stack-lib.mjs`) was updated (creative C7 fixes):

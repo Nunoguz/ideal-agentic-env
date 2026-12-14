@@ -1,5 +1,20 @@
 # Changelog — stack-web
 
+## 1.2.0
+
+- Setup notes a `typescript` declared as 7.x (create-vite scaffolds it): stack-web's rules target 6.0, because
+  TypeScript 7 ships no `tsserver` or JS API and typescript-eslint, vue-tsc and typescript-language-server do not run
+  on it yet. The note gives the command that moves to 6.0 past the cooldown,
+  `npm install -D typescript@~6.0 --before=<date>`, with the date filled in (creative trial R15).
+- The `@vue/typescript-plugin` note gives the same cooldown-safe install command (V13). Setup looks up no versions
+  on the registry (owner decision D3): the notes name the rule and the command.
+- The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):
+  - A condition can test a dependency's declared major version: `dependencyMajor: { "<name>": "N" | ">=N" | "<N" }`.
+    The major is read from the spec in `package.json` (`^7.0.0`, `~7.1`); a spec without one (`latest`, `*`,
+    `workspace:*`) never matches.
+  - A hint's note can name `{{COOLDOWN_DATE}}`, the last publish date the 14-day release cooldown allows
+    (YYYY-MM-DD, UTC), for `npm install --before`. Setup makes no network call for it.
+
 ## 1.1.3
 
 - **`bundle-budget.mjs` no longer turns governance's semgrep scan red.** Since 1.1.0 (`web.budget.lazyChunks`) the
