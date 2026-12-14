@@ -139,9 +139,20 @@ test("vue and nuxt profiles: rules for the Vue and Nuxt packages, and a hint whe
   assert.match(vue, /- "apps\/spa\/\*\*\/\*\.vue"/);
   const nuxt = plan.actions.find((a) => a.rel === ".claude/rules/stack-web/nuxt.md").content;
   assert.ok(!/apps\/spa/.test(nuxt));
-  assert.ok(plan.notes.some((n) => /@vue\/typescript-plugin/.test(n)));
+  assert.ok(plan.notes.some((n) => /@vue\/typescript-plugin/.test(n) && /--before=\d{4}-\d{2}-\d{2} /.test(n)));
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.match(cfg.format[0].glob, /vue\}$/);
+});
+
+test("a TypeScript 7 declaration gets a note with the cooldown-safe command to move to 6.0; 6.0 gets none", () => {
+  const app = (typescript) => project({ "package.json": { name: "app", dependencies: { react: "19.2.0" }, devDependencies: { vite: "8.0.0", typescript } } });
+  const notes = (ts) => buildStackPlan(PLUGIN_ROOT, plugin, contract, app(ts)).notes.filter((n) => /typescript is declared as 7\.x/.test(n));
+  const [note] = notes("~7.0.2");
+  assert.ok(note, "create-vite's TypeScript 7 is noted");
+  assert.match(note, /npm install -D typescript@~6\.0 --before=\d{4}-\d{2}-\d{2} /, "the date placeholder is filled in");
+  assert.doesNotMatch(note, /\{\{/);
+  assert.deepEqual(notes("~6.0.3"), []);
+  assert.deepEqual(notes("latest"), [], "a spec without a major says nothing");
 });
 
 test("Playwright without a test:e2e script gets a note; with the script, verify --full runs it", () => {

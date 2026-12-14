@@ -1,5 +1,15 @@
 # Changelog — design
 
+## 1.1.1
+
+- The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):
+  - A condition can test a dependency's declared major version: `dependencyMajor: { "<name>": "N" | ">=N" | "<N" }`.
+    The major is read from the spec in `package.json` (`^7.0.0`, `~7.1`); a spec without one (`latest`, `*`,
+    `workspace:*`) never matches.
+  - A hint's note can name `{{COOLDOWN_DATE}}`, the last publish date the 14-day release cooldown allows
+    (YYYY-MM-DD, UTC), for `npm install --before`. Setup makes no network call for it.
+  This plugin's setup output does not change.
+
 ## 1.1.0
 
 - `ui-verify` ships `references/playwright.config.ts`: a `webServer` that builds and serves the production build for

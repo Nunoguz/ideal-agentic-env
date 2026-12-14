@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apply } from "../shared/scaffold-lib.mjs";
-import { buildStackPlan, configAdditions, contextFor, detectProfiles, dotnetProjects, ensureRegions, fillMissing, javaVersion, jvmProjects, listFiles, planCi, planConfig, usesOf } from "../shared/stack-lib.mjs";
+import { buildStackPlan, configAdditions, contextFor, cooldownDate, detectProfiles, majorMatches, notes, dotnetProjects, ensureRegions, fillMissing, javaVersion, jvmProjects, listFiles, planCi, planConfig, usesOf } from "../shared/stack-lib.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CORE_CI = readFileSync(join(REPO, "plugins/core/skills/init/templates/.github/workflows/ci.yml.tmpl"), "utf8").replace("{{STACK_SETUP}}\n", "      - run: npm ci\n");
@@ -355,4 +355,14 @@ test("configAdditions merges one settings object from the contract and several p
   assert.deepEqual(configAdditions(contract, detectProfiles(contract, plain), plain).objects.creative, { budget: { assets: { fontMaxKb: 150 } } });
   assert.deepEqual(fillMissing({ a: { b: 1 }, c: false }, { a: { b: 2, d: 3 }, c: { x: 1 }, e: [1] }), { a: { b: 1, d: 3 }, c: false, e: [1] });
   assert.deepEqual(fillMissing(undefined, { a: 1 }), { a: 1 });
+});
+
+test("dependencyMajor reads the declared major; {{COOLDOWN_DATE}} in a hint is the date 14 days back", () => {
+  for (const [spec, want, ok] of [["^7.0.0", ">=7", true], ["~6.0.3", ">=7", false], ["7.0.0-beta.1", "7", true], ["v5", "<6", true], ["npm:@scope/ts@^7.1.0", ">=7", true], ["latest", ">=7", false], ["workspace:*", "<7", false], [undefined, "7", false], ["^7.0.0", "~7", false]])
+    assert.equal(majorMatches(spec, want), ok, `${spec} ${want}`);
+  assert.equal(cooldownDate(new Date("2026-12-14T10:00:00Z")), "2026-11-30");
+  const root = tree({ "package.json": { name: "a", workspaces: ["web"] }, "web/package.json": { name: "web", devDependencies: { typescript: "^7.0.0" } } });
+  const contract = { hints: [{ when: { dependencyMajor: { typescript: ">=7" } }, note: "before={{COOLDOWN_DATE}}" }, { when: { dependencyMajor: { typescript: "<7" } }, note: "never" }] };
+  const out = notes(contract, [], contextFor(root), { format: [] });
+  assert.deepEqual(out, [`before=${cooldownDate()}`]);
 });

@@ -353,6 +353,7 @@ function validateStackContract(dir, rel, name, version, err) {
   }
   validateCiFragments(dir, rel, where, c.ci, err);
   for (const h of c.hints ?? []) if (typeof h?.note !== "string" || !h.when || typeof h.when !== "object") err(where, "hints entries need when (a condition) and note");
+  for (const h of c.hints ?? []) for (const [n, v] of Object.entries(h?.when?.dependencyMajor ?? {})) if (!/^(>=|<)?\d+$/.test(String(v))) err(where, `hints: dependencyMajor ${n} must be "N", ">=N" or "<N", not ${JSON.stringify(v)}`);
   validateGuards(c.config?.guardedCommands, where, err);
   for (const [p, prof] of profiles) validateGuards(prof?.config?.guardedCommands, `${where} profiles.${p}`, err);
 

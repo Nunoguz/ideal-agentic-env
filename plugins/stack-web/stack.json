@@ -67,7 +67,11 @@
     },
     {
       "when": { "dependencies": ["vue", "nuxt"], "notDependencies": ["@vue/typescript-plugin"] },
-      "note": "add @vue/typescript-plugin (the same version as vue-tsc) as a devDependency: the TypeScript language server loads it for code intelligence in .vue files"
+      "note": "add @vue/typescript-plugin (the same version as vue-tsc) as a devDependency: the TypeScript language server loads it for code intelligence in .vue files. Respect the 14-day cooldown: npm install -D @vue/typescript-plugin@<vue-tsc's version> --before={{COOLDOWN_DATE}} (with pnpm or yarn, check the date with npm view @vue/typescript-plugin time --json)"
+    },
+    {
+      "when": { "dependencyMajor": { "typescript": ">=7" } },
+      "note": "typescript is declared as 7.x, but stack-web's rules target 6.0: TypeScript 7 ships no tsserver or JS API, so typescript-eslint, vue-tsc and typescript-language-server do not run on it yet. Move to 6.0 past the 14-day cooldown: npm install -D typescript@~6.0 --before={{COOLDOWN_DATE}} (with pnpm or yarn, pick the version from npm view typescript time --json)"
     }
   ],
   "templates": true

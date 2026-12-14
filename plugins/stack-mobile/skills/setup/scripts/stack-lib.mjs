@@ -55,16 +55,17 @@ function parseJson(text) {
 
 const dirOf = (f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "");
 
-/** package.json files: { ecosystem: "npm", dir ("" for root), deps (all dependency names), scripts, workspaceRoot }. */
+/** package.json files: { ecosystem: "npm", dir ("" for root), deps (all dependency names), versions (name -> spec), scripts, workspaceRoot }. */
 export function packages(root, files = listFiles(root)) {
   return files
     .filter((f) => f === "package.json" || f.endsWith("/package.json"))
     .map((f) => {
       const pkg = parseJson(readText(join(root, f))) ?? {};
       const dir = dirOf(f);
-      const deps = new Set(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies }));
+      const all = { ...pkg.peerDependencies, ...pkg.optionalDependencies, ...pkg.devDependencies, ...pkg.dependencies };
+      const deps = new Set(Object.keys(all));
       const workspaceRoot = Boolean(pkg.workspaces) || existsSync(join(root, dir, "pnpm-workspace.yaml"));
-      return { ecosystem: "npm", file: f, dir, deps, scripts: pkg.scripts ?? {}, workspaceRoot };
+      return { ecosystem: "npm", file: f, dir, deps, versions: new Map(Object.entries(all)), scripts: pkg.scripts ?? {}, workspaceRoot };
     })
     .sort((a, b) => a.dir.localeCompare(b.dir));
 }
@@ -196,6 +197,9 @@ const fileLacks = (ctx, map) => Object.entries(map).every(([file, text]) => !rea
  *   fileContains: {f: text}  every listed file contains its text
  *   notFileContains: {..}    no listed file contains its text (a missing file contains nothing)
  *   script: "name"           the root package.json has that script
+ *   dependencyMajor: {n: ">=7"}  some manifest declares n with that major version ("7", ">=7" or "<7"); the major is
+ *                            read from the declared spec ("^7.0.0", "~7.1", "7.0.0-beta"); a spec without one
+ *                            ("latest", "*", "workspace:*", "catalog:") never matches
  */
 function holds(cond, ctx, unit) {
   if (!cond) return true;
@@ -209,7 +213,18 @@ function holds(cond, ctx, unit) {
   if (cond.fileContains && !fileHas(ctx, cond.fileContains)) return false;
   if (cond.notFileContains && !fileLacks(ctx, cond.notFileContains)) return false;
   if (cond.script && !ctx.rootPkg?.scripts?.[cond.script]) return false;
+  if (cond.dependencyMajor && !Object.entries(cond.dependencyMajor).every(([n, want]) => units.some((u) => majorMatches(u.versions?.get(n), want)))) return false;
   return true;
+}
+
+/** Whether a declared version spec's major version satisfies "N", ">=N" or "<N". */
+export function majorMatches(spec, want) {
+  const m = typeof spec === "string" ? /^\s*(?:npm:(?:@[^/@]+\/)?[^@]+@)?[\^~>=v\s]*(\d+)/.exec(spec) : null;
+  const w = /^(>=|<)?\s*(\d+)$/.exec(String(want).trim());
+  if (!m || !w) return false;
+  const major = Number(m[1]);
+  const n = Number(w[2]);
+  return w[1] === ">=" ? major >= n : w[1] === "<" ? major < n : major === n;
 }
 
 const anyOf = (detect, ctx, unit) => (Array.isArray(detect) ? detect : [detect]).some((c) => holds(c, ctx, unit));
@@ -694,6 +709,11 @@ function onPath(binary) {
   return (process.env.PATH ?? "").split(delimiter).some((dir) => dir && exts.some((e) => existsSync(join(dir, binary + e))));
 }
 
+/** The day a release must be published by to pass the cooldown (14 days, as Dependabot), as YYYY-MM-DD in UTC. */
+export function cooldownDate(now = new Date(), days = 14) {
+  return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10);
+}
+
 /** Things the project should fix that setup cannot or must not do itself. */
 export function notes(contract, profiles, ctx, additions) {
   const out = [];
@@ -708,7 +728,8 @@ export function notes(contract, profiles, ctx, additions) {
   }
   if (contract.lsp?.binary && profiles.length && !onPath(contract.lsp.binary)) out.push(`LSP binary ${contract.lsp.binary} not found; install it for code intelligence: ${contract.lsp.install}`);
   // hints: project-specific advice that applies `when` its condition holds (for example a missing tool).
-  for (const h of contract.hints ?? []) if (holds(h.when, ctx, null)) out.push(h.note);
+  // {{COOLDOWN_DATE}} in a note: the newest publish date the release cooldown allows, for `npm install --before`.
+  for (const h of contract.hints ?? []) if (holds(h.when, ctx, null)) out.push(h.note.replaceAll("{{COOLDOWN_DATE}}", cooldownDate()));
   if (contract.format?.length && !additions.format.length) out.push(`no formatter found; ${contract.formatHint ?? "add one and re-run setup"}`);
   const names = new Set(profiles.map((p) => p.name));
   for (const stage of ["fast", "full"]) {
