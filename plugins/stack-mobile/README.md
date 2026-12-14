@@ -1,6 +1,6 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.4.1. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them.
+> **Status:** Experimental, 0.4.1. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
 
 ## What it does
 
