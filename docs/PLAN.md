@@ -11,7 +11,7 @@
 | Topic | Decision | Consequence |
 | --- | --- | --- |
 | Distribution | **A Claude Code plugin marketplace in a public GitHub repository** (MIT) | Free. A team adds it once with `claude plugin marketplace add Nunoguz/ideal-agentic-env`; each project records the plugins it uses in its own `.claude/settings.json` ([ADR-0001](adr/0001-marketplace-architecture.md), [ADR-0013](adr/0013-one-step-onboarding.md)). |
-| Tool | **Claude Code only** | The old multi-tool generation (`sync_agent_docs.py`, parity checks, a Copilot file) is gone. Every plugin needs Claude Code 2.1.332 or newer ([ADR-0021](adr/0021-claude-code-floor-2-1-332.md)); CI runs 2.1.341 ([ADR-0024](adr/0024-platform-alignment-2.md)). |
+| Tool | **Claude Code only** | The old multi-tool generation (`sync_agent_docs.py`, parity checks, a Copilot file) is gone. Every plugin needs Claude Code 2.1.332 or newer ([ADR-0021](adr/0021-claude-code-floor-2-1-332.md)); CI runs 2.1.346 ([ADR-0024](adr/0024-platform-alignment-2.md), [wrap-up W1](plans/2026-12-wrap-up.md)). |
 | Stacks | .NET/C#, Java/Spring, TypeScript/JavaScript (React, Next.js, Vue, Nuxt, Node), SQL, React Native/Expo; Python, NoSQL and native mobile when a project asks | **One plugin per stack.** A project installs only what it needs, so context stays small. Python, NoSQL and native iOS/Android were planned and are frozen until a real project proves them ([§8.3](#83-phase-5-closure-2026-11-24), [plans/2026-12-next.md](plans/2026-12-next.md) §9). |
 | Scale | A small team, but **KVKK, SOC 2 and ISO 27001 apply to every project** | `governance` is installed in every project. |
 | Claude plan | Individual Pro/Max | No managed settings, so policies are enforced by **project settings, hooks, git hooks, CI and branch protection**. |
