@@ -43,6 +43,22 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });
 
+test("--detect and --add agree on detection; an --add run names the detected stacks it leaves out", () => {
+  const site = project({ "package.json": { name: "site", dependencies: { react: "19", three: "0.180.0" }, devDependencies: { vite: "8" } } });
+  const detectRun = bootstrap(site, { detect: true, noInstall: true, dryRun: true });
+  const addRun = bootstrap(site, { add: ["creative"], noInstall: true, dryRun: true });
+  assert.deepEqual(detectRun.detected, ["design", "stack-web"]);
+  assert.deepEqual(addRun.detected, detectRun.detected, "both modes detect the same stacks");
+  // --add stays an explicit pick: stack-web is not added behind the user's back, but the run says it was left out.
+  assert.deepEqual(addRun.plugins, ["core", "governance", "work-github", "design", "creative"]);
+  assert.ok(addRun.notes.some((n) => /detected but not in the plugin set: stack-web;/.test(n)), addRun.notes.join("\n"));
+  assert.match(render(addRun), /detected: design, stack-web/);
+  // Picked or removed on purpose, nothing is left to mention.
+  const picked = bootstrap(site, { add: ["stack-web", "creative"], noInstall: true, dryRun: true });
+  const removed = bootstrap(site, { add: ["creative"], remove: ["stack-web"], noInstall: true, dryRun: true });
+  for (const r of [detectRun, picked, removed]) assert.ok(!r.notes.some((n) => /detected but not/.test(n)), r.notes.join("\n"));
+});
+
 test("one run sets the project up: scaffold, every setup, verify --fast; a second run changes nothing", () => {
   const root = project(NODE_API);
   const dry = bootstrap(root, { detect: true, noInstall: true, dryRun: true, owner: "@team" });

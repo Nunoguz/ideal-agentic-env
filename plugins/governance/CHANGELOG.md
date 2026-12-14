@@ -1,5 +1,11 @@
 # Changelog — governance
 
+## 1.2.2
+
+- The personal-data rules that `compliance-gate.mjs` embeds no longer trip oxlint's default `unicorn/no-new-array`
+  warning in projects that lint `.github/scripts/`: `new Array(n).fill(false)` became `Array.from`. A test keeps the
+  managed scripts free of that pattern. Run `/governance:setup --refresh` to update the managed script.
+
 ## 1.2.1
 
 - `dependency-gate.mjs` no longer trips ESLint's `no-control-regex` rule in projects that lint `.github/scripts/`: its

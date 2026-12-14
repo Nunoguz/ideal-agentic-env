@@ -95,7 +95,7 @@ export function findPersonalData(text, extraTerms = []) {
   if (!toks.length) return [];
   const rules = compile(extraTerms);
   const candidates = rules.flatMap((rule, order) => rule.patterns.map((p) => ({ order, p }))).sort((a, b) => b.p.length - a.p.length);
-  const claimed = new Array(toks.length).fill(false);
+  const claimed = Array.from({ length: toks.length }, () => false);
   const hit = new Set();
   for (const { order, p } of candidates) {
     for (const i of occurrences(toks, p)) {
