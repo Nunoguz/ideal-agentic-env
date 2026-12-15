@@ -551,7 +551,7 @@ What the phase found:
   failures on a screen where the shield blocked a request (found in an end-to-end run, kept as a fixture).
 - **Server-side redirects bypass the route handler**, so the driver checks the host the page ended up on.
 - **axe's `target-size` and our `small-target` report the same element**; merging them belongs to U4.
-- **semgrep p/default** flagged the shield fixtures (a Django CSRF rule on plain HTML forms and a `ws://` literal).
+- **semgrep p/default** flagged the shield fixtures (a Django CSRF rule on plain HTML forms and an unencrypted WebSocket URL literal).
   The forms carry a `nosemgrep` note; the WebSocket URL is built from `location.origin`.
 - The evals passed 4 of 4 (`audit-trigger`, `audit-trigger-tr`, `ui-verify-boundary`, `off-topic`; `--runs 1`,
   about $0.57). In a real Chromium the good HTML fixtures produced no finding at 1280 px.
