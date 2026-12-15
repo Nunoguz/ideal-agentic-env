@@ -1,0 +1,496 @@
+# Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
+
+- **Status:** Planned. No phase has started (§10).
+- **Date:** 2026-12-15
+- **Audience:** a Claude Code session that implements one phase of this plan in this repository
+- **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
+- **Decision record:** [ADR-0028](../adr/0028-ui-audit-plugin.md)
+
+## 0. How to use this plan
+
+1. Read `CLAUDE.md`, ADR-0006, ADR-0008, ADR-0012, ADR-0014, ADR-0015 and ADR-0028, and the `design` plugin
+   (`ui-verify`, `design-critic`, `setup`): `ui-audit` uses it when present and never copies it.
+2. Re-check every fact in §8 that your phase relies on, and date what you find in the references you write.
+3. Work one phase per session and per PR, in order. Branch from an up-to-date `main` (`feat/ui-audit-<area>`),
+   Conventional Commits (`feat(ui-audit): …`), `npm run check` green before every commit.
+4. Restate the phase's short plan to the owner before starting it. Decisions are in §2; do not re-ask them.
+5. Push, open the PR and wait for every check. Ask the owner before running the billed `npm run evals`
+   (one plugin, `--runs 1`, `--cases` for the new or changed cases, a cost cap).
+6. After a PR merges, tick its boxes in §10 and record what the phase found in §9.
+
+## 1. Why
+
+`design:ui-verify` answers "does the screen I just changed look right?". Nobody answers "what is wrong with this
+application?": every screen and state of a web, mobile web or native app, measured for layout, touch, type, colour,
+content and accessibility defects, each finding with evidence and a stable identity across runs, and a team deciding
+per finding: do, later, won't. The owner's design document describes such an auditor; this plan turns it into
+phases that fit this repository. The plan carries everything a session needs from that document (§3, §4, §5).
+
+Principles, from the owner's document:
+
+1. **Read-only.** The auditor never changes the app's data or code and never produces designs. It finds; a person
+   decides.
+2. **Deterministic measurement first, AI second.** Everything measurable is measured by a rule, which gives the same
+   result on every run and can be a CI gate. AI judges what cannot be measured: hierarchy, meaning, language,
+   consistency.
+3. **No finding without evidence:** a crop of the screenshot, the measured values and the element's location.
+4. **Diff-first.** After the first run only new and resolved findings are reported.
+5. **Two independent eyes.** The visual AI pass never sees the rule results; they are cross-checked afterwards.
+6. **App- and platform-independent core.** App knowledge (screens, primary elements, tokens, sign-in, privacy) lives in
+   configuration; platform knowledge lives only in drivers and platform-tagged rules.
+7. **Safe defaults:** writes blocked, production hosts refused, images local, AI use opt-in.
+
+## 2. Decisions (2026-12-15)
+
+Decided before implementation started. Do not ask them again.
+
+1. **A separate `ui-audit` plugin that depends only on `core`** (`dependencies: ["core"]`), experimental 0.x. When
+   `design` is installed it reads `DESIGN.md` and `design.tokenFiles` and uses `design:design-critic` as the design eye;
+   `design:ui-verify` stays the quick per-change check. `design` does not change.
+2. **The engine lives in the plugin**, zero-dependency ES modules with JSDoc types and no build step. Playwright and
+   `@axe-core/playwright` are the project's devDependencies (ask first, 14-day cooldown), resolved from the project root.
+   No separate npm package.
+3. **Native is in full scope:** Appium 2 with UiAutomator2 and XCUITest, ATF on Android, `performAccessibilityAudit` on
+   iOS. Experimental until a real app has been audited (U9).
+4. **The decision report's form is asked on first use:** a Claude artifact, or a static HTML report plus
+   `ui-audit/decisions.json` in the repository. The answer is stored in `ui-audit/config.json`.
+5. **The engine reaches CI as managed files** in `.github/scripts/ui-audit/` (ADR-0008 marks, `--refresh`).
+6. **The AI pass runs only in a Claude Code session**, as read-only subagents. The CI gate makes no model calls. The
+   cost cap counts screens × combinations × eyes, not dollars.
+7. **Configuration is JSON** (`ui-audit/config.json`, `${ENV}` interpolation, a JSON Schema shipped with the plugin).
+8. **Work items go through `work-github`** (GitHub Issues or local PBI files). Other trackers, an internal package feed
+   and organisational ownership from the owner's document are out of scope.
+9. **CI templates are GitHub Actions only**, pinned like every shipped workflow.
+
+## 3. Architecture
+
+```
+ui-audit/config.json ── targets · matrix · screens · rules · safety · ai · output
+        │
+  1 Environment ─▶ 2 Discovery and ─▶ 3 Snapshot ─▶ 4 Rule engine + a11y engine ─┐
+  (fixtures, clock,   navigation                │                                 │
+   auth, motion)      (routes, states)          └─▶ 5 Visual AI pass (session) ──┤
+                                                                                  ▼
+                                    6 Merge: cross-check, clustering, fingerprint, diff
+                                                                                  │
+                  decision report · CI gate + findings.md · work items · baseline ┘
+```
+
+| Layer | Job | Platform-specific? |
+| --- | --- | --- |
+| Environment | stable, repeatable app state | partly |
+| Discovery | find screens and states and go there | yes (driver) |
+| Snapshot | turn a screen into one shared data structure | yes (driver) |
+| Rule engine | deterministic measurement | rules carry platform tags |
+| Visual AI | judge what cannot be measured | no |
+| Merge | remove duplicates and false positives, give stable identities | no |
+| Outputs | report, gate, export, baseline | no |
+
+### 3.1 Driver interface
+
+```js
+/** @typedef {{
+ *   open(target, combo): Promise<void>,      // prepare the app and the combination
+ *   navigate(screen): Promise<void>,         // route, deep link or steps
+ *   settle(): Promise<void>,                 // network, animations, fonts, scroll at rest
+ *   snapshot(): Promise<Snapshot>,
+ *   runA11yEngine(): Promise<A11yViolation[]>,
+ *   applyState(state): Promise<void>,        // open a modal, switch a tab, an error state
+ *   close(): Promise<void>,
+ * }} Driver */
+```
+
+| Driver | Technology | For | Phase |
+| --- | --- | --- | --- |
+| `web` | Playwright Chromium (WebKit, Firefox later) | desktop and tablet web | U1 (WebKit, Firefox: U3) |
+| `mobile-web` | Playwright device emulation + WebKit | mobile browsers (iOS Safari bugs do not show in Chromium) | U3 |
+| `android` | Appium 2 + UiAutomator2 over WebDriver HTTP | native Android, WebView | U6 |
+| `ios` | Appium 2 + XCUITest over WebDriver HTTP | native iOS, WebView | U7 |
+| `hybrid` | a native driver switching to the WebView context | Capacitor, Cordova, in-app web | U7 |
+| `real-device` | a local device through Appium | notch, real font rendering, performance | after 1.0 |
+
+Native notes: React Native and Flutter are read through the native accessibility tree; a Flutter app without
+`Semantics` gives a thin tree, which is itself a finding. Native has no computed styles, so some rules are heuristic
+(a visible "…" against the full accessibility label, OCR-free box comparisons) and report low confidence. Maestro
+flows may be used as navigation steps; measurement always comes from Appium's element tree.
+
+### 3.2 Snapshot (the shared data structure)
+
+Rules and the AI see the Snapshot, never the platform. That is what keeps the core platform-independent.
+
+```js
+/** @typedef {{
+ *   screen: string, combo: Combo,                       // device, theme, locale, font scale, orientation
+ *   viewport: { w: number, h: number, dpr: number, safeArea?: Insets },
+ *   screenshot: { full: string, firstScreen: string },  // file paths under ui-audit/out/
+ *   nodes: Node[],                                      // flattened element tree
+ *   a11yTree: A11yNode[],                               // role, name, state, focus order
+ *   console: LogEntry[],                                // web console; logcat / os_log filtered
+ *   network: NetEntry[],                                // failed, slow and blocked requests
+ *   scroll: { pageHeight: number, overflowX: boolean },
+ *   perf?: PerfMetrics,
+ * }} Snapshot
+ * @typedef {{
+ *   path: string, role: string, text?: string, label?: string,
+ *   bounds: Rect, visibleBounds: Rect,                  // visibleBounds: clipping ancestors applied
+ *   interactive: boolean,
+ *   style?: { fontSize?, fontWeight?, lineClamp?, color?, background?, overflow?, radius?, padding? },
+ *   clippedBy?: string, inModal?: boolean,
+ * }} Node */
+```
+
+**Stable element path.** A finding keeps its identity across runs only through this. Order: `data-testid` / `testID` /
+`accessibilityIdentifier`, then role plus accessible name, then a structural path (fragile, last resort).
+
+### 3.3 Finding schema (versioned core contract)
+
+```js
+/** @typedef {{
+ *   schemaVersion: '1',
+ *   id: string,                 // short id in the report: H1, A2, V19
+ *   fingerprint: string,        // stable across runs (§5 U4)
+ *   class: 'bug'|'a11y'|'visual'|'content'|'perf',
+ *   source: 'rule'|'a11y-engine'|'ai'|'rule+ai',
+ *   rule?: string, severity: 'high'|'medium'|'low', gate: 'error'|'warning',
+ *   confidence: number,         // 0-1; native heuristics and unverified AI findings are low
+ *   platforms: ('web'|'mobile-web'|'android'|'ios')[], screens: string[], combos: string[],
+ *   instances: { screen, combo, path, bounds: Rect, measured?: Record<string, number|string> }[],
+ *   title: string, observation: string, recommendation: string,
+ *   references?: string[],      // 'WCAG 2.5.8', 'Apple HIG', 'Material Design'
+ *   evidence: { image: string, box?: Rect }[],
+ *   firstSeen: string, lastSeen: string,
+ *   status: 'new'|'open'|'resolved'|'suppressed',
+ *   decision?: { value: 'do'|'later'|'wont', reason?: 'false-positive'|'by-design'|'other', note?, by?, at },
+ * }} Finding */
+```
+
+### 3.4 Configuration example
+
+```json
+{
+  "$schema": "./.ui-audit.schema.json",
+  "app": { "name": "example", "locale": "tr-TR" },
+  "targets": {
+    "web": { "baseUrl": "${UI_AUDIT_BASE_URL}", "build": "${UI_AUDIT_BUILD_CMD}", "auth": { "mode": "storage-state" } },
+    "android": { "app": "${UI_AUDIT_ANDROID_APP}", "deepLinks": { "home": "app://home", "detail": "app://items/{id}" } },
+    "ios": { "app": "${UI_AUDIT_IOS_APP}", "deepLinks": { "home": "app://home" } }
+  },
+  "matrix": {
+    "web": [{ "size": "1440x900", "theme": ["light", "dark"] }, { "size": "1024x768", "theme": ["light"] }],
+    "mobile-web": [{ "device": "iPhone 15", "engine": ["webkit", "chromium"], "theme": ["light", "dark"] }],
+    "android": [{ "device": "Pixel 8", "theme": ["light", "dark"], "fontScale": [1.0, 2.0] }],
+    "ios": [{ "device": "iPhone 15", "theme": ["light", "dark"], "dynamicType": ["L", "AX5"] }],
+    "locale": ["tr-TR", "pseudo"]
+  },
+  "screens": [
+    { "key": "home", "route": "/", "primary": "[data-testid=main-action]" },
+    { "key": "detail", "discover": { "from": "/items", "link": "a[href^='/items/']", "take": 2 } },
+    { "key": "create-dialog", "route": "/", "state": { "click": "[data-testid=new]" } }
+  ],
+  "data": { "replay": "./ui-audit/fixtures/app.har", "edgeCases": "./ui-audit/fixtures/edge-cases.json", "freezeTime": "2026-01-15T10:00:00Z" },
+  "safety": {
+    "blockWrites": true, "allowHosts": ["localhost", "127.0.0.1"],
+    "neverClick": ["Sil", "Gönder", "Onayla", "Öde", "Delete", "Submit", "Pay"],
+    "mask": ["[data-pii]"], "aiExcludeScreens": []
+  },
+  "rules": { "preset": "recommended", "override": { "small-target": { "web": 24, "ios": 44, "android": 48 } }, "custom": "./ui-audit/rules/" },
+  "ai": { "enabled": "on-demand", "passes": ["bugs", "design"], "maxScreenCombos": 40, "verifier": true },
+  "output": {
+    "dir": "./ui-audit/out", "baseline": "./ui-audit/baseline.json", "suppressions": "./ui-audit/suppressions.json",
+    "report": { "type": null, "locale": "tr-TR" }, "tracker": { "type": "work-github", "onDecision": "do" }
+  }
+}
+```
+
+`output.report.type` is `null` until `/ui-audit:report` asks the user (`artifact` or `html`). The `neverClick` labels
+are data, not prose, so Turkish labels stay.
+
+## 4. Rule catalogue
+
+Every rule has: an id, platform tags, a gate class (`error` fails the gate, `warning` does not), a WCAG or platform
+guideline reference, thresholds overridable in config, and a bad and a good fixture (web: HTML; native: a recorded
+Snapshot). The phase column says where it ships.
+
+### 4.1 Layout
+
+| Rule | Measures | Platforms | Gate | Phase |
+| --- | --- | --- | --- | --- |
+| `offscreen-x` | element outside the viewport left or right | all | error | U1 |
+| `page-overflow-x` | page-level horizontal scroll | web, mobile-web | error | U1 |
+| `text-spill` | text overflows its box | all | error | U1 |
+| `text-overlap` | two text boxes intersect | all | error | U1 |
+| `covered` | an interactive element's centre is under another element; with a modal open only the modal is checked | web; native by z-order | error | U1 |
+| `ancestor-clip` | under 90% of the element visible because of an `overflow:hidden` ancestor; intentional scroll containers excluded | all | error | U1 |
+| `text-clipped` | text cut with no tooltip or way to the full text; a computed `-webkit-line-clamp` is intentional | all | error | U1 |
+| `squeezed` | a text box narrower than ~4 characters, breaking word by word | all | error | U1 |
+| `first-screen` | the configured primary element is not in the first screen | all | warning | U1 |
+| `safe-area` | content under the notch, status bar or home indicator | ios, android, mobile-web | error | U3 |
+| `keyboard-cover` | the focused input is under the keyboard | ios, android, mobile-web | error | U3 |
+| `sticky-stack` | sticky headers and footers cover over half the first screen | mobile | warning | U3 |
+| `page-length` | page height over the threshold (mobile: 4 screens) | all | warning | U3 |
+| `orientation` | layout breaks in landscape | ios, android, tablet | error | U6/U7 |
+
+### 4.2 Touch and interaction
+
+| Rule | Measures | Platforms | Gate | Phase |
+| --- | --- | --- | --- | --- |
+| `small-target` | web < 24×24 CSS px (WCAG 2.5.8), iOS < 44 pt, Android < 48 dp | all | error | U1 |
+| `target-spacing` | too little space between two targets | all | warning | U3 |
+| `focus-visible` | no visible focus ring on keyboard focus | web | error | U3 |
+| `focus-order` | Tab order disagrees with visual order | web, native | warning | U3 |
+| `focus-trap` | focus escapes an open modal, or does not return when it closes | web | error | U3 |
+| `hover-only` | information or an action only visible on hover | mobile | error | U3 |
+| `states` | hover, focus, pressed or disabled state shifts layout or drops contrast | web | warning | U8 |
+
+### 4.3 Typography
+
+| Rule | Measures | Platforms | Gate | Phase |
+| --- | --- | --- | --- | --- |
+| `small-text` | web < 11 px, iOS < 11 pt, Android < 12 sp | all | error | U1 |
+| `font-scale` | overflow or clipping at the largest system text size (iOS AX5, Android 2.0, web 200% zoom) | all | error | U3 (web), U6/U7 |
+| `line-length` | body lines > 100 or < 20 characters | all | warning | U8 |
+
+### 4.4 Colour and theme
+
+| Rule | Measures | Platforms | Gate | Phase |
+| --- | --- | --- | --- | --- |
+| contrast | web: axe `color-contrast`; native: foreground and background sampled from the screenshot | all | error | U1 web, U6/U7 native |
+| `dark-parity` | an element disappears in dark mode, or a light-theme literal colour remains | all | error | U3 |
+| `color-only` | state shown by colour alone, no icon or text | all | warning | U5 |
+| `forced-colors` | content disappears in `forced-colors` / high contrast | web | warning | U8 |
+
+### 4.5 Accessibility engines
+
+| Platform | Engine | Phase |
+| --- | --- | --- |
+| web, mobile-web | axe-core, WCAG 2.0/2.1/2.2 A and AA | U1 |
+| android | Accessibility Test Framework for Android (ATF) | U6 |
+| ios | `performAccessibilityAudit()` (Xcode 15+) | U7 |
+| all | screen reader text: every interactive element has a role, a name and a state | U1 |
+
+### 4.6 Content and language
+
+| Rule | Measures | Platforms | Gate | Phase |
+| --- | --- | --- | --- | --- |
+| `raw-key` | a translation key (`menu.settings.title`), `undefined`, `null`, `NaN`, `[object Object]` or `{{…}}` on screen | all | error | U1 |
+| `mixed-language` | a sentence in another language than the UI locale; code and proper names excluded | all | warning | U5 |
+| `pseudo-loc` | overflow when every text node is lengthened by 35% and accented in the browser | all | error | U5 |
+| `format` | date, number or currency format disagrees with the locale | all | warning | U5 |
+| `duplicate-content` | the same item more than once on one screen | all | warning | U5 |
+| `rtl` | the layout does not mirror or breaks in a right-to-left locale | all | warning | U8 (required if the app ships an RTL locale) |
+
+`pseudo-loc` is the cheapest way to catch overflow before translations arrive, and it needs no app support: the
+driver transforms text nodes in place and measures again.
+
+### 4.7 Design-system conformance
+
+| Rule | Measures | Phase |
+| --- | --- | --- |
+| inventory | distinct font sizes, weights, radii, spacings and colours per screen | U1 |
+| `off-token` | a value not in the token source (CSS variables, Tailwind `@theme`, W3C Design Tokens JSON; `design.tokenFiles` when present) | U8 |
+| `component-drift` | the same component with different measurements across screens | U8 |
+
+### 4.8 Performance-caused UX
+
+| Rule | Measures | Platforms | Phase |
+| --- | --- | --- | --- |
+| `console-error` | an error in the console or app log while the screen opens | all | U1 |
+| `layout-shift` | CLS > 0.1 | web | U3 |
+| `slow-first-content` | LCP > 2.5 s with fixtures on a throttled network | web | U8 |
+| `long-task` | > 200 ms main-thread block after an interaction (INP approximation) | web | U8 |
+| `jank` | dropped frames while scrolling (Android `gfxinfo`) | native | U6 |
+
+### 4.9 Known traps (each one is a kept fixture)
+
+| Trap | Result | Fix |
+| --- | --- | --- |
+| the background is checked while a modal is open | hundreds of false `covered` / `text-overlap` | only the modal's content is checked |
+| intentional line clamping | counted as clipped text | read the computed `-webkit-line-clamp`, not just `display:-webkit-box` |
+| the page scrolls by itself (a live feed) | a sticky header counted as overlap | scroll to top before measuring |
+| an `overflow:hidden` ancestor clips the element | overflow rules miss it | `ancestor-clip` |
+| a full-page screenshot is cropped at the wrong offset | the AI judges the wrong area | crop in the browser with a canvas and verify the crop |
+
+## 5. Phases (one session and one PR each)
+
+The order is U1 → U9. U5 does not depend on U3 and may run in a parallel session after U4; both change `plugin.json`'s
+version and the CHANGELOG, so the second one needs a rebase. U6 and U7 share the native driver code: U7 starts after
+U6 merges.
+
+### U1: foundation and the web core (ui-audit 0.1.0)
+
+- Plugin skeleton: `plugin.json` (`dependencies: ["core"]`, the current engines floor), README with the experimental
+  status line, CHANGELOG, the marketplace entry, the root README catalog row, `docs/PLAN.md` §4.9 and a §8 entry,
+  `/core:plugins` and `/core:update` know `ui-audit` (a core minor, as creative's C2 did).
+- `/ui-audit:setup` (user-only): applies a `stack.json` contract with the shared setup code; detects web packages,
+  copies the engine into `.github/scripts/ui-audit/` as managed files, writes a `ui-audit/config.json` draft, adds
+  `ui-audit/out/` and session files to `.gitignore`, and runs the readiness checklist (§7) as notes. It proposes
+  `@playwright/test` and `@axe-core/playwright` and asks before adding them.
+- Engine core: config loader with `${ENV}` interpolation and the JSON Schema; the Snapshot and Finding schemas; the
+  `web` driver on Chromium (`settle`: network idle, skeletons gone, `document.fonts.ready`, scroll stable across two
+  frames, scroll to top; `prefers-reduced-motion`; `page.clock` frozen time); stable element paths.
+- **Mutation shield, fail closed:** non-GET/HEAD requests aborted and reported as "blocked by the auditor";
+  `allowHosts` enforced and production-looking hosts refused; `neverClick` labels never clicked. Tests for the block
+  and the allow path of each.
+- Rules: §4.1 U1 rows, `small-target`, `small-text`, axe, screen reader text, `raw-key`, inventory, `console-error`.
+- Fingerprint `hash(rule + screen + stable path + combination class)`, clustering by rule + component signature,
+  baseline and diff (new / open / resolved), `results.json`, `findings.md`, the CLI (`init`, `run`, `diff`,
+  `baseline update`) with an exit code for the gate.
+- Tests: every rule's bad and good Snapshot fixture in `npm test`; a path-filtered workflow runs the HTML fixtures in a
+  real Chromium with a pinned Playwright in a scratch directory; a determinism test (two runs, identical output apart
+  from timestamps).
+- Skill `audit` (model-invocable): runs the engine, reads the results, summarizes. Evals: `audit-trigger` (an English
+  and a Turkish prompt), `ui-verify-boundary` (checking a just-changed page stays with `design:ui-verify`), `off-topic`.
+
+### U2: fixtures, privacy and the CI gate (0.2.0)
+
+- `record`: HAR capture from a live session, then `routeFromHAR` replay; a request missing from the recording is an
+  audit error that says "refresh the fixture".
+- Anonymization: `Authorization`, `Cookie`, `Set-Cookie` removed; names, emails and ids replaced with fixed fake values
+  of the same length (overflow tests need real lengths). Secret scan (JWT, `Bearer`, connection strings, known token
+  patterns) stops the recording. The raw recording is deleted right after anonymization and never committed.
+- Edge-case injection into the replay: very long text, long unbroken ids, empty list, very long list, big numbers, API
+  error, slow response.
+- Sign-in: `storageState` or a persistent profile; a person signs in once; session files are git-ignored. An
+  unauthenticated or mock build when the app has one.
+- Image masking for `safety.mask` selectors in live mode; `aiExcludeScreens`.
+- Suppressions with reason, owner and expiry; an expired suppression becomes a finding again.
+- The CI gate: a GitHub Actions template (pinned) that runs replay mode, fails on a new `error` finding and writes the
+  diff summary to the job summary; setup adds it as a managed workflow.
+
+### U3: mobile web and keyboard (0.3.0)
+
+- `mobile-web` driver: device emulation on WebKit and Chromium; WebKit and Firefox for `web` too.
+- Rules: §4.1 U3 rows, §4.2 U3 rows, `font-scale` (web 200% zoom), `dark-parity`, `layout-shift`.
+- Safe-area emulation and the virtual keyboard: decide from §8 how far Playwright can emulate them, and mark what only
+  a real device shows.
+- Acceptance: finds one known iOS-Safari-only bug in a fixture.
+
+### U4: the AI pass, merging and the decision report (0.4.0)
+
+- Skill `review` (user-only, or called by `audit` on request): the bug eye (overflow, overlap, clipping, mobile
+  breakage, unreadable contrast; no design advice; the only eye in gate-like runs) and the design eye (hierarchy and
+  repetition, meaning and language, liveliness and empty states, placement of actions, consistency).
+- Agents, read-only (`Read, Glob, Grep`): `visual-reviewer` (bug eye; design eye when `design` is absent) and
+  `finding-verifier` (re-checks high-severity AI findings against the image and the measurements). With `design`
+  installed, the design eye calls `design:design-critic` with the output contract in the prompt.
+- Input per screen: first-screen and full-page images per combination and a short text summary from the Snapshot
+  (screen name, primary element, visible text). No rule results.
+- Output contract (schema-checked; a finding without an evidence box is dropped):
+  `{ screen, combo, findings: [{ class, category, severity, title, observation, recommendation,
+  evidence: { image, box }, confidence }] }`.
+- Quality: crops made in the browser with a canvas and checked; a findings cap per screen and a category balance; the
+  model and version recorded; findings written in `output.report.locale`; the screens × combinations × eyes cap asked
+  for again when exceeded.
+- Merge: an AI finding whose box intersects a rule finding merges into `rule+ai` with higher confidence; otherwise it is
+  marked unverified.
+- Skill `report` (user-only): on first use asks artifact or static HTML and records the answer. The report has filters
+  (class, severity, screen, decision), evidence images, do / later / won't with a note, screen scores and a gallery.
+  Artifact: decisions in the artifact's data, read back later. HTML: a self-contained file whose decisions are saved
+  to `ui-audit/decisions.json`. The report is private by default; sharing is the user's step.
+- Acceptance: at least 90% of high-severity AI findings pass the verifier on the trial fixtures.
+
+### U5: content rules, plans and work items (0.5.0)
+
+- Rules: `mixed-language` (zero-dependency script and stop-word heuristics, low confidence), `pseudo-loc`, `format`,
+  `duplicate-content`, `color-only`.
+- Skill `plan` (user-only): from the decisions, a phased plan in `docs/plans/` (bug fixes, design foundation, screen by
+  screen, closing check); "do" findings become work items through `work-github` with the evidence image, acceptance
+  criteria and the fingerprint.
+- Acceptance: a "do" decision opens a work item; pseudo-loc overflows are reported.
+
+### U6: Android (0.6.0)
+
+- Appium 2 client over W3C WebDriver HTTP with `fetch`; the `android` driver (UiAutomator2): element tree with bounds,
+  deep links and step scripts, theme and font scale through `adb`, animation scales to 0, a frozen clock or app flag,
+  logcat filtered into `console`; WebView context switching.
+- Write protection: a mock server or proxy (WireMock or mitmproxy, the project's choice, never installed by the plugin)
+  answers writes with a fake success.
+- ATF without changing the app (§8 decides how), `orientation`, `font-scale` at 2.0, native contrast sampling, `jank`.
+- Setup checks Appium, the driver, Java and the Android SDK and names what is missing.
+- Acceptance: overflow at the largest font scale found in the trial app.
+
+### U7: iOS and hybrid (0.7.0)
+
+- `ios` driver (XCUITest): Dynamic Type up to AX5, Reduce Motion, appearance, `os_log` filtered, deep links;
+  `performAccessibilityAudit` through Appium (§8); `safe-area` on native; the `hybrid` driver.
+- Acceptance: Dynamic Type AX5 and safe-area findings in the trial app.
+
+### U8: regression, tokens, custom rules (0.8.0)
+
+- Visual regression against baseline images with a thresholded perceptual diff ("what changed where").
+- `off-token`, `component-drift`, `states`, `line-length`, `forced-colors`, `rtl`, `slow-first-content`, `long-task`.
+- The custom rule API (`defineRule({ id, platforms, gate, check(snapshot), fixtures })`), loaded from
+  `rules.custom`; a team rule has fixtures like ours.
+- A closing comparison (first audit against now: finding counts and measurable goals such as page height, primary
+  element in the first screen, inventory); an optional SARIF export.
+- Acceptance: a custom rule written in a project runs in its CI.
+
+### U9: trial and maturity (the owner's work plus a fix PR)
+
+- End to end on one web app and one native app: setup, record, run, review, report, decisions, plan, CI gate.
+- A known-bug set from those apps that every release must find; the false-positive rate per rule from "won't:
+  false positive" decisions, demoting a noisy rule to `warning`.
+- Live checks in `LIVE-CHECKS.md`; fixes; the 1.0 decision (ADR-0012), with native possibly staying experimental.
+
+## 6. Plugin layout
+
+```
+plugins/ui-audit/
+  .claude-plugin/plugin.json        # dependencies: core
+  stack.json                        # profiles: web (U1), mobile-web (U3), android (U6), ios (U7)
+  skills/setup/ audit/ review/ report/ plan/
+  skills/setup/engine/              # the engine sources copied as managed files
+    core/ drivers/web/ drivers/native/ rules/ fixtures-kit/ report/ cli.mjs ui-audit.schema.json
+  agents/visual-reviewer.md finding-verifier.md
+  ci/ui-audit-gate.yml
+  evals/audit-trigger/ ui-verify-boundary/ off-topic/
+```
+
+Model-invocable: `audit` and the two agents. User-only (`disable-model-invocation: true`): `setup`, `review`,
+`report`, `plan`. The always-on total stays within the ~900-token limit.
+
+## 7. Readiness checklist (setup reports what is missing)
+
+| Readiness | Why |
+| --- | --- |
+| test ids on key elements (`data-testid`, `testID`, `accessibilityIdentifier`) | stable finding identity, primary element |
+| an unauthenticated or mock build | the gate runs in CI without a person |
+| deep links (native) | screens reached without step scripts |
+| theme and locale selectable by URL, setting or launch argument | the matrix runs by itself |
+| a token source (CSS variables, Tailwind `@theme`, token JSON) | `off-token` |
+| intentional clipping with `line-clamp` or `title` | no false "clipped text" |
+| `data-pii` on sensitive elements | image masking |
+
+## 8. Facts to re-check during implementation
+
+Not verified on 2026-12-15. Re-check the ones your phase relies on, and date them in the references you write.
+
+- Playwright's current `routeFromHAR`, `page.clock` and device descriptors; how a project's Playwright is resolved
+  from a script outside `node_modules` (`createRequire` from the project root).
+- How far Playwright emulates safe-area insets and the virtual keyboard on WebKit (U3).
+- `@axe-core/playwright` and axe-core's current WCAG 2.2 tags.
+- Appium 2's current UiAutomator2 and XCUITest driver versions and their `mobile:` commands; whether the XCUITest
+  driver exposes `performAccessibilityAudit` (U7).
+- How to run ATF checks without adding code to the app: a host-side run on the UiAutomator hierarchy, or an
+  instrumentation the plugin may not add. If neither works, U6 records native accessibility as our own rules on the
+  element tree, low confidence (U6).
+- What a Claude artifact can store and how a skill reads its data back (U4).
+- `work-github`'s current issue schema (U5).
+- The current Claude Code engines floor and whether `bin/` in a plugin is still reported as a note by
+  `claude plugin validate --strict` (U1).
+
+## 9. Findings
+
+None yet.
+
+## 10. Status
+
+- [ ] U1 foundation and the web core (0.1.0)
+- [ ] U2 fixtures, privacy and the CI gate (0.2.0)
+- [ ] U3 mobile web and keyboard (0.3.0)
+- [ ] U4 AI pass, merging and the decision report (0.4.0)
+- [ ] U5 content rules, plans and work items (0.5.0)
+- [ ] U6 Android (0.6.0)
+- [ ] U7 iOS and hybrid (0.7.0)
+- [ ] U8 regression, tokens, custom rules (0.8.0)
+- [ ] U9 trial and maturity (owner)
