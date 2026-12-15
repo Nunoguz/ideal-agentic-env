@@ -4,6 +4,14 @@
 //
 //   node .github/scripts/ui-audit/cli.mjs init               write ui-audit/ui-audit.schema.json and a config draft
 //   node .github/scripts/ui-audit/cli.mjs run [--screens a,b] [--config <file>] [--json]
+//                 [--replay] [--edge a,b] [--start] [--summary <file>]
+//       --replay   answer data.replayUrls from the recorded fixture (the CI gate); nothing reaches the app's API
+//       --edge     add edge-case combinations to a replay: long-text, long-id, empty-list, long-list, big-numbers,
+//                  api-error, slow, or a name from data.edgeCases (default: matrix.edgeCases)
+//       --start    build and start the app (targets.web.build, targets.web.start) and stop it afterwards
+//       --summary  append the gate result as Markdown to a file (the CI job summary)
+//   node .github/scripts/ui-audit/cli.mjs record [--screens a,b]   record, anonymize and secret-scan the fixture
+//   node .github/scripts/ui-audit/cli.mjs login              sign in once in a visible browser; keeps the session
 //   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
 //   node .github/scripts/ui-audit/cli.mjs baseline update    accept the last run's findings as the baseline
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
@@ -11,18 +19,35 @@
 //
 // Exit codes: 0 pass, 1 the gate failed (a new finding whose rule is an error), 2 an audit or config error,
 // 3 the mutation shield refused something (a host, a control). Writes are always blocked.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 import { CONFIG_DRAFT, CONFIG_PATH, ConfigError, loadConfig } from "./core/config.mjs";
 import { readiness, readinessText } from "./core/readiness.mjs";
 import { CONFIG_SCHEMA } from "./core/schema.mjs";
+import { startApp } from "./core/app.mjs";
+import { login } from "./core/auth.mjs";
+import { recordFixture } from "./core/record.mjs";
+import { loadEdgeCases, loadFixture, resolveEdge } from "./core/replay.mjs";
+import { summaryMarkdown } from "./core/report.mjs";
 import { EXIT, diffText, readJson, runAudit, updateBaseline } from "./core/run.mjs";
-import { SafetyError } from "./core/safety.mjs";
-import { createWebDriver } from "./drivers/web.mjs";
+import { SafetyError, assertHostAllowed } from "./core/safety.mjs";
+import { createWebDriver, resolvePlaywright } from "./drivers/web.mjs";
 
-const SPEC = { "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean" };
+const SPEC = { "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string" };
+
+/** Wait until the person presses Enter in the terminal. */
+function enterPressed(prompt) {
+  return new Promise((ok) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(prompt, () => {
+      rl.close();
+      ok();
+    });
+  });
+}
 
 export function parse(argv) {
   const [cmd, ...rest] = argv;
@@ -57,7 +82,7 @@ export function init(root) {
   return { schema: `${dirname(CONFIG_PATH)}/ui-audit.schema.json`, config: created ? `${CONFIG_PATH} (created)` : `${CONFIG_PATH} (kept)` };
 }
 
-export async function main(argv, { driverFactory = createWebDriver, out = console.log, err = console.error, env = process.env } = {}) {
+export async function main(argv, { driverFactory = createWebDriver, out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
   let opts;
   try {
     opts = parse(argv);
@@ -75,8 +100,22 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
       }
       case "run": {
         const { config, missing } = loadConfig(configFile, env);
-        const driver = driverFactory({ root, config });
-        const { results, exitCode } = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`) });
+        const mode = opts.replay ? "replay" : "live";
+        const edges = opts.edge ?? (opts.replay ? config.matrix.edgeCases ?? [] : []);
+        if (edges.length && !opts.replay) throw new ConfigError("--edge needs --replay: edge cases are injected into the recorded answers");
+        const edgeCases = loadEdgeCases(config.data.edgeCases ? resolve(root, config.data.edgeCases) : null);
+        for (const e of edges) resolveEdge(e, edgeCases);
+        const fixture = opts.replay ? loadFixture(resolve(root, config.data.replay)) : null;
+        const app = opts.start ? await start({ root, target: config.targets.web, log: (m) => err(`  app ${m}`) }) : null;
+        let ran;
+        try {
+          const driver = driverFactory({ root, config, mode, fixture, edgeCases });
+          ran = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), mode, edges });
+        } finally {
+          app?.stop();
+        }
+        const { results, exitCode } = ran;
+        if (opts.summary) appendFileSync(opts.summary, summaryMarkdown(results));
         if (opts.json) out(JSON.stringify(results.summary, null, 2));
         else {
           out(`ui-audit: ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
@@ -85,6 +124,21 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
           if (results.blocked.length) out(`  ${results.blocked.length} request(s) blocked by the auditor (see findings.md)`);
         }
         return exitCode;
+      }
+      case "record": {
+        const { config } = loadConfig(configFile, env);
+        const r = await recordFixture({ root, config, driverFactory, only: opts.screens ?? null, log: (m) => err(`  ${m}`) });
+        out(`wrote ${r.path}: ${r.entries} anonymized answer(s); the raw recording was deleted`);
+        for (const e of r.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
+        if (r.blocked.length) out(`  ${r.blocked.length} write(s) were blocked while recording and are not in the fixture`);
+        out("Review the fixture diff before committing it; never commit ui-audit/auth/.");
+        return r.errors.some((e) => e.kind === "safety") ? EXIT.safety : r.errors.length ? EXIT.error : EXIT.ok;
+      }
+      case "login": {
+        const { config } = loadConfig(configFile, env);
+        const r = await login({ root, config, playwright: playwright ?? resolvePlaywright(root), waitForPerson, assertHost: (u) => assertHostAllowed(u, config.safety) });
+        out(`kept the signed-in session (${r.mode}) in ${r.path}; it is git-ignored. Set targets.web.auth.mode to "${r.mode}" if it is not set.`);
+        return EXIT.ok;
       }
       case "diff": {
         const { config } = loadConfig(configFile, env);
@@ -101,7 +155,7 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] | diff | baseline update | readiness");
+        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

@@ -13,13 +13,20 @@ test("setup installs the engine as managed files, the config draft, the gitignor
   const plan = setupPlan(root);
   assert.deepEqual(plan.profiles, ["web"]);
   const created = plan.actions.filter((a) => a.action === "create").map((a) => a.rel);
-  for (const rel of ["cli.mjs", "core/run.mjs", "core/safety.mjs", "drivers/web.mjs", "drivers/web-collect.mjs", "rules/index.mjs"]) assert.ok(created.includes(`${ENGINE_PREFIX}${rel}`), rel);
+  for (const rel of ["cli.mjs", "core/run.mjs", "core/safety.mjs", "core/privacy.mjs", "core/replay.mjs", "core/record.mjs", "core/suppressions.mjs", "core/auth.mjs", "drivers/web.mjs", "drivers/web-collect.mjs", "rules/index.mjs"]) assert.ok(created.includes(`${ENGINE_PREFIX}${rel}`), rel);
   for (const rel of ["ui-audit/config.json", "ui-audit/.gitignore", ".claude/rules/ui-audit/ui-audit.md"]) assert.ok(created.includes(rel), rel);
   for (const a of plan.actions.filter((x) => x.rel.startsWith(ENGINE_PREFIX))) assert.match(a.content.split("\n").slice(0, 2).join("\n"), /Managed by ui-audit \d+\.\d+\.\d+ \(ideal-agentic-env\)/, a.rel);
   assert.ok(!plan.actions.some((a) => a.rel.startsWith("ui-audit/out")), "setup writes no output");
   const gitignore = plan.actions.find((a) => a.rel === "ui-audit/.gitignore").content;
   assert.match(gitignore, /^out\/$/m);
   assert.match(gitignore, /^auth\/$/m);
+  assert.match(gitignore, /^\*\.raw\.har$/m);
+  // The CI gate is a managed workflow (ADR-0008) with this repository's action pins.
+  const gate = plan.actions.find((a) => a.rel === ".github/workflows/ui-audit-gate.yml");
+  assert.equal(gate?.action, "create");
+  assert.match(gate.content, /Managed by ui-audit \d+\.\d+\.\d+ \(ideal-agentic-env\)/);
+  assert.match(gate.content, /cli\.mjs run --replay --start --summary "\$GITHUB_STEP_SUMMARY"/);
+  for (const line of gate.content.split("\n").filter((l) => /^\s*- uses: /.test(l))) assert.match(line, /@[0-9a-f]{40} # v\d/, line);
   const rule = plan.actions.find((a) => a.rel === ".claude/rules/ui-audit/ui-audit.md").content;
   assert.match(rule, /- "ui-audit\/\*\*"/);
 });

@@ -4,7 +4,10 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { SafetyError, assertHostAllowed, guardedClick, installShield } from "../core/safety.mjs";
+import { DEFAULT_STORAGE_STATE, authOptions } from "../core/auth.mjs";
+import { urlMatches } from "../core/glob.mjs";
+import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
+import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
 import { collect, settleInPage } from "./web-collect.mjs";
 
 // axe-core 4.14 tags for WCAG 2.0, 2.1 and 2.2, levels A and AA (WCAG 2.2 added only AA criteria, so there is no wcag22a).
@@ -62,9 +65,13 @@ const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
 
 /**
  * Create the web driver. `options.playwright` and `options.axe` replace module resolution (tests).
+ * `mode` is "live" (the running app), "replay" (data.replayUrls answered from `fixture`, a loaded HAR; `edgeCases` are
+ * the data.edgeCases entries) or "record" (a HAR per combination written into `recordHarDir`).
  * @returns {import('../core/types.mjs').Driver & { discover(screen: object): Promise<string[]>, blocked(): object[], engines(): object }}
  */
-export function createWebDriver({ root = ".", config, playwright = null, axe = undefined }) {
+export function createWebDriver({ root = ".", config, playwright = null, axe = undefined, mode = "live", fixture = null, edgeCases = [], recordHarDir = null, authCheck = undefined }) {
+  if (mode === "replay" && !fixture) throw new Error("replay mode needs a fixture");
+  if (mode === "record" && !recordHarDir) throw new Error("record mode needs recordHarDir");
   const outDir = resolve(root, config.output.dir);
   const rel = (p) => relative(resolve(root), p).split(sep).join("/");
   const axeOff = config.rules?.override?.axe === "off";
@@ -78,33 +85,88 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
   let consoleLog = [];
   let network = [];
   let screenBlocked = [];
+  let screenMissing = [];
   const blocked = [];
 
   const urlFor = (route) => new URL(route, config.targets.web.baseUrl).href;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Registered after the shield, so it runs first for data.replayUrls (Playwright runs the last registered route
+  // first). It never falls through to the network: a write is blocked as it is live, a read is answered from the
+  // fixture, or it is aborted and reported as missing. Any error aborts (fail closed).
+  async function installReplay(ctx, c) {
+    const router = createReplayRouter(fixture, { edge: c.edge ? resolveEdge(c.edge, edgeCases) : null });
+    const globs = config.data.replayUrls;
+    await ctx.route((u) => urlMatches(u.href, globs), async (route) => {
+      const request = route.request();
+      let d;
+      try {
+        const req = { method: request.method(), url: request.url(), postData: request.postData() };
+        // A write is blocked here as it is live (only GET, HEAD and safety.readOnlyPosts are answered), not missing.
+        const verdict = requestVerdict(req, config.safety);
+        d = verdict.action === "abort" ? { action: "blocked", reason: verdict.reason } : router.decide(req);
+      } catch (err) {
+        d = { action: "missing", why: err.message };
+      }
+      if (d.action === "blocked") {
+        const b = { method: safe(() => request.method()), url: safe(() => request.url()), blocked: d.reason };
+        blocked.push(b);
+        screenBlocked.push(b);
+        await route.abort("blockedbyclient").catch(() => {});
+        return;
+      }
+      if (d.action === "fulfill") {
+        if (d.answer.delayMs) await sleep(d.answer.delayMs);
+        await route.fulfill({ status: d.answer.status, headers: d.answer.headers, body: d.answer.body, contentType: d.answer.contentType || undefined }).catch(() => {});
+        return;
+      }
+      const m = { method: safe(() => request.method()), url: safe(() => request.url()) };
+      screenMissing.push(m);
+      await route.abort("blockedbyclient").catch(() => {});
+    });
+  }
+  const safe = (fn) => {
+    try {
+      return fn();
+    } catch {
+      return "?";
+    }
+  };
 
   return {
     async open(target, c) {
       if (!pw) pw = resolvePlaywright(root);
       if (axeMod === undefined) axeMod = axeOff ? null : resolveAxe(root);
       if (!axeMod && !axeOff) throw new Error('@axe-core/playwright is not installed in this project. Add it as a devDependency (ask first; 14-day cooldown), or set rules.override.axe to "off".');
-      if (!browser) browser = await pw.chromium.launch({ headless: true });
+      // Replay needs no sign-in (the API answers come from the fixture): a storage state is used when one exists, and a
+      // missing one or a profile is not an error there (the CI gate has neither).
+      const check = authCheck ? { gitCheck: authCheck } : {};
+      const replayState = mode === "replay" && target.auth?.mode === "storage-state" && existsSync(resolve(root, target.auth.storageState ?? DEFAULT_STORAGE_STATE));
+      const auth = mode !== "replay" || replayState ? authOptions(root, target.auth, check) : { mode: "none" };
       if (context) await context.close();
       combo = c;
-      context = await browser.newContext({
+      const options = {
         viewport: { width: c.w, height: c.h },
         deviceScaleFactor: c.dpr,
         colorScheme: c.theme,
         reducedMotion: "reduce",
         locale: c.locale,
         serviceWorkers: "block",
-        ...(target.auth?.mode === "storage-state" && target.auth.storageState ? { storageState: resolve(root, target.auth.storageState) } : {}),
-      });
+        ...(auth.storageState ? { storageState: auth.storageState } : {}),
+        ...(mode === "record" ? { recordHar: { path: join(recordHarDir, `${fileSafe(c.id)}.har`), content: "embed", mode: "minimal" } } : {}),
+      };
+      if (auth.mode === "profile") context = await pw.chromium.launchPersistentContext(auth.profileDir, { headless: true, ...options });
+      else {
+        if (!browser) browser = await pw.chromium.launch({ headless: true });
+        context = await browser.newContext(options);
+      }
       // Fail closed: when the shield cannot be installed, nothing is opened.
       await installShield(context, config.safety, (b) => {
         blocked.push(b);
         screenBlocked.push(b);
       });
-      page = await context.newPage();
+      if (mode === "replay") await installReplay(context, c);
+      page = context.pages?.()[0] ?? (await context.newPage());
       page.on("console", (m) => consoleLog.push({ type: m.type(), text: m.text() }));
       page.on("pageerror", (e) => consoleLog.push({ type: "pageerror", text: String(e?.message ?? e) }));
       page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), failure: r.failure()?.errorText ?? "failed" }));
@@ -135,6 +197,7 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       consoleLog = [];
       network = [];
       screenBlocked = [];
+      screenMissing = [];
       const url = urlFor(s.route);
       assertHostAllowed(url, config.safety);
       const res = await page.goto(url, { waitUntil: "load", timeout: 30000 });
@@ -156,7 +219,9 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     },
 
     async snapshot() {
-      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000 });
+      // safety.mask hides the element in both screenshots and its text in the Snapshot (same length, so rules still
+      // measure it). An invalid selector fails the screen rather than writing an unmasked image.
+      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000, mask: config.safety.mask ?? [] });
       const dir = join(outDir, "shots");
       mkdirSync(dir, { recursive: true });
       const base = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}`);
@@ -187,9 +252,16 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     },
 
     blocked: () => [...blocked],
+    /** Requests of the last screen that matched data.replayUrls but are not in the fixture; clears the list. */
+    takeMissing() {
+      const out = screenMissing;
+      screenMissing = [];
+      return out;
+    },
     engines: () => ({ playwright: pw ? `${pw.name} ${pw.version}` : null, axe: axeMod ? `@axe-core/playwright ${axeMod.version ?? "unknown"}` : "off" }),
 
     async close() {
+      // Awaited before the browser closes, so a recording's HAR is flushed to disk.
       await context?.close().catch(() => {});
       await browser?.close().catch(() => {});
       context = null;

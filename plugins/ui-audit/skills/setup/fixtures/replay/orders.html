@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orders (replay fixture)</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 24px; background: #fff; color: #111; }
+  li { padding: 8px 0; }
+  .customer { display: inline-block; padding: 4px 8px; background: #fff; color: #000; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Orders</h1>
+  <p>Signed in as <span class="customer" data-pii data-testid="customer">loading</span></p>
+  <ul id="orders" aria-busy="true"></ul>
+  <p id="me"></p>
+</main>
+<script>
+  // Reads the list (GET), the profile (a read-only GraphQL POST) and fires one write (a mutation), which must be blocked.
+  const list = document.getElementById("orders");
+  Promise.all([
+    fetch("/api/orders").then((r) => r.json()),
+    fetch("/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "{ me { name } }" }) }).then((r) => r.json()),
+  ]).then(([orders, me]) => {
+    for (const o of orders.items) {
+      const li = document.createElement("li");
+      li.textContent = `${o.title} (${o.id})`;
+      list.append(li);
+    }
+    if (!orders.items.length) list.textContent = "No orders yet";
+    document.querySelector("[data-testid=customer]").textContent = me.data.me.name;
+    list.removeAttribute("aria-busy");
+    fetch("/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "mutation { markSeen }" }) }).catch(() => {});
+    if (location.search.includes("extra")) fetch("/api/not-recorded").catch(() => {});
+  }).catch(() => {
+    list.removeAttribute("aria-busy");
+    list.textContent = "Could not load orders";
+  });
+</script>
+</body>
+</html>

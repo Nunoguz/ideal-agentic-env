@@ -1,4 +1,6 @@
-# ui-audit (ideal-agentic-env): run output and sign-in sessions stay out of git.
+# ui-audit (ideal-agentic-env): run output and sign-in sessions stay out of git. Fixtures (fixtures/*.har) are
+# anonymized by `cli.mjs record` and meant to be committed; a raw recording never is.
 out/
 auth/
 *.storage-state.json
+*.raw.har

@@ -23,6 +23,10 @@
     {
       "when": { "notFiles": ["ui-audit/ui-audit.schema.json"] },
       "note": "Next: node .github/scripts/ui-audit/cli.mjs init (writes ui-audit/ui-audit.schema.json), then node .github/scripts/ui-audit/cli.mjs readiness, then list the screens in ui-audit/config.json"
+    },
+    {
+      "when": { "notFiles": ["ui-audit/fixtures/app.har"] },
+      "note": "The ui-audit-gate workflow skips itself until there is a fixture: set targets.web.start (and build) in ui-audit/config.json, run the app locally, then node .github/scripts/ui-audit/cli.mjs record and review the fixture diff before committing it"
     }
   ]
 }

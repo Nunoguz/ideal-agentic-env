@@ -1,0 +1,39 @@
+// Starting the app for a run (ideal-agentic-env/ui-audit): `run --start` builds and starts the app with
+// targets.web.build and targets.web.start (the CI gate uses this), waits until baseUrl answers, and stops it after.
+import { spawn, spawnSync } from "node:child_process";
+import { ConfigError } from "./config.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Build (optional) and start the app. Returns { stop() }. */
+export async function startApp({ root = ".", target, timeoutMs = 120000, log = () => {}, fetchImpl = fetch }) {
+  if (!target?.start) throw new ConfigError("targets.web.start is not set; --start needs the command that serves the app (for example npm run preview)");
+  if (target.build) {
+    log(`build: ${target.build}`);
+    const r = spawnSync(target.build, { cwd: root, shell: true, stdio: "inherit" });
+    if (r.status !== 0) throw new ConfigError(`targets.web.build failed (exit ${r.status ?? r.error?.message})`);
+  }
+  log(`start: ${target.start}`);
+  const posix = process.platform !== "win32";
+  const child = spawn(target.start, { cwd: root, shell: true, stdio: ["ignore", "inherit", "inherit"], detached: posix });
+  const stop = () => {
+    try {
+      if (posix) process.kill(-child.pid, "SIGTERM");
+      else spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
+    } catch {
+      /* already gone */
+    }
+  };
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) throw new ConfigError(`targets.web.start exited (${child.exitCode}) before ${target.baseUrl} answered`);
+    try {
+      await fetchImpl(target.baseUrl, { redirect: "manual", signal: AbortSignal.timeout(2000) });
+      return { stop };
+    } catch {
+      await sleep(500);
+    }
+  }
+  stop();
+  throw new ConfigError(`${target.baseUrl} did not answer within ${Math.round(timeoutMs / 1000)} s after targets.web.start`);
+}

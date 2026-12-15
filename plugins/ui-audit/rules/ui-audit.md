@@ -12,4 +12,8 @@
   screen; say why in the pull request. `"off"` turns a rule off.
 - **Screens are data.** Each screen has a `key` that stays stable (it is part of every finding's fingerprint), a `route`
   or a `discover` block, and optionally `primary` (the element that must be in the first screen) and `state.click`.
-- `ui-audit/out/` is git-ignored output. Do not commit it.
+- **Suppressions expire.** Every entry in `ui-audit/suppressions.json` has a reason, an owner and an expiry date; do
+  not add one without them and do not extend a date without the owner's word.
+- **Fixtures are recorded, not written.** `ui-audit/fixtures/app.har` comes from `cli.mjs record` (anonymized and
+  secret-scanned); replay refuses a hand-made one. Refresh it by recording again, and review its diff before committing.
+- `ui-audit/out/` is git-ignored output, and `ui-audit/auth/` holds signed-in sessions. Commit neither.

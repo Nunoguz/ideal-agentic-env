@@ -1,5 +1,42 @@
 # Changelog: ui-audit
 
+## 0.2.0
+
+Fixtures, privacy and the CI gate (U2 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking
+change: a 0.1 configuration stays valid; run `/ui-audit:setup --refresh` to update the engine and add the gate
+workflow.
+
+- `cli.mjs record` opens every screen of the live app with Playwright's HAR capture, keeps the requests that match
+  `data.replayUrls`, anonymizes them and writes `ui-audit/fixtures/app.har`. Anonymization keeps only an allow-list of
+  headers (`Authorization`, `Cookie`, `Set-Cookie` and the rest are dropped), empties cookies, and replaces names,
+  emails, ids and other personal fields with fixed fakes of the same length, the same in bodies and URLs
+  (`data.anonymize.fakeKeys` and `dropKeys` add fields). A secret scan (JWT, Bearer and Basic credentials, connection
+  strings, private keys, AWS, GitHub, GitLab, Slack, Stripe, Google, Anthropic, OpenAI, npm and SendGrid tokens) stops
+  the recording. The raw capture lives in a temporary directory outside the project and is deleted after success and
+  after every failure. Each guard fails closed.
+- `run --replay` answers `data.replayUrls` from the fixture. Nothing matching them reaches the network: a request the
+  fixture lacks is an audit error that says "refresh the fixture", and a write is blocked as it is live. A fixture that
+  `record` did not write, or that holds a secret, is refused.
+- Read-only POSTs: `safety.readOnlyPosts` lists search and GraphQL endpoints that only read. Their POSTs pass the
+  shield unless the body is a GraphQL mutation or subscription or cannot be checked (a persisted query); a catch-all
+  glob is refused. In replay they are answered from the fixture.
+- Edge cases in replay (`--edge` or `matrix.edgeCases`): `long-text`, `long-id`, `empty-list`, `long-list`,
+  `big-numbers`, `api-error` and `slow`, or scoped cases from `data.edgeCases`. Each adds one combination per size, so
+  its findings keep their own identity; a detail request built from a mutated id still finds its recorded answer.
+- Sign-in: `cli.mjs login` opens a visible browser for a person to sign in once and keeps the session as a storage
+  state (`targets.web.auth.mode: "storage-state"`) or a persistent profile (`"profile"`). A session path that git would
+  commit is refused.
+- `safety.mask` now also hides a masked element's text (and a parent's copy of it) in the Snapshot, with bullets of the
+  same length; a browser check confirms the pixels are painted over. `safety.aiExcludeScreens` marks screens the AI
+  pass must not see (in each Snapshot and in `results.json`); an unknown screen key is a config error.
+- Suppressions in `ui-audit/suppressions.json`, each with a reason, an owner and an expiry date, by fingerprint or by
+  rule (with a screen and an element path). An active one keeps the finding out of the gate and the baseline; an
+  expired one is a new finding again. An invalid entry is a config error.
+- The CI gate: setup installs `.github/workflows/ui-audit-gate.yml` as a managed workflow (pinned actions). It runs
+  `run --replay --start` (`targets.web.build` and `targets.web.start` build and serve the app), fails on a new error
+  finding or an audit error, writes the diff to the job summary with `--summary`, and uploads `ui-audit/out/`. It skips
+  itself until the project has a fixture and a start command.
+
 ## 0.1.0
 
 First release, experimental (U1 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md),

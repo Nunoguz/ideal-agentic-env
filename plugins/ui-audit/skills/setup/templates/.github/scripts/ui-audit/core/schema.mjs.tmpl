@@ -25,8 +25,18 @@ export const CONFIG_SCHEMA = {
           required: ["baseUrl"],
           properties: {
             baseUrl: { type: "string", description: "Where the app runs, for example http://localhost:3000. ${ENV} is interpolated." },
-            build: str,
-            auth: { type: "object", properties: { mode: { enum: ["none", "storage-state", "profile"] }, storageState: str } },
+            build: { type: "string", description: "Builds the app before --start (optional)" },
+            start: { type: "string", description: "Starts the app for `run --start` (the CI gate); the run waits for baseUrl to answer" },
+            auth: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                mode: { enum: ["none", "storage-state", "profile"] },
+                storageState: { type: "string", description: "Signed-in session from `cli.mjs login`; must be git-ignored (ui-audit/auth/)" },
+                profileDir: { type: "string", description: "Persistent browser profile for mode profile; must be git-ignored (ui-audit/auth/)" },
+                loginRoute: { type: "string", description: "Where `cli.mjs login` opens the app (default /)" },
+              },
+            },
           },
         },
         "mobile-web": open,
@@ -51,6 +61,7 @@ export const CONFIG_SCHEMA = {
         android: { type: "array" },
         ios: { type: "array" },
         locale: strings,
+        edgeCases: { type: "array", items: str, description: "Edge cases a replay run adds (built-in names or data.edgeCases names)" },
       },
     },
     screens: {
@@ -73,7 +84,17 @@ export const CONFIG_SCHEMA = {
         },
       },
     },
-    data: { type: "object", additionalProperties: false, properties: { replay: str, edgeCases: str, freezeTime: str } },
+    data: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        replay: { type: "string", description: "The anonymized HAR fixture `record` writes and `run --replay` serves" },
+        replayUrls: { type: "array", items: str, description: "URL globs answered from the fixture in replay mode (and kept when recording)" },
+        edgeCases: { type: "string", description: "JSON file with scoped edge cases: { cases: [{ name, use, urls, delayMs }] }" },
+        freezeTime: str,
+        anonymize: { type: "object", additionalProperties: false, properties: { fakeKeys: strings, dropKeys: strings } },
+      },
+    },
     safety: {
       type: "object",
       additionalProperties: false,
@@ -81,6 +102,7 @@ export const CONFIG_SCHEMA = {
         blockWrites: { const: true, description: "Writes are always blocked; this cannot be turned off." },
         allowHosts: strings,
         neverClick: strings,
+        readOnlyPosts: { type: "array", items: str, description: "URL globs of POST endpoints that only read (search, GraphQL queries); mutations stay blocked" },
         mask: strings,
         aiExcludeScreens: strings,
       },

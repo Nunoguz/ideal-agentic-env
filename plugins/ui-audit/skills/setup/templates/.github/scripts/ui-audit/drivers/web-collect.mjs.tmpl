@@ -14,6 +14,22 @@ export function collect(opts) {
   const INPUT_ROLE = { checkbox: "checkbox", radio: "radio", range: "slider", number: "spinbutton", search: "searchbox", button: "button", submit: "button", reset: "button", image: "button" };
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const px = (v) => parseFloat(v) || 0;
+  // safety.mask: the text and name of a masked element (or one inside it) are replaced with bullets of the same length,
+  // so no masked value reaches the Snapshot while text measurements keep their size. An invalid selector throws.
+  const MASK = (opts.mask || []).join(", ");
+  const masked = (el) => Boolean(MASK) && Boolean(el.closest(MASK));
+  const hide = (s) => (s || "").replace(/\S/g, "\u2022");
+  // The rendered text of `el` with every masked descendant's text hidden (a parent must not leak a masked child).
+  function shownText(el) {
+    const raw = el.innerText || el.textContent || "";
+    if (!MASK || !el.querySelector(MASK)) return raw;
+    let out = raw;
+    for (const m of el.querySelectorAll(MASK)) {
+      const t = clean(m.innerText || m.textContent);
+      if (t) out = out.split(t).join(hide(t));
+    }
+    return out;
+  }
   const cssq = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&"));
 
   function roleOf(el) {
@@ -39,7 +55,7 @@ export function collect(opts) {
     if (el.tagName === "IMG" || (el.tagName === "INPUT" && el.type === "image")) return clean(el.getAttribute("alt"));
     if (el.labels && el.labels.length) return clean([...el.labels].map((l) => l.textContent).join(" "));
     if (el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type)) return clean(el.value);
-    const txt = clean(el.innerText || el.textContent);
+    const txt = clean(shownText(el));
     if (txt) return txt;
     const img = el.querySelector("img[alt], svg[aria-label], [aria-label]");
     if (img) return clean(img.getAttribute("alt") || img.getAttribute("aria-label"));
@@ -95,7 +111,9 @@ export function collect(opts) {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     const bounds = { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height };
-    const name = interactive || role !== "generic" ? nameOf(el) : "";
+    const isMasked = masked(el);
+    const rawName = interactive || role !== "generic" ? nameOf(el) : "";
+    const name = isMasked ? hide(rawName) : rawName;
     const path = pathOf(el, role, name);
     let parent = -1;
     for (let p = el.parentElement; p; p = p.parentElement) if (index.has(p)) {
@@ -139,11 +157,11 @@ export function collect(opts) {
       else {
         let h = hit;
         while (h && !index.has(h)) h = h.parentElement;
-        centerHit = h ? pathOf(h, roleOf(h), nameOf(h)) : structural(hit);
+        centerHit = h ? pathOf(h, roleOf(h), masked(h) ? hide(nameOf(h)) : nameOf(h)) : structural(hit);
         if (hit.contains(el)) centerHit = "self";
       }
     }
-    const full = clean(el.innerText || el.textContent);
+    const full = isMasked ? hide(clean(el.innerText || el.textContent)) : clean(shownText(el));
     const label = clean(el.getAttribute("aria-label"));
     const states = {};
     if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
@@ -157,8 +175,9 @@ export function collect(opts) {
       tag: el.tagName.toLowerCase(),
       role,
       name,
-      text,
+      text: isMasked ? hide(text) : text,
       fullText: full,
+      ...(isMasked ? { masked: true } : {}),
       interactive,
       inline: el.tagName === "A" && cs.display === "inline" && clean(el.parentElement ? el.parentElement.innerText : "").length > full.length + 10,
       hidden,

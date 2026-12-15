@@ -19,16 +19,25 @@ The audit needs the app running at `targets.web.baseUrl` (or `UI_AUDIT_BASE_URL`
 whether to start the project's dev or preview server (in the background), or to point `UI_AUDIT_BASE_URL` at a running
 local or staging build. Never point it at production; the engine refuses production-looking hosts anyway.
 
+If `ui-audit/fixtures/app.har` exists, prefer `--replay`: the API answers come from the anonymized recording, so the
+run is repeatable and matches the CI gate. If screens need a signed-in user and there is no session in
+`ui-audit/auth/`, ask the user to run `node .github/scripts/ui-audit/cli.mjs login` themselves (a person signs in;
+never type credentials for them).
+
 ## 3. Run
 
 ```bash
-node .github/scripts/ui-audit/cli.mjs run            # all screens
+node .github/scripts/ui-audit/cli.mjs run            # all screens, live data
 node .github/scripts/ui-audit/cli.mjs run --screens home,cart
+node .github/scripts/ui-audit/cli.mjs run --replay   # API answers from the recorded fixture
+node .github/scripts/ui-audit/cli.mjs run --replay --edge long-text,empty-list,api-error
 ```
 
 Exit codes: 0 pass, 1 a new finding whose rule is an error, 2 an audit or config error, 3 the shield refused a host
 or a control. Exit 1 is a result, not a failure of the tool. On exit 2 or 3 read the message, fix the configuration
-(a missing variable, a screen that does not load, a `state.click` on a `neverClick` control) and run again.
+(a missing variable, a screen that does not load, a `state.click` on a `neverClick` control) and run again. "Refresh
+the fixture" means the app asks for data the recording lacks: offer to run `cli.mjs record` against a running local or
+staging build, then show the user the fixture diff before it is committed.
 
 ## 4. Read the results
 
@@ -42,13 +51,16 @@ Report, briefly:
 - the gate (pass or fail) and the counts: new, open, resolved;
 - the new findings, most severe first, with their short id (B1, A2), screen, element and the measured values;
 - clusters: one component that causes several findings, so one fix closes them;
-- requests blocked by the auditor (a screen that needs a write to render may look broken for that reason) and audit
-  errors;
-- what was not covered: ui-audit 0.1 measures desktop and narrow web in Chromium; mobile browsers, native apps, the
+- requests blocked by the auditor (a screen that needs a write to render may look broken for that reason; a search or
+  GraphQL query endpoint belongs in `safety.readOnlyPosts`) and audit errors;
+- suppressed findings and expired suppressions (an expired one is new again);
+- what was not covered: ui-audit 0.2 measures desktop and narrow web in Chromium; mobile browsers, native apps, the
   visual AI review and the decision report come in later releases.
 
 ## 6. The baseline
 
 `node .github/scripts/ui-audit/cli.mjs baseline update` accepts the last run's findings, so later runs report only what
 changed. Run it only when the user says the current findings are accepted. Never edit `ui-audit/baseline.json` by hand.
-`node .github/scripts/ui-audit/cli.mjs diff` prints new and resolved findings of the last run.
+`node .github/scripts/ui-audit/cli.mjs diff` prints new and resolved findings of the last run. To silence one finding
+on purpose, add it to `ui-audit/suppressions.json` with a reason, an owner and an expiry date the user gives; never
+suppress without them.

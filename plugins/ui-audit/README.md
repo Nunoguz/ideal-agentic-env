@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.1.0. Web only in this release; mobile web, native apps, the AI review and the decision
+> **Status:** Experimental, 0.2.0. Web only in this release; mobile web, native apps, the AI review and the decision
 > report follow in later releases. Becomes stable after a real web app and a real native app have been audited end
 > to end (ADR-0012).
 
@@ -23,14 +23,43 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
 
 ## What it does
 
-- **`/ui-audit:setup`** (user-only): installs the engine in `.github/scripts/ui-audit/` as managed files
-  (`--refresh` updates them), a `ui-audit/config.json` draft and `ui-audit/.gitignore` (output and sign-in sessions
-  stay out of git), and prints a readiness checklist.
+- **`/ui-audit:setup`** (user-only): installs the engine in `.github/scripts/ui-audit/` and the CI gate in
+  `.github/workflows/ui-audit-gate.yml` as managed files (`--refresh` updates them), a `ui-audit/config.json` draft
+  and `ui-audit/.gitignore` (output, sign-in sessions and raw recordings stay out of git), and prints a readiness
+  checklist.
 - **`audit`** (also "audit the UI", "UI/UX denetimi yap"): runs `node .github/scripts/ui-audit/cli.mjs run`, reads
   `ui-audit/out/findings.md` and the evidence, and reports new, open and resolved findings.
-- **The CLI:** `init` (schema and config draft), `run [--screens a,b]`, `diff`, `baseline update`, `readiness`. Exit
-  codes: 0 pass, 1 a new finding whose rule is an error, 2 an audit or config error, 3 the shield refused a host or a
-  control.
+- **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
+  [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`. Exit codes: 0 pass, 1 a new finding
+  whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
+  refused a host or a control, or a secret stopped a recording.
+
+## Fixtures, replay and the CI gate
+
+1. **Record.** `node .github/scripts/ui-audit/cli.mjs record` opens every screen of the running app (a local or
+   staging build), keeps the API requests that match `data.replayUrls` (default `**/api/**`), anonymizes them and
+   writes `ui-audit/fixtures/app.har`. Review its diff, then commit it.
+2. **Replay.** `run --replay` serves those requests from the fixture; the app itself (HTML, scripts) still comes from
+   the running build. A request the fixture lacks fails the run with "refresh the fixture"; record again after the API
+   changes.
+3. **Edge cases.** `run --replay --edge long-text,empty-list` (or `matrix.edgeCases`) injects very long text, long
+   unbroken ids, empty or very long lists, big numbers, an API error or a slow answer into the replayed data. Scoped
+   cases go in a file named by `data.edgeCases`: `{ "cases": [{ "name": "orders-empty", "use": "empty-list", "urls":
+   ["**/api/orders*"] }] }`.
+4. **The gate.** Set `targets.web.start` (and `targets.web.build` if needed), for example `npm run preview`. The
+   `ui-audit-gate` workflow then builds and starts the app, runs `run --replay --start`, fails on a new error finding or
+   an audit error, writes the diff to the job summary and uploads `ui-audit/out/` (anonymized data only; on a public
+   repository the artifact is public). It makes no model calls and skips itself until a fixture and a start command
+   exist.
+
+**Sign-in.** `cli.mjs login` opens a visible browser; a person signs in once and the session is kept in
+`ui-audit/auth/` (`targets.web.auth.mode`: `"storage-state"` or `"profile"`). Session files must be git-ignored: the
+engine refuses a path git would commit. Replay needs no session, so the gate runs without one.
+
+**Suppressions.** `ui-audit/suppressions.json` silences a finding on purpose: `{ "suppressions": [{ "fingerprint":
+"…", "reason": "third-party widget", "owner": "@web-team", "expires": "2027-03-31" }] }` (or `rule` with an optional
+`screen` and `path`). Reason, owner and expiry are required. After the expiry date the finding is new again and fails
+the gate.
 
 ## Safety
 
@@ -43,10 +72,15 @@ The auditor is read-only, enforced in code and tested on both paths:
   another host is refused after the fact;
 - a control whose label matches `safety.neverClick` or the built-in list (`Delete`, `Submit`, `Pay`, `Sil`, `Gönder`,
   `Onayla`, `Öde` and more) is never clicked, and neither is one whose label cannot be read;
-- screenshots stay in `ui-audit/out/`, which is git-ignored; `safety.mask` selectors are masked in them.
-
-A screen that needs a write to render (a search that POSTs, a GraphQL query) may look broken; the report lists the
-blocked requests. Recorded fixtures that replay such requests come with the next release.
+- `safety.readOnlyPosts` lets through POSTs to listed search or GraphQL endpoints that only read; a GraphQL mutation or
+  subscription, a body that cannot be checked (a persisted query) and a catch-all glob are still blocked. In replay
+  those POSTs come from the fixture;
+- screenshots stay in `ui-audit/out/`, which is git-ignored; `safety.mask` selectors are painted over in them and their
+  text is replaced with bullets of the same length in the Snapshot. `safety.aiExcludeScreens` marks screens the AI
+  pass must never see;
+- a recording is anonymized and secret-scanned before it is written, and the raw capture (kept outside the project)
+  is deleted after success and after every failure. Replay refuses a fixture that `record` did not write or that holds
+  a secret.
 
 ## Rules
 
@@ -75,12 +109,16 @@ object, or `"off"`). Each screen also gets an inventory of the font sizes, weigh
 
 - `ui-audit/config.json`: targets, matrix, screens, safety, rules, output (`${ENV}` is interpolated).
 - `ui-audit/baseline.json`: the accepted findings (written by `baseline update`, never by hand).
+- `ui-audit/suppressions.json`: findings silenced on purpose, each with a reason, an owner and an expiry.
+- `ui-audit/fixtures/app.har`: the anonymized recording replay serves (committed).
+- `ui-audit/auth/`: the signed-in session (git-ignored).
 - `ui-audit/out/`: `results.json`, `findings.md`, screenshots and snapshots (git-ignored).
-- `.github/scripts/ui-audit/`: the engine (managed by setup).
+- `.github/scripts/ui-audit/` and `.github/workflows/ui-audit-gate.yml`: the engine and the gate (managed by setup).
 
 ## Development
 
 Every rule has a bad and a good Snapshot fixture in `skills/setup/fixtures/rules/<rule>/` that `npm test` runs without
 a browser, and a bad and a good HTML fixture that the `ui-audit-fixtures` workflow runs in a real Chromium with a pinned
 Playwright installed in a scratch directory (`skills/setup/scripts/browser-fixtures.mjs`), together with the mutation
-shield's end-to-end checks and a determinism check.
+shield's end-to-end checks, a determinism check, and the fixture flow (record against a live server, replay with no
+API request reaching it, an edge case, a missing request, masking checked on the screenshot's pixels).

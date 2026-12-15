@@ -569,6 +569,10 @@ A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md]
   `npm test` and HTML fixtures in a real browser (`ui-audit-fixtures` workflow), fingerprints, baseline and diff, the
   CLI with a gate exit code, and the `audit` skill. core 1.10.0 lists `ui-audit` in `/core:init`, `/core:plugins` and
   `/core:update`.
+- **U2, ui-audit 0.2.0:** recorded fixtures (`record`: HAR capture, anonymization, a secret scan, the raw capture
+  deleted; `run --replay` answers the API from the fixture, read-only POSTs included), edge-case injection, sign-in
+  with `login` (git-ignored sessions only), masking in screenshots and Snapshots, `aiExcludeScreens`, suppressions with
+  an owner and an expiry, and the `ui-audit-gate` workflow that setup installs as a managed file.
 
 ---
 
