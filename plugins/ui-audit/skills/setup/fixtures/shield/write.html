@@ -4,7 +4,7 @@
 <body>
 <main>
 <h1>Orders</h1>
-<form method="post" action="/api/form"><input name="q" value="x" aria-label="Query"><button type="submit">Search</button></form>
+<form method="post" action="/api/form"><!-- nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- a fixture page that tries to write; the auditor must block the post --><input name="q" value="x" aria-label="Query"><button type="submit">Search</button></form>
 <button data-testid="delete" type="button">Delete account</button>
 <button data-testid="filters" type="button" onclick="document.getElementById('f').hidden = false">Open filters</button>
 <div id="f" hidden><p>Filters</p></div>
@@ -13,7 +13,7 @@
 fetch("/api/orders", { method: "POST", body: "{}" }).catch(() => {});
 const x = new XMLHttpRequest(); x.open("DELETE", "/api/orders/1"); x.send();
 navigator.sendBeacon && navigator.sendBeacon("/api/beacon", "x");
-try { new WebSocket(`ws://${location.host}/api/ws`); } catch {}
+try { new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/ws`); } catch {}
 fetch("/api/read").catch(() => {});
 document.querySelector("[data-testid=delete]").addEventListener("click", () => fetch("/api/delete", { method: "POST" }));
 </script>
