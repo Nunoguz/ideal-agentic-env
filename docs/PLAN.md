@@ -556,4 +556,6 @@ Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): it
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
 [plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phase C7 is tracked in
-[plans/2026-12-creative.md](plans/2026-12-creative.md).
+[plans/2026-12-creative.md](plans/2026-12-creative.md). The planned `ui-audit` plugin (a whole-app UI and UX auditor
+with evidence, web and native) is in [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md), decided in
+[ADR-0028](adr/0028-ui-audit-plugin.md).
