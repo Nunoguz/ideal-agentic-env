@@ -1,0 +1,84 @@
+// Every rule's bad and good Snapshot fixture (fixtures/rules/<rule>/*.json), without a browser. The same rules'
+// HTML fixtures run in a real Chromium in the ui-audit-fixtures workflow (browser-fixtures.mjs).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { load } from "./engine.mjs";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "rules");
+const { RULES, runRules, inventory, thresholdsFor } = await load("rules/index.mjs");
+const { normalizeSnapshot } = await load("core/snapshot.mjs");
+const matches = (rule) => (i) => i.rule === rule || (rule === "axe" && i.rule.startsWith("axe/"));
+
+test("every rule has bad and good Snapshot fixtures and bad and good HTML fixtures", () => {
+  for (const rule of RULES) {
+    const dir = join(FIXTURES, rule.id);
+    assert.ok(existsSync(dir), `fixtures/rules/${rule.id} is missing`);
+    const files = readdirSync(dir);
+    for (const kind of ["bad", "good"]) {
+      assert.ok(files.some((f) => f.startsWith(kind) && f.endsWith(".json")), `${rule.id}: no ${kind}*.json`);
+      assert.ok(files.includes(`${kind}.html`), `${rule.id}: no ${kind}.html`);
+    }
+  }
+  assert.deepEqual(readdirSync(FIXTURES).sort(), RULES.map((r) => r.id).sort(), "a fixture folder without a rule");
+});
+
+for (const rule of readdirSync(FIXTURES).sort()) {
+  for (const file of readdirSync(join(FIXTURES, rule)).filter((f) => f.endsWith(".json")).sort()) {
+    const fixture = JSON.parse(readFileSync(join(FIXTURES, rule, file), "utf8"));
+    test(`${rule}/${file}: ${fixture.description}`, () => {
+      assert.equal(fixture.rule, rule);
+      const issues = runRules(normalizeSnapshot({ screen: "fixture", ...fixture.snapshot }), { rules: { override: {} } }).filter(matches(rule));
+      if (file.startsWith("bad")) {
+        assert.ok(issues.length > 0, "the bad fixture must be reported");
+        for (const i of issues) {
+          assert.ok(i.observation, "an observation");
+          assert.ok(i.path, "an element path");
+          assert.ok(["error", "warning"].includes(i.gate));
+          assert.ok(i.evidence && "image" in i.evidence, "evidence");
+        }
+      } else assert.deepEqual(issues.map((i) => i.observation), [], "the good fixture must not be reported");
+    });
+  }
+}
+
+test("thresholds: rules.override changes a limit per platform, a bare number or turns a rule off", () => {
+  const small = RULES.find((r) => r.id === "small-target");
+  assert.equal(thresholdsFor(small, { rules: { override: { "small-target": 44 } } }, "web").web, 44);
+  assert.equal(thresholdsFor(small, { rules: { override: { "small-target": { web: 32 } } } }, "web").web, 32);
+  assert.equal(thresholdsFor(small, { rules: { override: { "small-target": "off" } } }, "web"), null);
+  const snap = normalizeSnapshot({ nodes: [{ path: "x", interactive: true, role: "button", name: "x", bounds: { x: 0, y: 0, w: 30, h: 30 } }] });
+  assert.equal(runRules(snap, { rules: { override: {} } }).filter((i) => i.rule === "small-target").length, 0);
+  assert.equal(runRules(snap, { rules: { override: { "small-target": 44 } } }).filter((i) => i.rule === "small-target").length, 1);
+  assert.equal(runRules(snap, { rules: { override: { "small-target": "off" } } }).filter((i) => i.rule === "small-target").length, 0);
+});
+
+test("rules carry their platform tags: a web-only rule does not run on a native snapshot", () => {
+  const snap = normalizeSnapshot({ combo: { platform: "android", id: "android-x", cls: "android:compact" }, scroll: { overflowX: true, scrollWidth: 2000 } });
+  assert.equal(runRules(snap, { rules: { override: {} } }).filter((i) => i.rule === "page-overflow-x").length, 0);
+});
+
+test("axe violations become a11y findings with WCAG references", () => {
+  const fx = JSON.parse(readFileSync(join(FIXTURES, "axe", "bad.json"), "utf8"));
+  const [i] = runRules(normalizeSnapshot(fx.snapshot), { rules: { override: {} } }).filter((x) => x.rule.startsWith("axe/"));
+  assert.equal(i.rule, "axe/color-contrast");
+  assert.equal(i.source, "a11y-engine");
+  assert.equal(i.severity, "high");
+  assert.deepEqual(i.references, ["WCAG 1.4.3"]);
+});
+
+test("inventory lists the distinct type sizes, colours and radii a screen uses", () => {
+  const snap = normalizeSnapshot({
+    nodes: [
+      { path: "a", text: "A", bounds: { x: 0, y: 0, w: 10, h: 10 }, style: { fontSize: 14, color: "rgb(0, 0, 0)", radius: "4px" } },
+      { path: "b", text: "B", bounds: { x: 0, y: 0, w: 10, h: 10 }, style: { fontSize: 16, color: "rgb(0, 0, 0)", radius: "8px" } },
+      { path: "c", text: "C", hidden: true, bounds: { x: 0, y: 0, w: 10, h: 10 }, style: { fontSize: 99 } },
+    ],
+  });
+  const inv = inventory(snap);
+  assert.deepEqual(inv.fontSizes, [14, 16]);
+  assert.deepEqual(inv.colors, ["rgb(0, 0, 0)"]);
+  assert.deepEqual(inv.radii, ["4px", "8px"]);
+});

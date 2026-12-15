@@ -1,0 +1,73 @@
+// The rule registry and runner (ideal-agentic-env/ui-audit). A rule is { id, class, platforms, gate, severity, title,
+// recommendation, references, defaults, check(snapshot, thresholds) } and check returns raw issues.
+import { threshold } from "../core/config.mjs";
+import { round } from "../core/snapshot.mjs";
+import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill } from "./layout.mjs";
+import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
+
+export const RULES = [offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, firstScreen, smallTarget, smallText, srText, a11yEngine, rawKey, consoleError];
+
+/** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */
+export function thresholdsFor(rule, config, platform) {
+  const t = { ...rule.defaults };
+  const o = threshold(config, rule.id, platform, undefined);
+  if (o === "off") return null;
+  if (typeof o === "number") {
+    const keys = Object.keys(t);
+    // A bare number overrides the rule's single threshold, or the platform's when thresholds are per platform.
+    if (platform in t) t[platform] = o;
+    else if (keys.length === 1) t[keys[0]] = o;
+  } else if (o && typeof o === "object") Object.assign(t, config.rules.override[rule.id]);
+  return t;
+}
+
+/** Run every rule that applies to the snapshot's platform. Returns flat issues, one per rule and element. */
+export function runRules(snap, config = { rules: {} }, rules = RULES) {
+  const platform = snap.combo.platform;
+  const issues = [];
+  for (const rule of rules) {
+    if (!rule.platforms.includes(platform)) continue;
+    const t = thresholdsFor(rule, config, platform);
+    if (!t) continue;
+    for (const hit of rule.check(snap, t)) {
+      const node = hit.node;
+      const bounds = round(hit.bounds ?? node?.visibleBounds ?? node?.bounds ?? null);
+      issues.push({
+        rule: hit.rule ?? rule.id,
+        class: rule.class,
+        source: rule.source ?? "rule",
+        gate: rule.gate,
+        severity: hit.severity ?? rule.severity,
+        confidence: hit.confidence ?? 1,
+        platform,
+        screen: snap.screen,
+        combo: snap.combo.id,
+        comboClass: snap.combo.cls,
+        path: hit.path ?? node?.path ?? "document",
+        signature: node?.signature ?? hit.path ?? "document",
+        bounds,
+        measured: hit.measured ?? {},
+        title: hit.title ?? rule.title,
+        observation: hit.observation,
+        recommendation: hit.recommendation ?? rule.recommendation,
+        references: hit.references ?? rule.references,
+        evidence: { image: snap.screenshot.full, box: bounds },
+      });
+    }
+  }
+  return issues;
+}
+
+/** Design-system inventory per snapshot (plan §4.7): the distinct values a screen uses. Information, not findings. */
+export function inventory(snap) {
+  const shown = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0);
+  const distinct = (pick) => [...new Set(shown.map(pick).filter((v) => v !== undefined && v !== "" && v !== "0px" && v !== "rgba(0, 0, 0, 0)"))].sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }));
+  return {
+    fontSizes: distinct((n) => (n.text.trim() ? n.style.fontSize : undefined)),
+    fontWeights: distinct((n) => (n.text.trim() ? n.style.fontWeight : undefined)),
+    colors: distinct((n) => (n.text.trim() ? n.style.color : undefined)),
+    backgrounds: distinct((n) => n.style.background),
+    radii: distinct((n) => n.style.radius),
+    paddings: distinct((n) => n.style.padding),
+  };
+}

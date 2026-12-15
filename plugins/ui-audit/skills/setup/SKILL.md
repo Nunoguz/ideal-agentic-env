@@ -1,0 +1,61 @@
+---
+name: setup
+description: Wire ui-audit into the current project - the audit engine as managed files in .github/scripts/ui-audit/, a ui-audit/config.json draft, git-ignored output, a path-scoped rule and the readiness checklist. Add-only; asks before adding Playwright or axe. Use only when the user runs /ui-audit:setup or explicitly asks to set up the UI audit.
+disable-model-invocation: true
+argument-hint: "[--refresh] [--adopt a,b]"
+---
+
+# Set up the UI audit
+
+`scripts/setup.mjs` in this skill's directory applies the plugin's `stack.json` contract with the shared setup code. It
+never overwrites a file the project owns. Run `/core:init` first.
+
+## 1. Dry run
+
+Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
+and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.1 audits
+web apps (mobile web and native apps come in later releases).
+
+## 2. Apply
+
+Run the same command without `--dry-run`. It installs:
+- **The engine:** `.github/scripts/ui-audit/` (`cli.mjs`, `core/`, `drivers/`, `rules/`), each file with the managed
+  mark, so `--refresh` can update it later. The CI gate (a later release) and local runs use this same copy.
+- **The configuration:** `ui-audit/config.json`, a draft with one screen and safe defaults (writes blocked, only
+  `localhost` and `127.0.0.1` allowed, a `neverClick` list). It is the project's file from now on.
+- **`ui-audit/.gitignore`:** keeps `ui-audit/out/` (screenshots, snapshots, results) and sign-in sessions out of git.
+- **A rule:** `.claude/rules/ui-audit/ui-audit.md`, loaded when files under `ui-audit/` are edited.
+
+## 3. Dependencies (ask first)
+
+The engine drives the app with the project's own Playwright and runs the project's `@axe-core/playwright`. If the
+notes say either is missing, ask the user before adding it, with a version past the 14-day cooldown (the note gives
+the `--before` date):
+
+```bash
+npm install -D @playwright/test @axe-core/playwright --before <date from the note>
+npx playwright install chromium
+```
+
+Without axe the audit refuses to run unless `rules.override.axe` is `"off"`, so accessibility is never skipped
+silently.
+
+## 4. Configure and check readiness
+
+1. Run `node .github/scripts/ui-audit/cli.mjs init`. It writes `ui-audit/ui-audit.schema.json` for editors and keeps
+   the existing config.
+2. Run `node .github/scripts/ui-audit/cli.mjs readiness` and give the user its checklist: test ids on key elements,
+   a token source, intentional line clamping, `data-pii` on sensitive elements, a theme switch, and whether a build runs
+   without signing in. Missing items are advice, not blockers.
+3. Help the user list the screens in `ui-audit/config.json`: a stable `key`, a `route` (or `discover` to take a few
+   detail pages from a list), `primary` for the element that must be in the first screen, and `state.click` for a
+   dialog or tab. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
+   `http://localhost:3000`. Only local, preview and staging hosts are allowed.
+
+Then suggest a first audit (`/ui-audit:audit`, or ask "audit the UI").
+
+## Updating after a plugin upgrade
+
+Run the dry run with `--refresh`. It updates engine files nobody edited (ADR-0008). A file that was edited by hand shows
+as `skip`: show the difference with `node "<this skill's directory>/scripts/setup.mjs" --target . --print <path>` and
+replace it only when the user says so (`--adopt <path>`).

@@ -1,0 +1,28 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0028). Applied add-only by /ui-audit:setup. The engine ships as managed files under .github/scripts/ui-audit/ (ADR-0008); ui-audit/config.json and ui-audit/.gitignore are project files.",
+  "profiles": {
+    "web": {
+      "scope": "repo",
+      "detect": {
+        "dependencies": ["react", "next", "vue", "nuxt", "svelte", "@sveltejs/kit", "solid-js", "@angular/core", "vite", "astro"]
+      },
+      "paths": ["ui-audit/**"],
+      "rules": ["ui-audit.md"]
+    }
+  },
+  "templates": true,
+  "hints": [
+    {
+      "when": { "notDependencies": ["@playwright/test", "playwright"] },
+      "note": "ui-audit drives the app with the project's Playwright, which is missing. Ask before adding it: npm install -D @playwright/test --before {{COOLDOWN_DATE}}, then npx playwright install chromium"
+    },
+    {
+      "when": { "notDependencies": ["@axe-core/playwright"] },
+      "note": "ui-audit's accessibility engine is the project's @axe-core/playwright, which is missing. Ask before adding it: npm install -D @axe-core/playwright --before {{COOLDOWN_DATE}} (or set rules.override.axe to \"off\")"
+    },
+    {
+      "when": { "notFiles": ["ui-audit/ui-audit.schema.json"] },
+      "note": "Next: node .github/scripts/ui-audit/cli.mjs init (writes ui-audit/ui-audit.schema.json), then node .github/scripts/ui-audit/cli.mjs readiness, then list the screens in ui-audit/config.json"
+    }
+  ]
+}

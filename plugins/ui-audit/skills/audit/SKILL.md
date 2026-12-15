@@ -1,0 +1,54 @@
+---
+name: audit
+description: Audit a whole web app's UI and UX with evidence - every configured screen and theme measured by deterministic rules (overflow, overlap, clipped or squeezed text, covered or small targets, small text, axe WCAG 2.2, raw translation keys, console errors), with stable finding ids diffed against a baseline. Use when the user asks what is wrong with the app's UI, for a full UI, UX or accessibility audit, or what changed since the last audit. Not for checking a page just changed (design:ui-verify).
+---
+
+# Audit the UI
+
+The auditor is read-only: it blocks every write the app tries, opens only local, preview and staging hosts, and never
+clicks a control on the `neverClick` list. It finds; the user decides.
+
+## 1. Check that it is set up
+
+`.github/scripts/ui-audit/cli.mjs` and `ui-audit/config.json` must exist. If not, tell the user to run
+`/ui-audit:setup` and stop. If the user only wants one page checked after a change, that is `design:ui-verify`, not this.
+
+## 2. Make sure the app runs
+
+The audit needs the app running at `targets.web.baseUrl` (or `UI_AUDIT_BASE_URL`). If it is not running, ask the user
+whether to start the project's dev or preview server (in the background), or to point `UI_AUDIT_BASE_URL` at a running
+local or staging build. Never point it at production; the engine refuses production-looking hosts anyway.
+
+## 3. Run
+
+```bash
+node .github/scripts/ui-audit/cli.mjs run            # all screens
+node .github/scripts/ui-audit/cli.mjs run --screens home,cart
+```
+
+Exit codes: 0 pass, 1 a new finding whose rule is an error, 2 an audit or config error, 3 the shield refused a host
+or a control. Exit 1 is a result, not a failure of the tool. On exit 2 or 3 read the message, fix the configuration
+(a missing variable, a screen that does not load, a `state.click` on a `neverClick` control) and run again.
+
+## 4. Read the results
+
+Read `ui-audit/out/findings.md`, then `ui-audit/out/results.json` for detail. For every high-severity new finding,
+look at its evidence: open the screenshot named in `evidence.image` (the Read tool shows images) and check the box in
+`evidence.box`. Say so when a finding looks like a false positive; do not hide it.
+
+## 5. Report
+
+Report, briefly:
+- the gate (pass or fail) and the counts: new, open, resolved;
+- the new findings, most severe first, with their short id (B1, A2), screen, element and the measured values;
+- clusters: one component that causes several findings, so one fix closes them;
+- requests blocked by the auditor (a screen that needs a write to render may look broken for that reason) and audit
+  errors;
+- what was not covered: ui-audit 0.1 measures desktop and narrow web in Chromium; mobile browsers, native apps, the
+  visual AI review and the decision report come in later releases.
+
+## 6. The baseline
+
+`node .github/scripts/ui-audit/cli.mjs baseline update` accepts the last run's findings, so later runs report only what
+changed. Run it only when the user says the current findings are accepted. Never edit `ui-audit/baseline.json` by hand.
+`node .github/scripts/ui-audit/cli.mjs diff` prints new and resolved findings of the last run.

@@ -1,0 +1,46 @@
+{
+ "rule": "ancestor-clip",
+ "description": "Content cut by an intentional scroll container is not reported",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"row-12\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Row twelve",
+    "fullText": "Row twelve",
+    "bounds": {
+     "x": 20,
+     "y": 380,
+     "w": 300,
+     "h": 30
+    },
+    "visibleBounds": {
+     "x": 20,
+     "y": 380,
+     "w": 300,
+     "h": 10
+    },
+    "clippedBy": "div.list",
+    "clipScrolls": true
+   }
+  ]
+ }
+}

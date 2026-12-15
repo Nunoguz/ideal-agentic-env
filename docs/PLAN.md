@@ -55,6 +55,7 @@ ideal-agentic-env/
 │   ├── design/                          # design language, UI quality, accessibility, visual checks
 │   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
+│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web first, native later)
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -222,6 +223,17 @@ texture, model or font over budget, fails CI. Product UI stays with `design:ui-b
 `rn-creative` rule (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) replaces the web
 rules, on top of stack-mobile. Stable since 1.0.0 for the web and since 1.1.0 for React Native
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
+
+### 4.9 `ui-audit` (experimental)
+
+A whole-app UI and UX auditor: every configured screen and theme is turned into a platform-neutral Snapshot and
+measured by deterministic rules (layout, touch, type, contrast through axe-core, content, console errors). Every
+finding has evidence and a fingerprint, and runs are diffed against a baseline. The engine is zero-dependency code that
+setup installs as managed files in `.github/scripts/ui-audit/`; Playwright and axe are the project's devDependencies.
+A mutation shield in code blocks every write, refuses production hosts and never clicks `neverClick` controls. It
+depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Web ships
+first; mobile web, Android and iOS (Appium), the AI review and the decision report follow
+([ADR-0028](adr/0028-ui-audit-plugin.md), [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md)).
 
 ---
 
@@ -547,6 +559,16 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   fixed the blank-canvas rule and made performance budgets report-only where WebGL is drawn in software (a CI runner
   without a GPU), while local runs now use the GPU; stack-web 1.1.3 annotated its run-time regular expressions for
   semgrep, and validate guards every shipped script. The web layer is stable; React Native stays experimental.
+
+### 8.12 ui-audit plugin (2026-12-15)
+
+A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md),
+[ADR-0028](adr/0028-ui-audit-plugin.md).
+- **U1, ui-audit 0.1.0:** setup with the shared setup code (the engine as managed files), the configuration and its
+  schema, the Chromium web driver, the fail-closed mutation shield, the U1 rules with bad and good Snapshot fixtures in
+  `npm test` and HTML fixtures in a real browser (`ui-audit-fixtures` workflow), fingerprints, baseline and diff, the
+  CLI with a gate exit code, and the `audit` skill. core 1.10.0 lists `ui-audit` in `/core:init`, `/core:plugins` and
+  `/core:update`.
 
 ---
 

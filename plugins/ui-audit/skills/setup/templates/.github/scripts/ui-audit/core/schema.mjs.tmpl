@@ -1,0 +1,149 @@
+// The JSON Schema of ui-audit/config.json (ideal-agentic-env/ui-audit) and a small validator for the subset it uses:
+// type, properties, required, additionalProperties, items, enum, const, minimum. Zero dependencies.
+// `cli.mjs init` writes this schema to ui-audit/ui-audit.schema.json for editors.
+
+const str = { type: "string" };
+const strings = { type: "array", items: str };
+const open = { type: "object" }; // reserved for later phases; accepted as written
+
+export const CONFIG_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "ui-audit configuration",
+  type: "object",
+  additionalProperties: false,
+  required: ["targets", "screens"],
+  properties: {
+    $schema: str,
+    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str } },
+    targets: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        web: {
+          type: "object",
+          additionalProperties: false,
+          required: ["baseUrl"],
+          properties: {
+            baseUrl: { type: "string", description: "Where the app runs, for example http://localhost:3000. ${ENV} is interpolated." },
+            build: str,
+            auth: { type: "object", properties: { mode: { enum: ["none", "storage-state", "profile"] }, storageState: str } },
+          },
+        },
+        "mobile-web": open,
+        android: open,
+        ios: open,
+      },
+    },
+    matrix: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        web: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["size"],
+            properties: { size: { type: "string", description: "WIDTHxHEIGHT in CSS px, for example 1440x900" }, theme: { type: "array", items: { enum: ["light", "dark"] } } },
+          },
+        },
+        "mobile-web": { type: "array" },
+        android: { type: "array" },
+        ios: { type: "array" },
+        locale: strings,
+      },
+    },
+    screens: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["key"],
+        properties: {
+          key: str,
+          route: str,
+          primary: { type: "string", description: "Selector of the element that must be in the first screen" },
+          state: { type: "object", additionalProperties: false, properties: { click: str } },
+          discover: {
+            type: "object",
+            additionalProperties: false,
+            required: ["from", "link"],
+            properties: { from: str, link: str, take: { type: "integer", minimum: 1 } },
+          },
+        },
+      },
+    },
+    data: { type: "object", additionalProperties: false, properties: { replay: str, edgeCases: str, freezeTime: str } },
+    safety: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        blockWrites: { const: true, description: "Writes are always blocked; this cannot be turned off." },
+        allowHosts: strings,
+        neverClick: strings,
+        mask: strings,
+        aiExcludeScreens: strings,
+      },
+    },
+    rules: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        preset: { enum: ["recommended"] },
+        override: { type: "object", additionalProperties: { type: ["number", "string", "object"] } },
+        custom: str,
+      },
+    },
+    ai: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        enabled: { enum: [false, "on-demand"] },
+        passes: { type: "array", items: { enum: ["bugs", "design"] } },
+        maxScreenCombos: { type: "integer", minimum: 1 },
+        verifier: { type: "boolean" },
+      },
+    },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        dir: str,
+        baseline: str,
+        suppressions: str,
+        report: { type: "object", additionalProperties: false, properties: { type: { enum: [null, "artifact", "html"] }, locale: str } },
+        tracker: { type: "object", additionalProperties: false, properties: { type: { enum: ["work-github"] }, onDecision: { enum: ["do"] } } },
+      },
+    },
+  },
+};
+
+const typeOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
+const fits = (v, t) => typeOf(v) === t || (t === "number" && typeof v === "number");
+
+/** Problems of `value` against `schema`, as "path: message" strings. Empty when valid. */
+export function validate(value, schema = CONFIG_SCHEMA, path = "") {
+  const at = path || "(root)";
+  const out = [];
+  if (schema.const !== undefined && value !== schema.const) out.push(`${at}: must be ${JSON.stringify(schema.const)}`);
+  if (schema.enum && !schema.enum.includes(value)) out.push(`${at}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.some((t) => fits(value, t))) return [...out, `${at}: must be ${types.join(" or ")}`];
+  }
+  if (typeof schema.minimum === "number" && typeof value === "number" && value < schema.minimum) out.push(`${at}: must be at least ${schema.minimum}`);
+  if (typeOf(value) === "object") {
+    for (const k of schema.required ?? []) if (!(k in value)) out.push(`${at}: ${k} is required`);
+    for (const [k, v] of Object.entries(value)) {
+      const child = path ? `${path}.${k}` : k;
+      if (schema.properties?.[k]) out.push(...validate(v, schema.properties[k], child));
+      else if (schema.additionalProperties === false) out.push(`${at}: unknown key ${k}`);
+      else if (typeof schema.additionalProperties === "object") out.push(...validate(v, schema.additionalProperties, child));
+    }
+  }
+  if (Array.isArray(value) && schema.items) value.forEach((v, i) => out.push(...validate(v, schema.items, `${path}[${i}]`)));
+  return out;
+}
+
+/** The schema keywords the validator understands; a test keeps the shipped schema inside this subset. */
+export const SUPPORTED_KEYWORDS = new Set(["$schema", "title", "description", "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minimum"]);

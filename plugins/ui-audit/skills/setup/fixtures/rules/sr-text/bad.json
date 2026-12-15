@@ -1,0 +1,41 @@
+{
+ "rule": "sr-text",
+ "description": "An icon-only button with no accessible name",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "div:nth-of-type(2)>button",
+    "id": 1,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 44,
+     "h": 44
+    },
+    "role": "button",
+    "name": "",
+    "interactive": true
+   }
+  ]
+ }
+}

@@ -1,5 +1,12 @@
 # Changelog — core
 
+## 1.10.0
+
+- `/core:init`, `/core:plugins` and `/core:update` know the experimental `ui-audit` plugin (a whole-app UI and UX audit
+  with evidence). It is never detected; it is offered unticked in the "Data, operations and growth" question. Its setup
+  runs after the stacks' and design's. Before, `bootstrap.mjs` rejected the name, so `ui-audit` had to be installed and
+  set up by hand.
+
 ## 1.9.2
 
 - `bootstrap.mjs` (`/core:init`, `/core:plugins`) detects the project's stacks in every run, so `--detect` and `--add`

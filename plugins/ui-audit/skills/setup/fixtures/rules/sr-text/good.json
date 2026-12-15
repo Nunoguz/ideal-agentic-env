@@ -1,0 +1,60 @@
+{
+ "rule": "sr-text",
+ "description": "A labelled button and a switch with its state",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Close\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 44,
+     "h": 44
+    },
+    "role": "button",
+    "name": "Close",
+    "interactive": true
+   },
+   {
+    "path": "[data-testid=\"wifi\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Wi-Fi",
+    "fullText": "Wi-Fi",
+    "bounds": {
+     "x": 80,
+     "y": 20,
+     "w": 60,
+     "h": 44
+    },
+    "role": "switch",
+    "name": "Wi-Fi",
+    "interactive": true,
+    "states": {
+     "checked": "true"
+    }
+   }
+  ]
+ }
+}

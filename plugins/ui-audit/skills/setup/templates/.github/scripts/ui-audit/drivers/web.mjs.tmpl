@@ -1,0 +1,201 @@
+// The web driver (ideal-agentic-env/ui-audit): Playwright Chromium. Playwright and @axe-core/playwright are the
+// project's devDependencies, resolved from the project root with createRequire, so this script needs no
+// node_modules of its own and works from .github/scripts/.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { SafetyError, assertHostAllowed, guardedClick, installShield } from "../core/safety.mjs";
+import { collect, settleInPage } from "./web-collect.mjs";
+
+// axe-core 4.14 tags for WCAG 2.0, 2.1 and 2.2, levels A and AA (WCAG 2.2 added only AA criteria, so there is no wcag22a).
+export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const PLAYWRIGHT_PACKAGES = ["playwright", "@playwright/test", "playwright-core"];
+
+/** A package's version, also when its exports hide package.json: walk up from its entry point. */
+function versionOf(req, name) {
+  try {
+    return req(`${name}/package.json`).version;
+  } catch {
+    try {
+      for (let dir = dirname(req.resolve(name)), i = 0; i < 6; dir = dirname(dir), i++) {
+        const pkg = join(dir, "package.json");
+        if (existsSync(pkg)) {
+          const json = JSON.parse(readFileSync(pkg, "utf8"));
+          if (json.name === name) return json.version;
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+    return "unknown";
+  }
+}
+
+/** The project's Playwright: { name, version, chromium }. Throws with what to install when there is none. */
+export function resolvePlaywright(root) {
+  const req = createRequire(join(resolve(root), "package.json"));
+  for (const name of PLAYWRIGHT_PACKAGES) {
+    let mod;
+    try {
+      mod = req(name);
+    } catch {
+      continue;
+    }
+    if (mod?.chromium) return { name, version: versionOf(req, name), chromium: mod.chromium };
+  }
+  throw new Error("Playwright is not installed in this project. Add @playwright/test as a devDependency (ask first; pick a version past the 14-day cooldown), then run npx playwright install chromium.");
+}
+
+/** The project's AxeBuilder and its version, or null. */
+export function resolveAxe(root) {
+  const req = createRequire(join(resolve(root), "package.json"));
+  try {
+    const mod = req("@axe-core/playwright");
+    const AxeBuilder = mod.AxeBuilder ?? mod.default;
+    return typeof AxeBuilder === "function" ? { AxeBuilder, version: versionOf(req, "@axe-core/playwright") } : null;
+  } catch {
+    return null;
+  }
+}
+
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+
+/**
+ * Create the web driver. `options.playwright` and `options.axe` replace module resolution (tests).
+ * @returns {import('../core/types.mjs').Driver & { discover(screen: object): Promise<string[]>, blocked(): object[], engines(): object }}
+ */
+export function createWebDriver({ root = ".", config, playwright = null, axe = undefined }) {
+  const outDir = resolve(root, config.output.dir);
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const axeOff = config.rules?.override?.axe === "off";
+  let pw = playwright;
+  let axeMod = axe;
+  let browser = null;
+  let context = null;
+  let page = null;
+  let combo = null;
+  let screen = null;
+  let consoleLog = [];
+  let network = [];
+  let screenBlocked = [];
+  const blocked = [];
+
+  const urlFor = (route) => new URL(route, config.targets.web.baseUrl).href;
+
+  return {
+    async open(target, c) {
+      if (!pw) pw = resolvePlaywright(root);
+      if (axeMod === undefined) axeMod = axeOff ? null : resolveAxe(root);
+      if (!axeMod && !axeOff) throw new Error('@axe-core/playwright is not installed in this project. Add it as a devDependency (ask first; 14-day cooldown), or set rules.override.axe to "off".');
+      if (!browser) browser = await pw.chromium.launch({ headless: true });
+      if (context) await context.close();
+      combo = c;
+      context = await browser.newContext({
+        viewport: { width: c.w, height: c.h },
+        deviceScaleFactor: c.dpr,
+        colorScheme: c.theme,
+        reducedMotion: "reduce",
+        locale: c.locale,
+        serviceWorkers: "block",
+        ...(target.auth?.mode === "storage-state" && target.auth.storageState ? { storageState: resolve(root, target.auth.storageState) } : {}),
+      });
+      // Fail closed: when the shield cannot be installed, nothing is opened.
+      await installShield(context, config.safety, (b) => {
+        blocked.push(b);
+        screenBlocked.push(b);
+      });
+      page = await context.newPage();
+      page.on("console", (m) => consoleLog.push({ type: m.type(), text: m.text() }));
+      page.on("pageerror", (e) => consoleLog.push({ type: "pageerror", text: String(e?.message ?? e) }));
+      page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), failure: r.failure()?.errorText ?? "failed" }));
+      page.on("response", (r) => {
+        if (r.status() >= 400) network.push({ method: r.request().method(), url: r.url(), status: r.status() });
+      });
+      if (config.data?.freezeTime) await page.clock.setFixedTime(new Date(config.data.freezeTime));
+    },
+
+    async discover(s) {
+      const from = urlFor(s.discover.from);
+      assertHostAllowed(from, config.safety);
+      await page.goto(from, { waitUntil: "load", timeout: 30000 });
+      const hrefs = await page.$$eval(s.discover.link, (as) => as.map((a) => a.getAttribute("href")).filter(Boolean));
+      const base = new URL(config.targets.web.baseUrl);
+      const routes = [];
+      for (const h of hrefs) {
+        const u = new URL(h, from);
+        if (u.host !== base.host) continue;
+        const r = `${u.pathname}${u.search}`;
+        if (!routes.includes(r)) routes.push(r);
+      }
+      return routes.slice(0, s.discover.take ?? 1);
+    },
+
+    async navigate(s) {
+      screen = s;
+      consoleLog = [];
+      network = [];
+      screenBlocked = [];
+      const url = urlFor(s.route);
+      assertHostAllowed(url, config.safety);
+      const res = await page.goto(url, { waitUntil: "load", timeout: 30000 });
+      // A server-side redirect is not seen by the route handler: check where the page ended up.
+      assertHostAllowed(page.url(), config.safety);
+      if (res && res.status() >= 400) throw new Error(`${url} answered ${res.status()}`);
+    },
+
+    async settle() {
+      await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+      await page.evaluate(settleInPage, { timeout: 8000 });
+    },
+
+    async applyState(state) {
+      if (!state.click) return;
+      const loc = page.locator(state.click).first();
+      if (!(await loc.count())) throw new Error(`state.click ${state.click} matched nothing`);
+      await guardedClick(loc, config.safety, (l) => l.evaluate((el) => [el.innerText, el.getAttribute("aria-label"), el.value, el.getAttribute("title")].filter((v) => typeof v === "string" && v.trim()).join(" "), undefined, { timeout: 5000 }));
+    },
+
+    async snapshot() {
+      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000 });
+      const dir = join(outDir, "shots");
+      mkdirSync(dir, { recursive: true });
+      const base = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}`);
+      const mask = (config.safety.mask ?? []).map((m) => page.locator(m));
+      await page.screenshot({ path: `${base}-full.png`, fullPage: true, animations: "disabled", mask });
+      await page.screenshot({ path: `${base}-first.png`, animations: "disabled", mask });
+      return { ...data, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
+    },
+
+    async runA11yEngine() {
+      if (!axeMod) return [];
+      const res = await new axeMod.AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      const out = [];
+      for (const v of res.violations) {
+        const nodes = [];
+        for (const n of v.nodes) {
+          const target = (Array.isArray(n.target) ? n.target : [n.target]).map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" >>> ");
+          let bounds;
+          if (nodes.length < 25 && !target.includes(">>>")) {
+            const box = await page.locator(target).first().boundingBox({ timeout: 1000 }).catch(() => null);
+            if (box) bounds = { x: box.x, y: box.y, w: box.width, h: box.height };
+          }
+          nodes.push({ target, ...(bounds ? { bounds } : {}) });
+        }
+        out.push({ id: v.id, impact: v.impact ?? "minor", tags: v.tags, help: v.help, helpUrl: v.helpUrl, nodes });
+      }
+      return out.sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    blocked: () => [...blocked],
+    engines: () => ({ playwright: pw ? `${pw.name} ${pw.version}` : null, axe: axeMod ? `@axe-core/playwright ${axeMod.version ?? "unknown"}` : "off" }),
+
+    async close() {
+      await context?.close().catch(() => {});
+      await browser?.close().catch(() => {});
+      context = null;
+      browser = null;
+    },
+  };
+}
+
+export { SafetyError };

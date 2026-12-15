@@ -37,6 +37,12 @@
       "category": "design"
     },
     {
+      "name": "ui-audit",
+      "source": "./plugins/ui-audit",
+      "description": "[experimental] Whole-app UI and UX audit with evidence: deterministic rules for layout, touch, type, contrast, content and accessibility on every screen and theme, stable finding ids diffed against a baseline, writes always blocked.",
+      "category": "design"
+    },
+    {
       "name": "growth",
       "source": "./plugins/growth",
       "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, keyword maps, launch plans, honest growth loops and A/B experiments.",

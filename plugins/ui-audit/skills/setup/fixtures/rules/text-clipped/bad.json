@@ -1,0 +1,49 @@
+{
+ "rule": "text-clipped",
+ "description": "An ellipsis with no title or tooltip",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"file-name\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "quarterly-report-final-v3-approved.pdf",
+    "fullText": "quarterly-report-final-v3-approved.pdf",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 140,
+     "h": 20
+    },
+    "style": {
+     "overflowX": "hidden",
+     "textOverflow": "ellipsis",
+     "whiteSpace": "nowrap"
+    },
+    "metrics": {
+     "scrollW": 320,
+     "clientW": 140,
+     "scrollH": 20,
+     "clientH": 20
+    }
+   }
+  ]
+ }
+}

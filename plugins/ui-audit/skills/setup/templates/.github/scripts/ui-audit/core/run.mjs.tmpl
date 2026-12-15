@@ -1,0 +1,160 @@
+// The audit run (ideal-agentic-env/ui-audit): combinations × screens through a driver, rules over each Snapshot,
+// findings against the baseline, results.json and findings.md. The driver is injected, so tests run without a browser.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { ConfigError, webCombos } from "./config.mjs";
+import { baselineOf, buildFindings, clusters, gateFailures, resolvedFindings } from "./findings.mjs";
+import { findingsMarkdown } from "./report.mjs";
+import { SafetyError, assertHostAllowed } from "./safety.mjs";
+import { normalizeSnapshot } from "./snapshot.mjs";
+import { inventory, runRules } from "../rules/index.mjs";
+
+export const EXIT = { ok: 0, gate: 1, error: 2, safety: 3 };
+
+const today = () => new Date().toISOString().slice(0, 10);
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+
+export function readJson(path, fallback = null) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Run the audit. `driver` implements the Driver interface (core/types.mjs) plus optional discover(screen) and
+ * blocked(). Returns { results, exitCode } and writes results.json and findings.md under output.dir.
+ */
+export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {} }) {
+  const need = missing.filter((m) => m.path.startsWith("targets.web"));
+  if (need.length) throw new ConfigError(`set ${[...new Set(need.map((m) => m.name))].join(", ")} (used by ${need.map((m) => m.path).join(", ")})`);
+  if (!config.targets?.web?.baseUrl) throw new ConfigError("targets.web.baseUrl is required for a web audit");
+  assertHostAllowed(config.targets.web.baseUrl, config.safety);
+
+  const outDir = resolve(root, config.output.dir);
+  mkdirSync(join(outDir, "snapshots"), { recursive: true });
+  const combos = webCombos(config);
+  if (!combos.length) throw new ConfigError("matrix.web has no combinations");
+  let screens = config.screens.filter((s) => !only || only.includes(s.key));
+  if (!screens.length) throw new ConfigError(`no screen matches ${only?.join(", ")}`);
+
+  const issues = [];
+  const inv = {};
+  const errors = [];
+  const audited = new Set();
+  let discovered = false;
+  try {
+    for (const combo of combos) {
+      await driver.open(config.targets.web, combo);
+      if (!discovered) {
+        screens = await expandDiscovered(driver, screens, errors);
+        discovered = true;
+      }
+      for (const screen of screens) {
+        log(`${screen.key} ${combo.id}`);
+        try {
+          await driver.navigate(screen);
+          await driver.settle();
+          if (screen.state) {
+            await driver.applyState(screen.state);
+            await driver.settle();
+          }
+          const snap = normalizeSnapshot({ ...(await driver.snapshot()), screen: screen.key, combo });
+          snap.a11yViolations = await driver.runA11yEngine();
+          if (screen.primary && !snap.primary) snap.primary = { selector: screen.primary, found: false, bounds: null };
+          writeFileSync(join(outDir, "snapshots", `${fileSafe(screen.key)}--${fileSafe(combo.id)}.json`), `${JSON.stringify(snap, null, 1)}\n`);
+          issues.push(...runRules(snap, config));
+          (inv[screen.key] ??= {})[combo.id] = inventory(snap);
+          audited.add(screen.key);
+        } catch (err) {
+          errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+        }
+      }
+    }
+  } finally {
+    await driver.close();
+  }
+
+  const baselinePath = resolve(root, config.output.baseline);
+  const baseline = existsSync(baselinePath) ? readJson(baselinePath) : null;
+  const findings = buildFindings(issues, { baseline, now });
+  const resolved = resolvedFindings(findings, baseline, [...audited]);
+  const failing = gateFailures(findings);
+  const blocked = dedupe(driver.blocked?.() ?? []);
+  const results = {
+    schemaVersion: "1",
+    generatedAt,
+    baseUrl: config.targets.web.baseUrl,
+    summary: {
+      screens: screens.length,
+      combos: combos.length,
+      findings: findings.length,
+      new: findings.filter((f) => f.status === "new").length,
+      open: findings.filter((f) => f.status === "open").length,
+      resolved: resolved.length,
+      gate: failing.length ? "fail" : "pass",
+      gateFailures: failing.map((f) => f.id),
+      baseline: baseline ? config.output.baseline : null,
+    },
+    combos: combos.map((c) => c.id),
+    screens: screens.map((s) => s.key),
+    findings,
+    resolved,
+    clusters: clusters(findings),
+    inventory: inv,
+    blocked,
+    errors,
+    engines: driver.engines?.() ?? {},
+  };
+  writeFileSync(join(outDir, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+  writeFileSync(join(outDir, "findings.md"), findingsMarkdown(results));
+  const exitCode = errors.some((e) => e.kind === "safety") ? EXIT.safety : errors.length ? EXIT.error : failing.length ? EXIT.gate : EXIT.ok;
+  return { results, exitCode };
+}
+
+async function expandDiscovered(driver, screens, errors) {
+  const out = [];
+  for (const s of screens) {
+    if (!s.discover) {
+      out.push(s);
+      continue;
+    }
+    try {
+      const routes = await driver.discover(s);
+      routes.forEach((route, i) => out.push({ ...s, key: `${s.key}-${i + 1}`, route, discover: undefined }));
+      if (!routes.length) errors.push({ screen: s.key, kind: "error", message: `discover found no link matching ${s.discover.link} on ${s.discover.from}` });
+    } catch (err) {
+      errors.push({ screen: s.key, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+    }
+  }
+  return out;
+}
+
+function dedupe(entries) {
+  const seen = new Set();
+  return entries.filter((e) => {
+    const k = `${e.method} ${e.url}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Write the baseline from the last results.json. */
+export function updateBaseline({ root = ".", config, now = today() }) {
+  const results = readJson(resolve(root, config.output.dir, "results.json"));
+  if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+  const baseline = baselineOf(results.findings, now);
+  writeFileSync(resolve(root, config.output.baseline), `${JSON.stringify(baseline, null, 2)}\n`);
+  return baseline;
+}
+
+/** New and resolved findings of the last run against the baseline, as text. */
+export function diffText(results) {
+  const fresh = results.findings.filter((f) => f.status === "new");
+  const lines = [`new ${fresh.length}, resolved ${results.resolved.length}, open ${results.summary.open}`];
+  for (const f of fresh) lines.push(`  + ${f.id} [${f.gate}] ${f.rule} ${f.screens.join(",")} ${f.instances[0]?.path ?? ""}: ${f.title}`);
+  for (const r of results.resolved) lines.push(`  - ${r.rule} ${r.screen} ${r.path}: ${r.title}`);
+  return lines.join("\n");
+}
