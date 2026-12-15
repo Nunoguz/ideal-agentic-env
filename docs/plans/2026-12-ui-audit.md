@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** Planned. No phase has started (§10).
+- **Status:** In progress. U1 merged (#60); U2 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -525,11 +525,40 @@ Not verified on 2026-12-15. Re-check the ones your phase relies on, and date the
 
 ## 9. Findings
 
-None yet.
+### U1 (2026-12-15, #60)
+
+Facts re-checked for U1 on 2026-12-15:
+- Playwright 1.66.0 is the newest release; 1.65.1 is the newest past the 14-day cooldown. It has `page.clock`
+  (`setFixedTime`, `install`), `routeFromHAR`, `devices["iPhone 15"]`, `context.routeWebSocket` and
+  `serviceWorkers: "block"`. `createRequire(<project root>/package.json)` resolves `playwright`, `@playwright/test` or
+  `playwright-core` from a script under `.github/scripts/`; `@axe-core/playwright` hides its `package.json` behind
+  `exports`, so its version is read by walking up from its entry point.
+- `@axe-core/playwright` and axe-core 4.14.1: the WCAG tags are `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and
+  `wcag22aa`. There is no `wcag22a` (WCAG 2.2 added no new level-A criterion that axe tags).
+- Claude Code: the engines floor stays 2.1.332; CI validates with 2.1.346. `claude plugin validate --strict` still
+  reports `bin/` as a note ("claude.ai refuses them"), not an error. ui-audit ships no `bin/`.
+
+What the phase found:
+- **The engine ships as templates, not in `skills/setup/engine/` (§6).** As `.mjs.tmpl` files under
+  `skills/setup/templates/.github/scripts/ui-audit/`, the shared setup code installs them as ADR-0008 managed files
+  with no change to `stack-lib.mjs`, so no other plugin's version moved. Tests import the engine exactly as setup
+  renders it (`scripts/engine.mjs`).
+- **The JSON Schema cannot be a managed file:** the managed mark would be a `#` line, which breaks JSON. The schema
+  lives in `core/schema.mjs`, and `cli.mjs init` writes `ui-audit/ui-audit.schema.json`.
+- **The write block hides read requests sent as POST** (GraphQL, search APIs): such screens may look broken in live
+  mode. The report lists every blocked request; U2's replay is the fix.
+- **A failed fetch caused by the shield looked like an app error.** `console-error` now ignores generic network
+  failures on a screen where the shield blocked a request (found in an end-to-end run, kept as a fixture).
+- **Server-side redirects bypass the route handler**, so the driver checks the host the page ended up on.
+- **axe's `target-size` and our `small-target` report the same element**; merging them belongs to U4.
+- **semgrep p/default** flagged the shield fixtures (a Django CSRF rule on plain HTML forms and an unencrypted WebSocket URL literal).
+  The forms carry a `nosemgrep` note; the WebSocket URL is built from `location.origin`.
+- The evals passed 4 of 4 (`audit-trigger`, `audit-trigger-tr`, `ui-verify-boundary`, `off-topic`; `--runs 1`,
+  about $0.57). In a real Chromium the good HTML fixtures produced no finding at 1280 px.
 
 ## 10. Status
 
-- [ ] U1 foundation and the web core (0.1.0)
+- [x] U1 foundation and the web core (0.1.0) (#60)
 - [ ] U2 fixtures, privacy and the CI gate (0.2.0)
 - [ ] U3 mobile web and keyboard (0.3.0)
 - [ ] U4 AI pass, merging and the decision report (0.4.0)
