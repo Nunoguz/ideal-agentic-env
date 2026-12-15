@@ -177,7 +177,7 @@ test("record mode captures a HAR per combination; live mode does not; a profile 
   const { config } = resolveConfig(base({ top: { rules: { override: { axe: "off" } } } }), {});
   const rec = createWebDriver({ root: project(), config, playwright, axe: null, mode: "record", recordHarDir: "/tmp/raw" });
   await rec.open(config.targets.web, COMBO);
-  assert.deepEqual(seen.contexts[0].options.recordHar, { path: "/tmp/raw/web-800x600-light.har", content: "embed", mode: "minimal" });
+  assert.deepEqual(seen.contexts[0].options.recordHar, { path: join("/tmp/raw", "web-800x600-light.har"), content: "embed", mode: "minimal" });
   const live = createWebDriver({ root: project(), config, playwright, axe: null });
   await live.open(config.targets.web, COMBO);
   assert.equal(seen.contexts[1].options.recordHar, undefined);
