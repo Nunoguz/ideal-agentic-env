@@ -39,6 +39,8 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   assert.deepEqual(desiredPlugins(web, { add: ["creative"] }).plugins, ["core", "governance", "work-github", "design", "creative"]);
   assert.throws(() => desiredPlugins(web, { add: ["creative"], remove: ["design"] }), /design cannot be removed while creative stays/);
   assert.deepEqual(desiredPlugins(web, { remove: ["creative", "design"] }).plugins, ["core", "governance", "work-github"]);
+  // ui-audit is never detected, only picked; its setup runs after design's and the stacks'.
+  assert.deepEqual(desiredPlugins(web, { add: ["ui-audit", "design"] }).plugins, ["core", "governance", "work-github", "design", "ui-audit"]);
   assert.throws(() => desiredPlugins(root, { remove: ["governance"] }), /cannot be removed/);
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });
