@@ -1,0 +1,61 @@
+// ui-audit core contracts (ideal-agentic-env/ui-audit). JSDoc types only; nothing here runs.
+// Rules and the AI pass see a Snapshot, never a platform. Drivers turn a screen into a Snapshot.
+
+/**
+ * @typedef {{ x: number, y: number, w: number, h: number }} Rect
+ * @typedef {{ id: string, platform: 'web'|'mobile-web'|'android'|'ios', w: number, h: number, dpr: number,
+ *   theme: 'light'|'dark', locale: string, cls: string }} Combo
+ *   `cls` is the combination class used in fingerprints (platform and size class, not theme), so one defect seen in
+ *   light and dark keeps one identity.
+ * @typedef {{
+ *   id: number, parent: number, path: string, signature: string, tag: string, role: string,
+ *   name: string, text: string, fullText: string,
+ *   interactive: boolean, inline: boolean, hidden: boolean, srOnly: boolean,
+ *   bounds: Rect, visibleBounds: Rect|null, clippedBy: string|null, clipScrolls: boolean, inScroller: boolean,
+ *   inModal: boolean, centerHit: string, hasTooltip: boolean,
+ *   style: { fontSize: number, fontWeight: number, lineHeight: number, lineClamp: string, color: string,
+ *     background: string, overflowX: string, overflowY: string, textOverflow: string, whiteSpace: string,
+ *     radius: string, padding: string, display: string, position: string },
+ *   metrics: { scrollW: number, clientW: number, scrollH: number, clientH: number },
+ *   states: Record<string, string|boolean>,
+ * }} Node
+ *   `path` is the stable element path: test id, then role and accessible name, then a structural path.
+ *   `signature` is the component signature used for clustering (the path without indices and numbers).
+ *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
+ *   otherwise the path of the element on top.
+ * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
+ *   nodes: { target: string, bounds?: Rect }[] }} A11yViolation
+ * @typedef {{
+ *   schemaVersion: '1', screen: string, combo: Combo,
+ *   viewport: { w: number, h: number, dpr: number },
+ *   screenshot: { full: string, firstScreen: string },
+ *   nodes: Node[], a11yTree: { path: string, role: string, name: string, states: Record<string, string|boolean> }[],
+ *   console: { type: string, text: string }[],
+ *   network: { method: string, url: string, status?: number, failure?: string, blocked?: string }[],
+ *   scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean },
+ *   modalOpen: boolean,
+ *   primary: { selector: string, found: boolean, bounds: Rect|null }|null,
+ *   a11yViolations: A11yViolation[],
+ * }} Snapshot
+ * @typedef {{
+ *   schemaVersion: '1', id: string, fingerprint: string,
+ *   class: 'bug'|'a11y'|'visual'|'content'|'perf', source: 'rule'|'a11y-engine'|'ai'|'rule+ai',
+ *   rule: string, severity: 'high'|'medium'|'low', gate: 'error'|'warning', confidence: number,
+ *   platforms: string[], screens: string[], combos: string[],
+ *   instances: { screen: string, combo: string, path: string, bounds: Rect|null, measured?: Record<string, number|string> }[],
+ *   title: string, observation: string, recommendation: string, references: string[],
+ *   evidence: { image: string, box?: Rect|null }[],
+ *   firstSeen: string, lastSeen: string, status: 'new'|'open'|'resolved'|'suppressed',
+ * }} Finding
+ * @typedef {{
+ *   open(target: object, combo: Combo): Promise<void>,
+ *   navigate(screen: object): Promise<void>,
+ *   settle(): Promise<void>,
+ *   snapshot(): Promise<Snapshot>,
+ *   runA11yEngine(): Promise<A11yViolation[]>,
+ *   applyState(state: object): Promise<void>,
+ *   close(): Promise<void>,
+ * }} Driver
+ */
+
+export const SCHEMA_VERSION = "1";

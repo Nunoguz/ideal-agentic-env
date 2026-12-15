@@ -1,0 +1,45 @@
+name: ui-audit-fixtures
+
+# ui-audit's HTML fixtures in a real Chromium (ADR-0028 item 4): every rule's bad and good page, the mutation shield end
+# to end (no write reaches the server; neverClick controls are not clicked; production hosts are refused) and a
+# determinism check. The repository keeps zero dependencies: a pinned Playwright and @axe-core/playwright are installed
+# into a scratch directory, and the engine resolves them from there as it would from a project root. Linux only, and
+# only when ui-audit changes (ADR-0005 minutes).
+on:
+  pull_request:
+    paths: ["plugins/ui-audit/**", ".github/workflows/ui-audit-fixtures.yml"]
+  push:
+    branches: [main]
+    paths: ["plugins/ui-audit/**", ".github/workflows/ui-audit-fixtures.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-audit-fixtures-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Past the 14-day cooldown on 2026-12-15; Dependabot does not see these, so raise them with the plugin.
+  PLAYWRIGHT_VERSION: 1.65.1
+  AXE_PLAYWRIGHT_VERSION: 4.14.1
+
+jobs:
+  browser:
+    name: ui-audit fixtures in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Install Playwright and axe into a scratch directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" "@axe-core/playwright@$AXE_PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - run: node plugins/ui-audit/skills/setup/scripts/browser-fixtures.mjs --playwright-root "$RUNNER_TEMP/pw"

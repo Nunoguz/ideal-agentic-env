@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>ui-audit shield fixture</title></head>
+<body>
+<main>
+<h1>Orders</h1>
+<form method="post" action="/api/form"><input name="q" value="x" aria-label="Query"><button type="submit">Search</button></form>
+<button data-testid="delete" type="button">Delete account</button>
+<button data-testid="filters" type="button" onclick="document.getElementById('f').hidden = false">Open filters</button>
+<div id="f" hidden><p>Filters</p></div>
+<script>
+// Every write a page can make on load: fetch, XHR, a beacon, a form post and a WebSocket. The shield must stop all.
+fetch("/api/orders", { method: "POST", body: "{}" }).catch(() => {});
+const x = new XMLHttpRequest(); x.open("DELETE", "/api/orders/1"); x.send();
+navigator.sendBeacon && navigator.sendBeacon("/api/beacon", "x");
+try { new WebSocket(`ws://${location.host}/api/ws`); } catch {}
+fetch("/api/read").catch(() => {});
+document.querySelector("[data-testid=delete]").addEventListener("click", () => fetch("/api/delete", { method: "POST" }));
+</script>
+</main>
+</body>
+</html>

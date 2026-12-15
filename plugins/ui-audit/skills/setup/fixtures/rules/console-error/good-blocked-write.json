@@ -1,0 +1,25 @@
+{
+ "rule": "console-error",
+ "description": "A failed fetch caused by the auditor's own blocked write is not the app's error",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [],
+  "console": [
+   {
+    "type": "pageerror",
+    "text": "TypeError: Failed to fetch"
+   }
+  ],
+  "network": [
+   {
+    "method": "POST",
+    "url": "http://localhost:3000/api/track",
+    "blocked": "blocked by the auditor: POST request"
+   }
+  ]
+ }
+}

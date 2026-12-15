@@ -1,0 +1,48 @@
+{
+ "rule": "text-clipped",
+ "description": "An intentional line clamp is not clipped text",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"summary\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "A long product summary that is clamped to two lines on purpose in the card",
+    "fullText": "A long product summary that is clamped to two lines on purpose in the card",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 200,
+     "h": 40
+    },
+    "style": {
+     "overflowY": "hidden",
+     "lineClamp": "2"
+    },
+    "metrics": {
+     "scrollW": 200,
+     "clientW": 200,
+     "scrollH": 100,
+     "clientH": 40
+    }
+   }
+  ]
+ }
+}

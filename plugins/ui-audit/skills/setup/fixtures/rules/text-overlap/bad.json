@@ -1,0 +1,51 @@
+{
+ "rule": "text-overlap",
+ "description": "An absolutely positioned price sits on the product name",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"name\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Wireless headphones",
+    "fullText": "Wireless headphones",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 200,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"price\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "1.299 TL",
+    "fullText": "1.299 TL",
+    "bounds": {
+     "x": 150,
+     "y": 22,
+     "w": 90,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

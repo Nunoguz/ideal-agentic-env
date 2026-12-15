@@ -1,0 +1,63 @@
+// The readiness checklist (ideal-agentic-env/ui-audit, plan §7): what the project has that makes audits stable.
+// Reads source files only; it never changes anything.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", ".nuxt", ".output", "coverage", "out", ".turbo", ".svelte-kit", "ui-audit", "vendor"]);
+const SOURCE = /\.(tsx|jsx|ts|js|mjs|vue|svelte|astro|html|css|scss)$/;
+
+function sources(root, dir = root, out = []) {
+  let entries = [];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const e of entries) {
+    if (out.length >= 5000) break;
+    if (e.isDirectory()) {
+      if (!SKIP.has(e.name) && !e.name.startsWith(".")) sources(root, join(dir, e.name), out);
+    } else if (SOURCE.test(e.name)) out.push(relative(root, join(dir, e.name)).split(sep).join("/"));
+  }
+  return out;
+}
+
+const CHECKS = [
+  { key: "test-ids", why: "stable finding identity and primary elements", re: /data-testid=|testID=|accessibilityIdentifier/, fix: "add data-testid to key elements (primary actions, list items, dialogs)" },
+  { key: "token-source", why: "off-token checks (U8)", re: /:root\s*\{[^}]*--[a-z]|@theme\b|"\$value"/, fix: "keep design tokens in CSS variables, Tailwind @theme or a token JSON file", files: /tokens?\.(css|scss|json|ts|js)$|theme\.(ts|js)$/ },
+  { key: "line-clamp", why: "intentional truncation is not reported as clipped text", re: /line-clamp|lineClamp|numberOfLines/, fix: "truncate on purpose with line-clamp (and a title or detail view), not with a fixed height" },
+  { key: "pii-markers", why: "image masking of sensitive elements", re: /data-pii/, fix: "mark elements that show personal data with data-pii and list [data-pii] in safety.mask" },
+  { key: "theme-switch", why: "the matrix runs dark mode by itself", re: /prefers-color-scheme|data-theme|colorScheme|useColorScheme/, fix: "follow prefers-color-scheme, or let a URL parameter or setting choose the theme" },
+];
+
+/** The checklist: [{ key, ok, why, fix, files }]. */
+export function readiness(root, extra = {}) {
+  const files = sources(root);
+  const results = CHECKS.map((c) => {
+    const hits = [];
+    for (const f of files) {
+      if (hits.length >= 3) break;
+      if (c.files && c.files.test(f)) {
+        hits.push(f);
+        continue;
+      }
+      let text = "";
+      try {
+        if (statSync(join(root, f)).size > 512 * 1024) continue;
+        text = readFileSync(join(root, f), "utf8");
+      } catch {
+        continue;
+      }
+      if (c.re.test(text)) hits.push(f);
+    }
+    return { key: c.key, ok: hits.length > 0, why: c.why, fix: c.fix, files: hits };
+  });
+  // Whether a build runs without a person signing in cannot be read from the sources: it stays a question.
+  results.push({ key: "mock-build", ok: extra.mockBuild ?? null, why: "the gate runs in CI without a person signing in", fix: "provide an unauthenticated or mock build, or record fixtures (U2)", files: [] });
+  return results;
+}
+
+export function readinessText(items) {
+  const mark = (ok) => (ok === null ? "check  " : ok ? "ok     " : "missing");
+  return items.map((i) => `  ${mark(i.ok)} ${i.key}: ${i.ok ? i.files.join(", ") || "configured" : `${i.fix} (${i.why})`}`).join("\n");
+}

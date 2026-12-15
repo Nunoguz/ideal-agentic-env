@@ -1,0 +1,77 @@
+// Snapshot helpers (ideal-agentic-env/ui-audit): geometry and defaults, so rules can rely on every field.
+
+/** @typedef {import('./types.mjs').Rect} Rect */
+
+export const area = (r) => (r ? Math.max(0, r.w) * Math.max(0, r.h) : 0);
+
+/** The intersection of two rectangles, or null when they do not overlap. */
+export function intersect(a, b) {
+  if (!a || !b) return null;
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+export const round = (r) => (r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) } : null);
+
+const NODE_DEFAULTS = {
+  parent: -1, path: "", signature: "", tag: "div", role: "generic", name: "", text: "", fullText: "",
+  interactive: false, inline: false, hidden: false, srOnly: false,
+  clippedBy: null, clipScrolls: false, inScroller: false, inModal: false, centerHit: "self", hasTooltip: false,
+  states: {},
+};
+const STYLE_DEFAULTS = {
+  fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",
+  overflowY: "visible", textOverflow: "clip", whiteSpace: "normal", radius: "0px", padding: "0px", display: "block",
+  position: "static",
+};
+
+/** A Snapshot with every field present; recorded fixtures may leave out what a rule does not read. */
+export function normalizeSnapshot(s) {
+  const viewport = { w: 1280, h: 800, dpr: 1, ...s.viewport };
+  const nodes = (s.nodes ?? []).map((n, i) => {
+    const bounds = { x: 0, y: 0, w: 0, h: 0, ...n.bounds };
+    const style = { ...STYLE_DEFAULTS, ...n.style };
+    if (!style.lineHeight) style.lineHeight = Math.round(style.fontSize * 1.2 * 100) / 100;
+    return {
+      ...NODE_DEFAULTS,
+      ...n,
+      id: n.id ?? i,
+      path: n.path || `node-${i}`,
+      signature: n.signature || n.path || `node-${i}`,
+      text: n.text ?? "",
+      fullText: n.fullText ?? n.text ?? "",
+      bounds,
+      visibleBounds: n.visibleBounds === undefined ? bounds : n.visibleBounds,
+      style,
+      metrics: { scrollW: bounds.w, clientW: bounds.w, scrollH: bounds.h, clientH: bounds.h, ...n.metrics },
+    };
+  });
+  return {
+    schemaVersion: "1",
+    screen: s.screen ?? "screen",
+    combo: { id: "web-1280x800-light", platform: "web", w: viewport.w, h: viewport.h, dpr: viewport.dpr, theme: "light", locale: "en-US", cls: "web:expanded", ...s.combo },
+    viewport,
+    screenshot: { full: "", firstScreen: "", ...s.screenshot },
+    nodes,
+    a11yTree: s.a11yTree ?? nodes.filter((n) => n.interactive).map((n) => ({ path: n.path, role: n.role, name: n.name, states: n.states })),
+    console: s.console ?? [],
+    network: s.network ?? [],
+    scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...s.scroll },
+    modalOpen: s.modalOpen ?? nodes.some((n) => n.inModal && !n.hidden),
+    primary: s.primary ?? null,
+    a11yViolations: s.a11yViolations ?? [],
+  };
+}
+
+/** The size class of a width, as in Material's window size classes. */
+export const sizeClass = (w) => (w < 600 ? "compact" : w < 840 ? "medium" : "expanded");
+
+/** Whether node `a` is an ancestor of node `b` in the snapshot's parent chain. */
+export function isAncestor(nodes, a, b) {
+  const byId = nodes.byId ?? new Map(nodes.map((n) => [n.id, n]));
+  for (let p = byId.get(b.parent), guard = 0; p && guard < 500; p = byId.get(p.parent), guard++) if (p.id === a.id) return true;
+  return false;
+}

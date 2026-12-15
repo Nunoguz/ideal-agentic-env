@@ -1,0 +1,19 @@
+{
+ "rule": "console-error",
+ "description": "A failed fetch with no blocked request is the app's error",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [],
+  "console": [
+   {
+    "type": "pageerror",
+    "text": "TypeError: Failed to fetch"
+   }
+  ],
+  "network": []
+ }
+}

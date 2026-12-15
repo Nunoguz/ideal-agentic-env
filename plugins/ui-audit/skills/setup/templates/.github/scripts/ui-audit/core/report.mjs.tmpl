@@ -1,0 +1,44 @@
+// findings.md (ideal-agentic-env/ui-audit): the plain-text report next to results.json. Diff-first: new findings
+// come first, then resolved ones, then the open ones the baseline already knows.
+
+const esc = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+const box = (b) => (b ? `${b.x},${b.y} ${b.w}×${b.h}` : "");
+
+function table(findings) {
+  if (!findings.length) return ["None.", ""];
+  const rows = ["| Id | Severity | Gate | Rule | Screens | Title | Element |", "| --- | --- | --- | --- | --- | --- | --- |"];
+  for (const f of findings) rows.push(`| ${f.id} | ${f.severity} | ${f.gate} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
+  return [...rows, ""];
+}
+
+function details(f) {
+  const lines = [`### ${f.id} ${esc(f.title)}`, "", `- **Rule:** \`${f.rule}\` (${f.class}, ${f.severity}, gate ${f.gate})`, `- **Seen in:** ${f.combos.join(", ")}`, `- **Observation:** ${esc(f.observation)}`];
+  if (f.recommendation) lines.push(`- **Recommendation:** ${esc(f.recommendation)}`);
+  if (f.references?.length) lines.push(`- **References:** ${f.references.join(", ")}`);
+  for (const i of f.instances.slice(0, 5)) lines.push(`- \`${esc(i.path)}\` in ${i.combo} ${box(i.bounds)} ${i.measured && Object.keys(i.measured).length ? JSON.stringify(i.measured) : ""}`.trimEnd());
+  if (f.instances.length > 5) lines.push(`- … and ${f.instances.length - 5} more`);
+  const img = f.evidence.find((e) => e.image);
+  if (img) lines.push(`- **Evidence:** \`${img.image}\` ${box(img.box)}`.trimEnd());
+  lines.push(`- **Fingerprint:** \`${f.fingerprint}\``, "");
+  return lines;
+}
+
+export function findingsMarkdown(results) {
+  const { findings, resolved, summary, blocked, errors, clusters } = results;
+  const fresh = findings.filter((f) => f.status === "new");
+  const open = findings.filter((f) => f.status === "open");
+  const out = [
+    "# UI audit findings",
+    "",
+    `Screens: ${summary.screens} · combinations: ${summary.combos} · findings: ${findings.length} (new ${fresh.length}, open ${open.length}, resolved ${resolved.length}) · gate: ${summary.gate}`,
+    "",
+  ];
+  if (errors.length) out.push("## Audit errors", "", ...errors.map((e) => `- ${esc(e.screen ?? "")} ${esc(e.combo ?? "")}: ${esc(e.message)}`), "");
+  out.push("## New", "", ...table(fresh), "## Resolved", "");
+  out.push(...(resolved.length ? resolved.map((r) => `- \`${r.rule}\` on ${r.screen}: ${esc(r.title)} (\`${r.fingerprint}\`)`) : ["None."]), "");
+  out.push("## Open (known from the baseline)", "", ...table(open));
+  if (clusters.length) out.push("## Clusters (one component, several findings)", "", ...clusters.map((c) => `- \`${c.rule}\` on \`${esc(c.signature)}\`: ${c.findings.join(", ")} (${c.screens.join(", ")})`), "");
+  if (blocked.length) out.push("## Requests blocked by the auditor", "", ...blocked.slice(0, 50).map((b) => `- ${b.method} ${esc(b.url)}`), "");
+  out.push("## Details", "", ...[...fresh, ...open].flatMap(details));
+  return `${out.join("\n").trimEnd()}\n`;
+}

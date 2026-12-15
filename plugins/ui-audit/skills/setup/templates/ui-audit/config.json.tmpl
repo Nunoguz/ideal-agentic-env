@@ -1,0 +1,69 @@
+{
+  "$schema": "./ui-audit.schema.json",
+  "app": {
+    "name": "app",
+    "locale": "en-US"
+  },
+  "targets": {
+    "web": {
+      "baseUrl": "${UI_AUDIT_BASE_URL:-http://localhost:3000}"
+    }
+  },
+  "matrix": {
+    "web": [
+      {
+        "size": "1440x900",
+        "theme": [
+          "light",
+          "dark"
+        ]
+      },
+      {
+        "size": "390x844",
+        "theme": [
+          "light",
+          "dark"
+        ]
+      }
+    ]
+  },
+  "screens": [
+    {
+      "key": "home",
+      "route": "/"
+    }
+  ],
+  "safety": {
+    "blockWrites": true,
+    "allowHosts": [
+      "localhost",
+      "127.0.0.1"
+    ],
+    "neverClick": [
+      "Delete",
+      "Submit",
+      "Pay",
+      "Sil",
+      "Gönder",
+      "Onayla",
+      "Öde"
+    ],
+    "mask": [
+      "[data-pii]"
+    ],
+    "aiExcludeScreens": []
+  },
+  "rules": {
+    "preset": "recommended",
+    "override": {}
+  },
+  "output": {
+    "dir": "ui-audit/out",
+    "baseline": "ui-audit/baseline.json",
+    "suppressions": "ui-audit/suppressions.json",
+    "report": {
+      "type": null,
+      "locale": "en-US"
+    }
+  }
+}

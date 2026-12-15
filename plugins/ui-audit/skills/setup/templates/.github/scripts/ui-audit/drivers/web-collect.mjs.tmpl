@@ -1,0 +1,229 @@
+// The in-page collector of the web driver (ideal-agentic-env/ui-audit). `collect` runs inside the browser through
+// page.evaluate, so it must not use anything from this module's scope. It returns the platform part of a Snapshot.
+
+/* eslint-disable no-undef */
+export function collect(opts) {
+  const MAX = opts.maxNodes || 4000;
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const sx = window.scrollX;
+  const sy = window.scrollY;
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "TITLE", "BR", "WBR"]);
+  const INTERACTIVE_ROLES = new Set(["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "textbox", "searchbox", "slider", "spinbutton"]);
+  const IMPLICIT = { A: "link", BUTTON: "button", SELECT: "combobox", TEXTAREA: "textbox", SUMMARY: "button", NAV: "navigation", MAIN: "main", HEADER: "banner", FOOTER: "contentinfo", ASIDE: "complementary", IMG: "img", UL: "list", OL: "list", LI: "listitem", TABLE: "table", DIALOG: "dialog", H1: "heading", H2: "heading", H3: "heading", H4: "heading", H5: "heading", H6: "heading", P: "paragraph", LABEL: "label", FORM: "form" };
+  const INPUT_ROLE = { checkbox: "checkbox", radio: "radio", range: "slider", number: "spinbutton", search: "searchbox", button: "button", submit: "button", reset: "button", image: "button" };
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const px = (v) => parseFloat(v) || 0;
+  const cssq = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&"));
+
+  function roleOf(el) {
+    const explicit = el.getAttribute("role");
+    if (explicit) return explicit.split(" ")[0];
+    if (el.tagName === "A") return el.hasAttribute("href") ? "link" : "generic";
+    if (el.tagName === "INPUT") return INPUT_ROLE[(el.type || "text").toLowerCase()] || "textbox";
+    return IMPLICIT[el.tagName] || "generic";
+  }
+  function isInteractive(el, role) {
+    if (el.matches("a[href], button, select, textarea, summary, input:not([type=hidden])")) return !el.disabled;
+    if (INTERACTIVE_ROLES.has(role)) return true;
+    const ti = el.getAttribute("tabindex");
+    return ti !== null && Number(ti) >= 0;
+  }
+  function nameOf(el) {
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const t = by.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((n) => n.textContent).join(" ");
+      if (clean(t)) return clean(t);
+    }
+    if (clean(el.getAttribute("aria-label"))) return clean(el.getAttribute("aria-label"));
+    if (el.tagName === "IMG" || (el.tagName === "INPUT" && el.type === "image")) return clean(el.getAttribute("alt"));
+    if (el.labels && el.labels.length) return clean([...el.labels].map((l) => l.textContent).join(" "));
+    if (el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type)) return clean(el.value);
+    const txt = clean(el.innerText || el.textContent);
+    if (txt) return txt;
+    const img = el.querySelector("img[alt], svg[aria-label], [aria-label]");
+    if (img) return clean(img.getAttribute("alt") || img.getAttribute("aria-label"));
+    return clean(el.getAttribute("title") || el.getAttribute("placeholder"));
+  }
+  function ownText(el) {
+    let t = "";
+    for (const c of el.childNodes) if (c.nodeType === 3) t += c.nodeValue;
+    return clean(t);
+  }
+  function structural(el) {
+    const parts = [];
+    for (let e = el; e && e.nodeType === 1 && e !== document.documentElement && parts.length < 8; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      if (e.id && !/\d{3,}/.test(e.id)) {
+        parts.unshift(`#${cssq(e.id)}`);
+        break;
+      }
+      const sibs = e.parentElement ? [...e.parentElement.children].filter((s) => s.tagName === e.tagName) : [];
+      parts.unshift(sibs.length > 1 ? `${tag}:nth-of-type(${sibs.indexOf(e) + 1})` : tag);
+    }
+    return parts.join(">");
+  }
+  // Stable element path (plan §3.3): test id, then role and accessible name, then a structural path.
+  function pathOf(el, role, name) {
+    const tid = el.getAttribute("data-testid") || el.getAttribute("data-test-id") || el.getAttribute("data-test");
+    if (tid) return `[data-testid="${tid}"]`;
+    if (role !== "generic" && name && name.length <= 80) return `role=${role}[name="${name.replace(/"/g, '\\"')}"]`;
+    return structural(el);
+  }
+  const signatureOf = (path) => path.replace(/:nth-of-type\(\d+\)/g, "").replace(/\d+/g, "#");
+
+  const all = [];
+  const index = new Map();
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+  for (let el = walker.currentNode; el && all.length < MAX; el = walker.nextNode()) {
+    if (SKIP.has(el.tagName)) continue;
+    const role = roleOf(el);
+    const interactive = isInteractive(el, role);
+    const text = ownText(el);
+    const isPrimary = opts.primary && el.matches(opts.primary);
+    if (!interactive && !text && !isPrimary && el !== document.body) continue;
+    index.set(el, all.length);
+    all.push({ el, role, interactive, text });
+  }
+
+  const modal = [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].find((d) => {
+    const r = d.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(d).visibility !== "hidden";
+  });
+
+  const nodes = all.map(({ el, role, interactive, text }, id) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const bounds = { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height };
+    const name = interactive || role !== "generic" ? nameOf(el) : "";
+    const path = pathOf(el, role, name);
+    let parent = -1;
+    for (let p = el.parentElement; p; p = p.parentElement) if (index.has(p)) {
+      parent = index.get(p);
+      break;
+    }
+    // Clipping ancestors: the visible part of the element and the first container that cuts it.
+    let vis = { ...bounds };
+    let clippedBy = null;
+    let clipScrolls = false;
+    let inScroller = false;
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const pcs = getComputedStyle(p);
+      const ox = pcs.overflowX;
+      const oy = pcs.overflowY;
+      if (ox === "visible" && oy === "visible") continue;
+      const scrolls = ["auto", "scroll"].includes(ox) || ["auto", "scroll"].includes(oy);
+      if (scrolls && p.scrollWidth > p.clientWidth + 1) inScroller = true;
+      if (p === document.body) continue;
+      const pr = p.getBoundingClientRect();
+      const pb = { x: pr.left + sx, y: pr.top + sy, w: pr.width, h: pr.height };
+      const x = Math.max(vis.x, ox === "visible" ? vis.x : pb.x);
+      const y = Math.max(vis.y, oy === "visible" ? vis.y : pb.y);
+      const right = Math.min(vis.x + vis.w, ox === "visible" ? vis.x + vis.w : pb.x + pb.w);
+      const bottom = Math.min(vis.y + vis.h, oy === "visible" ? vis.y + vis.h : pb.y + pb.h);
+      const next = { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
+      if ((next.w < vis.w - 0.5 || next.h < vis.h - 0.5) && !clippedBy) {
+        clippedBy = structural(p);
+        clipScrolls = scrolls;
+      }
+      vis = next;
+    }
+    const hidden = cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || Number(cs.opacity) === 0 || r.width === 0 || r.height === 0;
+    const srOnly = !hidden && ((r.width <= 1 && r.height <= 1) || /rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(cs.clip) || cs.clipPath === "inset(50%)");
+    let centerHit = "outside";
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (interactive && !hidden && cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
+      const hit = document.elementFromPoint(cx, cy);
+      if (!hit || hit === el || el.contains(hit)) centerHit = "self";
+      else {
+        let h = hit;
+        while (h && !index.has(h)) h = h.parentElement;
+        centerHit = h ? pathOf(h, roleOf(h), nameOf(h)) : structural(hit);
+        if (hit.contains(el)) centerHit = "self";
+      }
+    }
+    const full = clean(el.innerText || el.textContent);
+    const label = clean(el.getAttribute("aria-label"));
+    const states = {};
+    if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
+    for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    const lineClamp = cs.getPropertyValue("-webkit-line-clamp") || cs.getPropertyValue("line-clamp") || "none";
+    return {
+      id,
+      parent,
+      path,
+      signature: signatureOf(path),
+      tag: el.tagName.toLowerCase(),
+      role,
+      name,
+      text,
+      fullText: full,
+      interactive,
+      inline: el.tagName === "A" && cs.display === "inline" && clean(el.parentElement ? el.parentElement.innerText : "").length > full.length + 10,
+      hidden,
+      srOnly,
+      bounds,
+      visibleBounds: vis.w > 0 && vis.h > 0 ? vis : null,
+      clippedBy,
+      clipScrolls,
+      inScroller,
+      inModal: Boolean(modal && modal.contains(el)),
+      centerHit,
+      hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
+      style: {
+        fontSize: px(cs.fontSize),
+        fontWeight: Number(cs.fontWeight) || 400,
+        lineHeight: cs.lineHeight === "normal" ? px(cs.fontSize) * 1.2 : px(cs.lineHeight),
+        lineClamp: lineClamp === "" ? "none" : lineClamp,
+        color: cs.color,
+        background: cs.backgroundColor,
+        overflowX: cs.overflowX,
+        overflowY: cs.overflowY,
+        textOverflow: cs.textOverflow,
+        whiteSpace: cs.whiteSpace,
+        radius: cs.borderRadius,
+        padding: cs.padding,
+        display: cs.display,
+        position: cs.position,
+      },
+      metrics: { scrollW: el.scrollWidth, clientW: el.clientWidth || Math.round(r.width), scrollH: el.scrollHeight, clientH: el.clientHeight || Math.round(r.height) },
+      states,
+    };
+  });
+
+  let primary = null;
+  if (opts.primary) {
+    const p = document.querySelector(opts.primary);
+    const r = p && p.getBoundingClientRect();
+    primary = { selector: opts.primary, found: Boolean(p && r.width > 0 && r.height > 0), bounds: p ? { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } : null };
+  }
+  const doc = document.documentElement;
+  return {
+    viewport: { w: vw, h: vh, dpr: window.devicePixelRatio },
+    nodes,
+    scroll: { pageHeight: Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0), scrollWidth: doc.scrollWidth, overflowX: doc.scrollWidth > doc.clientWidth + 1 },
+    modalOpen: Boolean(modal),
+    primary,
+  };
+}
+
+/** Waits until the page is at rest: fonts loaded, no skeletons, scroll position stable across two frames, at the top. */
+export async function settleInPage(opts) {
+  const deadline = Date.now() + (opts.timeout || 8000);
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
+  const busy = '[aria-busy="true"], .skeleton, [data-skeleton], [data-loading="true"]';
+  while (Date.now() < deadline && document.querySelector(busy)) await new Promise((r) => setTimeout(r, 100));
+  window.scrollTo(0, 0);
+  let last = -1;
+  for (let i = 0; i < 30 && Date.now() < deadline; i++) {
+    await frame();
+    await frame();
+    const now = `${window.scrollX},${window.scrollY},${document.documentElement.scrollHeight}`;
+    if (now === last) break;
+    last = now;
+    window.scrollTo(0, 0);
+  }
+  return { busyLeft: Boolean(document.querySelector(busy)) };
+}
