@@ -41,7 +41,10 @@ configuration; safe defaults (writes blocked, production hosts refused, images l
    server over its W3C WebDriver HTTP API with Node's `fetch`, so no WebDriver client library is needed. The platform
    accessibility engines are in scope too: ATF on Android and `performAccessibilityAudit` on iOS, reached without
    changing the app's code. The plugin never installs Appium, its drivers, Java, Xcode or the Android SDK; setup checks
-   for them and says what is missing. Native support stays experimental until a real app has been audited.
+   for them and says what is missing. Native audits run on the developer's machine against an Android emulator and an
+   iOS Simulator; the driver may boot a named one with the user's consent, restores every device setting it changed,
+   and never creates or deletes emulators or runtimes. A physical device is optional and comes after 1.0. Native
+   support stays experimental until a real app has been audited.
 6. **The AI pass runs only inside a Claude Code session.** The CI gate is deterministic and makes no model calls, so it
    needs no API key and costs nothing. The bug eye and the design eye run as read-only subagents in the user's session;
    the cost cap is a limit on screens × combinations × eyes, asked for again when a run would exceed it.

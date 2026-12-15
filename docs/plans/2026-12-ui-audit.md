@@ -104,17 +104,52 @@ ui-audit/config.json ── targets · matrix · screens · rules · safety · a
 | --- | --- | --- | --- |
 | `web` | Playwright Chromium (WebKit, Firefox later) | desktop and tablet web | U1 (WebKit, Firefox: U3) |
 | `mobile-web` | Playwright device emulation + WebKit | mobile browsers (iOS Safari bugs do not show in Chromium) | U3 |
-| `android` | Appium 2 + UiAutomator2 over WebDriver HTTP | native Android, WebView | U6 |
-| `ios` | Appium 2 + XCUITest over WebDriver HTTP | native iOS, WebView | U7 |
+| `android` | Appium 2 + UiAutomator2 over WebDriver HTTP, on a local Android emulator (AVD) | native Android, WebView | U6 |
+| `ios` | Appium 2 + XCUITest over WebDriver HTTP, on a local iOS Simulator | native iOS, WebView | U7 |
 | `hybrid` | a native driver switching to the WebView context | Capacitor, Cordova, in-app web | U7 |
-| `real-device` | a local device through Appium | notch, real font rendering, performance | after 1.0 |
+| `real-device` | a USB-connected device through the same Appium drivers | real font rendering, real performance | after 1.0 |
 
 Native notes: React Native and Flutter are read through the native accessibility tree; a Flutter app without
 `Semantics` gives a thin tree, which is itself a finding. Native has no computed styles, so some rules are heuristic
 (a visible "…" against the full accessibility label, OCR-free box comparisons) and report low confidence. Maestro
 flows may be used as navigation steps; measurement always comes from Appium's element tree.
 
-### 3.2 Snapshot (the shared data structure)
+### 3.2 Where native runs: emulators and simulators on the developer's machine
+
+Native audits run on the developer's own computer, against an **Android emulator** and an **iOS Simulator**. These are
+the default and the only native targets until 1.0; a physical device is optional (`real-device`). CI has no native
+run ([ADR-0005](../adr/0005-ci-platform-matrix-and-minutes.md): no paid macOS runners).
+
+- **Configuration.** `targets.android.device` and `targets.ios.device` name the target:
+  `{ "kind": "emulator", "avd": "Pixel_8_API_35" }` or `{ "kind": "simulator", "name": "iPhone 15", "runtime": "iOS-27-1" }`.
+  Without one, the driver uses the only booted emulator or simulator and stops with a clear message when there are
+  none or several.
+- **Finding and booting.** Android: `adb devices`, `emulator -list-avds`, `emulator -avd <name> -no-snapshot-save`,
+  then wait for `sys.boot_completed`. iOS: `xcrun simctl list devices available`, `xcrun simctl boot <udid>`,
+  `xcrun simctl bootstatus <udid>`. The driver boots a named target only when `--boot` is given or the user agrees, and
+  shuts down only what it booted. It never creates or deletes AVDs or simulator runtimes.
+- **Installing the build.** `targets.<platform>.app` points to a debug build: an `.apk` (`adb install -r`) or a
+  simulator `.app` (`xcrun simctl install`). Building it is the project's job (Gradle, `xcodebuild`, `expo run:*`); the
+  driver never builds. Expo projects may use a development build; Expo Go is not supported because deep links and
+  `testID`s behave differently there.
+- **The matrix on the device.** Theme: `adb shell cmd uimode night yes|no`, `xcrun simctl ui <udid> appearance
+  dark|light`. Text size: `adb shell settings put system font_scale 2.0`,
+  `xcrun simctl ui <udid> content_size accessibility-extra-extra-extra-large` (AX5). Motion: the three Android
+  animation scales set to 0; Reduce Motion on iOS through `simctl` or the XCUITest driver's settings (§8). Locale:
+  the app's launch arguments when it supports them, otherwise the device locale. Every setting the driver changes is
+  restored when the run ends, also after a crash (a `finally` plus a restore file in `ui-audit/out/`).
+- **Clock and network.** The emulator's and simulator's clock cannot be frozen reliably; the app's own flag or the
+  fixture data keep relative dates stable, and an unstable date text is reported as low confidence. The mock server
+  runs on the host: the Android emulator reaches it at `10.0.2.2`, the iOS Simulator at `localhost`.
+- **Mobile web on real mobile browsers.** The same drivers can open Safari in the iOS Simulator and Chrome in the
+  Android emulator (Appium's browser sessions), which shows real iOS WebKit rendering, the real safe area and the real
+  keyboard that Playwright's emulation only approximates. This is the `mobile-web` target's `engine: "ios-simulator"`
+  and `engine: "android-emulator"` options (U7).
+- **Reuse.** `stack-mobile:device-verify` already boots simulators and emulators and sets appearance and text size for
+  a quick visual check; `ui-audit` follows the same commands (and its notes about Xcode 27, where `Simulator.app` is
+  gone and `xcrun simctl` is the interface) but measures through Appium's element tree.
+
+### 3.3 Snapshot (the shared data structure)
 
 Rules and the AI see the Snapshot, never the platform. That is what keeps the core platform-independent.
 
@@ -142,7 +177,7 @@ Rules and the AI see the Snapshot, never the platform. That is what keeps the co
 **Stable element path.** A finding keeps its identity across runs only through this. Order: `data-testid` / `testID` /
 `accessibilityIdentifier`, then role plus accessible name, then a structural path (fragile, last resort).
 
-### 3.3 Finding schema (versioned core contract)
+### 3.4 Finding schema (versioned core contract)
 
 ```js
 /** @typedef {{
@@ -164,7 +199,7 @@ Rules and the AI see the Snapshot, never the platform. That is what keeps the co
  * }} Finding */
 ```
 
-### 3.4 Configuration example
+### 3.5 Configuration example
 
 ```json
 {
@@ -172,8 +207,8 @@ Rules and the AI see the Snapshot, never the platform. That is what keeps the co
   "app": { "name": "example", "locale": "tr-TR" },
   "targets": {
     "web": { "baseUrl": "${UI_AUDIT_BASE_URL}", "build": "${UI_AUDIT_BUILD_CMD}", "auth": { "mode": "storage-state" } },
-    "android": { "app": "${UI_AUDIT_ANDROID_APP}", "deepLinks": { "home": "app://home", "detail": "app://items/{id}" } },
-    "ios": { "app": "${UI_AUDIT_IOS_APP}", "deepLinks": { "home": "app://home" } }
+    "android": { "app": "${UI_AUDIT_ANDROID_APP}", "device": { "kind": "emulator", "avd": "Pixel_8_API_35" }, "deepLinks": { "home": "app://home", "detail": "app://items/{id}" } },
+    "ios": { "app": "${UI_AUDIT_IOS_APP}", "device": { "kind": "simulator", "name": "iPhone 15" }, "deepLinks": { "home": "app://home" } }
   },
   "matrix": {
     "web": [{ "size": "1440x900", "theme": ["light", "dark"] }, { "size": "1024x768", "theme": ["light"] }],
@@ -406,14 +441,20 @@ U6 merges.
 - Write protection: a mock server or proxy (WireMock or mitmproxy, the project's choice, never installed by the plugin)
   answers writes with a fake success.
 - ATF without changing the app (§8 decides how), `orientation`, `font-scale` at 2.0, native contrast sampling, `jank`.
-- Setup checks Appium, the driver, Java and the Android SDK and names what is missing.
-- Acceptance: overflow at the largest font scale found in the trial app.
+- Runs on a local Android emulator (§3.2): finding or booting the AVD, installing the `.apk`, setting and restoring
+  theme, font scale and animation scales.
+- Setup checks Appium, the driver, Java, the Android SDK, `adb`, `emulator` and at least one AVD, and names what is
+  missing.
+- Acceptance: overflow at the largest font scale found in the trial app on an emulator.
 
 ### U7: iOS and hybrid (0.7.0)
 
 - `ios` driver (XCUITest): Dynamic Type up to AX5, Reduce Motion, appearance, `os_log` filtered, deep links;
   `performAccessibilityAudit` through Appium (§8); `safe-area` on native; the `hybrid` driver.
-- Acceptance: Dynamic Type AX5 and safe-area findings in the trial app.
+- Runs on a local iOS Simulator (§3.2): finding or booting it, installing the simulator `.app`, setting and restoring
+  appearance and content size. Setup checks Xcode, `xcrun simctl`, Appium's XCUITest driver and an available runtime.
+- `mobile-web` on real mobile browsers: Safari in the iOS Simulator and Chrome in the Android emulator (§3.2).
+- Acceptance: Dynamic Type AX5 and safe-area findings in the trial app on a simulator.
 
 ### U8: regression, tokens, custom rules (0.8.0)
 
@@ -427,7 +468,7 @@ U6 merges.
 
 ### U9: trial and maturity (the owner's work plus a fix PR)
 
-- End to end on one web app and one native app: setup, record, run, review, report, decisions, plan, CI gate.
+- End to end on one web app and one native app (on an Android emulator and an iOS Simulator): setup, record, run, review, report, decisions, plan, CI gate.
 - A known-bug set from those apps that every release must find; the false-positive rate per rule from "won't:
   false positive" decisions, demoting a noisy rule to `warning`.
 - Live checks in `LIVE-CHECKS.md`; fixes; the 1.0 decision (ADR-0012), with native possibly staying experimental.
@@ -471,6 +512,9 @@ Not verified on 2026-12-15. Re-check the ones your phase relies on, and date the
 - `@axe-core/playwright` and axe-core's current WCAG 2.2 tags.
 - Appium 2's current UiAutomator2 and XCUITest driver versions and their `mobile:` commands; whether the XCUITest
   driver exposes `performAccessibilityAudit` (U7).
+- The emulator and simulator commands in §3.2: `cmd uimode night`, `font_scale`, `simctl ui appearance` and
+  `content_size` on the current Android and Xcode releases; how Reduce Motion is set on a simulator (`simctl` or the
+  XCUITest driver's settings); Appium's Safari-in-simulator and Chrome-in-emulator sessions (U6, U7).
 - How to run ATF checks without adding code to the app: a host-side run on the UiAutomator hierarchy, or an
   instrumentation the plugin may not add. If neither works, U6 records native accessibility as our own rules on the
   element tree, low confidence (U6).
