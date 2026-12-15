@@ -94,7 +94,8 @@ export function baselineOf(findings, now) {
     schemaVersion: "1",
     updated: now,
     findings: findings
-      .filter((f) => f.status !== "resolved")
+      // A suppressed finding stays out of the baseline, so it fails the gate again when its suppression expires.
+      .filter((f) => f.status !== "resolved" && f.status !== "suppressed")
       .map((f) => ({ fingerprint: f.fingerprint, rule: f.rule, screen: f.screens[0], path: f.instances[0]?.path ?? "", title: f.title, firstSeen: f.firstSeen }))
       .sort((a, b) => a.fingerprint.localeCompare(b.fingerprint)),
   };

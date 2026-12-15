@@ -2,11 +2,16 @@
 // aborted, the host is refused and the control is not clicked.
 //
 // - Every request that is not GET or HEAD is aborted and reported as "blocked by the auditor". The config cannot
-//   turn this off (safety.blockWrites must be true).
+//   turn this off (safety.blockWrites must be true). The one exception is a POST to a URL the project lists in
+//   safety.readOnlyPosts (a search or GraphQL endpoint that only reads), and only when its body is not a GraphQL
+//   mutation or subscription; a body the shield cannot read as a query is blocked. In replay mode those POSTs are
+//   answered from the fixture and never reach the network.
 // - WebSockets are closed (they can write), service workers are blocked by the driver (they would hide requests).
 // - A top-level navigation may only go to a host in safety.allowHosts, and a host that looks like production is
 //   refused even when it is listed.
 // - A control whose label matches safety.neverClick is never clicked, and neither is one whose label cannot be read.
+
+import { tooBroad, urlMatches } from "./glob.mjs";
 
 export class SafetyError extends Error {
   constructor(message) {
@@ -70,7 +75,10 @@ export function assertHostAllowed(url, safety) {
  */
 export function requestVerdict(req, safety) {
   const method = String(req?.method ?? "").toUpperCase();
-  if (!READ_METHODS.has(method)) return { action: "abort", reason: `${BLOCKED}: ${method || "unknown"} request` };
+  if (!READ_METHODS.has(method)) {
+    if (method === "POST" && !req.navigation && readOnlyPost(req.url, req.postData, safety)) return { action: "continue" };
+    return { action: "abort", reason: `${BLOCKED}: ${method || "unknown"} request` };
+  }
   if (req.navigation) {
     try {
       assertHostAllowed(req.url, safety);
@@ -79,6 +87,38 @@ export function requestVerdict(req, safety) {
     }
   }
   return { action: "continue" };
+}
+
+const GRAPHQL_WRITE = /\b(mutation|subscription)\b/;
+const stripGraphql = (q) => q.replace(/"""[\s\S]*?"""/g, "").replace(/"(?:[^"\\]|\\.)*"/g, "").replace(/#[^\n]*/g, "");
+
+/**
+ * Whether a POST body only reads. A GraphQL body (JSON with `query`, or a batch) reads when no operation is a mutation
+ * or subscription; a GraphQL-shaped body without query text (a persisted query) cannot be checked and does not count.
+ * Any other body counts as read only because the project listed its URL.
+ */
+export function postBodyReads(body) {
+  const text = typeof body === "string" ? body : "";
+  let parsed;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    return !GRAPHQL_WRITE.test(stripGraphql(text));
+  }
+  const ops = Array.isArray(parsed) ? parsed : [parsed];
+  for (const op of ops) {
+    if (!op || typeof op !== "object") continue;
+    if (typeof op.query === "string") {
+      if (GRAPHQL_WRITE.test(stripGraphql(op.query))) return false;
+    } else if ("operationName" in op || "extensions" in op || "variables" in op) return false;
+  }
+  return true;
+}
+
+/** A POST that safety.readOnlyPosts lets through: a listed URL (no catch-all glob) and a body that only reads. */
+export function readOnlyPost(url, body, safety) {
+  const globs = (safety?.readOnlyPosts ?? []).filter((g) => !tooBroad(g));
+  return globs.length > 0 && urlMatches(String(url), globs) && postBodyReads(body);
 }
 
 /**
@@ -91,7 +131,7 @@ export async function installShield(context, safety, record = () => {}) {
     const request = route.request();
     try {
       const navigation = request.isNavigationRequest() && request.frame() === request.frame().page().mainFrame();
-      verdict = requestVerdict({ method: request.method(), url: request.url(), navigation }, safety);
+      verdict = requestVerdict({ method: request.method(), url: request.url(), navigation, postData: request.method() === "POST" ? request.postData() : null }, safety);
     } catch (err) {
       verdict = { action: "abort", reason: `${BLOCKED}: the shield could not decide (${err.message})` };
     }

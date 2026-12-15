@@ -13,17 +13,20 @@ never overwrites a file the project owns. Run `/core:init` first.
 ## 1. Dry run
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
-and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.1 audits
+and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.2 audits
 web apps (mobile web and native apps come in later releases).
 
 ## 2. Apply
 
 Run the same command without `--dry-run`. It installs:
 - **The engine:** `.github/scripts/ui-audit/` (`cli.mjs`, `core/`, `drivers/`, `rules/`), each file with the managed
-  mark, so `--refresh` can update it later. The CI gate (a later release) and local runs use this same copy.
+  mark, so `--refresh` can update it later. The CI gate and local runs use this same copy.
+- **The CI gate:** `.github/workflows/ui-audit-gate.yml`, a managed workflow with pinned actions. It runs the audit in
+  replay mode on every pull request and skips itself until the project has a fixture and `targets.web.start`.
 - **The configuration:** `ui-audit/config.json`, a draft with one screen and safe defaults (writes blocked, only
   `localhost` and `127.0.0.1` allowed, a `neverClick` list). It is the project's file from now on.
-- **`ui-audit/.gitignore`:** keeps `ui-audit/out/` (screenshots, snapshots, results) and sign-in sessions out of git.
+- **`ui-audit/.gitignore`:** keeps `ui-audit/out/` (screenshots, snapshots, results), sign-in sessions
+  (`ui-audit/auth/`) and raw recordings out of git.
 - **A rule:** `.claude/rules/ui-audit/ui-audit.md`, loaded when files under `ui-audit/` are edited.
 
 ## 3. Dependencies (ask first)
@@ -51,6 +54,11 @@ silently.
    detail pages from a list), `primary` for the element that must be in the first screen, and `state.click` for a
    dialog or tab. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
    `http://localhost:3000`. Only local, preview and staging hosts are allowed.
+
+4. For the CI gate: set `targets.web.start` (and `targets.web.build`) to the commands that serve a production-like
+   build, list read-only POST endpoints (search, GraphQL queries) in `safety.readOnlyPosts`, then have the user run
+   `node .github/scripts/ui-audit/cli.mjs record` against a running local build and review the fixture diff before
+   committing `ui-audit/fixtures/app.har`. If screens need a signed-in user, the user runs `cli.mjs login` once first.
 
 Then suggest a first audit (`/ui-audit:audit`, or ask "audit the UI").
 

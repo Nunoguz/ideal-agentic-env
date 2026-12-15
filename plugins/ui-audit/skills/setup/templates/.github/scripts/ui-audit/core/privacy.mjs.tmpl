@@ -1,0 +1,285 @@
+// Privacy (ideal-agentic-env/ui-audit): a recorded HAR is anonymized and scanned for secrets before it is written to
+// the repository. Both fail closed: a value that cannot be processed stops the recording, and nothing is written.
+//
+// - Headers: only a short allow-list survives (Authorization, Cookie, Set-Cookie and every other header are dropped);
+//   request and response cookies are emptied.
+// - Bodies: names, emails, ids and other personal fields are replaced with fixed fake values of the SAME length and
+//   character classes, because overflow rules need real lengths. The same original always maps to the same fake, in
+//   bodies and in URLs, so a detail request built from a faked id still finds its recorded answer.
+// - The secret scan runs on what would be written: a JWT, a Bearer token, a connection string with a password or a
+//   known token pattern stops the recording. Its message names the entry, never the secret.
+import { SafetyError } from "./safety.mjs";
+
+export const ANONYMIZED_MARK = "ideal-agentic-env/ui-audit anonymized";
+
+// Headers kept in a fixture; everything else is dropped (fail closed: an unknown header may carry a credential).
+const KEEP_HEADERS = new Set(["content-type", "accept", "cache-control", "location", "etag", "last-modified", "vary", "content-language"]);
+const NAME_KEY = /^(name|first_?name|last_?name|full_?name|display_?name|user_?name|login|given_?name|family_?name|middle_?name|nick_?name|surname|author|owner|customer|customer_?name|contact_?name|recipient)$/i;
+const PII_KEY = /^(e_?mail|email_?address|phone|phone_?number|mobile|tel|telephone|address|street|address_?line\d?|city|post_?code|postal_?code|zip|zip_?code|iban|tax_?id|ssn|national_?id|birth_?date|date_?of_?birth|dob|ip|ip_?address|avatar_?url|picture)$/i;
+const ID_KEY = /^(id|uuid|guid|_id)$|(_id|Id|ID|_uuid|Uuid|UUID)$/;
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+// The same pattern without the global flag, for tests (a /g RegExp keeps lastIndex between test() calls).
+const IS_EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
+const TEXT_MIME = /json|text|xml|javascript|graphql|x-www-form-urlencoded/i;
+// Ids shorter than this are kept: they are not personal (page 1, item 7) and faking them in URLs breaks routes.
+const MIN_ID = 4;
+
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const HEX = "abcdef";
+
+/**
+ * A fake with the same length and character classes as `value`: letters stay letters (case kept), digits stay
+ * digits, hex stays hex, everything else is kept. `seed` makes it deterministic.
+ */
+export function fakeLike(value, seed) {
+  const s = String(value);
+  const hex = /^[0-9a-fA-F-]+$/.test(s) && /[0-9]/.test(s);
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const k = (seed * 31 + i * 7 + 3) >>> 0;
+    if (/[0-9]/.test(c)) out += String((k + (i === 0 ? 1 : 0)) % 10 || (i === 0 ? 1 : 0));
+    else if (hex && /[a-fA-F]/.test(c)) out += c === c.toUpperCase() ? HEX[k % 6].toUpperCase() : HEX[k % 6];
+    else if (/\p{L}/u.test(c)) out += c === c.toLocaleUpperCase("en") && c !== c.toLocaleLowerCase("en") ? LETTERS[k % 26].toUpperCase() : LETTERS[k % 26];
+    else out += c;
+  }
+  return out;
+}
+
+/** The anonymizer's state for one recording: original → fake, unique per kind. */
+export function createAnonymizer({ fakeKeys = [], dropKeys = [] } = {}) {
+  const maps = { name: new Map(), id: new Map(), email: new Map() };
+  const used = new Set();
+  const extraFake = new Set(fakeKeys.map((k) => k.toLowerCase()));
+  const extraDrop = new Set(dropKeys.map((k) => k.toLowerCase()));
+  let seed = 1;
+  const fake = (kind, original) => {
+    const map = maps[kind];
+    if (map.has(original)) return map.get(original);
+    let f;
+    for (let tries = 0; tries < 50; tries++) {
+      f = fakeLike(original, seed++);
+      if (f !== original && !used.has(f)) break;
+    }
+    used.add(f);
+    map.set(original, f);
+    return f;
+  };
+  const emails = (s) => s.replace(EMAIL, (m) => fake("email", m));
+
+  /** Anonymize a parsed JSON value in place of a copy. */
+  const walk = (value, key = "") => {
+    if (Array.isArray(value)) return value.map((v) => walk(v, key));
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) out[k] = walk(v, k);
+      return out;
+    }
+    const lower = key.toLowerCase();
+    if (extraDrop.has(lower)) return typeof value === "string" ? "x".repeat(value.length) : typeof value === "number" ? 0 : value;
+    if (typeof value === "string") {
+      if (ID_KEY.test(key)) return value.length >= MIN_ID ? fake("id", value) : value;
+      if (NAME_KEY.test(key) || PII_KEY.test(key) || extraFake.has(lower)) return IS_EMAIL.test(value) ? emails(value) : fake("name", value);
+      return emails(value);
+    }
+    if (typeof value === "number" && Number.isInteger(value) && ID_KEY.test(key) && String(Math.abs(value)).length >= MIN_ID) {
+      return Number(fake("id", String(value)));
+    }
+    if (typeof value === "number" && (PII_KEY.test(key) || extraFake.has(lower))) return Number(fake("name", String(value)));
+    return value;
+  };
+
+  /** Replace whole path segments and query values that are a faked id or email. */
+  const url = (u) => {
+    let parsed;
+    try {
+      parsed = new URL(u);
+    } catch {
+      throw new SafetyError("a recorded URL could not be parsed; nothing was written");
+    }
+    const swap = (seg) => {
+      const d = safeDecode(seg);
+      if (maps.id.has(d)) return encodeURIComponent(maps.id.get(d));
+      if (maps.email.has(d)) return encodeURIComponent(maps.email.get(d));
+      return IS_EMAIL.test(d) ? encodeURIComponent(emails(d)) : seg;
+    };
+    parsed.pathname = parsed.pathname.split("/").map(swap).join("/");
+    const q = [...parsed.searchParams.entries()].map(([k, v]) => [k, maps.id.get(v) ?? maps.email.get(v) ?? emails(v)]);
+    parsed.search = q.length ? new URLSearchParams(q).toString() : "";
+    parsed.hash = "";
+    return parsed.href;
+  };
+
+  return { walk, emails, url, maps };
+}
+
+function safeDecode(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+const keepHeaders = (headers = []) => headers.filter((h) => KEEP_HEADERS.has(String(h.name).toLowerCase())).map((h) => ({ name: String(h.name).toLowerCase(), value: String(h.value) }));
+
+/** A body text anonymized: JSON through the walker, other text for emails only. */
+function anonText(text, mime, an) {
+  if (typeof text !== "string" || !text) return text;
+  if (/json|graphql/i.test(mime ?? "") || /^\s*[[{]/.test(text)) {
+    try {
+      return JSON.stringify(an.walk(JSON.parse(text)));
+    } catch {
+      /* not JSON after all: fall through to emails */
+    }
+  }
+  if (/x-www-form-urlencoded/i.test(mime ?? "")) {
+    const p = new URLSearchParams(text);
+    return new URLSearchParams([...p.entries()].map(([k, v]) => [k, an.walk({ [k]: v })[k]])).toString();
+  }
+  return an.emails(text);
+}
+
+/** Decode a HAR content for processing: text stays text, base64 text is decoded, binary is kept as it is. */
+function contentText(content) {
+  if (!content || typeof content.text !== "string") return { text: undefined, binary: false };
+  if (content.encoding === "base64") {
+    if (!TEXT_MIME.test(content.mimeType ?? "")) return { text: content.text, binary: true };
+    return { text: Buffer.from(content.text, "base64").toString("utf8"), binary: false };
+  }
+  return { text: content.text, binary: false };
+}
+
+/**
+ * Anonymize a HAR (parsed). Keeps only completed entries (aborted and blocked requests have no answer to replay) whose
+ * URL `keep(url)` accepts. Returns a new HAR marked as anonymized. Throws SafetyError when an entry cannot be processed.
+ */
+export function anonymizeHar(har, { keep = () => true, fakeKeys = [], dropKeys = [], recordedAt = null } = {}) {
+  const entries = har?.log?.entries;
+  if (!Array.isArray(entries)) throw new SafetyError("the recording is not a HAR file (log.entries is missing); nothing was written");
+  const an = createAnonymizer({ fakeKeys, dropKeys });
+  const kept = entries.filter((e) => e?.request?.url && e?.response && Number(e.response.status) > 0 && keep(e.request.url));
+  // Pass 1: bodies (builds the id and email maps). Pass 2: URLs, which use those maps.
+  const bodies = kept.map((e, i) => {
+    try {
+      const req = e.request.postData ? { mimeType: e.request.postData.mimeType ?? "", text: anonText(e.request.postData.text ?? "", e.request.postData.mimeType, an) } : undefined;
+      const c = contentText(e.response.content);
+      const text = c.binary ? c.text : anonText(c.text, e.response.content?.mimeType, an);
+      return { req, text, binary: c.binary };
+    } catch (err) {
+      throw new SafetyError(`entry ${i} could not be anonymized (${err.message}); nothing was written`);
+    }
+  });
+  const out = kept.map((e, i) => {
+    const b = bodies[i];
+    const content = { mimeType: e.response.content?.mimeType ?? "", size: 0 };
+    if (b.text !== undefined) {
+      content.text = b.text;
+      if (b.binary) content.encoding = "base64";
+      content.size = b.binary ? Buffer.from(b.text, "base64").length : Buffer.byteLength(b.text);
+    }
+    const location = e.response.redirectURL ? an.url(new URL(e.response.redirectURL, e.request.url).href) : "";
+    return {
+      request: {
+        method: String(e.request.method).toUpperCase(),
+        url: an.url(e.request.url),
+        httpVersion: e.request.httpVersion ?? "HTTP/1.1",
+        headers: keepHeaders(e.request.headers),
+        cookies: [],
+        queryString: [],
+        headersSize: -1,
+        bodySize: b.req ? Buffer.byteLength(b.req.text) : 0,
+        ...(b.req ? { postData: b.req } : {}),
+      },
+      response: {
+        status: Number(e.response.status),
+        statusText: e.response.statusText ?? "",
+        httpVersion: e.response.httpVersion ?? "HTTP/1.1",
+        headers: keepHeaders(e.response.headers),
+        cookies: [],
+        content,
+        redirectURL: location,
+        headersSize: -1,
+        bodySize: content.size,
+      },
+      cache: {},
+      timings: { send: 0, wait: 0, receive: 0 },
+      startedDateTime: recordedAt ?? "1970-01-01T00:00:00.000Z",
+      time: 0,
+    };
+  });
+  return {
+    log: {
+      version: "1.2",
+      creator: { name: "ui-audit", version: "1" },
+      comment: ANONYMIZED_MARK,
+      entries: dedupeEntries(out),
+    },
+  };
+}
+
+/** One entry per method, URL and request body; the first recording wins. */
+function dedupeEntries(entries) {
+  const seen = new Set();
+  return entries.filter((e) => {
+    const k = `${e.request.method} ${e.request.url}\n${e.request.postData?.text ?? ""}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// ---------- the secret scan ----------
+
+export const SECRET_PATTERNS = [
+  { name: "JWT", re: /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
+  { name: "Bearer token", re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i },
+  { name: "Basic credentials", re: /\bBasic\s+[A-Za-z0-9+/]{16,}={0,2}/ },
+  { name: "connection string", re: /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|sqlserver|jdbc:[a-z]+):\/\/[^\s"'/:@]+:[^\s"'@]+@/i },
+  { name: "connection string", re: /\b(?:Password|Pwd)\s*=\s*[^;"'\s]{3,}\s*;/i },
+  { name: "private key", re: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/ },
+  { name: "AWS access key", re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
+  { name: "GitHub token", re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b/ },
+  { name: "GitLab token", re: /\bglpat-[A-Za-z0-9_-]{20,}\b/ },
+  { name: "Slack token", re: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/ },
+  { name: "Stripe secret key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/ },
+  { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { name: "Anthropic API key", re: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
+  { name: "OpenAI API key", re: /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}/ },
+  { name: "npm token", re: /\bnpm_[A-Za-z0-9]{36}\b/ },
+  { name: "SendGrid key", re: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b/ },
+];
+
+/** Secrets in one text: [{ pattern }], never the value itself. */
+export function findSecrets(text) {
+  const hits = [];
+  for (const p of SECRET_PATTERNS) if (p.re.test(String(text ?? ""))) hits.push({ pattern: p.name });
+  return hits;
+}
+
+/** Scan every entry of a HAR (as it would be written). Returns [{ entry, url, pattern }]. */
+export function scanHar(har) {
+  const out = [];
+  (har?.log?.entries ?? []).forEach((e, i) => {
+    let path = "?";
+    try {
+      path = new URL(e.request.url).pathname;
+    } catch {
+      /* keep ? */
+    }
+    const text = JSON.stringify(e);
+    let decoded = "";
+    if (e.response?.content?.encoding === "base64" && typeof e.response.content.text === "string") decoded = Buffer.from(e.response.content.text, "base64").toString("latin1");
+    for (const h of [...findSecrets(text), ...findSecrets(decoded)]) out.push({ entry: i, url: `${e.request?.method ?? "?"} ${path}`, pattern: h.pattern });
+  });
+  return out;
+}
+
+/** Throws SafetyError when the HAR holds a secret. */
+export function assertNoSecrets(har, what = "the recording") {
+  const hits = scanHar(har);
+  if (hits.length) {
+    const list = hits.slice(0, 5).map((h) => `${h.pattern} in entry ${h.entry} (${h.url})`).join("; ");
+    throw new SafetyError(`secret scan: ${list}${hits.length > 5 ? ` and ${hits.length - 5} more` : ""} in ${what}. Nothing was written; drop the field with data.anonymize.dropKeys or exclude the URL from data.replayUrls, then record again`);
+  }
+}

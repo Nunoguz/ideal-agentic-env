@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 merged (#60); U2 is next (§10).
+- **Status:** In progress. U1 (#60) and U2 (#62) merged; U3 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -556,10 +556,44 @@ What the phase found:
 - The evals passed 4 of 4 (`audit-trigger`, `audit-trigger-tr`, `ui-verify-boundary`, `off-topic`; `--runs 1`,
   about $0.57). In a real Chromium the good HTML fixtures produced no finding at 1280 px.
 
+### U2 (2026-12-16, #62)
+
+- **§8 re-checked on 2026-12-15** (playwright.dev, newest "Added in" tag v1.66; the fixtures workflow pins 1.65.1):
+  `routeFromHAR(har, { notFound: "abort"|"fallback", update, updateContent: "embed"|"attach", updateMode:
+  "full"|"minimal", url })` matches URL and method strictly and a POST body strictly, and picks the entry with the most
+  matching headers among several. `newContext({ recordHar: { path, content: "omit"|"embed"|"attach", mode:
+  "full"|"minimal", urlFilter } })` writes the HAR when the context closes (await `context.close()` before
+  `browser.close()`). Routes do not see service-worker requests, so `serviceWorkers: "block"` stays.
+- **Replay uses our own router, not `routeFromHAR`.** It follows the same matching (URL, method, POST body; a JSON
+  body also matches with another key order), but edge-case injection must rewrite answers, which `routeFromHAR` cannot.
+  Recording uses Playwright's `recordHar` (`content: "embed"`, `mode: "minimal"`).
+- **Route order confirmed in Chromium:** the replay route is registered after the shield and runs first for
+  `data.replayUrls`; the browser fixtures show no API request reaching the server in replay.
+- **A write in replay is blocked, not missing.** The first browser run reported a GraphQL mutation as "not in the
+  recording"; replay now applies the shield's verdict first, so only reads can be "missing" ("refresh the fixture").
+- **Read-only POSTs need an explicit list** (`safety.readOnlyPosts`): the shield cannot tell a search POST from a write
+  by itself. GraphQL bodies are parsed, and a mutation, a subscription or a persisted query without query text stays
+  blocked; a catch-all glob is a config error.
+- **Ids are faked only from 4 characters up**, in bodies and URLs alike; shorter ids (page 1, item 7) are not personal,
+  and faking them in URLs broke routes. Fakes keep length and character classes and are assigned in recording order,
+  so the same recording gives the same fixture.
+- **Masking needed the Snapshot too.** U1 masked screenshots only; the masked element's text (and a parent's
+  `innerText` copy of it) reached `snapshots/*.json`. Now replaced with bullets of the same length; a browser check
+  reads the screenshot's pixels to confirm the paint.
+- **The gate workflow is a setup template** (`skills/setup/templates/.github/workflows/ui-audit-gate.yml.tmpl`), not
+  `ci/ui-audit-gate.yml` as §6 drew it: a stack plugin's `ci/` holds blocks for the project's `ci.yml`, while a whole
+  managed workflow comes from the templates (ADR-0008), as governance's do. Its pins are checked by `npm run sync`.
+- **The gate needs the app served in CI**, so `targets.web.start` (and `build`) and `run --start` were added; the
+  workflow skips itself until a fixture and a start command exist.
+- **Edge cases run once per size**, in that size's first theme, and carry the case's name in the combination class, so
+  their findings keep their own identity.
+- `login` runs without the write block (a person signs in, which posts), opens only an allowed host and refuses a
+  session path git would commit (`git check-ignore`; a tracked file counts as not ignored).
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
-- [ ] U2 fixtures, privacy and the CI gate (0.2.0)
+- [x] U2 fixtures, privacy and the CI gate (0.2.0) (#62)
 - [ ] U3 mobile web and keyboard (0.3.0)
 - [ ] U4 AI pass, merging and the decision report (0.4.0)
 - [ ] U5 content rules, plans and work items (0.5.0)

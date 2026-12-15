@@ -172,3 +172,110 @@ test("cli: readiness reports what the project has", async () => {
   assert.match(text, /missing pii-markers/);
   assert.match(text, /check +mock-build/);
 });
+
+// ---------- U2: replay, edge cases, suppressions, the CI summary ----------
+
+const { ANONYMIZED_MARK } = await load("core/privacy.mjs");
+const FIXTURE = { log: { comment: ANONYMIZED_MARK, entries: [{ request: { method: "GET", url: "http://localhost:3000/api/me", headers: [] }, response: { status: 200, headers: [], content: { mimeType: "application/json", text: "{}" } } }] } };
+
+/** A project with a config and a fixture, for the CLI. */
+function replayProject(extra = {}) {
+  const root = project();
+  mkdirSync(join(root, "ui-audit/fixtures"), { recursive: true });
+  writeFileSync(join(root, "ui-audit/fixtures/app.har"), JSON.stringify(FIXTURE));
+  writeFileSync(join(root, "ui-audit/config.json"), JSON.stringify({ targets: { web: { baseUrl: "http://localhost:3000" } }, matrix: { web: [{ size: "1280x800", theme: ["light", "dark"] }] }, screens: SCREENS, ...extra }));
+  return root;
+}
+
+test("replay: a request missing from the fixture is an audit error that says refresh the fixture (exit 2)", async () => {
+  const root = project();
+  const { config, missing } = configFor();
+  const driver = { ...recorded(), takeMissing: () => [{ method: "GET", url: "http://localhost:3000/api/new-endpoint" }] };
+  const { results, exitCode } = await runAudit({ root, config, missing, driver, now: "2026-12-16", mode: "replay" });
+  assert.equal(exitCode, EXIT.error);
+  const e = results.errors.find((x) => x.kind === "fixture");
+  assert.match(e.message, /GET http:\/\/localhost:3000\/api\/new-endpoint is not in the recording ui-audit\/fixtures\/app.har; refresh the fixture/);
+  assert.equal(results.errors.filter((x) => x.kind === "fixture").length, 1, "one error per missing request");
+  assert.equal(results.summary.mode, "replay");
+});
+
+test("edge cases: each adds one combination per size with its own identity; only in replay mode", async () => {
+  const { config, missing } = configFor();
+  await assert.rejects(runAudit({ root: project(), config, missing, driver: recorded(), edges: ["empty-list"] }), (e) => e instanceof ConfigError && /replay/.test(e.message));
+  const driver = recorded();
+  const { results } = await runAudit({ root: project(), config, missing, driver, now: "2026-12-16", mode: "replay", edges: ["long-text", "empty-list"] });
+  assert.deepEqual(results.combos, ["web-1280x800-light", "web-1280x800-dark", "web-1280x800-light+long-text", "web-1280x800-light+empty-list"]);
+  const spill = results.findings.filter((f) => f.rule === "text-spill");
+  assert.equal(new Set(spill.map((f) => f.fingerprint)).size, 3, "an edge-case finding is not merged into the normal one");
+  assert.deepEqual(results.summary.edgeCases, ["long-text", "empty-list"]);
+});
+
+test("suppressions in a run: an active one passes the gate, an expired one fails it, an invalid file is an error", async () => {
+  const root = project();
+  const { config, missing } = configFor();
+  const first = await runAudit({ root, config, missing, driver: recorded(), now: "2026-12-16" });
+  const supp = (expires) => writeFileSync(join(root, "ui-audit/suppressions.json"), JSON.stringify({ suppressions: first.results.findings.map((f) => ({ fingerprint: f.fingerprint, reason: "known", owner: "@web", expires })) }));
+  mkdirSync(join(root, "ui-audit"), { recursive: true });
+  supp("2027-01-31");
+  const active = await runAudit({ root, config, missing, driver: recorded(), now: "2026-12-16" });
+  assert.equal(active.exitCode, EXIT.ok);
+  assert.equal(active.results.summary.suppressed, first.results.findings.length);
+  assert.match(readFileSync(join(root, "ui-audit/out/findings.md"), "utf8"), /## Suppressed[\s\S]*owner @web, until 2027-01-31/);
+  const expired = await runAudit({ root, config, missing, driver: recorded(), now: "2027-02-01" });
+  assert.equal(expired.exitCode, EXIT.gate);
+  assert.ok(expired.results.summary.expiredSuppressions.length > 0);
+  writeFileSync(join(root, "ui-audit/suppressions.json"), JSON.stringify({ suppressions: [{ rule: "small-text" }] }));
+  await assert.rejects(runAudit({ root, config, missing, driver: recorded(), now: "2026-12-16" }), (e) => e instanceof ConfigError && /reason is required/.test(e.message));
+});
+
+test("cli: run --replay loads the fixture, passes it to the driver and writes the job summary", async () => {
+  const root = replayProject();
+  const seen = {};
+  const summary = join(root, "summary.md");
+  const code = await main(["run", "--root", root, "--replay", "--edge", "empty-list", "--summary", summary], { driverFactory: (o) => (Object.assign(seen, o), recorded()), out: () => {}, err: () => {}, env: {} });
+  assert.equal(code, EXIT.gate);
+  assert.equal(seen.mode, "replay");
+  assert.equal(seen.fixture.log.comment, ANONYMIZED_MARK);
+  const md = readFileSync(summary, "utf8");
+  assert.match(md, /^## ui-audit gate: fail/);
+  assert.match(md, /Mode replay \(ui-audit\/fixtures\/app.har\), edge cases empty-list/);
+  assert.match(md, /### New findings/);
+});
+
+test("cli: --edge needs --replay, a fixture must exist, and --start stops the app afterwards", async () => {
+  const root = replayProject();
+  const err = [];
+  assert.equal(await main(["run", "--root", root, "--edge", "slow"], { driverFactory: () => recorded(), out: () => {}, err: (m) => err.push(m), env: {} }), EXIT.error);
+  assert.match(err.join("\n"), /--edge needs --replay/);
+  assert.equal(await main(["run", "--root", root, "--replay", "--edge", "nope"], { driverFactory: () => recorded(), out: () => {}, err: (m) => err.push(m), env: {} }), EXIT.error);
+  const bare = project();
+  mkdirSync(join(bare, "ui-audit"));
+  writeFileSync(join(bare, "ui-audit/config.json"), JSON.stringify({ targets: { web: { baseUrl: "http://localhost:3000" } }, screens: SCREENS }));
+  assert.equal(await main(["run", "--root", bare, "--replay"], { driverFactory: () => recorded(), out: () => {}, err: (m) => err.push(m), env: {} }), EXIT.error);
+  assert.match(err.join("\n"), /no fixture at .*record one/);
+  let stopped = 0;
+  const start = async () => ({ stop: () => stopped++ });
+  await main(["run", "--root", root, "--replay", "--start"], { driverFactory: () => recorded(), start, out: () => {}, err: () => {}, env: {} });
+  assert.equal(stopped, 1);
+  const failing = () => ({ ...recorded(), open: async () => { throw new Error("browser crashed"); } });
+  await main(["run", "--root", root, "--replay", "--start"], { driverFactory: failing, start, out: () => {}, err: () => {}, env: {} });
+  assert.equal(stopped, 2, "the app is stopped after a failed run too");
+});
+
+test("app start: waits for the base URL, stops the app; a command that exits is an error", async () => {
+  const { startApp } = await load("core/app.mjs");
+  const root = project();
+  writeFileSync(join(root, "server.mjs"), "import { createServer } from 'node:http'; createServer((q, s) => s.end('ok')).listen(Number(process.argv[2]), '127.0.0.1');");
+  const net = await import("node:net");
+  const port = await new Promise((ok) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => ok(p));
+    });
+  });
+  const app = await startApp({ root, target: { baseUrl: `http://127.0.0.1:${port}/`, start: `"${process.execPath}" server.mjs ${port}` }, timeoutMs: 15000 });
+  assert.equal(await (await fetch(`http://127.0.0.1:${port}/`)).text(), "ok");
+  app.stop();
+  await assert.rejects(startApp({ root, target: { baseUrl: "http://127.0.0.1:9/", start: `"${process.execPath}" -e "process.exit(4)"` }, timeoutMs: 10000 }), /exited \(4\)/);
+  await assert.rejects(startApp({ root, target: { baseUrl: "http://127.0.0.1:9/" } }), /targets.web.start is not set/);
+});

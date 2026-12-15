@@ -53,7 +53,7 @@ export function readiness(root, extra = {}) {
     return { key: c.key, ok: hits.length > 0, why: c.why, fix: c.fix, files: hits };
   });
   // Whether a build runs without a person signing in cannot be read from the sources: it stays a question.
-  results.push({ key: "mock-build", ok: extra.mockBuild ?? null, why: "the gate runs in CI without a person signing in", fix: "provide an unauthenticated or mock build, or record fixtures (U2)", files: [] });
+  results.push({ key: "mock-build", ok: extra.mockBuild ?? null, why: "the gate runs in CI without a person signing in", fix: "provide an unauthenticated or mock build, or record a fixture (cli.mjs record) so the gate replays the API", files: [] });
   return results;
 }
 
