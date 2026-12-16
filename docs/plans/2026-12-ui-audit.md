@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62) and U3 (#63) merged; U4 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63) and U4 (#65) merged; U5 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -629,12 +629,44 @@ What the phase found:
 - The U1 and U2 rule fixtures pass unchanged on WebKit and Firefox. The shield blocks every write, and record, replay
   and masking work on all three engines.
 
+### U4 (2026-12-16, #65)
+
+- **§8 re-checked on 2026-12-16** (code.claude.com docs and the artifacts connector, runtime contract 0.2.110):
+  - Subagent frontmatter has `name`, `description`, `tools` and `model`. `model` is `inherit`, an alias (`sonnet`,
+    `opus`, `haiku`, `fable`) or a full id. A plugin agent is called as `<plugin>:<agent>`. Both new agents use
+    `inherit`; the review records the model id the session passes (`--model`).
+  - `disable-model-invocation: true` keeps a skill out of always-on context while `/<plugin>:<skill>` still runs it.
+    `review` and `report` use it; ui-audit's always-on total stays at about 300 tokens.
+  - An artifact keeps data in its own database. The page writes with `claude.use("db")`, `db.doc("decisions/<fp>").set()`
+    and watches with `collection().onSnapshot()`. The database is declared with `declare_capabilities` after the
+    first publish. A skill reads it back with `db_list(slug, "decisions")`. `cli.mjs decisions import` accepts those
+    rows.
+- **The engine does the deterministic work; the skill only runs the agents.** `review prepare` writes one job file per
+  screen × combination × eye, `review collect` checks the answers against the contract and writes the verifier's job,
+  and `review merge` folds them into `results.json`. Every step is tested in `npm test` without a model call. Merge
+  refuses when an audit ran after prepare, because the boxes would point at another page.
+- **Crops are checked, not trusted.** The browser cuts them with a canvas, and Node decodes both PNGs and compares a
+  9 × 9 grid of pixels. When the browser is missing, the zero-dependency Node cropper is used and the report says so.
+  A test proves that a crop shifted by a few pixels fails the check.
+- **Full pages go as sections** one first screen tall, at most six per page, so a long page does not turn into an
+  unreadable strip. Boxes are image pixels on the section; the engine maps them back to CSS pixels on the page.
+- **AI findings never move the gate or the baseline.** They are `warning`, `unverified` unless they merge into a rule
+  finding (`rule+ai`, noisy-or confidence), and `baselineOf` skips `source: "ai"`. Rule fingerprints are unchanged.
+- **Acceptance met: 9 of 10 (0.90).** On the trial fixtures (checkout, orders, wishlist; web 1280 × 800 and iPhone 15
+  Chromium; both eyes; 12 jobs, run as subagents on claude-opus-5-5), the eyes returned 39 candidates. 25 merged into
+  rule findings and 12 stayed as AI findings. The verifier confirmed 9 of the 10 high-severity ones: the clipped pay
+  label and the badge over the price on both sizes, the orders table off the mobile screen, the bare wishlist empty
+  state on both sizes and "Clear list" between safe actions. It rejected one design finding ("pay button before the
+  delivery details") as a matter of taste. No answer was dropped by the contract check.
+- **The design eye judges taste; the verifier keeps it honest.** The only rejection came from the design eye, which is
+  why high-severity AI findings are verified and the design eye never runs in gate-like runs.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
 - [x] U2 fixtures, privacy and the CI gate (0.2.0) (#62)
 - [x] U3 mobile web and keyboard (0.3.0) (#63)
-- [ ] U4 AI pass, merging and the decision report (0.4.0)
+- [x] U4 AI pass, merging and the decision report (0.4.0) (#65)
 - [ ] U5 content rules, plans and work items (0.5.0)
 - [ ] U6 Android (0.6.0)
 - [ ] U7 iOS and hybrid (0.7.0)
