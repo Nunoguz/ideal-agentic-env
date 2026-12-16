@@ -1,0 +1,117 @@
+// SARIF 2.1.0 export (ideal-agentic-env/ui-audit, U8), optional: `cli.mjs sarif` turns results.json into a file that
+// GitHub code scanning (github/codeql-action/upload-sarif) or another SARIF viewer accepts. A UI finding has no source
+// line, so its location is the screen's entry in ui-audit/config.json (the line of its "key"). The finding's
+// fingerprint is the result's partialFingerprints: "uiAudit/v1" carries it as it is, and "primaryLocationLineHash"
+// (the only key GitHub reads) carries it too, so two findings on one screen stay two alerts and keep their identity
+// across runs. Fields follow GitHub's "SARIF support for code scanning" (checked 2026-12-17).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+export const SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
+const LEVEL = { error: "error", warning: "warning" };
+const PRECISION = (c) => (c >= 0.9 ? "very-high" : c >= 0.7 ? "high" : c >= 0.5 ? "medium" : "low");
+const cut = (s, n) => {
+  const t = String(s ?? "").replace(/\s+/g, " ").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t || "-";
+};
+
+/** The line (1-based) of each screen's "key" in the config file's text, by key. */
+export function screenLines(text) {
+  const lines = String(text ?? "").split(/\r?\n/);
+  const out = {};
+  lines.forEach((l, i) => {
+    for (const m of l.matchAll(/"key"\s*:\s*"([^"]+)"/g)) out[m[1]] ??= { line: i + 1, length: l.length };
+  });
+  return { byKey: out, count: lines.length };
+}
+
+/**
+ * A SARIF log from results.json. `configPath` is the project-relative config file (the artifact every location points
+ * to) and `configText` its content. `version` is ui-audit's version. Resolved, suppressed and unverified AI findings are
+ * left out unless `all` is set (suppressed ones are then marked as suppressed).
+ */
+export function toSarif(results, { configPath = "ui-audit/config.json", configText = "", version = "0.0.0", all = false } = {}) {
+  const lines = screenLines(configText);
+  const findings = results.findings.filter((f) => all || (f.status !== "suppressed" && f.status !== "resolved" && f.source !== "ai"));
+  const rules = [];
+  const index = new Map();
+  for (const f of findings) {
+    if (index.has(f.rule)) continue;
+    index.set(f.rule, rules.length);
+    rules.push({
+      id: f.rule,
+      name: f.rule.replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^./, (c) => c.toUpperCase()),
+      shortDescription: { text: cut(f.title, 1000) },
+      fullDescription: { text: cut(`${f.title}. ${f.recommendation}`, 1000) },
+      help: { text: cut(`${f.recommendation}${f.references?.length ? ` References: ${f.references.join(", ")}.` : ""}`, 4000) },
+      defaultConfiguration: { level: LEVEL[f.gate] ?? "warning" },
+      properties: { tags: ["ui-audit", f.class, ...(f.references ?? []).slice(0, 3)].slice(0, 10), precision: PRECISION(f.confidence) },
+    });
+  }
+  const sarifResults = findings.map((f) => {
+    const screen = f.screens[0];
+    const at = lines.byKey[screen] ?? { line: 1, length: 1 };
+    const inst = f.instances[0] ?? {};
+    const where = `${screen} (${f.combos.join(", ")})${inst.path ? ` at ${inst.path}` : ""}`;
+    return {
+      ruleId: f.rule,
+      ruleIndex: index.get(f.rule),
+      level: LEVEL[f.gate] ?? "warning",
+      message: { text: cut(`${f.id} ${f.title}: ${f.observation} Screen ${where}.`, 4000) },
+      locations: [{ physicalLocation: { artifactLocation: { uri: configPath }, region: { startLine: at.line, startColumn: 1, endLine: at.line, endColumn: Math.max(2, at.length + 1) } } }],
+      partialFingerprints: { primaryLocationLineHash: `${f.fingerprint}:1`, "uiAudit/v1": f.fingerprint },
+      properties: { id: f.id, class: f.class, severity: f.severity, confidence: f.confidence, source: f.source, status: f.status, screens: f.screens, combos: f.combos, element: inst.path ?? null, box: inst.bounds ?? null, evidence: f.evidence?.[0]?.image ?? null },
+      ...(f.status === "suppressed" ? { suppressions: [{ kind: "external", justification: cut(f.suppression?.reason ?? "suppressed in ui-audit/suppressions.json", 1000) }] } : {}),
+    };
+  });
+  return {
+    $schema: SARIF_SCHEMA,
+    version: "2.1.0",
+    runs: [
+      {
+        tool: { driver: { name: "ui-audit", semanticVersion: version, informationUri: "https://github.com/Nunoguz/ideal-agentic-env/tree/main/plugins/ui-audit", rules } },
+        automationDetails: { id: `ui-audit/${results.platform ?? "web"}/` },
+        results: sarifResults,
+        properties: { generatedAt: results.generatedAt, gate: results.summary.gate, mode: results.summary.mode ?? "live" },
+      },
+    ],
+  };
+}
+
+/** Problems of a SARIF log against the parts of 2.1.0 GitHub requires; empty when it is acceptable. */
+export function checkSarif(log) {
+  const p = [];
+  if (log.version !== "2.1.0") p.push("version must be 2.1.0");
+  if (!log.$schema) p.push("$schema is required");
+  if (!Array.isArray(log.runs) || !log.runs.length || log.runs.length > 20) p.push("runs must hold 1 to 20 runs");
+  for (const run of log.runs ?? []) {
+    const d = run.tool?.driver;
+    if (!d?.name) p.push("tool.driver.name is required");
+    if (!Array.isArray(d?.rules)) p.push("tool.driver.rules is required");
+    for (const r of d?.rules ?? []) {
+      if (!r.id || !r.shortDescription?.text || !r.fullDescription?.text || !r.help?.text) p.push(`rule ${r.id}: id, shortDescription, fullDescription and help are required`);
+      if (r.shortDescription?.text?.length > 1024 || r.fullDescription?.text?.length > 1024) p.push(`rule ${r.id}: descriptions are at most 1024 characters`);
+      if (r.name && r.name.length > 255) p.push(`rule ${r.id}: name is at most 255 characters`);
+      if ((r.properties?.tags ?? []).length > 20) p.push(`rule ${r.id}: at most 20 tags`);
+    }
+    if ((run.results ?? []).length > 25000) p.push("at most 25000 results per run");
+    for (const res of run.results ?? []) {
+      if (!res.message?.text) p.push(`${res.ruleId}: message.text is required`);
+      if (!["error", "warning", "note", "none"].includes(res.level)) p.push(`${res.ruleId}: level ${res.level}`);
+      const loc = res.locations?.[0]?.physicalLocation;
+      if (!loc?.artifactLocation?.uri || !(loc.region?.startLine >= 1)) p.push(`${res.ruleId}: a location with artifactLocation.uri and region.startLine is required`);
+      if (!res.partialFingerprints || !Object.keys(res.partialFingerprints).length) p.push(`${res.ruleId}: partialFingerprints is required`);
+      if (res.ruleIndex !== undefined && d?.rules?.[res.ruleIndex]?.id !== res.ruleId) p.push(`${res.ruleId}: ruleIndex points at another rule`);
+    }
+  }
+  return p;
+}
+
+/** The config file's text, for locations (empty when it cannot be read). */
+export function configText(root, configPath) {
+  try {
+    return readFileSync(resolve(root, configPath), "utf8");
+  } catch {
+    return "";
+  }
+}

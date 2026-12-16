@@ -1,5 +1,35 @@
 # Changelog: ui-audit
 
+## 0.8.0
+
+Visual regression, design-token, state and performance rules, the project's own rules, a closing comparison and a
+SARIF export (U8 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.7 configuration,
+baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and fingerprints. Run
+`/ui-audit:setup --refresh` to update the engine. Every new rule is a warning, so the gate fails on nothing new by
+itself.
+
+- **Visual regression:** `baseline update --images` keeps the run's screenshots in `ui-audit/baseline-images/`; later
+  runs compare against them in Node (perceptual YIQ distance, anti-aliasing ignored, regions on a grid) and report
+  `visual-diff` with the elements in each region and a diff image.
+- **Rules:** `off-token` (the page's CSS custom properties and `rules.tokens`, `design.tokenFiles` or the design
+  plugin's default token files), `component-drift` (across the screens of a combination), `states/*` (hover and focus
+  shifts and contrast, no hover look, disabled, empty, error and loading states), `line-length`, `forced-colors`
+  (Chromium), `rtl` (when `app.rtl` or a right-to-left locale), `slow-first-content` (LCP on a throttled Chromium
+  reload) and `long-task` (Event Timing of the driver's own interactions, long tasks on Chromium).
+- **Custom rules:** `defineRule({ id, platforms, gate, check, fixtures })` from
+  `.github/scripts/ui-audit/rules/api.mjs`, loaded from `rules.custom` inside the project only. Ids are
+  `<namespace>/<name>` and may not take a built-in namespace; the fixtures run before every audit; a rule that throws or
+  whose fixtures fail is an audit error. `cli.mjs rules test | list`.
+- **The closing comparison:** the first `baseline update` keeps `ui-audit/first-audit.json`; `cli.mjs compare` writes
+  `compare.md` (finding counts, page height, the primary element in the first screen, the inventory). The plan's
+  closing check names it.
+- **SARIF:** `cli.mjs sarif` writes SARIF 2.1.0 with fingerprints as `partialFingerprints`, each result located at the
+  screen's line in `ui-audit/config.json`.
+- **Snapshot:** optional `tokens`, `interaction`, `forcedColors`, `rtl`, `edge`, `visual`, `perf.lcp`,
+  `perf.interactions`, `perf.longTasks`, `style.opacity`, `style.borderWidth`, `states.disabled` and a cue's
+  `backdrop` (`schemaVersion` stays "1"). Config: `app.rtl`, `rules.tokens`, `output.baselineImages`,
+  `output.firstAudit`.
+
 ## 0.7.0
 
 iOS apps, hybrid apps and real mobile browsers (U7 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No

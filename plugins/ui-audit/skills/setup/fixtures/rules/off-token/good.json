@@ -1,0 +1,74 @@
+{
+ "rule": "off-token",
+ "description": "Every colour, padding and radius is a token value",
+ "snapshot": {
+  "tokens": {
+   "colors": [
+    "26,26,26,100",
+    "255,255,255,100",
+    "0,85,255,100"
+   ],
+   "lengths": [
+    4,
+    8,
+    16,
+    6
+   ],
+   "sources": [
+    "src/styles/tokens.css"
+   ]
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "[data-testid=\"promo\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "div",
+    "text": "Sale",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 200,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(0, 85, 255)",
+     "background": "rgb(255, 255, 255)",
+     "padding": "8px 16px",
+     "radius": "6px"
+    }
+   },
+   {
+    "path": "p",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "text": "Inherited colour",
+    "bounds": {
+     "x": 16,
+     "y": 80,
+     "w": 300,
+     "h": 20
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ]
+ }
+}

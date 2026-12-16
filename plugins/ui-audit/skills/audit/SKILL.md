@@ -71,9 +71,17 @@ Report, briefly:
 - Android findings with low confidence: `jank` on an emulator (its renderer drops frames that a phone would not),
   `text-truncated` (an estimate from the text size) and `atf/*` (Accessibility Test Framework checks redone on the
   element tree); say they need a look at the screenshot or a real device;
-- what was not covered: ui-audit 0.6 measures desktop web in Chromium, WebKit and Firefox, emulated mobile browsers
-  (`matrix["mobile-web"]`) and Android apps through Appium; iOS apps and real mobile browsers come in later releases. The visual AI review runs
-  only on request (below).
+- design and quality findings (all warnings): `off-token` names a value outside the design tokens (the page's CSS
+  variables and the token files), `component-drift` a control that differs from its kind on other screens,
+  `visual-diff` a change against the baseline image (look at the diff image in `evidence.image` before calling it a
+  regression), `states/*` hover, focus, disabled, empty, error and loading states, `long-task` and
+  `slow-first-content` timings (a throttled Chromium reload for LCP);
+- custom rules: findings of the project's own rules (`<namespace>/<name>`, from `rules.custom`) count like built-in
+  ones; an audit error of kind `rule` or `custom-rule` is a team rule that threw or whose fixtures failed: say so, and
+  suggest `cli.mjs rules test`;
+- what was not covered: the run's engines and platforms (desktop web in Chromium, WebKit and Firefox, mobile web
+  emulated or in a real Safari or Chrome, Android and iOS apps through Appium); the visual AI review runs only on
+  request (below).
 
 If `results.json` has an `ai` section, an AI review was merged: `rule+ai` findings were seen by both a rule and the
 AI; `ai` findings are unverified suggestions and never fail the gate.
@@ -89,6 +97,10 @@ decisions into a phased plan and work items, `/ui-audit:plan`.
 
 `node .github/scripts/ui-audit/cli.mjs baseline update` accepts the last run's findings, so later runs report only what
 changed. Run it only when the user says the current findings are accepted. Never edit `ui-audit/baseline.json` by hand.
+`baseline update --images` also keeps the run's screenshots as the baseline images of visual regression; only with the
+user's word, as for the findings. The first baseline is kept as the first audit: `cli.mjs compare` sets the last run
+against it (finding counts, page height, the primary element, the inventory), and `cli.mjs sarif` writes the findings as
+SARIF 2.1.0 for code scanning when the user asks for it.
 `node .github/scripts/ui-audit/cli.mjs diff` prints new and resolved findings of the last run. To silence one finding
 on purpose, add it to `ui-audit/suppressions.json` with a reason, an owner and an expiry date the user gives; never
 suppress without them.

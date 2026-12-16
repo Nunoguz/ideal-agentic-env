@@ -1,0 +1,38 @@
+{
+ "rule": "long-task",
+ "description": "Interactions answer within 100 ms",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ],
+  "perf": {
+   "interactions": [
+    {
+     "name": "click",
+     "duration": 64,
+     "target": "button"
+    },
+    {
+     "name": "keydown",
+     "duration": 24,
+     "target": "a"
+    }
+   ],
+   "longTasks": []
+  }
+ }
+}

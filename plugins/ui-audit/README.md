@@ -1,9 +1,10 @@
 # ui-audit
 
-> **Status:** Experimental, 0.7.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.8.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
-> (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, an on-demand
-> visual AI review, a decision report and a fix plan with work items. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
+> (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
+> state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
+> report, a fix plan with work items, a closing comparison and a SARIF export. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
 application?": every configured screen and theme is measured by deterministic rules for layout, touch, type, colour,
@@ -34,8 +35,9 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
 - **`/ui-audit:report`** (user-only): the decision report, a private Claude artifact or a static HTML file (see below).
 - **`/ui-audit:plan`** (user-only): the "do" decisions as a phased plan and work-github work items (see below).
 - **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
-  [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`, `browsers` (the Playwright browsers
-  the matrix needs). Exit codes: 0 pass, 1 a new finding
+  [--summary <file>]`, `record`, `login`, `diff`, `baseline update [--images]`, `rules test | list` (the project's own
+  rules), `compare` (the first audit against now), `sarif [--out <file>] [--all]`, `readiness`, `browsers` (the
+  Playwright browsers the matrix needs). Exit codes: 0 pass, 1 a new finding
   whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
   refused a host or a control, or a secret stopped a recording. `review prepare | collect | merge`, `report` and
   `decisions import` serve the two skills above, `plan` and `plan fill-pbi` the plan; exit 4 means the review is over
@@ -242,6 +244,83 @@ The auditor is read-only, enforced in code and tested on both paths:
   is deleted after success and after every failure. Replay refuses a fixture that `record` did not write or that holds
   a secret.
 
+## Visual regression
+
+`cli.mjs baseline update --images` keeps the last run's full-page screenshots in `ui-audit/baseline-images/`
+(`output.baselineImages`), one per screen and combination; commit them with the baseline. Every later run compares its
+screenshot with that image in Node (`node:zlib`, no browser and no dependency): a pixel counts when its perceptual
+colour distance (YIQ, threshold 0.1) is over the limit and it is not anti-aliasing (a one-pixel shift of an edge), the
+pixels are grouped into regions on a 16 px grid, and tiny regions are dropped. A change is a `visual-diff` finding
+(warning): one per screen and combination class, one instance per region, with the elements inside each region and a
+diff image (`ui-audit/out/diff/`) as evidence. An intended change is accepted with `baseline update --images`. Take the
+baseline images where the gate runs (the gate uploads `ui-audit/out/` as an artifact): fonts render differently on
+macOS and Linux.
+
+## Design tokens, states and performance
+
+- **`off-token`** reads the tokens from the page itself (every CSS custom property its stylesheets declare, resolved by
+  the browser) and from token files: `rules.tokens` globs, else `design.tokenFiles` when the `design` plugin set the
+  project up, else the design plugin's default globs (CSS and SCSS variables, Tailwind `@theme`, W3C Design Tokens
+  JSON, colour and length literals in TS or JS token modules). It reports colours, paddings and radii that no token has,
+  once per value and screen. Without tokens it is silent.
+- **`component-drift`** compares controls of one kind (tag, role, filled or plain) across the screens of a combination
+  and reports the one whose height, text size, weight or radius differs from the clear majority.
+- **`states`** moves the pointer over and focuses the first screen's controls (nothing is clicked): a state that
+  changes the size or moves other controls (`states/shift`), drops the contrast (`states/contrast`) or shows nothing on
+  hover (`states/no-hover`, low confidence), a disabled control that looks enabled (`states/disabled`), and, in a
+  replay with edge cases, an empty list or a failed API that silently drops content (`states/empty`, `states/error`) or
+  slow answers with no loading indicator (`states/loading`).
+- **`forced-colors`** measures the page again under `forced-colors: active` (Chromium; WebKit only matches the media
+  query and Firefox keeps the context's setting).
+- **`rtl`** measures the page again with `dir="rtl"` when `app.rtl` is true or a locale is right to left.
+- **`slow-first-content`** is LCP on a Chromium reload with Lighthouse's slow 4G and a 4× slower CPU (the plain load on
+  WebKit and Firefox), and **`long-task`** the slowest interaction the driver itself made (the screen's state click,
+  the Tab walk) by Event Timing, with long tasks on Chromium.
+
+## Custom rules
+
+A team adds its own rules in the folder `rules.custom` names (for example `ui-audit/rules/`), one module per rule:
+
+```js
+// ui-audit/rules/no-lorem.mjs
+import { defineRule } from "../../.github/scripts/ui-audit/rules/api.mjs";
+
+export default defineRule({
+  id: "shop/no-lorem", // <namespace>/<name>; not a built-in rule or engine (axe, atf, xcui-audit, states, …)
+  platforms: ["web", "mobile-web"],
+  gate: "error",
+  title: "Placeholder copy on screen",
+  check(snapshot) {
+    return snapshot.nodes.filter((n) => /lorem ipsum/i.test(n.text)).map((n) => ({ node: n, observation: `"${n.text}" is placeholder copy.` }));
+  },
+  fixtures: { bad: ["fixtures/no-lorem-bad.json"], good: ["fixtures/no-lorem-good.json"] },
+});
+```
+
+`check` reads the Snapshot (`.github/scripts/ui-audit/core/types.mjs`) and returns issues: `{ node }` or
+`{ path, bounds }`, an `observation`, and optionally `measured`, `confidence`, `severity` and `rule`
+(`<id>/<sub-rule>`). Fixtures are `{ "description", "snapshot" }` files like the plugin's own. Every run, the CI gate
+included, runs the fixtures first: a rule whose bad fixture gives no issue or whose good fixture gives one is an audit
+error and does not run. A rule that throws is an audit error for that screen (exit 2), never ignored. Its findings
+count like built-in ones: an `error` rule fails the gate, and fingerprints, suppressions, the baseline and the report
+work the same. `cli.mjs rules test` runs the fixtures and `rules list` lists the rules.
+
+Custom rules are the project's own code. They load only from paths inside the project root (no `..`, no absolute path
+elsewhere, no symbolic link out) and run in the audit's own Node process with no sandbox: review them as you review the
+rest of the repository.
+
+## The closing comparison and SARIF
+
+The first `baseline update` keeps the audit in `ui-audit/first-audit.json` (`output.firstAudit`). `cli.mjs compare`
+sets the last run against it in `ui-audit/out/compare.md`: findings by class and rule, fixed and new fingerprints, and
+per screen the page height in screens, whether the primary element is in the first screen and the number of distinct
+type sizes, colours, radii and spacings. `cli.mjs sarif` writes `ui-audit/out/results.sarif` (SARIF 2.1.0) for GitHub
+code scanning or another viewer: one rule per ui-audit rule, `error` or `warning` as the gate, each result located at
+the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint in `partialFingerprints`
+(`primaryLocationLineHash`, which GitHub reads, and `uiAudit/v1`). Suppressed, resolved and AI findings stay out unless
+`--all`. Uploading it is the project's choice (`github/codeql-action/upload-sarif`, which needs
+`security-events: write`).
+
 ## Rules
 
 | Rule | Measures | Gate |
@@ -284,25 +363,39 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `jank` | over 10% janky frames during a scroll (`dumpsys gfxinfo`; low confidence on an emulator) | warning |
 | `atf/<check>` | Android ATF checks on the element tree: duplicate clickable bounds, a description that repeats the role, an editable field with a description, text sized in dp | warning |
 | `xcui-audit/<type>` | Xcode's accessibility audit on iOS (`performAccessibilityAudit`): hit region, contrast, Dynamic Type, clipped text, element description, trait, action, parent/child | warning |
+| `states/<kind>` | hover or focus shifts the layout or drops contrast, a button without a hover look, a disabled control that looks enabled, no empty, error or loading state in the replay's edge cases (web) | warning |
+| `line-length` | body text over 100 or under 20 characters per line | warning |
+| `forced-colors` | text, a status mark or a control's edge disappears in forced colours (Chromium) | warning |
+| `rtl` | right to left, something overflows or stays where it was instead of mirroring (when the app ships an RTL locale) | warning |
+| `off-token` | a colour, padding or radius outside the design tokens | warning |
+| `component-drift` | a control that differs in height, text size, weight or radius from its kind on the other screens | warning |
+| `visual-diff` | the screenshot changed against the baseline image (regions, elements and a diff image) | warning |
+| `slow-first-content` | LCP over 2.5 s on a throttled reload (Chromium; plain load elsewhere) | warning |
+| `long-task` | an interaction slower than 200 ms to the next frame, or a long task after it | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
 twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`), the page with pseudo-localized text
-(`pseudo-loc`; light combinations only, the text is put back right after) and a Tab walk of at most 40 steps
-(`focus-*`; only Tab, and Escape when a dialog is open, are pressed). Thresholds are overridden in `rules.override` (a number, a per-platform
+(`pseudo-loc`; light combinations only, the text is put back right after), hover and focus over at most 12 controls
+(`states`; light desktop combinations), forced colours and `dir="rtl"` (light combinations), a Tab walk of at most 40
+steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed) and, last, the throttled reload for LCP
+(light Chromium combinations). Thresholds are overridden in `rules.override` (a number, a per-platform
 object, or `"off"`). Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 
 ## Files in a project
 
 - `ui-audit/config.json`: targets, matrix, screens, safety, rules, output (`${ENV}` is interpolated).
 - `ui-audit/baseline.json`: the accepted findings (written by `baseline update`, never by hand).
+- `ui-audit/baseline-images/`: the baseline screenshots of visual regression (written by `baseline update --images`).
+- `ui-audit/first-audit.json`: the first accepted audit, for `compare` (written by the first `baseline update`).
+- `ui-audit/rules/`: the project's own rules and their fixtures (`rules.custom`).
 - `ui-audit/suppressions.json`: findings silenced on purpose, each with a reason, an owner and an expiry.
 - `ui-audit/decisions.json`: do / later / won't per finding fingerprint (the html report type).
 - `ui-audit/fixtures/app.har`: the anonymized recording replay serves (committed).
 - `ui-audit/auth/`: the signed-in session (git-ignored).
 - `docs/plans/ui-audit-<date>.md` and `docs/plans/ui-audit-<date>/`: the fix plan and its evidence images (written by
   `plan`).
-- `ui-audit/out/`: `results.json`, `findings.md`, screenshots, snapshots, `review/`, `report/` and `plan/`
-  (git-ignored).
+- `ui-audit/out/`: `results.json`, `findings.md`, screenshots, snapshots, `diff/`, `compare.md`, `results.sarif`,
+  `review/`, `report/` and `plan/` (git-ignored).
 - `.github/scripts/ui-audit/` and `.github/workflows/ui-audit-gate.yml`: the engine and the gate (managed by setup).
 
 ## Development
@@ -321,4 +414,7 @@ API request reaching it, an edge case, a missing request, masking checked on the
 deterministic parts (contract, caps, balance, merge, crops, report and decisions) are tested in `npm test` without a
 model, and so is the plan: a "do" decision builds its work-item request without calling GitHub. The workflow also
 checks that pseudo-loc overflows are reported on desktop and in an emulated iPhone, prepares a review of the trial pages (`fixtures/review/`) with real canvas crops, collects a
-recorded answer and builds the HTML report.
+recorded answer and builds the HTML report. U8's parts are tested in `npm test` without a browser
+(`scripts/u8.test.mjs`: the custom rule API, the pixel diff, tokens, component drift, edge-case states, `compare` and
+SARIF), and the workflow runs the new rules' HTML fixtures and a visual regression against a baseline image in
+Chromium.

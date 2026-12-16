@@ -17,7 +17,7 @@ export const DEFAULTS = {
   data: { replay: "ui-audit/fixtures/app.har", replayUrls: ["**/api/**", "**/graphql", "**/graphql?*"], anonymize: { fakeKeys: [], dropKeys: [] } },
   safety: { blockWrites: true, allowHosts: ["localhost", "127.0.0.1"], readOnlyPosts: [], neverClick: [], mask: [], aiExcludeScreens: [] },
   rules: { preset: "recommended", override: {} },
-  output: { dir: "ui-audit/out", baseline: "ui-audit/baseline.json", suppressions: "ui-audit/suppressions.json", decisions: "ui-audit/decisions.json" },
+  output: { dir: "ui-audit/out", baseline: "ui-audit/baseline.json", suppressions: "ui-audit/suppressions.json", decisions: "ui-audit/decisions.json", baselineImages: "ui-audit/baseline-images", firstAudit: "ui-audit/first-audit.json" },
 };
 
 /** The draft /ui-audit:setup and `cli.mjs init` write; the project edits it. */

@@ -1,0 +1,79 @@
+{
+ "rule": "states",
+ "description": "A button that looks the same under the pointer",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ],
+  "interaction": {
+   "pointer": true,
+   "items": [
+    {
+     "path": "role=button[name=\"Save\"]",
+     "role": "button",
+     "bounds": {
+      "x": 16,
+      "y": 16,
+      "w": 120,
+      "h": 40
+     },
+     "rest": {
+      "look": "a",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 85, 255)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      }
+     },
+     "hover": {
+      "look": "a",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 85, 255)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      },
+      "moved": 0
+     },
+     "focus": {
+      "look": "ring",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 85, 255)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      },
+      "moved": 0
+     }
+    }
+   ]
+  }
+ }
+}

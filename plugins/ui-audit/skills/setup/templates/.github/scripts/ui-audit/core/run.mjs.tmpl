@@ -6,9 +6,15 @@ import { ConfigError, androidCombos, androidScreens, iosCombos, iosScreens, mobi
 import { baselineOf, buildFindings, clusters, gateFailures, resolvedFindings } from "./findings.mjs";
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
-import { normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
+import { mergePerf, normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
 import { applySuppressions, loadSuppressions } from "./suppressions.mjs";
-import { inventory, runRules } from "../rules/index.mjs";
+import { RULES, inventory, runRules } from "../rules/index.mjs";
+import { colorKey, controlsOf } from "../rules/design.mjs";
+import { loadCustomRules, testCustomRules } from "./custom-rules.mjs";
+import { keepFirstAudit } from "./compare.mjs";
+import { resolveEdge } from "./replay.mjs";
+import { loadFileTokens, mergeTokens } from "./tokens.mjs";
+import { updateBaselineImages, visualOf } from "./visual.mjs";
 
 export const EXIT = { ok: 0, gate: 1, error: 2, safety: 3 };
 
@@ -32,7 +38,7 @@ export const aiExcluded = (screen, config) => (config.safety?.aiExcludeScreens ?
  * device descriptors, needed by matrix["mobile-web"]). `mode` is "live" or "replay"; `edges` are the edge cases a replay adds as combinations.
  * Returns { results, exitCode } and writes results.json and findings.md under output.dir.
  */
-export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [], platform = "web" }) {
+export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [], edgeCases = [], platform = "web" }) {
   const native = platform === "android" || platform === "ios";
   const need = missing.filter((m) => m.path.startsWith(native ? `targets.${platform}` : "targets.web"));
   if (need.length) throw new ConfigError(`set ${[...new Set(need.map((m) => m.name))].join(", ")} (used by ${need.map((m) => m.path).join(", ")})`);
@@ -61,6 +67,19 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   const issues = [];
   const inv = {};
   const errors = [];
+  // Custom rules (rules.custom): loaded from inside the project, their fixtures run first. A rule whose fixtures fail
+  // is an audit error and does not run; a rule that throws while auditing is an audit error for that screen.
+  const custom = await loadCustomRules(root, config);
+  const fixtureResults = testCustomRules(root, custom);
+  const broken = new Set(fixtureResults.filter((r) => !r.ok).map((r) => r.rule));
+  for (const r of fixtureResults.filter((x) => !x.ok)) errors.push({ kind: "custom-rule", rule: r.rule, message: `custom rule ${r.rule}: fixture ${r.fixture} (${r.kind}) failed: ${r.message}` });
+  const perScreen = [...RULES.filter((r) => !r.crossScreen), ...custom.filter((r) => !broken.has(r.id))];
+  const crossScreen = RULES.filter((r) => r.crossScreen);
+  const offTokenOn = config.rules?.override?.["off-token"] !== "off";
+  const fileTokens = !native && offTokenOn ? loadFileTokens(root, config) : null;
+  const kept = [];
+  const textsOf = new Map();
+  const metrics = {};
   const audited = new Set();
   const notRecorded = new Map();
   let discovered = false;
@@ -84,10 +103,38 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           snap.aiExcluded = aiExcluded(screen, config);
           snap.a11yViolations = await driver.runA11yEngine();
           // Last, because they change the page: the theme counterpart, 200% zoom, the keyboard walk.
-          Object.assign(snap, normalizeProbe((await driver.probe?.()) ?? {}));
+          const { perfProbe, ...probed } = (await driver.probe?.()) ?? {};
+          Object.assign(snap, normalizeProbe(probed));
+          snap.perf = mergePerf(snap.perf, perfProbe);
           if (screen.primary && !snap.primary) snap.primary = { selector: screen.primary, found: false, bounds: null };
+          // U8: the design tokens, the edge case's normal twin, the baseline image comparison.
+          if (snap.pageTokens || fileTokens) snap.tokens = mergeTokens(snap.pageTokens ? { colors: (snap.pageTokens.colors ?? []).map(colorKey).filter(Boolean), lengths: snap.pageTokens.lengths ?? [], count: snap.pageTokens.count ?? 0 } : null, fileTokens);
+          delete snap.pageTokens;
+          const texts = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.text.trim()).map((n) => n.text);
+          if (combo.edge) {
+            let use = combo.edge;
+            try {
+              use = resolveEdge(combo.edge, edgeCases).use;
+            } catch {
+              /* checked by the CLI */
+            }
+            snap.edge = { name: combo.edge, use, normalTexts: textsOf.get(`${screen.key}\n${combo.id.split("+")[0]}`) ?? null, loading: snap.loadingSample ?? null };
+          } else textsOf.set(`${screen.key}\n${combo.id}`, texts);
+          delete snap.loadingSample;
+          try {
+            snap.visual = visualOf({ root, config, snap });
+          } catch (err) {
+            errors.push({ screen: screen.key, combo: combo.id, kind: "visual", message: `the baseline image could not be compared: ${err.message}` });
+          }
           writeFileSync(join(outDir, "snapshots", `${fileSafe(screen.key)}--${fileSafe(combo.id)}.json`), `${JSON.stringify(snap, null, 1)}\n`);
-          issues.push(...runRules(snap, config));
+          issues.push(...runRules(snap, config, perScreen, { onError: (e) => errors.push({ screen: screen.key, combo: combo.id, kind: "rule", rule: e.rule, message: e.message }) }));
+          kept.push({ ...snap, nodes: [], controls: controlsOf(snap) });
+          const vh = snap.viewport.h || combo.h || 1;
+          (metrics[screen.key] ??= {})[combo.id] = {
+            pageHeight: snap.scroll.pageHeight,
+            pageScreens: Math.round((snap.scroll.pageHeight / vh) * 10) / 10,
+            primaryInFirstScreen: snap.primary ? Boolean(snap.primary.found && snap.primary.bounds && snap.primary.bounds.y + snap.primary.bounds.h <= vh) : null,
+          };
           (inv[screen.key] ??= {})[combo.id] = inventory(snap);
           audited.add(screen.key);
           // The hybrid driver: each WebView context of the screen is a web page of its own, under the web rules.
@@ -97,7 +144,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
             ws.aiExcluded = snap.aiExcluded;
             ws.context = { name: ctx.context, url: ctx.url ?? null };
             writeFileSync(join(outDir, "snapshots", `${fileSafe(screen.key)}--${fileSafe(wc.id)}.json`), `${JSON.stringify(ws, null, 1)}\n`);
-            issues.push(...runRules(ws, config));
+            issues.push(...runRules(ws, config, perScreen, { onError: (e) => errors.push({ screen: screen.key, combo: wc.id, kind: "rule", rule: e.rule, message: e.message }) }));
             (inv[screen.key] ??= {})[wc.id] = inventory(ws);
           }
         } catch (err) {
@@ -114,6 +161,11 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
     }
   } finally {
     await driver.close();
+  }
+  // Rules over several screens (component-drift): each screen against the others of the same combination.
+  for (const snap of kept) {
+    const peers = kept.filter((k) => k !== snap && k.combo.id === snap.combo.id).map((k) => ({ screen: k.screen, controls: k.controls }));
+    issues.push(...runRules({ ...snap, peers }, config, crossScreen));
   }
 
   const baselinePath = resolve(root, config.output.baseline);
@@ -155,6 +207,8 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
     resolved,
     clusters: clusters(findings),
     inventory: inv,
+    metrics,
+    customRules: custom.map((r) => ({ id: r.id, file: r.file, gate: r.gate, fixtures: fixtureResults.filter((x) => x.rule === r.id).every((x) => x.ok) ? "pass" : "fail" })),
     blocked,
     errors,
     engines: driver.engines?.() ?? {},
@@ -193,13 +247,19 @@ function dedupe(entries) {
   });
 }
 
-/** Write the baseline from the last results.json. */
-export function updateBaseline({ root = ".", config, now = today() }) {
+/**
+ * Write the baseline from the last results.json. `images` also copies the run's screenshots into
+ * output.baselineImages (visual regression). The first baseline also keeps the audit as output.firstAudit, the "first
+ * audit" of the closing comparison (`cli.mjs compare`).
+ */
+export function updateBaseline({ root = ".", config, now = today(), images = false }) {
   const results = readJson(resolve(root, config.output.dir, "results.json"));
   if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
   const baseline = baselineOf(results.findings, now);
   writeFileSync(resolve(root, config.output.baseline), `${JSON.stringify(baseline, null, 2)}\n`);
-  return baseline;
+  const first = keepFirstAudit({ root, config, results });
+  const imgs = images ? updateBaselineImages({ root, config, results }) : null;
+  return Object.assign(baseline, { firstAudit: first ? config.output.firstAudit ?? "ui-audit/first-audit.json" : null, images: imgs });
 }
 
 /** New and resolved findings of the last run against the baseline, as text. */

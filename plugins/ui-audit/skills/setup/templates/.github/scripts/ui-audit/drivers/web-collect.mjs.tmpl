@@ -151,21 +151,18 @@ export function collect(opts) {
     return { path: pathOf(el, role, name), role, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, ring, inModal: Boolean(modal && modal.contains(el)), pinned, tabindex: Number(el.getAttribute("tabindex") || 0) };
   }
 
-  const all = [];
-  const index = new Map();
-  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
-  for (let el = walker.currentNode; el && all.length < MAX; el = walker.nextNode()) {
-    if (SKIP.has(el.tagName)) continue;
-    const role = roleOf(el);
-    const interactive = isInteractive(el, role);
-    const text = ownText(el);
-    const isPrimary = opts.primary && el.matches(opts.primary);
-    if (!interactive && !text && !isPrimary && el !== document.body) continue;
-    index.set(el, all.length);
-    all.push({ el, role, interactive, text });
+  // An early look at a page whose answers are still pending (the slow edge case): is anything telling the person to
+  // wait? (states/loading)
+  if (opts.mode === "loading-sample") {
+    const BUSY = '[aria-busy="true"], [role=progressbar], progress, .skeleton, [data-skeleton], [data-loading="true"], [class*="spinner" i], [class*="loader" i], [class*="loading" i], [class*="skeleton" i]';
+    const shownEl = (e) => {
+      const r = e.getBoundingClientRect();
+      const c = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && c.visibility !== "hidden" && c.display !== "none" && Number(c.opacity) > 0;
+    };
+    const busy = [...document.querySelectorAll(BUSY)].some(shownEl) || [...document.querySelectorAll("[role=status], [aria-live]")].some((e) => /\S/.test(e.textContent || "") && shownEl(e));
+    return { busy, text: clean(document.body ? document.body.innerText : "").length };
   }
-
-  const modal = findModal();
 
   // The effective background behind an element: the first opaque background up the tree, else the canvas.
   const darkCanvas = window.matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme || "");
@@ -185,6 +182,125 @@ export function collect(opts) {
     }
     return CANVAS;
   }
+
+  // Hover and focus states (states rule, U8): "states-mark" marks the controls of the first screen (at most opts.max)
+  // and returns how each looks at rest; "states-read" returns how one looks now and where every marked control is;
+  // "states-clear" removes the marks. Nothing is clicked: the driver only moves the pointer and calls focus().
+  const stateLook = (e) => {
+    const c = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    return { look: [look(e), c.opacity, c.transform, c.filter].join("|"), color: c.color, backdrop: backdropOf(e), fontSize: px(c.fontSize), fontWeight: Number(c.fontWeight) || 400, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } };
+  };
+  if (opts.mode === "states-mark") {
+    const out = [];
+    const SEL = "a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=button], input[type=submit], summary";
+    const open = findModal();
+    for (const e of document.querySelectorAll(SEL)) {
+      if (out.length >= (opts.max || 24)) break;
+      const r = e.getBoundingClientRect();
+      if (!onScreen(r) || r.bottom > vh) continue;
+      const c = getComputedStyle(e);
+      if (c.visibility === "hidden" || Number(c.opacity) === 0 || e.disabled || e.getAttribute("aria-disabled") === "true" || masked(e)) continue;
+      if (open && !open.contains(e)) continue;
+      if (e.tagName === "A" && c.display === "inline" && clean(e.parentElement ? e.parentElement.innerText : "").length > clean(e.innerText).length + 10) continue;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !(hit === e || e.contains(hit))) continue;
+      e.setAttribute("data-ui-audit-state", String(out.length));
+      const role = roleOf(e);
+      out.push({ i: out.length, path: pathOf(e, role, nameOf(e)), role, rest: stateLook(e) });
+    }
+    return { pointer: window.matchMedia("(hover: hover)").matches, items: out };
+  }
+  if (opts.mode === "states-read") {
+    const els = [...document.querySelectorAll("[data-ui-audit-state]")];
+    const target = els.find((e) => e.getAttribute("data-ui-audit-state") === String(opts.index));
+    const boxes = els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { i: Number(e.getAttribute("data-ui-audit-state")), x: r.left + sx, y: r.top + sy };
+    });
+    return { now: target ? stateLook(target) : null, boxes };
+  }
+  if (opts.mode === "states-clear") {
+    for (const e of document.querySelectorAll("[data-ui-audit-state]")) e.removeAttribute("data-ui-audit-state");
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    return true;
+  }
+
+  // Design tokens (off-token, U8): every custom property the stylesheets declare, resolved by the browser into a
+  // computed colour or a px length with a hidden probe element. Values that need a percentage base are left out.
+  let pageTokens = null;
+  if (opts.tokens && document.body) {
+    const declared = new Map();
+    const scanVars = (rules, depth) => {
+      if (depth > 8) return;
+      for (const r of rules) {
+        try {
+          if (r.style) {
+            for (let i = 0; i < r.style.length; i++) {
+              const p = r.style[i];
+              if (!p.startsWith("--")) continue;
+              const list = declared.get(p) || [];
+              list.push(r.style.getPropertyValue(p).trim());
+              declared.set(p, list);
+            }
+          }
+          if (r.cssRules) scanVars(r.cssRules, depth + 1);
+        } catch {
+          /* an unreadable rule */
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        scanVars(sheet.cssRules, 0);
+      } catch {
+        /* a cross-origin stylesheet */
+      }
+    }
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;";
+    document.body.appendChild(probe);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const colors = new Set();
+    const lengths = new Set();
+    let n = 0;
+    for (const [name, raw] of declared) {
+      if (n++ > 3000) break;
+      const values = new Set(raw.filter((v) => v && !v.includes("var(")));
+      const computed = rootStyle.getPropertyValue(name).trim();
+      if (computed) values.add(computed);
+      for (const v of values) {
+        if (v.includes("%")) continue;
+        if (CSS.supports("color", v)) {
+          probe.style.color = v;
+          colors.add(getComputedStyle(probe).color);
+        } else if (CSS.supports("width", v)) {
+          probe.style.width = v;
+          const w = px(getComputedStyle(probe).width);
+          if (w > 0) lengths.add(Math.round(w * 100) / 100);
+          probe.style.width = "";
+        }
+      }
+    }
+    probe.remove();
+    pageTokens = { colors: [...colors], lengths: [...lengths], count: declared.size };
+  }
+
+  const all = [];
+  const index = new Map();
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+  for (let el = walker.currentNode; el && all.length < MAX; el = walker.nextNode()) {
+    if (SKIP.has(el.tagName)) continue;
+    const role = roleOf(el);
+    const interactive = isInteractive(el, role);
+    const text = ownText(el);
+    const isPrimary = opts.primary && el.matches(opts.primary);
+    if (!interactive && !text && !isPrimary && el !== document.body) continue;
+    index.set(el, all.length);
+    all.push({ el, role, interactive, text });
+  }
+
+  const modal = findModal();
 
   // Content a touch screen cannot reach: a :hover rule that reveals an element hidden at rest. Rules inside media
   // queries count only when the query matches, so @media (hover: hover) reveals do not count on a touch device.
@@ -295,6 +411,7 @@ export function collect(opts) {
     const states = {};
     if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
     for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled", "aria-invalid"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    if (el.disabled === true) states.disabled = true;
     // Content rules (U5): the language an element is marked with below <html>, code, and a linked description.
     const langEl = el.closest("[lang]");
     const lang = langEl && langEl !== document.documentElement ? langEl.getAttribute("lang") || "" : "";
@@ -345,6 +462,8 @@ export function collect(opts) {
         display: cs.display,
         position: cs.position,
         backdrop: backdropOf(el),
+        opacity: Number(cs.opacity),
+        borderWidth: Math.max(...["Top", "Right", "Bottom", "Left"].map((side) => (cs[`border${side}Style`] === "none" ? 0 : px(cs[`border${side}Width`])))),
       },
       metrics: { scrollW: el.scrollWidth, clientW: el.clientWidth || Math.round(r.width), scrollH: el.scrollHeight, clientH: el.clientHeight || Math.round(r.height) },
       states,
@@ -374,7 +493,7 @@ export function collect(opts) {
     const path = tid ? `[data-testid="${tid}"]` : structural(e);
     const title = e.querySelector("title");
     const name = clean(e.getAttribute("aria-label") || e.getAttribute("title") || (title && title.textContent) || "");
-    cues.push({ path, signature: signatureOf(path), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, color, name, context: e.parentElement ? clean(shownText(e.parentElement)).slice(0, 160) : "", inModal: Boolean(modal && modal.contains(e)) });
+    cues.push({ path, signature: signatureOf(path), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, color, backdrop: backdropOf(e.parentElement || e), name, context: e.parentElement ? clean(shownText(e.parentElement)).slice(0, 160) : "", inModal: Boolean(modal && modal.contains(e)) });
   }
 
   let primary = null;
@@ -413,6 +532,7 @@ export function collect(opts) {
     nodes,
     scroll: { pageHeight: Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0), scrollWidth: doc.scrollWidth, overflowX: doc.scrollWidth > doc.clientWidth + 1 },
     modalOpen: Boolean(modal),
+    ...(pageTokens ? { pageTokens } : {}),
     primary,
     pinned: pinnedOut,
     cues,

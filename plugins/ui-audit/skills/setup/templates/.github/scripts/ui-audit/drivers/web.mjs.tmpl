@@ -11,6 +11,7 @@ import { KEYBOARD_SHARE, safeAreaFor } from "../core/devices.mjs";
 import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
 import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
 import { alignPaths } from "../core/snapshot.mjs";
+import { isRtlLocale } from "../rules/quality.mjs";
 import { collect, pseudoLocalize, restorePseudo, settleInPage } from "./web-collect.mjs";
 
 // axe-core 4.14 tags for WCAG 2.0, 2.1 and 2.2, levels A and AA (WCAG 2.2 added only AA criteria, so there is no wcag22a).
@@ -117,7 +118,57 @@ function observeLayoutShift() {
   }
 }
 
+// Largest Contentful Paint (every engine that reports it: Chromium, WebKit 27.2 and Firefox 159), Event Timing entries
+// of interactions (all three) and long main-thread tasks (Chromium only), for slow-first-content and long-task (U8).
+function observePerf() {
+  const describe = (el) => {
+    if (!el || !el.tagName) return "";
+    const tid = el.getAttribute && (el.getAttribute("data-testid") || el.getAttribute("data-test-id"));
+    return tid ? `[data-testid="${tid}"]` : `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}`;
+  };
+  const types = (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes) || [];
+  window.__uiAuditEvents = [];
+  window.__uiAuditLong = [];
+  try {
+    if (types.includes("largest-contentful-paint")) {
+      new PerformanceObserver((list) => {
+        const e = list.getEntries().at(-1);
+        if (!e) return;
+        const r = e.element && e.element.getBoundingClientRect ? e.element.getBoundingClientRect() : null;
+        window.__uiAuditLcp = { time: Math.round(e.renderTime || e.loadTime || e.startTime), element: describe(e.element), box: r && r.width ? { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height } : null };
+      }).observe({ type: "largest-contentful-paint", buffered: true });
+    }
+    if (types.includes("event")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (e.interactionId > 0 || ["click", "keydown", "pointerdown"].includes(e.name)) window.__uiAuditEvents.push({ name: e.name, start: e.startTime, duration: e.duration, target: describe(e.target) });
+      }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+    }
+    if (types.includes("longtask")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__uiAuditLong.push({ start: e.startTime, duration: e.duration });
+      }).observe({ type: "longtask", buffered: true });
+    }
+  } catch {
+    /* an engine without these entry types */
+  }
+}
+
+/** Interactions and long tasks since `since` (performance.now() of the driver's first interaction), or null. */
+async function perfSince(page, since) {
+  if (since === null || since === undefined) return { interactions: [], longTasks: [] };
+  return page
+    .evaluate((t) => ({
+      interactions: (window.__uiAuditEvents || []).filter((e) => e.start >= t).map((e) => ({ name: e.name, duration: Math.round(e.duration), target: e.target })),
+      longTasks: (window.__uiAuditLong || []).filter((e) => e.start >= t).map((e) => ({ start: Math.round(e.start), duration: Math.round(e.duration) })),
+    }), since)
+    .catch(() => ({ interactions: [], longTasks: [] }));
+}
+
+/** The throttle slow-first-content uses on Chromium: Lighthouse's mobile "slow 4G" and a 4× slower CPU. */
+export const THROTTLE = { name: "slow-4g", latency: 150, downloadThroughput: Math.round((1.6 * 1024 * 1024) / 8 * 0.9), uploadThroughput: Math.round((750 * 1024) / 8 * 0.9), cpu: 4 };
+
 const MAX_TABS = 40;
+const STATE_ITEMS = 12;
 /** pseudo-loc lengthens every text by 35% (plan §4.6). */
 export const PSEUDO_FACTOR = 1.35;
 
@@ -146,6 +197,12 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
   let screenMissing = [];
   let opener = null;
   let safeArea = null;
+  let edgeUse = null;
+  let interactAt = null;
+  let loadingSample = null;
+  const ruleOn = (id) => config.rules?.override?.[id] !== "off";
+  const locales = [config.app?.locale, ...(config.matrix?.locale ?? [])];
+  const rtlOn = ruleOn("rtl") && (config.app?.rtl === true || locales.some(isRtlLocale));
   const blocked = [];
   const used = new Map();
 
@@ -238,6 +295,62 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     return out;
   }
 
+  // Hover, then focus, each marked control of the first screen; how it looks and whether anything moved.
+  async function statesProbe() {
+    const mark = await page.evaluate(collect, { mode: "states-mark", max: STATE_ITEMS, mask: config.safety.mask ?? [] }).catch(() => null);
+    if (!mark || !mark.items.length) return mark ? { pointer: mark.pointer, items: [] } : null;
+    const items = [];
+    try {
+      const restBoxes = (await page.evaluate(collect, { mode: "states-read", index: -1, mask: config.safety.mask ?? [] })).boxes;
+      const moved = (boxes, i) => boxes.filter((b) => b.i !== i).filter((b) => {
+        const r = restBoxes.find((x) => x.i === b.i);
+        return r && (Math.abs(r.x - b.x) > 1 || Math.abs(r.y - b.y) > 1);
+      }).length;
+      for (const it of mark.items) {
+        const entry = { path: it.path, role: it.role, bounds: it.rest.bounds, rest: it.rest, hover: null, focus: null };
+        if (mark.pointer) {
+          const b = it.rest.bounds;
+          await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+          await page.waitForTimeout(120);
+          const r = await page.evaluate(collect, { mode: "states-read", index: it.i, mask: [] });
+          if (r.now) entry.hover = { ...r.now, moved: moved(r.boxes, it.i) };
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(60);
+        }
+        await page.locator(`[data-ui-audit-state="${it.i}"]`).evaluate((e) => e.focus({ preventScroll: true })).catch(() => {});
+        await page.waitForTimeout(60);
+        const f = await page.evaluate(collect, { mode: "states-read", index: it.i, mask: [] });
+        if (f.now) entry.focus = { ...f.now, moved: moved(f.boxes, it.i) };
+        await page.evaluate(() => document.activeElement && document.activeElement.blur()).catch(() => {});
+        items.push(entry);
+      }
+    } finally {
+      await page.evaluate(collect, { mode: "states-clear", mask: [] }).catch(() => {});
+      await page.mouse.move(0, 0).catch(() => {});
+    }
+    return { pointer: mark.pointer, items };
+  }
+
+  // Reload the screen with a throttled network and CPU and read LCP. The shield and the replay stay installed; a
+  // redirect is checked like a navigation.
+  async function throttledLcp() {
+    const cdp = await context.newCDPSession(page);
+    try {
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: THROTTLE.latency, downloadThroughput: THROTTLE.downloadThroughput, uploadThroughput: THROTTLE.uploadThroughput });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE.cpu });
+      await page.reload({ waitUntil: "load", timeout: 60000 });
+      assertHostAllowed(page.url(), config.safety);
+      await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
+      const lcp = await page.evaluate(() => window.__uiAuditLcp || null);
+      return lcp ? { lcp: lcp.time, lcpBox: lcp.box, lcpElement: lcp.element || null, throttle: THROTTLE.name } : null;
+    } finally {
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => {});
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
+      await cdp.detach().catch(() => {});
+    }
+  }
+
   return {
     async open(target, c) {
       if (!pw) pw = resolvePlaywright(root);
@@ -286,7 +399,15 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         screenBlocked.push(b);
       });
       if (mode === "replay") await installReplay(context, c);
-      if (typeof context.addInitScript === "function") await context.addInitScript(observeLayoutShift);
+      if (typeof context.addInitScript === "function") {
+        await context.addInitScript(observeLayoutShift);
+        await context.addInitScript(observePerf);
+      }
+      try {
+        edgeUse = c.edge ? (resolveEdge(c.edge, edgeCases)?.use ?? null) : null;
+      } catch {
+        edgeUse = null;
+      }
       page = context.pages?.()[0] ?? (await context.newPage());
       safeArea = null;
       if (c.platform === "mobile-web") {
@@ -327,12 +448,20 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       network = [];
       screenBlocked = [];
       screenMissing = [];
+      interactAt = null;
+      loadingSample = null;
       const url = urlFor(s.route);
       assertHostAllowed(url, config.safety);
       const res = await page.goto(url, { waitUntil: "load", timeout: 30000 });
       // A server-side redirect is not seen by the route handler: check where the page ended up.
       assertHostAllowed(page.url(), config.safety);
       if (res && res.status() >= 400) throw new Error(`${url} answered ${res.status()}`);
+      // The slow edge case: look at the page while its answers are still pending (states/loading).
+      if (edgeUse === "slow") {
+        await page.waitForTimeout(300);
+        const sample = await page.evaluate(collect, { mode: "loading-sample" }).catch(() => null);
+        loadingSample = sample ? { busy: sample.busy, at: 300 } : null;
+      }
     },
 
     async settle() {
@@ -345,13 +474,14 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       const loc = page.locator(state.click).first();
       if (!(await loc.count())) throw new Error(`state.click ${state.click} matched nothing`);
       opener = loc;
+      interactAt = await page.evaluate(() => performance.now()).catch(() => null);
       await guardedClick(loc, config.safety, (l) => l.evaluate((el) => [el.innerText, el.getAttribute("aria-label"), el.value, el.getAttribute("title")].filter((v) => typeof v === "string" && v.trim()).join(" "), undefined, { timeout: 5000 }));
     },
 
     async snapshot() {
       // safety.mask hides the element in both screenshots and its text in the Snapshot (same length, so rules still
       // measure it). An invalid selector fails the screen rather than writing an unmasked image.
-      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000, mask: config.safety.mask ?? [] });
+      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000, mask: config.safety.mask ?? [], tokens: ruleOn("off-token") });
       const dir = join(outDir, "shots");
       mkdirSync(dir, { recursive: true });
       const base = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}`);
@@ -361,7 +491,10 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       const cls = await page.evaluate(() => ({ cls: typeof window.__uiAuditCls === "number" ? Math.round(window.__uiAuditCls * 1000) / 1000 : null, box: window.__uiAuditClsBox || null })).catch(() => ({ cls: null, box: null }));
       const viewport = { ...data.viewport, ...(safeArea ? { safeArea } : {}) };
       const keyboard = c0(combo) ? { share: combo.keyboard ?? KEYBOARD_SHARE, emulated: false } : undefined;
-      return { ...data, viewport, ...(keyboard ? { keyboard } : {}), perf: { cls: typeof cls?.cls === "number" ? cls.cls : null, clsBox: cls?.box ?? null }, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
+      const lcp = await page.evaluate(() => window.__uiAuditLcp || null).catch(() => null);
+      const since = await perfSince(page, interactAt);
+      const perf = { cls: typeof cls?.cls === "number" ? cls.cls : null, clsBox: cls?.box ?? null, lcp: lcp?.time ?? null, lcpBox: lcp?.box ?? null, lcpElement: lcp?.element || null, throttle: null, ...since };
+      return { ...data, viewport, ...(keyboard ? { keyboard } : {}), ...(loadingSample ? { loadingSample } : {}), perf, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
     },
 
     /**
@@ -381,6 +514,40 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         out.counterpart = { theme: "light", nodes: light.nodes.map((n) => ({ path: n.path, role: n.role, tag: n.tag, text: n.text, hidden: n.hidden, srOnly: n.srOnly, bounds: n.bounds, style: { color: n.style.color, background: n.style.background, backdrop: n.style.backdrop } })) };
         await page.emulateMedia({ colorScheme: "dark" });
         await rest();
+      }
+      const light = combo.theme !== "dark" && !combo.edge;
+      const engine = combo.engine ?? "chromium";
+      // Hover and focus over the first screen's controls (states): the pointer only moves, focus() is called; nothing
+      // is clicked. Desktop web, light theme.
+      if (light && combo.platform === "web" && ruleOn("states")) out.interaction = await statesProbe();
+      // Forced colours (high contrast): Chromium forces the palette; WebKit only matches the media query.
+      if (light && combo.platform === "web" && engine === "chromium" && ruleOn("forced-colors")) {
+        await page.emulateMedia({ forcedColors: "active" });
+        try {
+          await rest();
+          const f = await page.evaluate(collect, opts);
+          out.forcedColors = { nodes: f.nodes.map((n) => ({ path: n.path, hidden: n.hidden, text: n.text, color: n.style.color, background: n.style.background, backdrop: n.style.backdrop, borderWidth: n.style.borderWidth })), cues: f.cues.map((c) => ({ path: c.path, color: c.color, backdrop: c.backdrop })) };
+        } finally {
+          await page.emulateMedia({ forcedColors: "none" });
+          await rest();
+        }
+      }
+      // Right to left, when the app ships a right-to-left locale (or app.rtl).
+      if (light && rtlOn && (combo.platform === "web" || combo.platform === "mobile-web")) {
+        const base = await page.evaluate(collect, opts);
+        const before = await page.evaluate(() => {
+          const d = document.documentElement.getAttribute("dir");
+          document.documentElement.setAttribute("dir", "rtl");
+          return d;
+        });
+        try {
+          await rest();
+          const r = await page.evaluate(collect, opts);
+          out.rtl = { ...alignPaths(base.nodes, r.nodes), viewport: r.viewport, scroll: r.scroll, modalOpen: r.modalOpen };
+        } finally {
+          await page.evaluate((d) => (d === null ? document.documentElement.removeAttribute("dir") : document.documentElement.setAttribute("dir", d)), before).catch(() => {});
+          await rest();
+        }
       }
       if (combo.platform === "web" && combo.w / 2 >= 320) {
         // 200% page zoom lays the page out in half the CSS pixels, as a browser does (WCAG 1.4.4 and 1.4.10).
@@ -405,7 +572,17 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
           await rest();
         }
       }
-      if (combo.platform === "web" && (combo.engine ?? "chromium") !== "webkit") out.focus = await keyboardWalk();
+      if (combo.platform === "web" && (combo.engine ?? "chromium") !== "webkit") {
+        const walkAt = await page.evaluate(() => performance.now()).catch(() => null);
+        out.focus = await keyboardWalk();
+        const p = await perfSince(page, walkAt);
+        if (p.interactions.length || p.longTasks.length) out.perfProbe = p;
+      }
+      // Last, because it reloads the page: LCP on a throttled network and CPU (Chromium; slow-first-content).
+      if (light && engine === "chromium" && ruleOn("slow-first-content") && typeof context.newCDPSession === "function") {
+        const t = await throttledLcp().catch(() => null);
+        if (t) out.perfProbe = { ...(out.perfProbe ?? {}), ...t };
+      }
       return out;
     },
 

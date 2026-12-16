@@ -11,6 +11,13 @@
 - **The baseline is accepted, not edited.** Write `ui-audit/baseline.json` only with
   `node .github/scripts/ui-audit/cli.mjs baseline update` after a person has looked at the findings. Hiding a finding by
   editing the baseline by hand defeats the gate.
+- **Baseline images change with the baseline.** `ui-audit/baseline-images/` is written only by
+  `cli.mjs baseline update --images`, after a person has looked at the `visual-diff` findings; never replace an image
+  by hand. `ui-audit/first-audit.json` is the first accepted audit that `cli.mjs compare` measures against; keep it.
+- **Custom rules are code.** `rules.custom` (for example `ui-audit/rules/`) holds the team's own rules, written with
+  `defineRule` from `.github/scripts/ui-audit/rules/api.mjs`, with an id `<namespace>/<name>` and bad and good fixtures.
+  They run in the audit's own process: review them like any code, keep them inside the project, and run
+  `node .github/scripts/ui-audit/cli.mjs rules test` after a change.
 - **Thresholds are overrides with a reason.** A change to `rules.override` raises or lowers a measured limit for every
   screen; say why in the pull request. `"off"` turns a rule off.
 - **Screens are data.** Each screen has a `key` that stays stable (it is part of every finding's fingerprint), a `route`

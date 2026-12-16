@@ -230,6 +230,7 @@ export function planMarkdown(plan, { app = "app", date, results, source }) {
     "- [ ] Run the whole audit again (`node .github/scripts/ui-audit/cli.mjs run`, with `--replay` when the project has a fixture).",
     "- [ ] `cli.mjs diff` lists every fingerprint of this plan as resolved, and no new finding.",
     "- [ ] The CI gate passes; accept the result with `cli.mjs baseline update` after review.",
+    "- [ ] `cli.mjs compare` sets the first audit against now: fewer findings, and the measurable goals (page height, the primary element in the first screen, the inventory) met.",
     ...(plan.items.some((i) => i.source === "ai" || i.source === "rule+ai") ? ["- [ ] Run `/ui-audit:review` on the reworked screens: the AI findings of this plan are not raised again."] : []),
     "- [ ] Close the work items, and record what changed in the project's changelog.",
     "",

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+main { padding: 16px; }
+.chip { display: inline-block; padding: 8px 16px; border-radius: 16px; background: #d8dde8; cursor: pointer; }
+.status { display: flex; gap: 8px; align-items: center; margin-top: 24px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #0a3; }
+</style>
+</head>
+<body>
+<main><div class="chip" role="button" tabindex="0" data-testid="filter">Filter</div><div class="status"><span class="dot" data-testid="dot"></span><span>Online</span></div></main>
+</body>
+</html>
