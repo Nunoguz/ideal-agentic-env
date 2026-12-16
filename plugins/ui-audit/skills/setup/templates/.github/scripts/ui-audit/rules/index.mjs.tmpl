@@ -4,8 +4,16 @@ import { threshold } from "../core/config.mjs";
 import { round } from "../core/snapshot.mjs";
 import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill } from "./layout.mjs";
 import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
+import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
+import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
+import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 
-export const RULES = [offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, firstScreen, smallTarget, smallText, srText, a11yEngine, rawKey, consoleError];
+export const RULES = [
+  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, firstScreen,
+  safeArea, keyboardCover, stickyStack, pageLength,
+  smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly,
+  smallText, fontScale, darkParity, srText, a11yEngine, rawKey, consoleError, layoutShift,
+];
 
 /** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */
 export function thresholdsFor(rule, config, platform) {

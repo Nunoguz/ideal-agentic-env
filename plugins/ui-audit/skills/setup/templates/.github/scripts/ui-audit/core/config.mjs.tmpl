@@ -78,6 +78,7 @@ export function resolveConfig(raw, env = process.env) {
     if (!s.route && !s.discover) throw new ConfigError(`screens.${s.key}: give a route or discover`);
   }
   for (const m of config.matrix.web ?? []) parseSize(m.size);
+  if ((config.matrix["mobile-web"] ?? []).length && !config.targets?.web) throw new ConfigError('matrix["mobile-web"] audits targets.web (the same app in a mobile browser); set targets.web.baseUrl');
   // Fail closed: a misspelled AI exclusion would send a private screen to the model, a catch-all glob would turn the
   // write block off.
   for (const k of config.safety.aiExcludeScreens ?? []) if (!keys.has(k)) throw new ConfigError(`safety.aiExcludeScreens: no screen has the key ${k}`);
@@ -101,25 +102,85 @@ export function parseSize(size) {
   return { w: Number(m[1]), h: Number(m[2]) };
 }
 
+export const ENGINES = ["chromium", "webkit", "firefox"];
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 /**
- * The web combinations of the matrix, in a stable order. Each edge case adds one combination per size, in that
- * size's first theme; its id and class carry the case's name, so its findings keep their own identity.
+ * The web combinations of the matrix, in a stable order: size, engine, theme. Chromium keeps the 0.1 ids
+ * (web-1440x900-light); another engine adds its name (web-1440x900-light-webkit). The combination class (fingerprints)
+ * leaves the engine and theme out, so one defect seen in several engines keeps one identity. Each edge case adds one
+ * combination per size, in that size's first engine and theme. `firstEngineOnly` keeps one engine per size (record).
  */
-export function webCombos(config, edges = []) {
+export function webCombos(config, edges = [], { firstEngineOnly = false } = {}) {
   const locale = config.app?.locale ?? "en-US";
   const out = [];
   const firsts = [];
   for (const m of config.matrix.web ?? []) {
     const { w, h } = parseSize(m.size);
     const themes = m.theme?.length ? m.theme : ["light"];
-    for (const theme of themes) {
-      const c = { id: `web-${w}x${h}-${theme}`, platform: "web", w, h, dpr: 1, theme, locale, cls: `web:${sizeClass(w)}` };
-      out.push(c);
-      if (theme === themes[0]) firsts.push(c);
+    const engines = m.engine?.length ? (firstEngineOnly ? m.engine.slice(0, 1) : m.engine) : ["chromium"];
+    for (const engine of engines) {
+      for (const theme of themes) {
+        const c = { id: `web-${w}x${h}-${theme}${engine === "chromium" ? "" : `-${engine}`}`, platform: "web", engine, w, h, dpr: 1, theme, locale, cls: `web:${sizeClass(w)}` };
+        out.push(c);
+        if (theme === themes[0] && engine === engines[0]) firsts.push(c);
+      }
     }
   }
   for (const edge of edges) for (const c of firsts) out.push({ ...c, id: `${c.id}+${edge}`, cls: `${c.cls}+${edge}`, edge });
   return out;
+}
+
+/**
+ * The mobile-web combinations: matrix["mobile-web"] entries of { device, engine, theme, safeArea, keyboard }. `devices`
+ * are Playwright's device descriptors (the project's Playwright); an unknown device is a config error.
+ */
+export function mobileWebCombos(config, devices, { firstEngineOnly = false } = {}) {
+  const entries = config.matrix["mobile-web"] ?? [];
+  if (!entries.length) return [];
+  if (!devices) throw new ConfigError('matrix["mobile-web"] needs Playwright\'s device descriptors (the project\'s Playwright)');
+  const locale = config.app?.locale ?? "en-US";
+  const out = [];
+  for (const m of entries) {
+    const d = devices[m.device];
+    if (!d) {
+      const near = Object.keys(devices).filter((k) => k.toLowerCase().startsWith(String(m.device).toLowerCase().split(" ")[0])).slice(0, 6);
+      throw new ConfigError(`matrix["mobile-web"]: Playwright has no device "${m.device}"${near.length ? `; for example ${near.join(", ")}` : ""}`);
+    }
+    const themes = m.theme?.length ? m.theme : ["light"];
+    const all = m.engine?.length ? m.engine : [defaultEngine(m.device, d)];
+    for (const engine of firstEngineOnly ? all.slice(0, 1) : all) {
+      for (const theme of themes) {
+        out.push({
+          id: `mobile-web-${slug(m.device)}-${engine}-${theme}`,
+          platform: "mobile-web",
+          engine,
+          device: m.device,
+          w: d.viewport.width,
+          h: d.viewport.height,
+          dpr: d.deviceScaleFactor ?? 1,
+          theme,
+          locale,
+          cls: `mobile-web:${sizeClass(d.viewport.width)}`,
+          ...(m.safeArea ? { safeArea: { top: 0, right: 0, bottom: 0, left: 0, ...m.safeArea } } : {}),
+          ...(m.keyboard ? { keyboard: m.keyboard } : {}),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** A device's own browser engine: its descriptor's, else WebKit for Apple devices and Chromium for the rest. */
+export const defaultEngine = (device, descriptor) => (descriptor?.defaultBrowserType === "chromium" || descriptor?.defaultBrowserType === "webkit" ? descriptor.defaultBrowserType : /iphone|ipad|ipod|mac/i.test(String(device)) ? "webkit" : "chromium");
+
+/** The Playwright browsers a configuration needs (`cli.mjs browsers`, the CI gate's install step). */
+export function browsersFor(config, devices = null) {
+  const need = new Set();
+  for (const m of config.matrix.web ?? []) for (const e of m.engine?.length ? m.engine : ["chromium"]) need.add(e);
+  for (const m of config.matrix["mobile-web"] ?? []) for (const e of m.engine?.length ? m.engine : [defaultEngine(m.device, devices?.[m.device])]) need.add(e);
+  if (!need.size) need.add("chromium");
+  return ENGINES.filter((e) => need.has(e));
 }
 
 /** A threshold from rules.override: a number, a per-platform object or "off". */

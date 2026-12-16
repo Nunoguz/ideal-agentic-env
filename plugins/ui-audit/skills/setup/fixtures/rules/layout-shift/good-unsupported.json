@@ -1,0 +1,27 @@
+{
+ "rule": "layout-shift",
+ "description": "WebKit and Firefox report no layout shifts: cls is null and the rule is silent",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light-webkit",
+   "engine": "webkit"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 800
+    }
+   }
+  ],
+  "perf": {
+   "cls": null
+  }
+ }
+}

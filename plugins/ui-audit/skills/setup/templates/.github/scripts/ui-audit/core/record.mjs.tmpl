@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { ConfigError, webCombos } from "./config.mjs";
+import { ConfigError, mobileWebCombos, webCombos } from "./config.mjs";
 import { urlMatches } from "./glob.mjs";
 import { anonymizeHar, assertNoSecrets } from "./privacy.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
@@ -30,7 +30,10 @@ export async function recordFixture({ root = ".", config, driverFactory, only = 
     const driver = driverFactory({ root, config, mode: "record", recordHarDir: rawDir });
     try {
       let screens = null;
-      for (const combo of webCombos(config)) {
+      // One engine per size or device is enough: the answers do not depend on the browser.
+      const mobile = config.matrix["mobile-web"] ?? [];
+      const combos = [...webCombos(config, [], { firstEngineOnly: true }), ...mobileWebCombos(config, mobile.length ? driver.devices?.() ?? null : null, { firstEngineOnly: true })];
+      for (const combo of combos) {
         await driver.open(config.targets.web, combo);
         if (!screens) screens = await expand(driver, screens0, errors);
         for (const screen of screens) {

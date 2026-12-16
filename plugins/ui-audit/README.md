@@ -1,7 +1,7 @@
 # ui-audit
 
-> **Status:** Experimental, 0.2.0. Web only in this release; mobile web, native apps, the AI review and the decision
-> report follow in later releases. Becomes stable after a real web app and a real native app have been audited end
+> **Status:** Experimental, 0.3.0. Web in Chromium, WebKit and Firefox, and mobile web under Playwright's device
+> emulation; native apps, real mobile browsers, the AI review and the decision report follow in later releases. Becomes stable after a real web app and a real native app have been audited end
 > to end (ADR-0012).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
@@ -30,9 +30,31 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
 - **`audit`** (also "audit the UI", "UI/UX denetimi yap"): runs `node .github/scripts/ui-audit/cli.mjs run`, reads
   `ui-audit/out/findings.md` and the evidence, and reports new, open and resolved findings.
 - **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
-  [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`. Exit codes: 0 pass, 1 a new finding
+  [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`, `browsers` (the Playwright browsers
+  the matrix needs). Exit codes: 0 pass, 1 a new finding
   whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
   refused a host or a control, or a secret stopped a recording.
+
+## Browsers and mobile web
+
+```json
+"matrix": {
+  "web": [{ "size": "1440x900", "theme": ["light", "dark"], "engine": ["chromium", "webkit", "firefox"] }],
+  "mobile-web": [{ "device": "iPhone 15", "engine": ["webkit", "chromium"], "theme": ["light", "dark"] }, { "device": "Pixel 8" }]
+}
+```
+
+- `matrix.web[].engine` picks the desktop engines (default Chromium). `matrix["mobile-web"]` audits `targets.web` in an
+  emulated phone: a Playwright device name (`devices[...]`: viewport, device pixel ratio, `isMobile`, `hasTouch`, user
+  agent) on WebKit and/or Chromium (default: the device's own, WebKit for Apple devices). Firefox cannot emulate a
+  mobile device. Install the browsers with `npx playwright install $(node .github/scripts/ui-audit/cli.mjs browsers)`;
+  a missing one stops the run with that command.
+- One defect seen in several engines or themes is one finding (the combination class leaves them out); its
+  combinations say where it shows. WebKit catches iOS-Safari-only bugs that Chromium does not show.
+- What emulation cannot show (checked with Playwright 1.65.2): no engine opens an on-screen keyboard, and only
+  Chromium accepts `env(safe-area-inset-*)` values (through the DevTools protocol). `safe-area` is judged on Chromium
+  with the device's insets (iPhones; `safeArea` in the matrix entry overrides them) and `keyboard-cover` is a geometric
+  estimate; both report confidence below 1. Real Safari in the iOS Simulator comes with U7.
 
 ## Fixtures, replay and the CI gate
 
@@ -101,8 +123,22 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `axe/<id>` | axe-core, WCAG 2.0, 2.1 and 2.2 A and AA (contrast included) | error |
 | `raw-key` | a translation key, `undefined`, `null`, `NaN`, `[object Object]` or `{{…}}` on screen | error |
 | `console-error` | an error in the console while the screen opens | warning |
+| `safe-area` | content under the notch, status bar or home indicator with `viewport-fit=cover` (mobile web on Chromium) | error |
+| `keyboard-cover` | a focused input under the on-screen keyboard (estimate; see above) | error |
+| `sticky-stack` | fixed and sticky bars cover over half the first screen (mobile) | warning |
+| `page-length` | page taller than 4 screens on mobile, 8 on web | warning |
+| `target-spacing` | two controls closer than 8 px on mobile (4 on web) when one is under 44 px | warning |
+| `focus-visible` | Tab reaches an element whose look does not change (web; Chromium and Firefox) | error |
+| `focus-order` | Tab jumps back up the page, or a positive `tabindex` | warning |
+| `focus-trap` | Tab leaves an open dialog, or focus does not return to the opener after Escape | error |
+| `hover-only` | content or an action revealed only by `:hover` (mobile; `@media (hover: hover)` reveals are fine) | error |
+| `font-scale` | at 200% page zoom (the page in half the CSS pixels; widths ≥ 640) text overflows, clips or overlaps | error |
+| `dark-parity` | in the dark theme an element disappears or fades into the background, or a surface keeps its light colour | error |
+| `layout-shift` | Cumulative Layout Shift over 0.1 while the screen loads (Chromium reports it) | warning |
 
-With a dialog open only the dialog is measured. Thresholds are overridden in `rules.override` (a number, a per-platform
+With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
+twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`) and a Tab walk of at most 40 steps
+(`focus-*`; only Tab, and Escape when a dialog is open, are pressed). Thresholds are overridden in `rules.override` (a number, a per-platform
 object, or `"off"`). Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 
 ## Files in a project
@@ -118,7 +154,9 @@ object, or `"off"`). Each screen also gets an inventory of the font sizes, weigh
 ## Development
 
 Every rule has a bad and a good Snapshot fixture in `skills/setup/fixtures/rules/<rule>/` that `npm test` runs without
-a browser, and a bad and a good HTML fixture that the `ui-audit-fixtures` workflow runs in a real Chromium with a pinned
-Playwright installed in a scratch directory (`skills/setup/scripts/browser-fixtures.mjs`), together with the mutation
-shield's end-to-end checks, a determinism check, and the fixture flow (record against a live server, replay with no
+a browser, and a bad and a good HTML fixture that the `ui-audit-fixtures` workflow runs in real browsers (Chromium,
+WebKit, Firefox and an emulated iPhone 15) with a pinned Playwright installed in a scratch directory
+(`skills/setup/scripts/browser-fixtures.mjs`), together with an iOS-Safari-only bug that must be found on WebKit and
+not on Chromium (`fixtures/ios-safari/`), the mutation shield's end-to-end checks on every engine, a determinism check,
+and the fixture flow on every engine (record against a live server, replay with no
 API request reaching it, an edge case, a missing request, masking checked on the screenshot's pixels).

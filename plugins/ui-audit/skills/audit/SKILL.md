@@ -54,8 +54,12 @@ Report, briefly:
 - requests blocked by the auditor (a screen that needs a write to render may look broken for that reason; a search or
   GraphQL query endpoint belongs in `safety.readOnlyPosts`) and audit errors;
 - suppressed findings and expired suppressions (an expired one is new again);
-- what was not covered: ui-audit 0.2 measures desktop and narrow web in Chromium; mobile browsers, native apps, the
-  visual AI review and the decision report come in later releases.
+- the engines and devices that ran (`results.json` `engines.browsers`, the combination ids), and confidence below 1:
+  `safe-area` and `keyboard-cover` are estimates under emulation (no on-screen keyboard; safe-area insets only on
+  Chromium), so say they need a check on a simulator or device;
+- what was not covered: ui-audit 0.3 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
+  (`matrix["mobile-web"]`); native apps, real mobile browsers, the visual AI review and the decision report come in
+  later releases.
 
 ## 6. The baseline
 

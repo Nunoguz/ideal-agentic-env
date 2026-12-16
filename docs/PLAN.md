@@ -573,6 +573,12 @@ A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md]
   deleted; `run --replay` answers the API from the fixture, read-only POSTs included), edge-case injection, sign-in
   with `login` (git-ignored sessions only), masking in screenshots and Snapshots, `aiExcludeScreens`, suppressions with
   an owner and an expiry, and the `ui-audit-gate` workflow that setup installs as a managed file.
+- **U3, ui-audit 0.3.0:** WebKit and Firefox for web, `matrix["mobile-web"]` under Playwright's device emulation
+  (WebKit and Chromium), a backward-compatible Snapshot extension (pinned bars, safe area, the light twin of a dark
+  combination, the page at 200% zoom, a Tab walk, CLS), twelve rules (`safe-area`, `keyboard-cover`, `sticky-stack`,
+  `page-length`, `target-spacing`, `focus-visible`, `focus-order`, `focus-trap`, `hover-only`, `font-scale`,
+  `dark-parity`, `layout-shift`), the shield, replay and masking checked on every engine, and an iOS-Safari-only bug
+  (no `requestIdleCallback`) found on WebKit and not on Chromium.
 
 ---
 

@@ -40,6 +40,9 @@ npm install -D @playwright/test @axe-core/playwright --before <date from the not
 npx playwright install chromium
 ```
 
+A matrix with WebKit, Firefox or `matrix["mobile-web"]` needs those browsers too:
+`npx playwright install $(node .github/scripts/ui-audit/cli.mjs browsers)`.
+
 Without axe the audit refuses to run unless `rules.override.axe` is `"off"`, so accessibility is never skipped
 silently.
 

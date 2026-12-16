@@ -1,0 +1,55 @@
+{
+ "rule": "keyboard-cover",
+ "description": "iOS Safari: an input in a fixed bottom bar (low confidence estimate)",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web:compact"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3
+  },
+  "keyboard": {
+   "share": 0.4
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 659
+    }
+   },
+   {
+    "path": "[data-testid=\"message\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "name": "Message",
+    "interactive": true,
+    "pinned": "fixed",
+    "bounds": {
+     "x": 8,
+     "y": 607,
+     "w": 377,
+     "h": 44
+    }
+   }
+  ]
+ }
+}

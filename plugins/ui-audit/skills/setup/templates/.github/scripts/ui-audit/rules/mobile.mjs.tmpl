@@ -1,0 +1,216 @@
+// Mobile layout and touch rules (ideal-agentic-env/ui-audit, plan §4.1 and §4.2, U3). Pure functions over a Snapshot.
+import { intersect } from "../core/snapshot.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const content = (n) => shown(n) && (n.interactive || n.text.trim().length > 0);
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const MOBILE = ["mobile-web", "android", "ios"];
+
+/** Keep only the outermost node per ancestor chain. */
+function outermost(snap, nodes) {
+  const ids = new Set(nodes.map((n) => n.id));
+  const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+  return nodes.filter((n) => {
+    for (let p = byId.get(n.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (ids.has(p.id)) return false;
+    return true;
+  });
+}
+
+/** The total length of the union of [start, end) intervals. */
+function covered(intervals) {
+  const sorted = intervals.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let total = 0;
+  let end = -Infinity;
+  for (const [a, b] of sorted) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total;
+}
+
+export const safeArea = {
+  id: "safe-area",
+  class: "bug",
+  platforms: ["ios", "android", "mobile-web"],
+  gate: "error",
+  severity: "high",
+  title: "Content under the notch, status bar or home indicator",
+  recommendation: "Pad the edges with env(safe-area-inset-top/bottom/left/right) (on native: the safe-area layout guide or WindowInsets), or drop viewport-fit=cover.",
+  references: ["Apple HIG: Layout", "Material Design: Window insets"],
+  defaults: { minOverlap: 2 },
+  // Web: judged only where the insets were really applied (Chromium, through the DevTools protocol) and only with
+  // viewport-fit=cover, the one case in which a browser lets content under the insets. The values are the device's
+  // largest (a home-screen app, or Safari with its toolbar collapsed), so confidence stays below 1.
+  check(snap, t) {
+    const sa = snap.viewport.safeArea;
+    if (!sa || (snap.combo.platform === "mobile-web" && (!sa.emulated || snap.page.viewportFit !== "cover"))) return [];
+    const { w: vw, h: vh } = snap.viewport;
+    const bands = [
+      ["top", sa.top, () => ({ x: 0, y: 0, w: vw, h: sa.top })],
+      ["bottom", sa.bottom, () => ({ x: 0, y: vh - sa.bottom, w: vw, h: sa.bottom })],
+      ["left", sa.left, () => ({ x: 0, y: 0, w: sa.left, h: vh })],
+      ["right", sa.right, () => ({ x: vw - sa.right, y: 0, w: sa.right, h: vh })],
+    ].filter(([, size]) => size > 0);
+    const hits = [];
+    for (const n of snap.nodes.filter((x) => content(x) && inScope(snap)(x))) {
+      const b = n.visibleBounds ?? n.bounds;
+      if (b.y >= vh) continue; // only the first screen; content that scrolls past the edges is meant to
+      for (const [edge, size, band] of bands) {
+        // The bottom band and the sides matter for content pinned to the screen; the top band for anything at rest.
+        if (edge !== "top" && n.pinned !== "fixed" && n.pinned !== "sticky") continue;
+        const box = intersect(b, band());
+        if (!box || Math.min(box.w, box.h) < t.minOverlap) continue;
+        hits.push({ n, edge, size, box });
+        break;
+      }
+    }
+    const keep = new Set(outermost(snap, hits.map((h) => h.n)));
+    return hits.filter((h) => keep.has(h.n)).map(({ n, edge, size, box }) => ({
+      node: n,
+      bounds: box,
+      confidence: snap.combo.platform === "mobile-web" ? 0.7 : 0.9,
+      measured: { edge, inset: size, overlap: Math.round(edge === "top" || edge === "bottom" ? box.h : box.w) },
+      observation: `"${(n.text || n.name).slice(0, 40)}" reaches into the ${edge} safe area (${size} px inset${snap.combo.device ? ` on ${snap.combo.device}` : ""}).`,
+    }));
+  },
+};
+
+const TEXT_INPUT = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+
+export const keyboardCover = {
+  id: "keyboard-cover",
+  class: "bug",
+  platforms: ["ios", "android", "mobile-web"],
+  gate: "error",
+  severity: "high",
+  title: "Input under the on-screen keyboard",
+  recommendation: "Keep the input above the keyboard: let the layout resize (interactive-widget=resizes-content), use env(keyboard-inset-height) or the visualViewport size for a fixed bar, or let the page scroll it into view.",
+  references: ["WCAG 2.4.11"],
+  defaults: { share: 0.4 },
+  // No Playwright engine opens a keyboard, so this is geometry: the keyboard covers the bottom `share` of the viewport.
+  // When the page asks the keyboard to overlay it (interactive-widget=overlays-content or the VirtualKeyboard API), an
+  // input that cannot be scrolled above that line is covered (confidence 0.7). Otherwise browsers pan to the focused
+  // input; only iOS Safari is known to leave fixed bars behind the keyboard, reported on WebKit at confidence 0.3.
+  check(snap, t) {
+    const vh = snap.viewport.h;
+    const share = snap.keyboard?.share ?? t.share;
+    const line = vh * (1 - share);
+    const overlays = snap.page.interactiveWidget === "overlays-content" || snap.page.keyboardOverlays;
+    const maxScroll = Math.max(0, snap.scroll.pageHeight - vh);
+    const webkit = snap.combo.engine === "webkit" || snap.combo.platform === "ios";
+    return snap.nodes
+      .filter((n) => shown(n) && n.interactive && inScope(snap)(n) && (TEXT_INPUT.has(n.role) || n.tag === "textarea"))
+      .flatMap((n) => {
+        const bottom = n.bounds.y + n.bounds.h;
+        if (n.pinned === "fixed") {
+          if (bottom <= line) return [];
+          if (overlays) return [{ node: n, confidence: 0.7, measured: { bottom: Math.round(bottom), keyboardTop: Math.round(line) }, observation: `The input is fixed at ${Math.round(bottom)} px and the page lets the keyboard overlay it from ${Math.round(line)} px.` }];
+          if (webkit) return [{ node: n, confidence: 0.3, measured: { bottom: Math.round(bottom), keyboardTop: Math.round(line) }, observation: `The input sits in a fixed bar at ${Math.round(bottom)} px; iOS Safari often leaves fixed bars behind the keyboard (estimate; check on a simulator).` }];
+          return [];
+        }
+        if (!overlays) return [];
+        const after = bottom - Math.min(maxScroll, Math.max(0, n.bounds.y - 8));
+        if (after <= line) return [];
+        return [{ node: n, confidence: 0.7, measured: { bottom: Math.round(after), keyboardTop: Math.round(line) }, observation: `Scrolled as far as the page allows, the input still ends at ${Math.round(after)} px, under a keyboard that overlays the page from ${Math.round(line)} px.` }];
+      });
+  },
+};
+
+export const stickyStack = {
+  id: "sticky-stack",
+  class: "visual",
+  platforms: MOBILE,
+  gate: "warning",
+  severity: "medium",
+  title: "Fixed and sticky bars take most of the screen",
+  recommendation: "Make bars shorter, hide them on scroll, or merge them, so content keeps at least half of the screen.",
+  references: [],
+  defaults: { maxShare: 0.5 },
+  check(snap, t) {
+    if (snap.modalOpen) return [];
+    const vh = snap.viewport.h;
+    const bars = snap.pinned.filter((p) => !p.hidden && !p.inModal && p.edge !== "none" && p.bounds.w >= snap.viewport.w * 0.5 && p.bounds.h < vh * 0.9);
+    // A sticky bar takes its height once it sticks; a fixed bar takes its place in the first screen.
+    const spans = bars.map((p) => (p.position === "sticky" ? (p.edge === "top" ? [0, p.bounds.h] : [vh - p.bounds.h, vh]) : [Math.max(0, p.bounds.y), Math.min(vh, p.bounds.y + p.bounds.h)]));
+    const total = covered(spans);
+    if (total <= vh * t.maxShare) return [];
+    return [{ path: bars.map((b) => b.path).join(" + "), bounds: { x: 0, y: 0, w: snap.viewport.w, h: vh }, measured: { pinned: Math.round(total), viewport: vh, share: Math.round((total / vh) * 100) / 100 }, observation: `${bars.length} fixed or sticky bar(s) cover ${Math.round(total)} of ${vh} px (${Math.round((total / vh) * 100)}%).` }];
+  },
+};
+
+export const pageLength = {
+  id: "page-length",
+  class: "visual",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "low",
+  title: "Very long page",
+  recommendation: "Split the page, collapse secondary sections, or paginate long lists, so the important content is reachable without long scrolling.",
+  references: [],
+  defaults: { web: 8, "mobile-web": 4, android: 4, ios: 4 },
+  check(snap, t) {
+    const max = t[snap.combo.platform] ?? t.web;
+    const screens = snap.scroll.pageHeight / snap.viewport.h;
+    if (screens <= max) return [];
+    return [{ path: "document", bounds: { x: 0, y: 0, w: snap.viewport.w, h: snap.scroll.pageHeight }, measured: { pageHeight: snap.scroll.pageHeight, screens: Math.round(screens * 10) / 10, maximum: max }, observation: `The page is ${snap.scroll.pageHeight} px, ${Math.round(screens * 10) / 10} screens of ${snap.viewport.h} px (threshold ${max}).` }];
+  },
+};
+
+const gap = (a, b) => {
+  const dx = Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w));
+  const dy = Math.max(0, b.y - (a.y + a.h), a.y - (b.y + b.h));
+  return Math.hypot(dx, dy);
+};
+
+export const targetSpacing = {
+  id: "target-spacing",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "low",
+  title: "Targets too close together",
+  recommendation: "Leave at least the minimum gap between small controls, or make them large enough that a slip lands on the right one.",
+  references: ["WCAG 2.5.8", "Material Design"],
+  defaults: { web: 4, "mobile-web": 8, android: 8, ios: 8, comfortable: 44 },
+  // Pairs of separate controls closer than the gap where at least one is smaller than a comfortable target; large
+  // adjacent buttons (a segmented control) are fine, and so are links inside running text.
+  check(snap, t) {
+    const min = t[snap.combo.platform] ?? t.web;
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const related = (a, b) => {
+      for (const [x, y] of [[a, b], [b, a]]) for (let p = byId.get(y.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.id === x.id) return true;
+      return false;
+    };
+    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && n.visibleBounds);
+    const small = (n) => Math.min(n.visibleBounds.w, n.visibleBounds.h) < t.comfortable;
+    const out = [];
+    for (let i = 0; i < targets.length; i++) {
+      for (let j = i + 1; j < targets.length; j++) {
+        const [a, b] = [targets[i], targets[j]];
+        if (!small(a) && !small(b)) continue;
+        const d = gap(a.visibleBounds, b.visibleBounds);
+        if (d >= min || related(a, b)) continue;
+        if (intersect(a.visibleBounds, b.visibleBounds)) continue; // overlapping controls are covered's finding
+        out.push({ node: a, measured: { gap: Math.round(d * 10) / 10, minimum: min, other: b.path }, observation: `"${(a.name || a.text).slice(0, 30)}" is ${Math.round(d * 10) / 10} px from "${(b.name || b.text).slice(0, 30)}"; the minimum gap is ${min} px.` });
+      }
+    }
+    return out;
+  },
+};
+
+export const hoverOnly = {
+  id: "hover-only",
+  class: "bug",
+  platforms: MOBILE,
+  gate: "error",
+  severity: "high",
+  title: "Content or action only shown on hover",
+  recommendation: "Show it without hover on touch screens (wrap the hover reveal in @media (hover: hover)), or reveal it on tap or focus as well.",
+  references: ["WCAG 1.4.13", "WCAG 2.1.1"],
+  defaults: {},
+  check(snap) {
+    const hits = snap.nodes.filter((n) => n.hoverOnly && (n.interactive || n.text.trim()) && inScope(snap)(n));
+    return outermost(snap, hits).map((n) => ({ node: n, measured: { interactive: n.interactive ? "yes" : "no" }, observation: `"${(n.name || n.text).slice(0, 40)}" is hidden until hover, which a touch screen does not have.` }));
+  },
+};

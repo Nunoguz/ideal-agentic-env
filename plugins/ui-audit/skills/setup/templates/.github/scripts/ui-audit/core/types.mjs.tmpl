@@ -4,30 +4,36 @@
 /**
  * @typedef {{ x: number, y: number, w: number, h: number }} Rect
  * @typedef {{ id: string, platform: 'web'|'mobile-web'|'android'|'ios', w: number, h: number, dpr: number,
- *   theme: 'light'|'dark', locale: string, cls: string }} Combo
- *   `cls` is the combination class used in fingerprints (platform and size class, not theme), so one defect seen in
- *   light and dark keeps one identity.
+ *   theme: 'light'|'dark', locale: string, cls: string, engine?: 'chromium'|'webkit'|'firefox', device?: string,
+ *   safeArea?: Insets, keyboard?: number }} Combo
+ *   `cls` is the combination class used in fingerprints (platform and size class, not theme or engine), so one defect
+ *   seen in light and dark, or in several engines, keeps one identity. `device` is a Playwright device name (mobile-web).
+ * @typedef {{ top: number, right: number, bottom: number, left: number }} Insets
  * @typedef {{
  *   id: number, parent: number, path: string, signature: string, tag: string, role: string,
  *   name: string, text: string, fullText: string,
  *   interactive: boolean, inline: boolean, hidden: boolean, srOnly: boolean,
  *   bounds: Rect, visibleBounds: Rect|null, clippedBy: string|null, clipScrolls: boolean, inScroller: boolean,
  *   inModal: boolean, centerHit: string, hasTooltip: boolean,
+ *   pinned: 'fixed'|'sticky'|null, hoverOnly: boolean,
  *   style: { fontSize: number, fontWeight: number, lineHeight: number, lineClamp: string, color: string,
  *     background: string, overflowX: string, overflowY: string, textOverflow: string, whiteSpace: string,
- *     radius: string, padding: string, display: string, position: string },
+ *     radius: string, padding: string, display: string, position: string, backdrop: string },
  *   metrics: { scrollW: number, clientW: number, scrollH: number, clientH: number },
  *   states: Record<string, string|boolean>,
  * }} Node
  *   `path` is the stable element path: test id, then role and accessible name, then a structural path.
  *   `signature` is the component signature used for clustering (the path without indices and numbers).
+ *   `pinned` is the position of the element or its nearest fixed or sticky ancestor. `hoverOnly` marks content a
+ *   :hover rule reveals and that is hidden at rest. `style.backdrop` is the first opaque background up the tree (the
+ *   canvas when none; "image" behind a background image).
  *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
  *   otherwise the path of the element on top.
  * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
  *   nodes: { target: string, bounds?: Rect }[] }} A11yViolation
  * @typedef {{
  *   schemaVersion: '1', screen: string, combo: Combo,
- *   viewport: { w: number, h: number, dpr: number },
+ *   viewport: { w: number, h: number, dpr: number, safeArea?: Insets & { emulated: boolean } },
  *   screenshot: { full: string, firstScreen: string },
  *   nodes: Node[], a11yTree: { path: string, role: string, name: string, states: Record<string, string|boolean> }[],
  *   console: { type: string, text: string }[],
@@ -36,7 +42,23 @@
  *   modalOpen: boolean,
  *   primary: { selector: string, found: boolean, bounds: Rect|null }|null,
  *   a11yViolations: A11yViolation[],
+ *   pinned: { path: string, position: 'fixed'|'sticky', edge: 'top'|'bottom'|'none', bounds: Rect, hidden: boolean,
+ *     inModal: boolean }[],
+ *   page: { viewportFit: string, interactiveWidget: string, keyboardOverlays: boolean },
+ *   perf: { cls: number|null, clsBox: Rect|null },
+ *   keyboard: { share: number, emulated: boolean }|null,
+ *   counterpart: { theme: 'light', nodes: Node[] }|null,
+ *   fontScale: { factor: number, method: string, viewport: { w: number, h: number }, nodes: Node[],
+ *     scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean }, modalOpen: boolean }|null,
+ *   focus: { focusable: number, complete: boolean, steps: FocusStep[],
+ *     modal: { closedOnEscape: boolean, returned: boolean|null, opener: boolean }|null }|null,
  * }} Snapshot
+ *   Added in 0.3, all optional in recorded Snapshots (schemaVersion stays "1"): pinned, page, perf, keyboard (the
+ *   on-screen keyboard model, mobile-web), counterpart (a dark Snapshot's light-theme twin), fontScale (the page at
+ *   200% zoom), focus (the Tab walk). Rules that need them stay silent without them.
+ * @typedef {{ path: string, role: string, bounds: Rect, ring: boolean, inModal: boolean, pinned: string|null,
+ *   tabindex: number, wrap?: boolean }} FocusStep
+ *   `ring` is whether focusing the element changed how it or its parent looks; `wrap` starts the order again.
  * @typedef {{
  *   schemaVersion: '1', id: string, fingerprint: string,
  *   class: 'bug'|'a11y'|'visual'|'content'|'perf', source: 'rule'|'a11y-engine'|'ai'|'rule+ai',
@@ -55,6 +77,8 @@
  *   runA11yEngine(): Promise<A11yViolation[]>,
  *   applyState(state: object): Promise<void>,
  *   close(): Promise<void>,
+ *   probe?(): Promise<{ counterpart?: object, fontScale?: object, focus?: object }>,
+ *   devices?(): Record<string, object>|null,
  * }} Driver
  */
 

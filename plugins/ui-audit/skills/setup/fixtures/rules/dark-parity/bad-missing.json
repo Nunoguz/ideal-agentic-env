@@ -1,0 +1,77 @@
+{
+ "rule": "dark-parity",
+ "description": "A logo shown in light is display:none in dark",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-dark",
+   "theme": "dark"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "backdrop": "rgb(18, 18, 18)",
+     "background": "rgb(18, 18, 18)"
+    }
+   },
+   {
+    "path": "role=img[name=\"Acme\"]",
+    "id": 3,
+    "parent": 0,
+    "role": "img",
+    "name": "Acme",
+    "tag": "img",
+    "hidden": true,
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 0,
+     "h": 0
+    }
+   }
+  ],
+  "counterpart": {
+   "nodes": [
+    {
+     "path": "body",
+     "id": 0,
+     "parent": -1,
+     "tag": "body",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800
+     },
+     "style": {
+      "backdrop": "rgb(255, 255, 255)",
+      "background": "rgb(255, 255, 255)"
+     }
+    },
+    {
+     "path": "role=img[name=\"Acme\"]",
+     "id": 3,
+     "parent": 0,
+     "role": "img",
+     "name": "Acme",
+     "tag": "img",
+     "bounds": {
+      "x": 20,
+      "y": 20,
+      "w": 120,
+      "h": 40
+     }
+    }
+   ]
+  }
+ }
+}

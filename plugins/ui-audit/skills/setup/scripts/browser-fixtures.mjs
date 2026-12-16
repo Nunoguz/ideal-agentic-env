@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-// Runs ui-audit's HTML fixtures in a real Chromium (the ui-audit-fixtures workflow). The repository has no
-// dependencies, so Playwright and @axe-core/playwright are installed into a scratch directory and passed in with
-// --playwright-root. Checks:
-//   - every rule's bad*.html produces that rule's finding and its good*.html does not;
-//   - the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
+// Runs ui-audit's HTML fixtures in real browsers (the ui-audit-fixtures workflow): Chromium, WebKit and Firefox. The
+// repository has no dependencies, so Playwright and @axe-core/playwright are installed into a scratch directory and
+// passed in with --playwright-root. Checks:
+//   - every rule's bad*.html produces that rule's finding and its good*.html does not. A fixture's
+//     <meta name="ui-audit-run"> picks its combination: none is web 1280x800 light on Chromium, "dark" the same in the
+//     dark theme, "mobile-web" an emulated iPhone 15 on Chromium and WebKit (<meta name="ui-audit-engines"> narrows
+//     the engines); <meta name="ui-audit-state"> is a state click. The U1 and U2 fixtures run on WebKit and Firefox too,
+//     and the focus-* fixtures on Firefox (WebKit moves Tab only between form fields, as Safari does by default);
+//   - acceptance (U3): an iOS-Safari-only bug (fixtures/ios-safari/) is found on WebKit and not on Chromium;
+//   - on every engine (U3):
+//     the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
 //     not clicked (exit 3), an allowed control is, and a production host is refused before a browser starts;
 //   - determinism: two runs give the same results apart from the timestamp;
 //   - fixtures (U2): record against the live server (a read-only GraphQL POST passes, a mutation does not), the
@@ -19,6 +25,8 @@ import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineDir, load } from "./engine.mjs";
 
+// Rules whose fixtures measure something only Chromium reports or that differs by design across engines.
+const U3_RULES = new Set(["safe-area", "keyboard-cover", "sticky-stack", "page-length", "target-spacing", "focus-visible", "focus-order", "focus-trap", "hover-only", "font-scale", "dark-parity", "layout-shift"]);
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json" };
 
@@ -66,9 +74,10 @@ function args() {
 }
 
 const failures = [];
+let prefix = "";
 const check = (ok, message) => {
-  if (!ok) failures.push(message);
-  console.log(`${ok ? "ok  " : "FAIL"} ${message}`);
+  if (!ok) failures.push(`${prefix}${message}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${prefix}${message}`);
 };
 
 async function main() {
@@ -88,45 +97,85 @@ async function main() {
 
   const { server, writes, api, base } = await serve();
   const project = mkdtempSync(join(tmpdir(), "iae-ui-audit-browser-"));
-  const audit = async (screens, extra = {}) => {
-    const { config, missing } = resolveConfig({ targets: { web: { baseUrl: base } }, matrix: { web: [{ size: "1280x800", theme: ["light"] }] }, screens, ...extra });
+  const WEB = (engine = "chromium", theme = "light") => ({ web: [{ size: "1280x800", theme: [theme], engine: [engine] }] });
+  const audit = async (screens, extra = {}, matrix = WEB()) => {
+    const { config, missing } = resolveConfig({ targets: { web: { baseUrl: base } }, matrix, screens, ...extra });
     return runAudit({ root: project, config, missing, driver: createWebDriver({ root: project, config, playwright, axe }), now: "2026-01-15", generatedAt: "fixed" });
   };
+  const ENGINES = ["chromium", "webkit", "firefox"];
   try {
     // ---------- rules ----------
-    const screens = [];
+    const groups = new Map();
+    const add = (group, screen) => (groups.get(group) ?? groups.set(group, []).get(group)).push(screen);
+    const u1u2 = [];
     for (const rule of readdirSync(join(FIXTURES, "rules")).sort()) {
       for (const f of readdirSync(join(FIXTURES, "rules", rule)).filter((x) => x.endsWith(".html")).sort()) {
         const html = readFileSync(join(FIXTURES, "rules", rule, f), "utf8");
-        const primary = /<meta name="ui-audit-primary" content="([^"]+)">/.exec(html)?.[1];
-        screens.push({ key: `${rule}--${f.replace(/\.html$/, "")}`, route: `/rules/${rule}/${f}`, ...(primary ? { primary } : {}) });
+        const meta = (name) => new RegExp(`<meta name="${name}" content="([^"]+)">`).exec(html)?.[1]; // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name is a constant of this file
+        const primary = meta("ui-audit-primary");
+        const state = meta("ui-audit-state");
+        const screen = { key: `${rule}--${f.replace(/\.html$/, "")}`, route: `/rules/${rule}/${f}`, ...(primary ? { primary } : {}), ...(state ? { state: { click: state } } : {}) };
+        const run = meta("ui-audit-run") ?? "web";
+        if (run === "mobile-web") for (const e of (meta("ui-audit-engines") ?? "chromium webkit").split(/\s+/)) add(`mobile-web ${e}`, screen);
+        else add(run === "dark" ? "web chromium dark" : "web chromium", screen);
+        if (run === "web" && !state && !U3_RULES.has(rule)) u1u2.push(screen);
+        if (rule.startsWith("focus-")) add("web firefox", screen); // the keyboard walk runs on Firefox too
       }
     }
-    const { results } = await audit(screens);
-    check(results.errors.length === 0, `rule fixtures ran without audit errors ${JSON.stringify(results.errors)}`);
-    for (const s of screens) {
-      const [rule, name] = s.key.split("--");
-      const hits = results.findings.filter((f) => f.screens.includes(s.key) && (f.rule === rule || (rule === "axe" && f.rule.startsWith("axe/"))));
-      if (name.startsWith("bad")) check(hits.length > 0, `${rule}/${name}.html is reported by ${rule}`);
-      else check(hits.length === 0, `${rule}/${name}.html is not reported by ${rule}${hits.length ? `: ${hits.map((h) => h.observation).join("; ")}` : ""}`);
+    for (const e of ["webkit", "firefox"]) for (const sc of u1u2) add(`web ${e}`, sc);
+    const MATRIX = {
+      "web chromium": WEB(),
+      "web chromium dark": WEB("chromium", "dark"),
+      "web webkit": WEB("webkit"),
+      "web firefox": WEB("firefox"),
+      "mobile-web chromium": { web: [], "mobile-web": [{ device: "iPhone 15", engine: ["chromium"], theme: ["light"] }] },
+      "mobile-web webkit": { web: [], "mobile-web": [{ device: "iPhone 15", engine: ["webkit"], theme: ["light"] }] },
+    };
+    let results = null;
+    let firstScreens = null;
+    for (const [group, screens] of groups) {
+      const run = await audit(screens, {}, MATRIX[group]);
+      if (group === "web chromium") {
+        results = run.results;
+        firstScreens = screens;
+      }
+      check(run.results.errors.length === 0, `${group}: rule fixtures ran without audit errors ${JSON.stringify(run.results.errors)}`);
+      for (const sc of screens) {
+        const [rule, name] = sc.key.split("--");
+        const hits = run.results.findings.filter((f) => f.screens.includes(sc.key) && (f.rule === rule || (rule === "axe" && f.rule.startsWith("axe/"))));
+        if (name.startsWith("bad")) check(hits.length > 0, `${group}: ${rule}/${name}.html is reported by ${rule}`);
+        else check(hits.length === 0, `${group}: ${rule}/${name}.html is not reported by ${rule}${hits.length ? `: ${hits.map((h) => h.observation).join("; ")}` : ""}`);
+      }
     }
 
     // ---------- determinism ----------
-    const again = await audit(screens);
+    const again = await audit(firstScreens);
     check(JSON.stringify(again.results) === JSON.stringify(results), "two runs give identical results");
 
+    // ---------- acceptance: an iOS-Safari-only bug ----------
+    // fixtures/ios-safari/request-idle-callback.html renders its primary action from requestIdleCallback, which Safari
+    // does not have: on WebKit the page throws and the action never appears; Chromium renders it.
+    const ios = [{ key: "pay", route: "/ios-safari/request-idle-callback.html", primary: "[data-testid=pay-now]" }];
+    const both = await audit(ios, {}, { web: [], "mobile-web": [{ device: "iPhone 15", engine: ["webkit", "chromium"], theme: ["light"] }] });
+    const on = (engine, rule) => both.results.findings.some((f) => f.rule === rule && f.combos.some((c) => c.includes(`-${engine}-`)));
+    check(on("webkit", "console-error") && on("webkit", "first-screen"), "acceptance: on WebKit the missing requestIdleCallback is a console error and the primary action is missing");
+    check(!on("chromium", "console-error") && !on("chromium", "first-screen"), "acceptance: Chromium shows neither");
+
+    // ---------- on every engine: the shield, fixtures, replay, masking ----------
+    for (const engine of ENGINES) {
+    prefix = `${engine}: `;
     // ---------- mutation shield ----------
     writes.length = 0;
-    const shield = await audit([{ key: "write", route: "/shield/write.html" }, { key: "form", route: "/shield/form-submit.html" }]);
+    const shield = await audit([{ key: "write", route: "/shield/write.html" }, { key: "form", route: "/shield/form-submit.html" }], {}, WEB(engine));
     check(writes.length === 0, `no write reached the server (${writes.join(", ") || "none"})`);
     const blocked = shield.results.blocked.map((b) => `${b.method} ${new URL(b.url).pathname}`);
     for (const w of ["POST /api/orders", "DELETE /api/orders/1", "POST /api/beacon", "POST /api/checkout", "WEBSOCKET /api/ws"]) check(blocked.includes(w), `${w} is reported as blocked by the auditor`);
     check(!blocked.some((b) => b.startsWith("GET")), "reads are not blocked");
 
-    const never = await audit([{ key: "delete", route: "/shield/write.html", state: { click: "[data-testid=delete]" } }]);
+    const never = await audit([{ key: "delete", route: "/shield/write.html", state: { click: "[data-testid=delete]" } }], {}, WEB(engine));
     check(never.exitCode === EXIT.safety && never.results.errors.some((e) => e.kind === "safety" && /neverClick/.test(e.message)), "a neverClick control is not clicked and the run exits 3");
     check(!writes.includes("POST /api/delete"), "the refused control sent nothing");
-    const allowed = await audit([{ key: "filters", route: "/shield/write.html", state: { click: "[data-testid=filters]" } }]);
+    const allowed = await audit([{ key: "filters", route: "/shield/write.html", state: { click: "[data-testid=filters]" } }], {}, WEB(engine));
     check(allowed.results.errors.length === 0, "an allowed control is clicked");
 
     let refused = null;
@@ -139,7 +188,7 @@ async function main() {
     check(refused instanceof SafetyError, `a production host is refused before the browser starts (${refused?.message})`);
 
     // ---------- fixtures: record, replay, edge cases, missing requests, masking ----------
-    const u2 = { matrix: { web: [{ size: "1024x768", theme: ["light"] }] }, data: { replayUrls: ["**/api/**", "**/graphql"] }, safety: { readOnlyPosts: ["**/graphql"], mask: ["[data-pii]"] } };
+    const u2 = { matrix: { web: [{ size: "1024x768", theme: ["light"], engine: [engine] }] }, data: { replayUrls: ["**/api/**", "**/graphql"] }, safety: { readOnlyPosts: ["**/graphql"], mask: ["[data-pii]"] } };
     const orders = [{ key: "orders", route: "/replay/orders.html" }];
     const { config: rc } = resolveConfig({ targets: { web: { baseUrl: base } }, screens: orders, ...u2 });
     api.length = 0;
@@ -163,8 +212,9 @@ async function main() {
     check(replayed.results.errors.length === 0, `replay ran without audit errors ${JSON.stringify(replayed.results.errors)}`);
     check(replayed.results.blocked.some((b) => b.method === "POST" && b.url.endsWith("/graphql")), "the mutation is blocked by the auditor in replay, not missing from the fixture");
     const snapOf = (combo) => JSON.parse(readFileSync(join(project, "ui-audit/out/snapshots", `orders--${combo}.json`), "utf8"));
-    const normal = snapOf("web-1024x768-light");
-    const empty = snapOf("web-1024x768-light_empty-list");
+    const normal = snapOf(`web-1024x768-light${engine === "chromium" ? "" : `-${engine}`}`);
+    const sfx = engine === "chromium" ? "" : `-${engine}`;
+    const empty = snapOf(`web-1024x768-light${sfx}_empty-list`);
     check(normal.nodes.some((n) => /Blue shirt \([a-z]{3}_\d{5}\)/.test(n.text)), "the replayed page shows the recorded (anonymized) order");
     check(empty.nodes.some((n) => n.text === "No orders yet"), "the empty-list edge case reaches the page");
     const customer = normal.nodes.find((n) => n.path === '[data-testid="customer"]');
@@ -194,6 +244,8 @@ async function main() {
     const stale = await replayRun([{ key: "orders-extra", route: "/replay/orders.html?extra=1" }]);
     check(stale.exitCode === EXIT.error && stale.results.errors.some((e) => e.kind === "fixture" && /\/api\/not-recorded is not in the recording .*refresh the fixture/.test(e.message)), "a request missing from the fixture is an audit error that says refresh the fixture");
     check(api.length === 0, "a missing request never reaches the server");
+    }
+    prefix = "";
   } finally {
     server.close();
   }
