@@ -579,6 +579,12 @@ A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md]
   `page-length`, `target-spacing`, `focus-visible`, `focus-order`, `focus-trap`, `hover-only`, `font-scale`,
   `dark-parity`, `layout-shift`), the shield, replay and masking checked on every engine, and an iOS-Safari-only bug
   (no `requestIdleCallback`) found on WebKit and not on Chromium.
+- **U4, ui-audit 0.4.0:** the on-demand visual AI review (`/ui-audit:review`: a bug eye and a design eye as read-only
+  subagents, `design:design-critic` when `design` is installed, a `finding-verifier` for high-severity findings), the
+  engine around it (jobs, the screens × combinations × eyes cap, the output contract, per-screen caps with a category
+  balance, browser canvas crops checked pixel by pixel), the merge into `rule+ai` findings with the rule findings'
+  ids, fingerprints and baseline unchanged, and the decision report (`/ui-audit:report`: a private artifact or a
+  static HTML file, do / later / won't per fingerprint).
 
 ---
 
