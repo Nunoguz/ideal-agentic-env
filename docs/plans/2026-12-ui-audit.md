@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69) and U7 (#71) merged; U8 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69), U7 (#71) and U8 (#73) merged; U9, the owner's trial, is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -830,6 +830,52 @@ What the phase found:
 - **No eval case changed.** `audit`'s description is unchanged and `setup` is user-only. Only skill bodies changed, so
   the existing cases were not rerun.
 
+### U8 (2026-12-17, #73)
+
+- **§8 re-checked on 2026-12-17** with Playwright 1.65.2 (still the newest release past the 14-day cooldown; 1.66.0
+  came out on 2026-12-10):
+  - `forcedColors: "active"` (context option) and `page.emulateMedia({ forcedColors })`: Chromium 159 matches the media
+    query and forces the palette. WebKit 27.2 matches the query but does not force colours (and has no
+    `forced-color-adjust`). Firefox 159 forces colours, but `emulateMedia({ forcedColors: "none" })` did not turn off a
+    context-level setting. Decision: `forced-colors` is measured on Chromium only.
+    `emulateMedia({ contrast: "more" })` works on all three.
+  - Performance entry types: Chromium has `longtask`, `long-animation-frame`, `largest-contentful-paint`, `paint`,
+    `event` and `layout-shift`; WebKit and Firefox have `largest-contentful-paint`, `paint` and `event`, and no
+    `longtask`. Decision: `long-task` uses Event Timing of the driver's own interactions on every engine, with long
+    tasks on Chromium. `slow-first-content` reloads on Chromium under CDP throttling (`Network.emulateNetworkConditions`
+    with Lighthouse's slow 4G, `Emulation.setCPUThrottlingRate` 4); WebKit and Firefox report the plain load's LCP.
+  - SARIF for GitHub code scanning (GitHub's "SARIF support for code scanning", read on 2026-12-17): only 2.1.0;
+    `driver.name` and `rules` required; a rule needs `id`, `shortDescription.text`, `fullDescription.text` and
+    `help.text`; a result needs `message.text` and a `physicalLocation` with a `region`. Code scanning reads only
+    `partialFingerprints.primaryLocationLineHash`; limits are 20 runs per file, 25,000 results per run and 10 MB
+    gzipped. Each result is located at the screen's `key` line in `ui-audit/config.json`, since a UI finding has no
+    source line.
+- **The pixel diff is our own, in Node.** PNG is decoded and encoded with `node:zlib` (no `pngjs`, no `pixelmatch`):
+  YIQ distance with pixelmatch's threshold (0.1) and its anti-aliasing test, then regions on a 16 px grid with a flood
+  fill, at least 20 pixels each, at most 12 per screen. A screenshot of another size is one region over the whole page.
+  Baseline images are written only by `baseline update --images`; diff images are evidence in `ui-audit/out/diff/`.
+- **Tokens come from the page first.** Every CSS custom property in the page's stylesheets is resolved by the browser
+  (a hidden probe element), so Tailwind, CSS-in-JS and plain CSS variables need no parser. Token files add the design
+  plugin's formats (`rules.tokens`, then `design.tokenFiles`, then the design plugin's defaults). Without any token
+  `off-token` stays silent.
+- **Custom rules are trusted project code.** They load only from realpaths inside the project (`..`, an absolute path
+  elsewhere and a symbolic link out are config errors) and run in the audit's own process with no sandbox; the README
+  and `rules/ui-audit.md` say so. A rule cannot report under another rule's id (`hit.rule` must be `<id>` or
+  `<id>/<sub>`), and the built-in namespaces (`ui-audit`, `axe`, `atf`, `xcui-audit`, `states`, `visual`, `document`,
+  `off-token`) are reserved.
+- **Browser fixtures:** `component-drift` compares a page with itself (`<meta name="ui-audit-run" content="alone">`),
+  since fixture pages are unrelated screens; the determinism check now ignores timing values (LCP, Event Timing).
+  The whole workflow took 9:17 locally (289 checks) and 11:25 in CI on #73, under the 20-minute timeout.
+- **Acceptance (2026-12-17):**
+  - A scratch shop project (a Node server with `/api/products` and Vite), scaffolded with `setup.mjs`, with a custom
+    rule `shop/no-lorem` (gate `error`, bad and good fixtures) in `ui-audit/rules/` and `rules.custom` set.
+    `cli.mjs rules test` passed and `record` wrote the fixture.
+  - The steps of the shipped `ui-audit-gate.yml` (replay mode) run locally: the job failed on `shop/no-lorem` (C1,
+    error) plus a `forced-colors` warning; after the copy was fixed and the fixture re-recorded, the job passed.
+    `sarif`, `baseline update --images` and `compare` worked on the same project. Acceptance is met.
+  - `browser-fixtures.mjs` repeats it in CI: a project's custom rule fails `cli.mjs run --replay` on Chromium.
+- **No eval case changed.** No model-invocable description changed; only skill bodies did.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
@@ -839,5 +885,5 @@ What the phase found:
 - [x] U5 content rules, plans and work items (0.5.0) (#67)
 - [x] U6 Android (0.6.0) (#69)
 - [x] U7 iOS and hybrid (0.7.0) (#71)
-- [ ] U8 regression, tokens, custom rules (0.8.0)
+- [x] U8 regression, tokens, custom rules (0.8.0) (#73)
 - [ ] U9 trial and maturity (owner)
