@@ -2,6 +2,7 @@
 
 const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
 const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const UNIT = { ios: "pt", android: "sp" };
 
 export const smallTarget = {
   id: "small-target",
@@ -38,8 +39,9 @@ export const smallText = {
   check(snap, t) {
     const min = t[snap.combo.platform] ?? t.web;
     return snap.nodes
-      .filter((n) => shown(n) && n.text.trim() && inScope(snap)(n) && n.style.fontSize < min - 0.01)
-      .map((n) => ({ node: n, measured: { fontSize: n.style.fontSize, minimum: min }, observation: `"${n.text.slice(0, 40)}" is set at ${n.style.fontSize} px; the minimum is ${min}.` }));
+      .filter((n) => shown(n) && n.text.trim() && inScope(snap)(n) && n.style.fontSize < min - (n.native?.sizeEstimated ? 0.5 : 0.01))
+      // iOS has no font sizes in its tree: the size is estimated from the text's height (an upper bound), confidence 0.5.
+      .map((n) => ({ node: n, ...(n.native?.sizeEstimated ? { confidence: 0.5 } : {}), measured: { fontSize: n.style.fontSize, minimum: min, ...(n.native?.sizeEstimated ? { estimated: "from height" } : {}) }, observation: `"${n.text.slice(0, 40)}" is set at ${n.style.fontSize} ${UNIT[snap.combo.platform] ?? "px"}${n.native?.sizeEstimated ? " (estimated from its height)" : ""}; the minimum is ${min}.` }));
   },
 };
 

@@ -84,6 +84,56 @@ export const jank = {
   },
 };
 
+const XCUI = {
+  "text-clipped": { severity: "high", recommendation: "Let the label wrap (no fixed height or line limit at large sizes), or give it room; at accessibility sizes stack content vertically.", references: ["WCAG 1.4.4", "Apple HIG: Typography"] },
+  "dynamic-type": { severity: "high", recommendation: "Use a text style (.font(.body), UIFont.preferredFont(forTextStyle:)) or a scaled custom font (UIFontMetrics, relativeTo:), so the text follows the user's text size.", references: ["WCAG 1.4.4", "Apple HIG: Typography"] },
+  "hit-region": { severity: "medium", recommendation: "Make the control at least 44×44 pt (a larger frame or contentShape), not only its glyph.", references: ["WCAG 2.5.8", "Apple HIG: Buttons"] },
+  contrast: { severity: "medium", recommendation: "Use system colours or a pair with at least 4.5:1 (3:1 for large text) in both appearances.", references: ["WCAG 1.4.3"] },
+  "element-detection": { severity: "medium", recommendation: "Expose the element to accessibility (accessibilityElement, a label) or hide decoration with accessibilityHidden.", references: ["WCAG 4.1.2"] },
+  "sufficient-element-description": { severity: "high", recommendation: "Give the control a label that says what it does (accessibilityLabel), not an icon name.", references: ["WCAG 4.1.2", "WCAG 2.4.6"] },
+  trait: { severity: "low", recommendation: "Give the element the traits of what it is (button, header, selected).", references: ["WCAG 4.1.2"] },
+};
+
+/**
+ * Xcode's accessibility audit (XCUIApplication.performAccessibilityAudit, Xcode 15+), run through the XCUITest driver's
+ * `mobile: performAccessibilityAudit` (re-checked 2026-12-16 with driver 13.8.5 on Xcode 27.1: contrast, hit region,
+ * Dynamic Type, clipped text, element detection, sufficient description, trait). One finding per audit type and element.
+ */
+export const xcuiAudit = {
+  id: "xcui-audit",
+  class: "a11y",
+  source: "a11y-engine",
+  platforms: ["ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "Accessibility audit (Xcode)",
+  recommendation: "",
+  references: ["Apple: performAccessibilityAudit"],
+  defaults: {},
+  check(snap) {
+    return snap.a11yViolations
+      .filter((v) => v.engine === "xcui")
+      .flatMap((v) =>
+        v.nodes.map((x) => {
+          const k = XCUI[v.id] ?? {};
+          const minor = v.impact === "minor";
+          return {
+            rule: `xcui-audit/${v.id}`,
+            path: x.target,
+            bounds: x.bounds ?? null,
+            severity: minor ? "low" : k.severity ?? "medium",
+            confidence: minor ? 0.5 : 0.8,
+            title: `${x.note ?? v.help} (Xcode audit: ${v.id})`,
+            recommendation: k.recommendation ?? "See the Xcode accessibility audit's description of this issue.",
+            references: k.references ?? ["Apple: performAccessibilityAudit"],
+            measured: { auditType: v.id },
+            observation: `${x.target}: ${v.detail || x.note || v.help}`,
+          };
+        }),
+      );
+  },
+};
+
 const ROLE_WORDS = /\b(button|checkbox|check box|switch|toggle|radio button|link|image|icon|tab|düğme|buton|bağlantı|resim|simge)\b/i;
 
 /**

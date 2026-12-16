@@ -42,9 +42,15 @@ export const safeArea = {
   // Web: judged only where the insets were really applied (Chromium, through the DevTools protocol) and only with
   // viewport-fit=cover, the one case in which a browser lets content under the insets. The values are the device's
   // largest (a home-screen app, or Safari with its toolbar collapsed), so confidence stays below 1.
+  //
+  // Real device browsers (U7) report the device's own env() values. On iOS 27 Safari in a browser tab they are 0 in
+  // portrait (the toolbar keeps the page out of the insets), so the emulated values describe a home-screen web app or
+  // landscape, and their confidence is 0.5; a real measurement has 0.9. Native (ios, android): the insets come from the
+  // driver; content in a scrolling list may pass under the bottom and side insets by design, the rest may not.
   check(snap, t) {
     const sa = snap.viewport.safeArea;
-    if (!sa || (snap.combo.platform === "mobile-web" && (!sa.emulated || snap.page.viewportFit !== "cover"))) return [];
+    const web = snap.combo.platform === "mobile-web";
+    if (!sa || (web && ((!sa.emulated && !sa.real) || snap.page.viewportFit !== "cover"))) return [];
     const { w: vw, h: vh } = snap.viewport;
     const bands = [
       ["top", sa.top, () => ({ x: 0, y: 0, w: vw, h: sa.top })],
@@ -58,7 +64,8 @@ export const safeArea = {
       if (b.y >= vh) continue; // only the first screen; content that scrolls past the edges is meant to
       for (const [edge, size, band] of bands) {
         // The bottom band and the sides matter for content pinned to the screen; the top band for anything at rest.
-        if (edge !== "top" && n.pinned !== "fixed" && n.pinned !== "sticky") continue;
+        const pinned = web ? n.pinned === "fixed" || n.pinned === "sticky" : !n.inScroller;
+        if (edge !== "top" && !pinned) continue;
         const box = intersect(b, band());
         if (!box || Math.min(box.w, box.h) < t.minOverlap) continue;
         hits.push({ n, edge, size, box });
@@ -69,9 +76,9 @@ export const safeArea = {
     return hits.filter((h) => keep.has(h.n)).map(({ n, edge, size, box }) => ({
       node: n,
       bounds: box,
-      confidence: snap.combo.platform === "mobile-web" ? 0.7 : 0.9,
-      measured: { edge, inset: size, overlap: Math.round(edge === "top" || edge === "bottom" ? box.h : box.w) },
-      observation: `"${(n.text || n.name).slice(0, 40)}" reaches into the ${edge} safe area (${size} px inset${snap.combo.device ? ` on ${snap.combo.device}` : ""}).`,
+      confidence: web ? (sa.real ? 0.9 : 0.5) : sa.source === "estimate" ? 0.6 : 0.8,
+      measured: { edge, inset: size, overlap: Math.round(edge === "top" || edge === "bottom" ? box.h : box.w), source: web ? (sa.real ? "device" : "emulated") : sa.source ?? "driver" },
+      observation: `"${(n.text || n.name).slice(0, 40)}" reaches into the ${edge} safe area (${size} ${web ? "px" : snap.combo.platform === "ios" ? "pt" : "dp"} inset${snap.combo.device ? ` on ${snap.combo.device}` : ""}${web && sa.real ? ", measured in the real browser" : ""}).`,
     }));
   },
 };
@@ -92,7 +99,12 @@ export const keyboardCover = {
   // When the page asks the keyboard to overlay it (interactive-widget=overlays-content or the VirtualKeyboard API), an
   // input that cannot be scrolled above that line is covered (confidence 0.7). Otherwise browsers pan to the focused
   // input; only iOS Safari is known to leave fixed bars behind the keyboard, reported on WebKit at confidence 0.3.
+  //
+  // A real keyboard (U7: native iOS, Safari in the iOS Simulator, Chrome in the Android emulator) is measured instead:
+  // the driver taps the first text field, and the field is covered when it ends below the keyboard's top (0.9). On
+  // iOS 27 Safari a fixed bar moved above the real keyboard, so the WebKit estimate for fixed bars is now 0.2.
   check(snap, t) {
+    if (snap.keyboard?.real) return measuredKeyboard(snap);
     const vh = snap.viewport.h;
     const share = snap.keyboard?.share ?? t.share;
     const line = vh * (1 - share);
@@ -106,7 +118,7 @@ export const keyboardCover = {
         if (n.pinned === "fixed") {
           if (bottom <= line) return [];
           if (overlays) return [{ node: n, confidence: 0.7, measured: { bottom: Math.round(bottom), keyboardTop: Math.round(line) }, observation: `The input is fixed at ${Math.round(bottom)} px and the page lets the keyboard overlay it from ${Math.round(line)} px.` }];
-          if (webkit) return [{ node: n, confidence: 0.3, measured: { bottom: Math.round(bottom), keyboardTop: Math.round(line) }, observation: `The input sits in a fixed bar at ${Math.round(bottom)} px; iOS Safari often leaves fixed bars behind the keyboard (estimate; check on a simulator).` }];
+          if (webkit) return [{ node: n, confidence: 0.2, measured: { bottom: Math.round(bottom), keyboardTop: Math.round(line) }, observation: `The input sits in a fixed bar at ${Math.round(bottom)} px; older iOS Safari left fixed bars behind the keyboard (estimate; confirm with engine "ios-simulator").` }];
           return [];
         }
         if (!overlays) return [];
@@ -116,6 +128,24 @@ export const keyboardCover = {
       });
   },
 };
+
+/** keyboard-cover from a real keyboard: the measured fields that end below the keyboard's top. */
+function measuredKeyboard(snap) {
+  const inputs = snap.nodes.filter((n) => shown(n) && n.interactive && (TEXT_INPUT.has(n.role) || n.tag === "textarea"));
+  const unit = snap.combo.platform === "mobile-web" ? "px" : "pt";
+  return (snap.keyboard.measured ?? [])
+    .filter((m) => m.bottom > m.keyboardTop + 1)
+    .map((m) => {
+      const node = (m.path && snap.nodes.find((n) => n.path === m.path)) || (Number.isInteger(m.index) ? inputs[m.index] : null) || null;
+      return {
+        ...(node ? { node } : { path: m.path ?? `keyboard:input-${m.index ?? 0}` }),
+        bounds: m.bounds ?? null,
+        confidence: 0.9,
+        measured: { bottom: Math.round(m.bottom), keyboardTop: Math.round(m.keyboardTop), keyboard: "real" },
+        observation: `With the real keyboard open, the field ends at ${Math.round(m.bottom)} ${unit}, below the keyboard's top at ${Math.round(m.keyboardTop)} ${unit}.`,
+      };
+    });
+}
 
 export const stickyStack = {
   id: "sticky-stack",

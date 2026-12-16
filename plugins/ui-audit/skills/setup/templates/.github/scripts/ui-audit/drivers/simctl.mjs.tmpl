@@ -1,0 +1,172 @@
+// xcrun simctl for the ios driver and Safari in the iOS Simulator (ideal-agentic-env/ui-audit, plan §3.2, U7). The
+// command runner is injected, so every parser and decision is tested with canned outputs and no simulator. The
+// settings the audit changes (appearance, content size, Reduce Motion) are saved to a restore file before the first
+// change and put back afterwards, also after a crash. It never creates, erases or deletes a simulator or a runtime.
+import { DeviceError, execRunner } from "./adb.mjs";
+
+/** Dynamic Type sizes: the matrix's short names and the content_size values of `xcrun simctl ui`. */
+export const CONTENT_SIZES = {
+  XS: "extra-small",
+  S: "small",
+  M: "medium",
+  L: "large",
+  XL: "extra-large",
+  XXL: "extra-extra-large",
+  XXXL: "extra-extra-extra-large",
+  AX1: "accessibility-medium",
+  AX2: "accessibility-large",
+  AX3: "accessibility-extra-large",
+  AX4: "accessibility-extra-extra-large",
+  AX5: "accessibility-extra-extra-extra-large",
+};
+export const DEFAULT_SIZE = "L";
+export const LARGEST_SIZE = "AX5";
+/** Body text in points per size (Apple HIG, Dynamic Type sizes: Body). The ratio to L is the font-scale factor. */
+export const BODY_PT = { XS: 14, S: 15, M: 16, L: 17, XL: 19, XXL: 21, XXXL: 23, AX1: 28, AX2: 33, AX3: 40, AX4: 47, AX5: 53 };
+export const sizeName = (short) => CONTENT_SIZES[short] ?? null;
+export const sizeShort = (value) => Object.entries(CONTENT_SIZES).find(([, v]) => v === value)?.[0] ?? null;
+
+// ---- parsers (pure) ----
+
+/** A runtime id or name in one form: "com.apple.CoreSimulator.SimRuntime.iOS-27-1", "iOS-27-1" and "iOS 27.1" → "ios-27-1". */
+export const runtimeKey = (r) => String(r ?? "").replace(/^com\.apple\.CoreSimulator\.SimRuntime\./, "").replace(/[\s.]+/g, "-").toLowerCase();
+
+/** `xcrun simctl list devices available -j` → [{ udid, name, state, runtime }] for iOS runtimes only. */
+export function parseSimDevices(json) {
+  const data = typeof json === "string" ? JSON.parse(json) : json;
+  const out = [];
+  for (const [runtime, list] of Object.entries(data?.devices ?? {})) {
+    if (!/SimRuntime\.iOS-/.test(runtime)) continue;
+    for (const d of list ?? []) if (d.isAvailable !== false) out.push({ udid: d.udid, name: d.name, state: d.state, runtime: runtime.replace(/^com\.apple\.CoreSimulator\.SimRuntime\./, "") });
+  }
+  return out;
+}
+
+/** `xcrun simctl appinfo <udid> <bundleId>` (an old-style plist) → { bundleId, executable, name }, or null when not installed. */
+export function parseAppInfo(out) {
+  const values = {};
+  for (const line of String(out).split(/\r?\n/)) {
+    const m = /^\s*([A-Za-z]+)\s*=\s*"?([^";]*)"?;\s*$/.exec(line);
+    if (m && !(m[1] in values)) values[m[1]] = m[2].trim();
+  }
+  const get = (k) => values[k] || null;
+  const bundleId = get("CFBundleIdentifier");
+  return bundleId ? { bundleId, executable: get("CFBundleExecutable"), name: get("CFBundleDisplayName") ?? get("CFBundleName") } : null;
+}
+
+/**
+ * `log show --style ndjson` lines → console entries: errors and faults (re-checked on Xcode 27.1, 2026-12-16: one JSON
+ * object per line with messageType "Error" or "Fault", eventMessage, subsystem and category, then a {"count"} line).
+ * Apple's own frameworks log errors inside every app's process (com.apple.*), so they are left out unless
+ * `subsystems` names them; an app's own Logger(subsystem:) messages are kept.
+ */
+export function parseOsLog(out, { subsystems = null } = {}) {
+  const entries = [];
+  for (const line of String(out).split(/\r?\n/)) {
+    if (!line.startsWith("{")) continue;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const type = String(e.messageType ?? "").toLowerCase();
+    if (!e.eventMessage || (type !== "error" && type !== "fault")) continue;
+    const sub = String(e.subsystem ?? "");
+    if (subsystems ? !subsystems.some((s) => sub === s || sub.startsWith(`${s}.`)) : sub.startsWith("com.apple.")) continue;
+    entries.push({ type: "error", text: `${sub || "app"}${e.category ? `:${e.category}` : ""}: ${String(e.eventMessage)}`.slice(0, 500) });
+  }
+  return entries;
+}
+
+/** A Date as `log show --start` takes it: local time, "YYYY-MM-DD HH:MM:SS". */
+export function logTime(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// ---- simulator settings ----
+
+/** The settings the audit may change, read from the simulator. A missing Reduce Motion key is null (never set). */
+export async function readSimState(sim) {
+  const appearance = (await sim.ui("appearance")).trim() || null;
+  const contentSize = (await sim.ui("content_size")).trim() || null;
+  const rm = await sim.spawn(["defaults", "read", "com.apple.Accessibility", "ReduceMotionEnabled"]).catch(() => null);
+  return { appearance: appearance === "unsupported" || appearance === "unknown" ? null : appearance, contentSize: contentSize === "unsupported" || contentSize === "unknown" ? null : contentSize, reduceMotion: rm === null ? null : rm.trim() === "1" };
+}
+
+/** Apply part of a simulator state ({ appearance, contentSize, reduceMotion }); reduceMotion null deletes the key. */
+export async function applySimState(sim, s) {
+  if (s.appearance) await sim.ui("appearance", s.appearance);
+  if (s.contentSize) await sim.ui("content_size", s.contentSize);
+  if (s.reduceMotion !== undefined) {
+    if (s.reduceMotion === null) await sim.spawn(["defaults", "delete", "com.apple.Accessibility", "ReduceMotionEnabled"]).catch(() => "");
+    else await sim.spawn(["defaults", "write", "com.apple.Accessibility", "ReduceMotionEnabled", "-bool", s.reduceMotion ? "true" : "false"]);
+  }
+}
+
+// ---- simctl on one simulator ----
+
+/** simctl bound to one simulator: ui settings, install, appinfo, os_log, shutdown. */
+export function createSimctl({ udid, run = execRunner(), xcrun = "xcrun" }) {
+  const sc = (args, opts) => run(xcrun, ["simctl", ...args], opts);
+  const sim = {
+    udid,
+    ui: (option, value) => sc(["ui", udid, option, ...(value ? [value] : [])]).then((o) => String(o).trim()),
+    spawn: (args, opts) => sc(["spawn", udid, ...args], opts).then((o) => String(o)),
+    install: (app) => sc(["install", udid, app], { timeout: 300000 }),
+    appInfo: async (bundleId) => parseAppInfo(await sc(["appinfo", udid, bundleId]).catch(() => "")),
+    /** Errors and faults the app's process logged since `since` (a Date). */
+    async osLog(executable, since, opts = {}) {
+      if (!executable || /["\\]/.test(executable)) return [];
+      const predicate = `process == "${executable}" AND (messageType == error OR messageType == fault)`;
+      const out = await sim.spawn(["log", "show", "--style", "ndjson", "--start", logTime(since), "--predicate", predicate], { timeout: 60000 }).catch(() => "");
+      return parseOsLog(out, opts);
+    },
+    shutdown: () => sc(["shutdown", udid]).catch(() => ""),
+    readState: () => readSimState(sim),
+    applyState: (s) => applySimState(sim, s),
+  };
+  return sim;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Find the simulator to audit (plan §3.2). `device` is targets.ios.device: { kind: "simulator", name, runtime } or
+ * { udid }. Without one, the only booted iOS simulator is used; none or several is an error with what to do. A named
+ * simulator that is not booted is booted only with `boot` (--boot) and reported as `booted`, so close() shuts down only
+ * what it started. It never creates a simulator or downloads a runtime.
+ */
+export async function findSimulator({ device = null, boot = false, run = execRunner(), xcrun = "xcrun", log = () => {} }) {
+  const list = async () => parseSimDevices(await run(xcrun, ["simctl", "list", "devices", "available", "-j"]));
+  const all = await list();
+  const booted = all.filter((d) => d.state === "Booted");
+  const describe = (ds) => ds.map((d) => `${d.name} (${d.runtime})`).join(", ");
+  let pick = null;
+  if (device?.udid) {
+    pick = all.find((d) => d.udid === device.udid);
+    if (!pick) throw new DeviceError(`no available iOS simulator has the udid ${device.udid}`);
+  } else if (device?.name) {
+    let named = all.filter((d) => d.name === device.name);
+    if (device.runtime) named = named.filter((d) => runtimeKey(d.runtime) === runtimeKey(device.runtime));
+    if (!named.length) {
+      const near = [...new Set(all.map((d) => d.name))].filter((n) => n.toLowerCase().startsWith(String(device.name).toLowerCase().split(" ")[0])).slice(0, 6);
+      throw new DeviceError(`no available iOS simulator named ${device.name}${device.runtime ? ` on ${device.runtime}` : ""}${near.length ? ` (available: ${near.join(", ")})` : ""}; ui-audit never creates one`);
+    }
+    pick = named.find((d) => d.state === "Booted") ?? (named.length === 1 ? named[0] : null);
+    if (!pick) throw new DeviceError(`${named.length} simulators are named ${device.name} (${describe(named)}); set targets.ios.device.runtime`);
+  } else {
+    if (booted.length === 1) return { ...booted[0], booted: false };
+    if (!booted.length) throw new DeviceError(`no iOS simulator is booted; boot one (xcrun simctl boot <udid>) or set targets.ios.device to { "kind": "simulator", "name": "<name>" } and run with --boot`);
+    throw new DeviceError(`${booted.length} iOS simulators are booted (${describe(booted)}); name one in targets.ios.device`);
+  }
+  if (pick.state === "Booted") return { ...pick, booted: false };
+  if (!boot) throw new DeviceError(`the simulator ${pick.name} (${pick.runtime}) is not booted; boot it (xcrun simctl boot ${pick.udid}) or run with --boot`);
+  log(`booting ${pick.name} (${pick.runtime})`);
+  await run(xcrun, ["simctl", "boot", pick.udid], { timeout: 120000 });
+  await run(xcrun, ["simctl", "bootstatus", pick.udid, "-b"], { timeout: 300000 });
+  return { ...pick, state: "Booted", booted: true };
+}
+
+export { DeviceError, sleep };

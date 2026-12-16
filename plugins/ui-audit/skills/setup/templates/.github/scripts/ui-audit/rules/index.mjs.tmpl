@@ -8,13 +8,13 @@ import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
 import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
-import { atf, jank, nativeContrast, orientation } from "./native.mjs";
+import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
 
 export const RULES = [
   offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen,
   safeArea, keyboardCover, stickyStack, pageLength, orientation,
   smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly,
-  smallText, fontScale, darkParity, nativeContrast, colorOnly, srText, a11yEngine, atf,
+  smallText, fontScale, darkParity, nativeContrast, colorOnly, srText, a11yEngine, atf, xcuiAudit,
   rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, consoleError, layoutShift, jank,
 ];
 

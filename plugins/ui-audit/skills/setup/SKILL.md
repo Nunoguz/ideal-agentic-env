@@ -78,7 +78,28 @@ silently.
    either; help the user point the debug build at it.
 4. A run: `node .github/scripts/ui-audit/cli.mjs run --platform android [--boot]` (`--boot` starts the AVD when no
    device is attached). It sets theme, font scale, rotation and animation scales through adb and always puts them
-   back; after a crash, `cli.mjs restore android` restores them.
+   back; after a crash, `cli.mjs restore android` restores them. `targets.android.hybrid: true` also measures the
+   app's WebViews with the web rules.
+
+## 6. iOS apps and real mobile browsers (macOS)
+
+1. Run `node .github/scripts/ui-audit/cli.mjs doctor ios`. It checks Xcode, `xcrun simctl`, an iOS runtime, a
+   simulator, Appium and the XCUITest driver, and prints the fix for each one that is missing. Ask the user before
+   installing anything.
+2. Fill `targets.ios`: `bundleId` (required), a simulator `app` (.app) to install if it is not installed, `device`
+   (`{ "kind": "simulator", "name": "iPhone 17", "runtime": "iOS-27-0" }` or a `udid`), `deepLinks` and
+   `writeProtection` (required, fail-closed, as on Android; the simulator reaches the Mac at `localhost`). Screens take
+   a `deepLink` or `steps`. `matrix.ios` lists devices, themes, `dynamicType` (`XS` to `AX5`) and `orientation`.
+   Elements are found by their `accessibilityIdentifier`: suggest adding one to controls that lack it.
+3. `hybrid: true` measures the app's WebViews with the web rules. A WKWebView must set `isInspectable = true` in debug
+   builds, or the run notes it cannot see inside.
+4. A run: `node .github/scripts/ui-audit/cli.mjs run --platform ios [--boot]`. It sets appearance, Dynamic Type and
+   Reduce Motion through `simctl` and always puts them back; after a crash, `cli.mjs restore ios` restores them.
+5. Real mobile browsers: add `"engine": ["ios-simulator"]` (Safari) or `["android-emulator"]` (Chrome) to a
+   `matrix["mobile-web"]` entry, with `targets.web.devices` naming the simulator or emulator and
+   `targets.web.writeProtection`. Set `matrix.web` to `[]` for a run with no Playwright. Chrome needs a Chromedriver
+   that matches the emulator's Chrome: `targets.web.appium.chromedriverAutodownload: true` lets Appium fetch it (ask
+   first; the Appium server must run with `--allow-insecure '*:chromedriver_autodownload'`).
 
 Then suggest a first audit (`/ui-audit:audit`, or ask "audit the UI").
 

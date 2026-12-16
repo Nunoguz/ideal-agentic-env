@@ -1,5 +1,30 @@
 # Changelog: ui-audit
 
+## 0.7.0
+
+iOS apps, hybrid apps and real mobile browsers (U7 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No
+breaking change: a 0.6 configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their
+ids and fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **The iOS driver:** `cli.mjs run --platform ios [--boot]` (macOS) drives the app on a simulator through the project's
+  Appium and the XCUITest driver. The element tree becomes a Snapshot in points (44 pt targets, 11 pt text estimated
+  from the height); screens open by `deepLink` or `steps`; `os_log` errors and faults of the app feed `console-error`;
+  the safe area comes from the status bar and the home indicator.
+- **The simulator:** found by name or UDID with `xcrun simctl` (`--boot` boots it; none is created); appearance, Dynamic
+  Type and Reduce Motion are set for the run and always restored, also after a failure; `cli.mjs restore ios` restores
+  what a killed run left.
+- **Rules:** `font-scale` at Dynamic Type AX5, `orientation` and a measured `keyboard-cover` on iOS, `safe-area` on
+  native iOS, and `xcui-audit/*` from Xcode's accessibility audit (`mobile: performAccessibilityAudit`). Lower
+  confidence for the emulated estimates: `safe-area` on Chromium 0.7 → 0.5, `keyboard-cover` on WebKit's fixed bars
+  0.3 → 0.2. Android `small-text` observations now say sp.
+- **Hybrid apps:** `targets.android.hybrid` and `targets.ios.hybrid` measure each WebView as a web page in its own
+  context with the web rules and injected axe-core (combination `…+webview`).
+- **Real mobile browsers:** `matrix["mobile-web"][].engine` accepts `ios-simulator` (Safari) and `android-emulator`
+  (Chrome), with `targets.web.devices`, the required `targets.web.writeProtection` and
+  `targets.web.appium.chromedriverAutodownload`; the keyboard really opens and the browser's own insets are read.
+- **Write protection:** `targets.ios.writeProtection` and `targets.web.writeProtection` are fail-closed like Android's.
+- **Setup:** an `ios` profile (an Xcode project, React Native or Expo) and `cli.mjs doctor ios`.
+
 ## 0.6.0
 
 Android apps (U6 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.5
