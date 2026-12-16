@@ -146,8 +146,9 @@ export const CONFIG_SCHEMA = {
       properties: {
         enabled: { enum: [false, "on-demand"] },
         passes: { type: "array", items: { enum: ["bugs", "design"] } },
-        maxScreenCombos: { type: "integer", minimum: 1 },
-        verifier: { type: "boolean" },
+        maxScreenCombos: { type: "integer", minimum: 1, description: "Cap on screens × combinations × eyes per review; a larger review needs the user's yes (--allow)" },
+        maxFindingsPerScreen: { type: "integer", minimum: 1, description: "Cap on AI findings per screen, combination and eye (default 8), balanced across categories" },
+        verifier: { type: "boolean", description: "Re-check high-severity AI findings with the finding-verifier agent (default true)" },
       },
     },
     output: {
@@ -157,7 +158,16 @@ export const CONFIG_SCHEMA = {
         dir: str,
         baseline: str,
         suppressions: str,
-        report: { type: "object", additionalProperties: false, properties: { type: { enum: [null, "artifact", "html"] }, locale: str } },
+        report: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            type: { enum: [null, "artifact", "html"], description: "Asked by /ui-audit:report on first use" },
+            locale: { type: "string", description: "The language of AI findings and the report, for example tr-TR" },
+            artifact: { type: "string", description: "The decision report artifact's slug (type artifact)" },
+          },
+        },
+        decisions: { type: "string", description: "Decisions file for the html report type (default ui-audit/decisions.json)" },
         tracker: { type: "object", additionalProperties: false, properties: { type: { enum: ["work-github"] }, onDecision: { enum: ["do"] } } },
       },
     },
@@ -178,6 +188,7 @@ export function validate(value, schema = CONFIG_SCHEMA, path = "") {
     if (!types.some((t) => fits(value, t))) return [...out, `${at}: must be ${types.join(" or ")}`];
   }
   if (typeof schema.minimum === "number" && typeof value === "number" && value < schema.minimum) out.push(`${at}: must be at least ${schema.minimum}`);
+  if (typeof schema.maximum === "number" && typeof value === "number" && value > schema.maximum) out.push(`${at}: must be at most ${schema.maximum}`);
   if (typeOf(value) === "object") {
     for (const k of schema.required ?? []) if (!(k in value)) out.push(`${at}: ${k} is required`);
     for (const [k, v] of Object.entries(value)) {
@@ -192,4 +203,4 @@ export function validate(value, schema = CONFIG_SCHEMA, path = "") {
 }
 
 /** The schema keywords the validator understands; a test keeps the shipped schema inside this subset. */
-export const SUPPORTED_KEYWORDS = new Set(["$schema", "title", "description", "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minimum"]);
+export const SUPPORTED_KEYWORDS = new Set(["$schema", "title", "description", "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minimum", "maximum"]);

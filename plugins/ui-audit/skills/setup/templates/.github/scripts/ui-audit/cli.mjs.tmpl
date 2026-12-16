@@ -18,11 +18,19 @@
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
 //   node .github/scripts/ui-audit/cli.mjs browsers           the Playwright browsers the matrix needs, for
 //                                                            npx playwright install $(… browsers)
+//   node .github/scripts/ui-audit/cli.mjs review prepare [--eyes bugs,design] [--gate-like] [--screens a,b]
+//                 [--combos a,b] [--allow <n>] [--design-agent <agent>]
+//                                                            the AI review's jobs (images, prompts) for /ui-audit:review
+//   node .github/scripts/ui-audit/cli.mjs review collect [--model <id>]   check, cap and crop the subagents' answers
+//   node .github/scripts/ui-audit/cli.mjs review merge [--model <id>]     merge AI findings into results.json
+//   node .github/scripts/ui-audit/cli.mjs report [--type html|artifact] [--remember]   the decision report
+//   node .github/scripts/ui-audit/cli.mjs decisions import <file>          merge decisions (do, later, won't)
 //   common flags: --root <project root> (default: the current directory)
 //
 // Exit codes: 0 pass, 1 the gate failed (a new finding whose rule is an error), 2 an audit or config error,
-// 3 the mutation shield refused something (a host, a control). Writes are always blocked.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+// 3 the mutation shield refused something (a host, a control), 4 the review is over its cap (ask the user, then
+// --allow). Writes are always blocked. No command calls a model.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,8 +46,33 @@ import { summaryMarkdown } from "./core/report.mjs";
 import { EXIT, diffText, readJson, runAudit, updateBaseline } from "./core/run.mjs";
 import { SafetyError, assertHostAllowed } from "./core/safety.mjs";
 import { createWebDriver, resolvePlaywright } from "./drivers/web.mjs";
+import { defaultCropper } from "./drivers/web-crop.mjs";
+import { nodeCropper } from "./core/crop.mjs";
+import { encodePng } from "./core/png.mjs";
+import { CapError, EXIT_CAP, collectReview, mergeReviewFiles, prepareReview } from "./core/review.mjs";
+import { buildReport } from "./core/decision-report.mjs";
+import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } from "./core/decisions.mjs";
 
-const SPEC = { "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string" };
+const SPEC = {
+  "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
+  "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
+};
+
+/** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
+export const decisionsPath = (root, config) => resolve(root, config.output.report?.type === "artifact" ? `${config.output.dir}/decisions.json` : config.output.decisions);
+
+/** Record the report type in ui-audit/config.json (the project's file; only output.report.type changes). */
+export function rememberReportType(configFile, type) {
+  const raw = JSON.parse(readFileSync(configFile, "utf8"));
+  raw.output = { ...raw.output, report: { ...raw.output?.report, type } };
+  writeFileSync(configFile, `${JSON.stringify(raw, null, 2)}\n`);
+}
+
+/** The browser cropper when a browser starts, else the Node one (the note says so). */
+async function cropperFor(root, playwright) {
+  const probe = encodePng({ w: 2, h: 2, data: Buffer.alloc(16, 255) });
+  return defaultCropper({ root, playwright, fallback: { cropper: nodeCropper(), probe } });
+}
 
 /** Wait until the person presses Enter in the terminal. */
 function enterPressed(prompt) {
@@ -85,7 +118,7 @@ export function init(root) {
   return { schema: `${dirname(CONFIG_PATH)}/ui-audit.schema.json`, config: created ? `${CONFIG_PATH} (created)` : `${CONFIG_PATH} (kept)` };
 }
 
-export async function main(argv, { driverFactory = createWebDriver, out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
+export async function main(argv, { driverFactory = createWebDriver, out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
   let opts;
   try {
     opts = parse(argv);
@@ -168,12 +201,83 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         out(`wrote ${config.output.baseline} with ${b.findings.length} finding(s)`);
         return EXIT.ok;
       }
+      case "review": {
+        const { config } = loadConfig(configFile, env);
+        const sub = opts.args[0];
+        const crop = cropper ? { cropper, note: null } : sub === "merge" ? null : await cropperFor(root, playwright);
+        try {
+          if (sub === "prepare") {
+            const results = readJson(resolve(root, config.output.dir, "results.json"));
+            const allow = opts.allow === undefined ? null : Number(opts.allow);
+            const m = await prepareReview({ root, config, results, cropper: crop.cropper, gateLike: Boolean(opts["gate-like"]), eyes: opts.eyes ?? null, only: opts.screens ?? null, combos: opts.combos ?? null, allow, designAgent: opts["design-agent"] ?? null });
+            out(`review: ${m.jobs.length} job(s) (${m.eyes.join(", ")}) in ${config.output.dir}/review/jobs/, cap ${m.count}/${m.cap}`);
+            for (const j of m.jobs) out(`  ${j.id}\t${j.agent}\t${j.prompt}\t→ ${j.answer}`);
+            if (m.excluded.length) out(`  kept back (safety.aiExcludeScreens): ${m.excluded.join(", ")}`);
+            for (const p of [...m.problems, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+            return EXIT.ok;
+          }
+          if (sub === "collect") {
+            const c = await collectReview({ root, config, cropper: crop.cropper, model: opts.model ?? null });
+            out(`review: ${c.candidates.length} candidate finding(s), ${c.dropped.length} dropped, ${c.missing.length} job(s) without an answer`);
+            for (const d of c.dropped) out(`  dropped ${d.job}${d.title ? ` "${d.title}"` : ""}: ${d.reason}`);
+            if (c.verify.length) out(`  verify ${c.verify.length} high-severity finding(s): ${c.verifyPrompt} → ${c.verifyAnswer}`);
+            for (const p of [...c.problems, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+            return EXIT.ok;
+          }
+          if (sub === "merge") {
+            const r = mergeReviewFiles({ root, config, model: opts.model ?? null });
+            const v = r.ai.verifier;
+            out(`review: ${r.ai.findings} AI finding(s), ${r.ai.merged.length} merged into rule findings (rule+ai), ${r.ai.rejected.length} rejected by the verifier${v.checked ? `; verifier confirmed ${v.confirmed} of ${v.checked} high-severity (${Math.round((v.passRate ?? 0) * 100)}%)` : ""}`);
+            out(`  ${config.output.dir}/findings.md and results.json`);
+            return EXIT.ok;
+          }
+          throw new ConfigError("usage: cli.mjs review prepare | collect | merge");
+        } finally {
+          if (!cropper) await crop?.cropper.close();
+        }
+      }
+      case "report": {
+        const { config } = loadConfig(configFile, env);
+        const type = opts.type ?? config.output.report?.type ?? null;
+        if (!["html", "artifact"].includes(type)) throw new ConfigError(type ? `--type must be html or artifact, not ${type}` : "output.report.type is not set: ask the user (a private Claude artifact, or a static HTML file with ui-audit/decisions.json), then run report --type <html|artifact> --remember");
+        if (opts.remember) {
+          rememberReportType(configFile, type);
+          config.output.report = { ...config.output.report, type };
+        }
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const crop = cropper ? { cropper, note: null } : await cropperFor(root, playwright);
+        try {
+          const r = await buildReport({ root, config, results, decisions: loadDecisions(decisionsPath(root, config)), mode: type, cropper: crop.cropper });
+          out(`report (${type}): ${r.path} with ${r.images} image(s)${opts.remember ? `; output.report.type is now "${type}"` : ""}`);
+          for (const p of [...r.notes, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+        } finally {
+          if (!cropper) await crop.cropper.close();
+        }
+        return EXIT.ok;
+      }
+      case "decisions": {
+        const { config } = loadConfig(configFile, env);
+        if (opts.args[0] !== "import" || !opts.args[1]) throw new ConfigError("usage: cli.mjs decisions import <file>");
+        let incoming;
+        try {
+          incoming = normalizeDecisions(JSON.parse(readFileSync(resolve(root, opts.args[1]), "utf8")));
+        } catch (e) {
+          throw e instanceof ConfigError ? e : new ConfigError(`${opts.args[1]}: ${e.message}`);
+        }
+        const path = decisionsPath(root, config);
+        const { decisions, changed } = mergeDecisions(loadDecisions(path), incoming);
+        mkdirSync(dirname(path), { recursive: true });
+        writeDecisions(path, decisions);
+        out(`decisions: ${changed} changed, ${Object.keys(decisions).length} in ${path.slice(resolve(root).length + 1).split("\\").join("/")}`);
+        return EXIT.ok;
+      }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers");
+        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file>");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);
-    return e instanceof SafetyError ? EXIT.safety : EXIT.error;
+    return e instanceof CapError ? EXIT_CAP : e instanceof SafetyError ? EXIT.safety : EXIT.error;
   }
 }
 
