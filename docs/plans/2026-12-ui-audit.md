@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60) and U2 (#62) merged; U3 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62) and U3 (#63) merged; U4 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -102,7 +102,7 @@ ui-audit/config.json ── targets · matrix · screens · rules · safety · a
 
 | Driver | Technology | For | Phase |
 | --- | --- | --- | --- |
-| `web` | Playwright Chromium (WebKit, Firefox later) | desktop and tablet web | U1 (WebKit, Firefox: U3) |
+| `web` | Playwright Chromium, WebKit, Firefox | desktop and tablet web | U1 (WebKit, Firefox: U3) |
 | `mobile-web` | Playwright device emulation + WebKit | mobile browsers (iOS Safari bugs do not show in Chromium) | U3 |
 | `android` | Appium 2 + UiAutomator2 over WebDriver HTTP, on a local Android emulator (AVD) | native Android, WebView | U6 |
 | `ios` | Appium 2 + XCUITest over WebDriver HTTP, on a local iOS Simulator | native iOS, WebView | U7 |
@@ -590,11 +590,50 @@ What the phase found:
 - `login` runs without the write block (a person signs in, which posts), opens only an allowed host and refuses a
   session path git would commit (`git check-ignore`; a tracked file counts as not ignored).
 
+### U3 (2026-12-16, #63)
+
+- **§8 re-checked on 2026-12-16** with Playwright 1.65.2 (past the 14-day cooldown; 1.66.0 is newer). The fixtures
+  workflow moved from 1.65.1 to 1.65.2. It bundles Chromium 159, WebKit 27.2 and Firefox 159 and ships 207 device
+  descriptors, among them `iPhone 15`–`17`, `16e`, `17e` and `Pixel 7`–`9`, each with a `landscape` variant.
+  `devices["iPhone 15"]` is a 393×659 viewport, a 393×852 screen, `deviceScaleFactor` 3, `isMobile`, `hasTouch` and
+  `defaultBrowserType: "webkit"`. Firefox has no `isMobile`, so `mobile-web` accepts only WebKit and Chromium. Under
+  touch emulation `(hover: hover)` is false and `(pointer: coarse)` is true on all three engines.
+- **Safe area:** Playwright has no API for it. Chromium accepts `Emulation.setSafeAreaInsetsOverride` over CDP, and
+  `env(safe-area-inset-*)` then resolves to the values given. WebKit and Firefox keep 0. `safe-area` is therefore
+  judged on Chromium only, with viewport-fit=cover, using a per-device table of insets (`core/devices.mjs`; the largest
+  values, as in a home-screen app). Confidence is 0.7.
+- **Virtual keyboard:** no engine opens one. Focusing an input changes neither `innerHeight` nor `visualViewport`, and
+  `navigator.virtualKeyboard` is missing even on Chromium under mobile emulation. `keyboard-cover` is geometry, with the
+  keyboard taking 40% of the viewport:
+  - 0.7 when the page asks the keyboard to overlay it (`interactive-widget=overlays-content`);
+  - 0.3 for an input in a fixed bar on WebKit, the known iOS Safari behaviour.
+  Both cases need U7's `engine: "ios-simulator"` (real Safari, real keyboard) to confirm.
+- **Tab differs by engine.** WebKit moves Tab only between form fields, which is Safari's default ("Press Tab to
+  highlight each item" off). The keyboard walk, and with it the `focus-*` rules, therefore runs on Chromium and Firefox.
+  - The first Firefox run flagged a correct order as broken. The walk compared rounded bounds with raw ones, so a wrap
+    back to the first element was not seen. Steps are now keyed by path and rounded place.
+  - A step after focus leaves the page, or onto the document's first focusable element, is marked `wrap`.
+- **Only Chromium reports `layout-shift` entries.** WebKit and Firefox Snapshots carry `perf.cls: null`.
+- **Acceptance bug: `requestIdleCallback`.** WebKit 27.2 lacks it, like shipping Safari; Chromium and Firefox have it.
+  Other candidates did not reproduce under emulation:
+  - `100vh` under the toolbar: there is no toolbar in emulation;
+  - input zoom below 16 px: WebKit does not zoom on focus when emulated;
+  - the space-separated `Date` string: it parses on WebKit 27.2 too;
+  - `field-sizing`, `calc-size()`, `width: stretch`: all supported by this WebKit.
+- **Probe after the a11y engine.** `dark-parity`, `font-scale` and the focus rules need data the Snapshot did not have.
+  A driver `probe()` collects it after the screenshot and axe, because it changes the page (theme, viewport, focus,
+  Escape). The Snapshot keeps it as `counterpart`, `fontScale` and `focus`, so rules stay pure functions over one
+  Snapshot.
+- **`font-scale` on web is page zoom:** the page laid out in half the CSS pixels, which equals 200% browser zoom. It is
+  skipped below 640 px, where half the width is under WCAG 1.4.10's 320 px.
+- The U1 and U2 rule fixtures pass unchanged on WebKit and Firefox. The shield blocks every write, and record, replay
+  and masking work on all three engines.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
 - [x] U2 fixtures, privacy and the CI gate (0.2.0) (#62)
-- [ ] U3 mobile web and keyboard (0.3.0)
+- [x] U3 mobile web and keyboard (0.3.0) (#63)
 - [ ] U4 AI pass, merging and the decision report (0.4.0)
 - [ ] U5 content rules, plans and work items (0.5.0)
 - [ ] U6 Android (0.6.0)
