@@ -1,0 +1,399 @@
+// Content and language rules (ideal-agentic-env/ui-audit, plan §4.4 color-only, §4.6, U5): mixed-language, pseudo-loc,
+// format, duplicate-content and color-only. Pure functions over one Snapshot; Intl comes from Node, which ships full ICU.
+import { ancestorClip, offscreenX, pageOverflowX, textClipped, textOverlap, textSpill } from "./layout.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const clip = (s, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const primaryLang = (locale) => String(locale ?? "").toLowerCase().split(/[-_]/)[0];
+
+// ---------- mixed-language ----------
+
+// The script each UI language is written in; any language not listed is Latin.
+const SCRIPT_OF = { ru: "Cyrillic", uk: "Cyrillic", bg: "Cyrillic", sr: "Cyrillic", mk: "Cyrillic", be: "Cyrillic", kk: "Cyrillic", el: "Greek", ar: "Arabic", fa: "Arabic", ur: "Arabic", he: "Hebrew", zh: "Han", ja: "Japanese", ko: "Hangul", th: "Thai", hi: "Devanagari", mr: "Devanagari", ne: "Devanagari" };
+const SCRIPTS = [
+  ["Latin", /\p{Script=Latin}/u],
+  ["Cyrillic", /\p{Script=Cyrillic}/u],
+  ["Greek", /\p{Script=Greek}/u],
+  ["Arabic", /\p{Script=Arabic}/u],
+  ["Hebrew", /\p{Script=Hebrew}/u],
+  ["Han", /\p{Script=Han}/u],
+  ["Japanese", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
+  ["Hangul", /\p{Script=Hangul}/u],
+  ["Thai", /\p{Script=Thai}/u],
+  ["Devanagari", /\p{Script=Devanagari}/u],
+];
+/** The script most letters of `text` are written in, or null. Japanese counts kana and the Han it is mixed with. */
+export function scriptOf(text) {
+  const counts = new Map();
+  for (const ch of text) {
+    if (!/\p{L}/u.test(ch)) continue;
+    const s = SCRIPTS.find(([, re]) => re.test(ch))?.[0] ?? "Other";
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  if (counts.has("Japanese")) {
+    counts.set("Japanese", counts.get("Japanese") + (counts.get("Han") ?? 0));
+    counts.delete("Han");
+  }
+  let best = null;
+  for (const [s, c] of counts) if (!best || c > best[1]) best = [s, c];
+  return best?.[0] ?? null;
+}
+const okScript = (lang, script) => script === (SCRIPT_OF[lang] ?? "Latin") || (lang === "ja" && script === "Han");
+
+// Frequent function words per language. Short and distinctive: words shared by several languages are left out.
+export const STOP_WORDS = {
+  en: "the and of to is are was were with for this that you your our not have has will from can it be by on at or".split(" "),
+  tr: "ve bir bu için ile da de değil olarak çok daha gibi ama veya mı mi ne var yok sonra kadar her şu olan siz biz ben".split(" "),
+  de: "der die das und ist nicht mit für auf ein eine zu den dem sie wir ich auch sich werden wird oder bei nach".split(" "),
+  fr: "le la les et est des une pour pas que qui dans sur avec vous nous ce cette sont mais du au aux".split(" "),
+  es: "el la los las y es que en por para una con no del se su al lo como pero más este esta son".split(" "),
+  it: "il lo la gli le e che di per una non sono con del della questo questa anche ma più come nel".split(" "),
+  pt: "o os as e é que em para uma com não do da dos das um se mais como mas ao pelo pela você".split(" "),
+  nl: "de het een en is van op voor niet met zijn je dat die er ook aan bij om maar naar wordt".split(" "),
+};
+// Letters only one of the listed languages uses; each one found counts as two stop words.
+const OWN_LETTERS = { tr: /[ğışİ]/g, de: /ß/g, es: /[ñ¿¡]/g, pt: /[ãõ]/g };
+const STOP_SETS = Object.fromEntries(Object.entries(STOP_WORDS).map(([k, v]) => [k, new Set(v)]));
+
+/** Stop-word scores of a text per language: { en: 3, tr: 0, … }. */
+export function languageScores(text) {
+  const words = text.toLocaleLowerCase().match(/\p{L}+/gu) ?? [];
+  const out = {};
+  for (const [lang, set] of Object.entries(STOP_SETS)) {
+    out[lang] = words.filter((w) => set.has(w)).length + 2 * ((text.match(OWN_LETTERS[lang] ?? /(?!)/g) ?? []).length);
+  }
+  return out;
+}
+
+// Code and identifiers are not language: snake_case, camelCase, dotted names, paths, URLs, e-mail addresses.
+const CODEISH = /[_/\\@{}<>=;]|\b[a-z]+[A-Z][a-zA-Z]*\b|\b\w+\.\w+\(|https?:/;
+
+export const mixedLanguage = {
+  id: "mixed-language",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "low",
+  title: "Text in another language than the interface",
+  recommendation: "Translate the text, or mark text that is meant to be in another language with its lang attribute (lang, accessibilityLanguage).",
+  references: ["WCAG 3.1.2"],
+  defaults: { minWords: 4, margin: 2 },
+  // Heuristics with no dictionary: the script of the letters, then frequent function words. Low confidence; a proper
+  // name has no function words, and text marked with its own lang, code and controls are left out.
+  check(snap, t) {
+    const lang = primaryLang(snap.combo.locale);
+    if (!lang || lang === "pseudo") return [];
+    const out = [];
+    for (const n of snap.nodes) {
+      if (!shown(n) || n.masked || n.code || !inScope(snap)(n)) continue;
+      if (n.lang && primaryLang(n.lang) !== lang) continue; // marked as another language on purpose
+      const text = n.text.trim();
+      const words = text.match(/\p{L}+/gu) ?? [];
+      if (words.length < t.minWords || CODEISH.test(text)) continue;
+      const script = scriptOf(text);
+      if (script && script !== "Other" && !okScript(lang, script)) {
+        out.push({ node: n, confidence: 0.6, measured: { locale: snap.combo.locale, script }, observation: `"${clip(text)}" is written in ${script} script; the interface language is ${snap.combo.locale}.` });
+        continue;
+      }
+      if (!STOP_SETS[lang] || script !== "Latin") continue;
+      const scores = languageScores(text);
+      const [other, best] = Object.entries(scores).filter(([k]) => k !== lang).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+      if (best >= 2 && best >= scores[lang] + t.margin) {
+        out.push({ node: n, confidence: 0.4, measured: { locale: snap.combo.locale, looksLike: other, score: best, localeScore: scores[lang] }, observation: `"${clip(text)}" looks like ${other} (${best} function words, ${scores[lang]} of ${lang}); the interface language is ${snap.combo.locale}.` });
+      }
+    }
+    return out;
+  },
+};
+
+// ---------- pseudo-loc ----------
+
+const OVERFLOW_RULES = [textSpill, textClipped, offscreenX, textOverlap, ancestorClip, pageOverflowX];
+const keyOf = (rule, hit) => `${rule.id} ${hit.path ?? hit.node?.path ?? "document"}`;
+// Where a hit starts: the same element in both measurements even when its path could not be aligned.
+const placeOf = (rule, hit) => {
+  const b = hit.node?.bounds ?? hit.bounds;
+  return b ? `${rule.id} ${hit.node?.tag ?? ""} ${Math.round(b.x)},${Math.round(b.y)}` : keyOf(rule, hit);
+};
+
+export const pseudoLoc = {
+  id: "pseudo-loc",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Layout breaks when the text gets longer (pseudo-localization)",
+  recommendation: "Let the box grow with its text (no fixed widths or heights, wrapping, min-width: 0) so translations that run longer than the source still fit.",
+  references: ["W3C Internationalization: text size in translation"],
+  defaults: {},
+  // The driver lengthens every text node by about 35%, accents it and measures again (Snapshot.pseudoLoc). The overflow
+  // rules run on both; only what breaks with the longer text and not with the real one is reported.
+  check(snap) {
+    const p = snap.pseudoLoc;
+    if (!p) return [];
+    const long = { ...snap, viewport: p.viewport, nodes: p.nodes, scroll: p.scroll, modalOpen: p.modalOpen ?? snap.modalOpen, primary: null };
+    const before = new Set();
+    for (const rule of OVERFLOW_RULES) {
+      for (const hit of rule.check(snap, { ...rule.defaults })) {
+        before.add(keyOf(rule, hit));
+        before.add(placeOf(rule, hit));
+      }
+    }
+    const out = [];
+    const seen = new Set();
+    for (const rule of OVERFLOW_RULES) {
+      for (const hit of rule.check(long, { ...rule.defaults })) {
+        const path = hit.path ?? hit.node?.path ?? "document";
+        if (before.has(keyOf(rule, hit)) || before.has(placeOf(rule, hit)) || seen.has(path)) continue;
+        seen.add(path);
+        out.push({
+          path,
+          node: hit.node,
+          bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
+          measured: { lengthen: p.factor, check: rule.id, ...(hit.node?.text ? { text: clip(hit.node.text, 80) } : {}) },
+          observation: `With text ${Math.round((p.factor - 1) * 100)}% longer, ${rule.id} breaks: ${hit.observation}`,
+        });
+      }
+    }
+    return out;
+  },
+};
+
+// ---------- format ----------
+
+const conventions = new Map();
+/** The locale's number, date and time conventions from Intl, or null when this runtime has no data for it. */
+export function localeConventions(locale) {
+  if (conventions.has(locale)) return conventions.get(locale);
+  let c = null;
+  try {
+    if (Intl.NumberFormat.supportedLocalesOf([locale]).length && Intl.DateTimeFormat.supportedLocalesOf([locale]).length) {
+      const parts = new Intl.NumberFormat(locale).formatToParts(12345.6);
+      const group = parts.find((p) => p.type === "group")?.value ?? "";
+      const decimal = parts.find((p) => p.type === "decimal")?.value ?? ".";
+      const d = new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(Date.UTC(2026, 11, 16, 12)));
+      const order = d.filter((p) => ["day", "month", "year"].includes(p.type)).map((p) => p.type[0]).join("");
+      const dateSep = d.find((p) => p.type === "literal")?.value.trim() ?? "/";
+      const hourCycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "h23";
+      c = { locale, group, decimal, order, dateSep, hour12: hourCycle === "h11" || hourCycle === "h12" };
+    }
+  } catch {
+    c = null;
+  }
+  conventions.set(locale, c);
+  return c;
+}
+
+const CURRENCY = { $: "USD", "€": "EUR", "£": "GBP", "₺": "TRY", "¥": "JPY", "₹": "INR", "₽": "RUB", "₩": "KRW", USD: "USD", EUR: "EUR", GBP: "GBP", TRY: "TRY", TL: "TRY", JPY: "JPY", CHF: "CHF" };
+const SPACE = /[\s  ]/;
+const isSpace = (s) => SPACE.test(s);
+const sameSep = (a, b) => a === b || (isSpace(a) && isSpace(b)) || (a === "'" && b === "’") || (a === "’" && b === "'");
+
+/** Where the locale puts a currency's symbol: "before" or "after" the amount. */
+function symbolSide(locale, code) {
+  try {
+    const parts = new Intl.NumberFormat(locale, { style: "currency", currency: code }).formatToParts(1234.5);
+    return parts.findIndex((p) => p.type === "currency") < parts.findIndex((p) => p.type === "integer") ? "before" : "after";
+  } catch {
+    return null;
+  }
+}
+
+// An amount with both a group and a decimal separator ("1,234.56", "1.234,56", "1 234,56").
+const BOTH = /(?<![\d.,'’])(\d{1,3}(?:([.,'’   ])\d{3})+)([.,])(\d{1,2})(?![\d.,])/g;
+// A currency amount: a symbol or code before or after a number.
+const MONEY = /(?:(\$|€|£|₺|¥|₹|₽|₩|USD|EUR|GBP|TRY|JPY|CHF)\s?(\d[\d.,'’   ]*\d|\d))|(?:(\d[\d.,'’   ]*\d|\d)\s?(\$|€|£|₺|¥|₹|₽|₩|USD|EUR|GBP|TRY|TL|JPY|CHF)\b)/g;
+const DATE = /(?<![\d./-])(\d{1,4})([./-])(\d{1,2})\2(\d{1,4})(?![\d./-])/g;
+const TIME12 = /\b(1[0-2]|0?\d):[0-5]\d\s?(?:AM|PM|am|pm|a\.m\.|p\.m\.)/;
+
+/** The format problems of one text against the locale's conventions. */
+export function formatProblems(text, c) {
+  const out = [];
+  for (const m of text.matchAll(BOTH)) {
+    const [, , group, decimal] = m;
+    if (!sameSep(decimal, c.decimal) || !sameSep(group, c.group || group)) out.push({ kind: "number", token: m[0], expected: `${c.group === "" ? "" : `group "${c.group.replace(/[  ]/, " ")}", `}decimal "${c.decimal}"` });
+  }
+  for (const m of text.matchAll(MONEY)) {
+    const sym = m[1] ?? m[4];
+    const amount = (m[2] ?? m[3]).trim();
+    const code = CURRENCY[sym];
+    // Only a symbol has a side; a letter code (EUR, TL) is written either way.
+    const side = code && !/^[A-Z]+$/.test(sym) ? symbolSide(c.locale, code) : null;
+    const actual = m[1] ? "before" : "after";
+    if (side && side !== actual) out.push({ kind: "currency", token: m[0].trim(), expected: `the symbol ${side} the amount` });
+    // Cents: a last separator followed by exactly two digits is the decimal separator.
+    const cents = /([.,])(\d{2})$/.exec(amount);
+    if (cents && !sameSep(cents[1], c.decimal) && !out.some((o) => o.token.includes(amount))) out.push({ kind: "currency", token: m[0].trim(), expected: `decimal "${c.decimal}"` });
+  }
+  for (const m of text.matchAll(DATE)) {
+    const [token, a, sep, b, z] = m;
+    const order = c.order.split("").join(c.dateSep);
+    if (a.length === 4) {
+      // Year first. ISO 8601 (2026-12-16) is read the same everywhere; otherwise the locale must put the year first.
+      if (sep !== "-" && c.order[0] !== "y") out.push({ kind: "date", token, expected: `${order} order` });
+      continue;
+    }
+    if (z.length !== 4 && z.length !== 2) continue;
+    const first = Number(a);
+    const second = Number(b);
+    if (!first || !second || first > 31 || second > 31) continue;
+    if (c.order[0] === "y") {
+      out.push({ kind: "date", token, expected: `${order} order` });
+      continue;
+    }
+    const monthFirst = c.order.replace("y", "")[0] === "m";
+    const month = monthFirst ? first : second;
+    if (month > 12) out.push({ kind: "date", token, expected: `${order} order (${month} cannot be a month)` });
+    else if (sep !== c.dateSep) out.push({ kind: "date", token, expected: `"${c.dateSep}" between day, month and year`, weak: true });
+  }
+  if (!c.hour12) {
+    const m = TIME12.exec(text);
+    if (m) out.push({ kind: "time", token: m[0], expected: "a 24-hour clock" });
+  }
+  return out;
+}
+
+export const format = {
+  id: "format",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "low",
+  title: "Date, number or currency format does not match the locale",
+  recommendation: "Format the value with the locale's formatter (Intl.DateTimeFormat, Intl.NumberFormat, the platform's formatters) instead of a fixed pattern.",
+  references: ["Unicode CLDR"],
+  defaults: {},
+  // The locale's conventions come from Intl (Node ships full ICU). A runtime without data for the locale reports nothing.
+  check(snap) {
+    const c = localeConventions(snap.combo.locale);
+    if (!c) return [];
+    const out = [];
+    for (const n of snap.nodes) {
+      if (!shown(n) || n.masked || n.code || !inScope(snap)(n) || !n.text.trim()) continue;
+      if (n.lang && primaryLang(n.lang) !== primaryLang(snap.combo.locale)) continue;
+      const problems = formatProblems(n.text, c);
+      if (!problems.length) continue;
+      const p = problems[0];
+      out.push({ node: n, confidence: p.weak ? 0.5 : 0.7, measured: { locale: snap.combo.locale, kind: p.kind, value: p.token, expected: p.expected }, observation: `"${p.token}" is a ${p.kind} written against ${snap.combo.locale} conventions (expected ${p.expected}).` });
+    }
+    return out;
+  },
+};
+
+// ---------- duplicate-content ----------
+
+const norm = (s) => s.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+
+export const duplicateContent = {
+  id: "duplicate-content",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "The same item is shown more than once",
+  recommendation: "Remove the repeated item: check the list's keys and de-duplicate merged pages or responses, and render a block once.",
+  references: [],
+  defaults: { minGroup: 3, unique: 0.5, longText: 40, longWords: 6 },
+  // Two cases. In a list of distinct items (same component, mostly different texts) one text appearing twice is a
+  // repeated item; repeated labels such as "Add to cart" make the list mostly identical and are not reported. A long
+  // passage (a paragraph, a description) shown twice anywhere on the screen is reported too.
+  check(snap, t) {
+    const nodes = snap.nodes.filter((n) => shown(n) && !n.masked && inScope(snap)(n) && n.text.trim().length >= 2 && /\p{L}/u.test(n.text));
+    const out = [];
+    const reported = new Set();
+    const groups = new Map();
+    for (const n of nodes) {
+      const key = [n.tag, n.role, n.style.fontSize, n.style.fontWeight, n.style.color, n.role === "generic" ? n.signature : ""].join("|");
+      (groups.get(key) ?? groups.set(key, []).get(key)).push(n);
+    }
+    for (const g of groups.values()) {
+      if (g.length < t.minGroup) continue;
+      const texts = g.map((n) => norm(n.text));
+      if (new Set(texts).size / g.length < t.unique) continue;
+      const first = new Map();
+      g.forEach((n, i) => {
+        const k = texts[i];
+        if (!first.has(k)) return void first.set(k, n);
+        reported.add(n.path);
+        out.push({ node: n, measured: { text: clip(n.text.trim(), 80), times: texts.filter((x) => x === k).length, items: g.length }, observation: `"${clip(n.text.trim())}" is shown ${texts.filter((x) => x === k).length} times in a list of ${g.length} items (first at ${first.get(k).path}).` });
+      });
+    }
+    const seen = new Map();
+    for (const n of nodes) {
+      if (n.interactive || reported.has(n.path)) continue;
+      const text = norm(n.text);
+      if (text.length < t.longText || (text.match(/\p{L}+/gu) ?? []).length < t.longWords) continue;
+      const prior = seen.get(text);
+      if (!prior) {
+        seen.set(text, n);
+        continue;
+      }
+      if (prior.path === n.path && prior.bounds.x === n.bounds.x && prior.bounds.y === n.bounds.y) continue;
+      out.push({ node: n, measured: { text: clip(n.text.trim(), 80), firstAt: prior.path }, observation: `The passage "${clip(n.text.trim())}" is shown twice (first at ${prior.path}).` });
+    }
+    return out;
+  },
+};
+
+// ---------- color-only ----------
+
+const SYMBOL_ONLY = /^[\p{S}\p{P}\s]{1,3}$/u;
+const words = (s) => new Set((norm(s ?? "").match(/\p{L}{2,}/gu) ?? []));
+
+/**
+ * Colour cues: small marks without text (Snapshot.cues, collected by the driver) and text nodes that are only a symbol
+ * ("●", "■"). Each has a colour, a component signature and the text around it.
+ */
+export function colorCues(snap) {
+  const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+  const fromNodes = snap.nodes
+    .filter((n) => shown(n) && !n.interactive && SYMBOL_ONLY.test(n.text.trim()) && n.text.trim())
+    .map((n) => ({ path: n.path, signature: n.signature, bounds: n.bounds, color: n.style.color, glyph: n.text.trim(), name: n.label ?? (n.role === "img" ? n.name : ""), context: byId.get(n.parent)?.fullText ?? "", inModal: n.inModal }));
+  return [...(snap.cues ?? []), ...fromNodes].filter((c) => !snap.modalOpen || c.inModal);
+}
+
+export const colorOnly = {
+  id: "color-only",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "Meaning carried by colour alone",
+  recommendation: "Add a second cue that does not depend on colour: a text label, an icon or a shape per state, and an error message next to an invalid field.",
+  references: ["WCAG 1.4.1", "WCAG 3.3.1"],
+  defaults: { gap: 40 },
+  // A family of marks (same component) in two or more colours, where neither the mark's shape nor the text next to it
+  // tells the states apart: only colour does. And a field marked invalid with no error message linked or shown below it.
+  check(snap, t) {
+    const out = [];
+    const groups = new Map();
+    for (const c of colorCues(snap)) (groups.get(c.signature) ?? groups.set(c.signature, []).get(c.signature)).push(c);
+    for (const g of groups.values()) {
+      const colors = [...new Set(g.map((c) => c.color).filter(Boolean))];
+      if (g.length < 2 || colors.length < 2) continue;
+      // A shape that changes with the colour is a second cue.
+      if (g.every((c) => c.glyph) && new Set(g.map((c) => `${c.color}|${c.glyph}`)).size === new Set(g.map((c) => c.glyph)).size && new Set(g.map((c) => c.glyph)).size > 1) continue;
+      // Text that tells the states apart: per colour, a word all its marks have nearby and the other colours lack.
+      const explained = colors.every((col) => {
+        const mine = g.filter((c) => c.color === col);
+        const others = g.filter((c) => c.color !== col);
+        const common = mine.map((c) => words(`${c.context} ${c.name ?? ""}`)).reduce((a, b) => new Set([...a].filter((w) => b.has(w))));
+        const theirs = new Set(others.flatMap((c) => [...words(`${c.context} ${c.name ?? ""}`)]));
+        return [...common].some((w) => !theirs.has(w));
+      });
+      if (explained) continue;
+      const first = g[0];
+      out.push({ path: first.path, bounds: first.bounds, measured: { marks: g.length, colors: colors.length, palette: colors.slice(0, 4).join(" / ") }, observation: `${g.length} marks (${first.signature}) differ only by colour (${colors.length} colours); nothing else tells their states apart.` });
+    }
+    const texts = snap.nodes.filter((n) => shown(n) && n.text.trim() && !n.interactive);
+    for (const n of snap.nodes) {
+      if (!shown(n) || !n.interactive || !inScope(snap)(n) || String(n.states?.invalid) !== "true" || n.described) continue;
+      const b = n.bounds;
+      const near = texts.some((x) => x.bounds.y >= b.y + b.h - 2 && x.bounds.y <= b.y + b.h + t.gap && x.bounds.x < b.x + b.w && x.bounds.x + x.bounds.w > b.x);
+      if (near) continue;
+      out.push({ node: n, measured: { invalid: "true", message: "none" }, observation: `${n.path} is marked invalid with no error message linked (aria-describedby, aria-errormessage) or shown below it; only its colour changes.` });
+    }
+    return out;
+  },
+};

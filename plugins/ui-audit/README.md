@@ -1,7 +1,8 @@
 # ui-audit
 
-> **Status:** Experimental, 0.4.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
-> emulation, an on-demand visual AI review and a decision report; native apps and real mobile browsers follow in later
+> **Status:** Experimental, 0.5.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> emulation, content and language rules, an on-demand visual AI review, a decision report and a fix plan with work
+> items; native apps and real mobile browsers follow in later
 > releases. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
@@ -31,12 +32,14 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
   `ui-audit/out/findings.md` and the evidence, and reports new, open and resolved findings.
 - **`/ui-audit:review`** (user-only): the visual AI review of the last audit, with read-only subagents (see below).
 - **`/ui-audit:report`** (user-only): the decision report, a private Claude artifact or a static HTML file (see below).
+- **`/ui-audit:plan`** (user-only): the "do" decisions as a phased plan and work-github work items (see below).
 - **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
   [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`, `browsers` (the Playwright browsers
   the matrix needs). Exit codes: 0 pass, 1 a new finding
   whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
   refused a host or a control, or a secret stopped a recording. `review prepare | collect | merge`, `report` and
-  `decisions import` serve the two skills above; exit 4 means the review is over its cap. No command calls a model.
+  `decisions import` serve the two skills above, `plan` and `plan fill-pbi` the plan; exit 4 means the review is over
+  its cap. No command calls a model, and none calls GitHub.
 
 ## The AI review
 
@@ -71,6 +74,28 @@ data, read back by the skill) or a **static HTML file** (`ui-audit/out/report/re
 with a reason and a note, screen scores and a gallery of first screens. Decisions are keyed by fingerprint, so they
 survive new runs. The artifact starts private and leaves out images of screens kept from the AI; sharing it is the
 user's step.
+
+## The fix plan and work items
+
+`/ui-audit:plan` needs [`work-github`](../work-github/README.md) set up (`/work-github:setup`); without it the skill
+says what is missing and stops. From the decisions it writes `docs/plans/ui-audit-<date>.md`:
+
+1. **Bug fixes:** broken layout, wrong content and accessibility errors (`bug`, `content` and `perf` findings, and
+   `a11y` errors).
+2. **Design foundation:** fixes that belong in tokens and shared components: type scale, touch targets, colour and
+   theme, focus, boxes that grow with their text, and anything found on several screens.
+3. **Screen by screen:** the rest, grouped by screen.
+4. **Closing check:** the audit again, every fingerprint of the plan resolved in `cli.mjs diff`, the gate green.
+
+Each "do" finding gets one work item in work-github's schema: a GitHub issue (`gh issue create` with
+`type:<type>` and `status:needs-triage`) or a local PBI (work-github's `pbi.mjs new`, then `cli.mjs plan fill-pbi`).
+Each item has the observation, the element and the measured values, testable acceptance criteria (the fingerprint is
+no longer reported, the rule's own outcome, the gate passes), the evidence crop
+(`docs/plans/ui-audit-<date>/<fingerprint>.png`, embedded with `--evidence-url`) and the line
+`ui-audit fingerprint: <fingerprint>`. The engine builds every request; the skill shows the list and creates nothing
+before the user's yes. A finding whose fingerprint is already in an issue (`--existing`, the output of
+`gh issue list --json number,url,title,body,state`) or in `docs/pbi/` gets no second item. Screens in
+`safety.aiExcludeScreens` get no image.
 
 ## Browsers and mobile web
 
@@ -172,9 +197,15 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `font-scale` | at 200% page zoom (the page in half the CSS pixels; widths ≥ 640) text overflows, clips or overlaps | error |
 | `dark-parity` | in the dark theme an element disappears or fades into the background, or a surface keeps its light colour | error |
 | `layout-shift` | Cumulative Layout Shift over 0.1 while the screen loads (Chromium reports it) | warning |
+| `color-only` | marks of one component that differ only by colour (no word or shape tells the states apart), or an `aria-invalid` field without a message | warning |
+| `mixed-language` | a sentence in another script, or with another language's function words, than `app.locale` (low confidence; `lang`-marked text and code left out) | warning |
+| `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser | error |
+| `format` | numbers, currency amounts, numeric dates or 12-hour times against the locale's conventions (`Intl`) | warning |
+| `duplicate-content` | an item repeated in a list of distinct items, or a long passage shown twice | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
-twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`) and a Tab walk of at most 40 steps
+twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`), the page with pseudo-localized text
+(`pseudo-loc`; light combinations only, the text is put back right after) and a Tab walk of at most 40 steps
 (`focus-*`; only Tab, and Escape when a dialog is open, are pressed). Thresholds are overridden in `rules.override` (a number, a per-platform
 object, or `"off"`). Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 
@@ -186,7 +217,10 @@ object, or `"off"`). Each screen also gets an inventory of the font sizes, weigh
 - `ui-audit/decisions.json`: do / later / won't per finding fingerprint (the html report type).
 - `ui-audit/fixtures/app.har`: the anonymized recording replay serves (committed).
 - `ui-audit/auth/`: the signed-in session (git-ignored).
-- `ui-audit/out/`: `results.json`, `findings.md`, screenshots, snapshots, `review/` and `report/` (git-ignored).
+- `docs/plans/ui-audit-<date>.md` and `docs/plans/ui-audit-<date>/`: the fix plan and its evidence images (written by
+  `plan`).
+- `ui-audit/out/`: `results.json`, `findings.md`, screenshots, snapshots, `review/`, `report/` and `plan/`
+  (git-ignored).
 - `.github/scripts/ui-audit/` and `.github/workflows/ui-audit-gate.yml`: the engine and the gate (managed by setup).
 
 ## Development
@@ -199,5 +233,6 @@ not on Chromium (`fixtures/ios-safari/`), the mutation shield's end-to-end check
 and the fixture flow on every engine (record against a live server, replay with no
 API request reaching it, an edge case, a missing request, masking checked on the screenshot's pixels). The AI review's
 deterministic parts (contract, caps, balance, merge, crops, report and decisions) are tested in `npm test` without a
-model; the workflow also prepares a review of the trial pages (`fixtures/review/`) with real canvas crops, collects a
+model, and so is the plan: a "do" decision builds its work-item request without calling GitHub. The workflow also
+checks that pseudo-loc overflows are reported on desktop and in an emulated iPhone, prepares a review of the trial pages (`fixtures/review/`) with real canvas crops, collects a
 recorded answer and builds the HTML report.

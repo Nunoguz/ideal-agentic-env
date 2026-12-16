@@ -1,0 +1,93 @@
+{
+ "rule": "pseudo-loc",
+ "description": "A fixed-width button whose label spills out once the text is 35% longer",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Pay now\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Pay now",
+    "fullText": "Pay now",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 100,
+     "h": 40
+    },
+    "interactive": true,
+    "role": "button",
+    "tag": "button",
+    "metrics": {
+     "scrollW": 80,
+     "clientW": 100,
+     "scrollH": 40,
+     "clientH": 40
+    },
+    "style": {
+     "whiteSpace": "nowrap"
+    }
+   }
+  ],
+  "pseudoLoc": {
+   "factor": 1.35,
+   "changed": 1,
+   "aligned": true,
+   "viewport": {
+    "w": 1280,
+    "h": 800
+   },
+   "nodes": [
+    {
+     "path": "body",
+     "id": 0,
+     "parent": -1,
+     "tag": "body",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800
+     }
+    },
+    {
+     "path": "role=button[name=\"Pay now\"]",
+     "id": 1,
+     "parent": 0,
+     "text": "Ƥáý ñóŵ~~~",
+     "fullText": "Ƥáý ñóŵ~~~",
+     "bounds": {
+      "x": 20,
+      "y": 60,
+      "w": 100,
+      "h": 40
+     },
+     "interactive": true,
+     "role": "button",
+     "tag": "button",
+     "metrics": {
+      "scrollW": 124,
+      "clientW": 100,
+      "scrollH": 40,
+      "clientH": 40
+     },
+     "style": {
+      "whiteSpace": "nowrap"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,125 @@
+{
+ "rule": "pseudo-loc",
+ "description": "A button that grows with its text; a spill that is already there without pseudo text is text-spill's, not pseudo-loc's",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Pay now\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Pay now",
+    "fullText": "Pay now",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 90,
+     "h": 40
+    },
+    "interactive": true,
+    "role": "button",
+    "tag": "button",
+    "metrics": {
+     "scrollW": 90,
+     "clientW": 90,
+     "scrollH": 40,
+     "clientH": 40
+    }
+   },
+   {
+    "path": "[data-testid=\"note\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Prices include VAT and shipping",
+    "fullText": "Prices include VAT and shipping",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 120,
+     "h": 20
+    },
+    "metrics": {
+     "scrollW": 240,
+     "clientW": 120,
+     "scrollH": 20,
+     "clientH": 20
+    }
+   }
+  ],
+  "pseudoLoc": {
+   "factor": 1.35,
+   "changed": 2,
+   "aligned": true,
+   "viewport": {
+    "w": 1280,
+    "h": 800
+   },
+   "nodes": [
+    {
+     "path": "body",
+     "id": 0,
+     "parent": -1,
+     "tag": "body",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800
+     }
+    },
+    {
+     "path": "role=button[name=\"Pay now\"]",
+     "id": 1,
+     "parent": 0,
+     "text": "Ƥáý ñóŵ~~~",
+     "fullText": "Ƥáý ñóŵ~~~",
+     "bounds": {
+      "x": 20,
+      "y": 60,
+      "w": 122,
+      "h": 40
+     },
+     "interactive": true,
+     "role": "button",
+     "tag": "button",
+     "metrics": {
+      "scrollW": 122,
+      "clientW": 122,
+      "scrollH": 40,
+      "clientH": 40
+     }
+    },
+    {
+     "path": "[data-testid=\"note\"]",
+     "id": 2,
+     "parent": 0,
+     "text": "Ƥŕíçéš íñçlúdé ṼÁŦ ~~~~~ ~~~~~",
+     "fullText": "Ƥŕíçéš íñçlúdé ṼÁŦ ~~~~~ ~~~~~",
+     "bounds": {
+      "x": 20,
+      "y": 60,
+      "w": 120,
+      "h": 20
+     },
+     "metrics": {
+      "scrollW": 320,
+      "clientW": 120,
+      "scrollH": 20,
+      "clientH": 20
+     }
+    }
+   ]
+  }
+ }
+}

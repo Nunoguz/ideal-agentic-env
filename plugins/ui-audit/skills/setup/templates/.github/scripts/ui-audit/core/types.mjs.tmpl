@@ -21,12 +21,16 @@
  *     radius: string, padding: string, display: string, position: string, backdrop: string },
  *   metrics: { scrollW: number, clientW: number, scrollH: number, clientH: number },
  *   states: Record<string, string|boolean>,
+ *   lang?: string, code?: boolean, described?: boolean, masked?: boolean,
  * }} Node
  *   `path` is the stable element path: test id, then role and accessible name, then a structural path.
  *   `signature` is the component signature used for clustering (the path without indices and numbers).
  *   `pinned` is the position of the element or its nearest fixed or sticky ancestor. `hoverOnly` marks content a
  *   :hover rule reveals and that is hidden at rest. `style.backdrop` is the first opaque background up the tree (the
  *   canvas when none; "image" behind a background image).
+ *   `lang` is the lang attribute of the element or an ancestor below <html> (text marked as another language), `code`
+ *   marks text inside code, pre, kbd or samp, `described` an aria-describedby or aria-errormessage that resolves to
+ *   text; `states.invalid` is aria-invalid. All added in 0.5.
  *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
  *   otherwise the path of the element on top.
  * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
@@ -52,10 +56,16 @@
  *     scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean }, modalOpen: boolean }|null,
  *   focus: { focusable: number, complete: boolean, steps: FocusStep[],
  *     modal: { closedOnEscape: boolean, returned: boolean|null, opener: boolean }|null }|null,
+ *   cues: { path: string, signature: string, bounds: Rect, color: string, name: string, context: string,
+ *     inModal: boolean }[],
+ *   pseudoLoc: { factor: number, changed: number, aligned: boolean, viewport: { w: number, h: number }, nodes: Node[],
+ *     scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean }, modalOpen: boolean }|null,
  * }} Snapshot
  *   Added in 0.3, all optional in recorded Snapshots (schemaVersion stays "1"): pinned, page, perf, keyboard (the
  *   on-screen keyboard model, mobile-web), counterpart (a dark Snapshot's light-theme twin), fontScale (the page at
- *   200% zoom), focus (the Tab walk). Rules that need them stay silent without them.
+ *   200% zoom), focus (the Tab walk). Added in 0.5, also optional: cues (small marks without text, for color-only) and
+ *   pseudoLoc (the page with its text lengthened by 35% and accented, nodes keeping the paths of the real page). Rules
+ *   that need them stay silent without them.
  * @typedef {{ path: string, role: string, bounds: Rect, ring: boolean, inModal: boolean, pinned: string|null,
  *   tabindex: number, wrap?: boolean }} FocusStep
  *   `ring` is whether focusing the element changed how it or its parent looks; `wrap` starts the order again.

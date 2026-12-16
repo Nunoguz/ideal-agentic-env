@@ -1,0 +1,50 @@
+{
+ "rule": "duplicate-content",
+ "description": "The same paragraph rendered twice",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "main>p:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "text": "Free returns within 30 days of delivery for every order placed in our online store.",
+    "fullText": "Free returns within 30 days of delivery for every order placed in our online store.",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    },
+    "tag": "p",
+    "role": "paragraph"
+   },
+   {
+    "path": "main>section>p",
+    "id": 2,
+    "parent": 0,
+    "text": "Free returns within 30 days of delivery for every order placed in our online store.",
+    "fullText": "Free returns within 30 days of delivery for every order placed in our online store.",
+    "bounds": {
+     "x": 20,
+     "y": 400,
+     "w": 600,
+     "h": 24
+    },
+    "tag": "p",
+    "role": "paragraph"
+   }
+  ]
+ }
+}

@@ -1,6 +1,7 @@
 // The in-page collector of the web driver (ideal-agentic-env/ui-audit). `collect` runs inside the browser through
 // page.evaluate, so it must not use anything from this module's scope. It returns the platform part of a Snapshot.
-// `opts.mode` "focus-prep" and "focus-step" serve the keyboard walk instead (drivers/web.mjs probe()).
+// `opts.mode` "focus-prep" and "focus-step" serve the keyboard walk instead (drivers/web.mjs probe()). `pseudoLocalize`
+// and `restorePseudo` lengthen and accent the page's text for the pseudo-loc measurement and put it back.
 
 /* eslint-disable no-undef */
 export function collect(opts) {
@@ -293,7 +294,12 @@ export function collect(opts) {
     const label = clean(el.getAttribute("aria-label"));
     const states = {};
     if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
-    for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled", "aria-invalid"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    // Content rules (U5): the language an element is marked with below <html>, code, and a linked description.
+    const langEl = el.closest("[lang]");
+    const lang = langEl && langEl !== document.documentElement ? langEl.getAttribute("lang") || "" : "";
+    const code = Boolean(el.closest("code, pre, kbd, samp"));
+    const described = ["aria-describedby", "aria-errormessage"].some((a) => (el.getAttribute(a) || "").split(/\s+/).some((id) => id && clean((document.getElementById(id) || {}).textContent)));
     const lineClamp = cs.getPropertyValue("-webkit-line-clamp") || cs.getPropertyValue("line-clamp") || "none";
     return {
       id,
@@ -319,6 +325,9 @@ export function collect(opts) {
       centerHit,
       pinned,
       ...(hoverOnly ? { hoverOnly: true } : {}),
+      ...(lang ? { lang } : {}),
+      ...(code ? { code: true } : {}),
+      ...(described ? { described: true } : {}),
       hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
       style: {
         fontSize: px(cs.fontSize),
@@ -341,6 +350,32 @@ export function collect(opts) {
       states,
     };
   });
+
+  // Colour cues (color-only): small marks with no text and no control of their own (a status dot, a square, an SVG
+  // circle), with their colour, any name they carry and the text of their parent.
+  const cues = [];
+  for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+    if (cues.length >= 300) break;
+    if (SKIP.has(e.tagName) || index.has(e) || e.closest("svg") !== null && e.tagName.toLowerCase() !== "svg") continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.width > 32 || r.height > 32) continue;
+    if (clean(e.textContent) || masked(e) || e.closest("a[href], button, [role=button], label") || e.querySelector("img")) continue;
+    const c = csOf(e);
+    if (c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0) continue;
+    let color = "";
+    if (e.tagName.toLowerCase() === "svg") {
+      const shape = e.querySelector("circle, rect, path, ellipse, polygon");
+      const f = shape ? getComputedStyle(shape).fill : "";
+      color = f && f !== "none" ? f : "";
+    } else if (alphaOf(c.backgroundColor) >= 0.5 && c.backgroundImage === "none") color = c.backgroundColor;
+    else if (px(c.borderTopWidth) >= 2 && alphaOf(c.borderTopColor) >= 0.5) color = c.borderTopColor;
+    if (!color) continue;
+    const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
+    const path = tid ? `[data-testid="${tid}"]` : structural(e);
+    const title = e.querySelector("title");
+    const name = clean(e.getAttribute("aria-label") || e.getAttribute("title") || (title && title.textContent) || "");
+    cues.push({ path, signature: signatureOf(path), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, color, name, context: e.parentElement ? clean(shownText(e.parentElement)).slice(0, 160) : "", inModal: Boolean(modal && modal.contains(e)) });
+  }
 
   let primary = null;
   if (opts.primary) {
@@ -380,12 +415,51 @@ export function collect(opts) {
     modalOpen: Boolean(modal),
     primary,
     pinned: pinnedOut,
+    cues,
     page: {
       viewportFit: vp["viewport-fit"] || "auto",
       interactiveWidget: vp["interactive-widget"] || "resizes-visual",
       keyboardOverlays: Boolean(navigator.virtualKeyboard && navigator.virtualKeyboard.overlaysContent),
     },
   };
+}
+
+/**
+ * Pseudo-localization in place (pseudo-loc, plan §4.6): every visible text node with letters is accented and lengthened
+ * by `opts.factor` (1.35: 35% more characters, in five-character words so it wraps like text). Code, editable text and
+ * masked elements are left alone; input values and placeholders are not text nodes and stay as they are. The original
+ * text is kept for restorePseudo. Returns the number of text nodes changed.
+ */
+export function pseudoLocalize(opts) {
+  const ACCENT = { a: "á", e: "é", i: "í", o: "ó", u: "ú", c: "ç", n: "ñ", y: "ý", s: "š", z: "ž", A: "Á", E: "É", I: "Í", O: "Ó", U: "Ú", C: "Ç", N: "Ñ", Y: "Ý", S: "Š", Z: "Ž" };
+  const MASK = (opts.mask || []).join(", ");
+  const kept = [];
+  if (!document.body) return 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const p = t.parentElement;
+    if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(p.tagName) || p.closest("code, pre, kbd, samp, [contenteditable=''], [contenteditable=true]")) continue;
+    if (MASK && p.closest(MASK)) continue;
+    const v = t.nodeValue || "";
+    if (!/\p{L}/u.test(v)) continue;
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v);
+    const core = m[2];
+    const extra = Math.ceil(core.length * ((opts.factor || 1.35) - 1));
+    let pad = "";
+    for (let i = 0; i < extra; i++) pad += i % 6 === 5 ? " " : "~";
+    kept.push([t, v]);
+    t.nodeValue = `${m[1]}${core.replace(/[a-zA-Z]/g, (ch) => ACCENT[ch] || ch)}${pad}${m[3]}`;
+  }
+  window.__uiAuditPseudo = kept;
+  return kept.length;
+}
+
+/** Put back the text pseudoLocalize changed. Returns the number of text nodes restored. */
+export function restorePseudo() {
+  const kept = window.__uiAuditPseudo || [];
+  for (const [t, v] of kept) t.nodeValue = v;
+  window.__uiAuditPseudo = null;
+  return kept.length;
 }
 
 /** Waits until the page is at rest: fonts loaded, no skeletons, scroll position stable across two frames, at the top. */

@@ -1,0 +1,53 @@
+{
+ "rule": "mixed-language",
+ "description": "A Cyrillic sentence in an English interface",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light",
+   "platform": "web",
+   "locale": "en-US",
+   "cls": "web:expanded",
+   "theme": "light"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"status\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Your order is on its way.",
+    "fullText": "Your order is on its way.",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"note\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Ваш заказ отправлен и прибудет завтра утром.",
+    "fullText": "Ваш заказ отправлен и прибудет завтра утром.",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

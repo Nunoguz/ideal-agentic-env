@@ -16,4 +16,7 @@
   not add one without them and do not extend a date without the owner's word.
 - **Fixtures are recorded, not written.** `ui-audit/fixtures/app.har` comes from `cli.mjs record` (anonymized and
   secret-scanned); replay refuses a hand-made one. Refresh it by recording again, and review its diff before committing.
+- **Plans are generated.** `docs/plans/ui-audit-<date>.md` and its image folder come from `cli.mjs plan`; edit the
+  decisions and run it again rather than editing the file. Every work item carries its finding's fingerprint, so do
+  not remove that line: it is how a second item for the same finding is avoided.
 - `ui-audit/out/` is git-ignored output, and `ui-audit/auth/` holds signed-in sessions. Commit neither.

@@ -585,6 +585,11 @@ A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md]
   balance, browser canvas crops checked pixel by pixel), the merge into `rule+ai` findings with the rule findings'
   ids, fingerprints and baseline unchanged, and the decision report (`/ui-audit:report`: a private artifact or a
   static HTML file, do / later / won't per fingerprint).
+- **U5, ui-audit 0.5.0:** five content rules (`mixed-language`, `pseudo-loc` with text lengthened by 35% in the
+  browser, `format` against the locale through `Intl`, `duplicate-content`, `color-only`) with optional Snapshot
+  fields, and `/ui-audit:plan`: the "do" decisions become a phased plan in the project's `docs/plans/` and one
+  work-github work item each (GitHub issue or local PBI) with the evidence image, acceptance criteria and the
+  fingerprint, shown before anything is created and never opened twice.
 
 ---
 

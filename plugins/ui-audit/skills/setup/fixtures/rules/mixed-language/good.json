@@ -1,0 +1,94 @@
+{
+ "rule": "mixed-language",
+ "description": "Turkish text, an English quote marked with lang, code and proper names",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light",
+   "platform": "web",
+   "locale": "tr-TR",
+   "cls": "web:expanded",
+   "theme": "light"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"status\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Siparişiniz yola çıktı ve yarın teslim edilecek.",
+    "fullText": "Siparişiniz yola çıktı ve yarın teslim edilecek.",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"quote\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "The best shirt I have ever bought from this shop.",
+    "fullText": "The best shirt I have ever bought from this shop.",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    },
+    "lang": "en"
+   },
+   {
+    "path": "[data-testid=\"snippet\"]",
+    "id": 3,
+    "parent": 0,
+    "text": "npm install the package and run the build",
+    "fullText": "npm install the package and run the build",
+    "bounds": {
+     "x": 20,
+     "y": 140,
+     "w": 600,
+     "h": 24
+    },
+    "code": true
+   },
+   {
+    "path": "[data-testid=\"team\"]",
+    "id": 4,
+    "parent": 0,
+    "text": "Ayşe Yılmaz Mehmet Demir Can Öztürk",
+    "fullText": "Ayşe Yılmaz Mehmet Demir Can Öztürk",
+    "bounds": {
+     "x": 20,
+     "y": 180,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"cta\"]",
+    "id": 5,
+    "parent": 0,
+    "text": "Add to cart",
+    "fullText": "Add to cart",
+    "bounds": {
+     "x": 20,
+     "y": 220,
+     "w": 600,
+     "h": 24
+    }
+   }
+  ]
+ }
+}
