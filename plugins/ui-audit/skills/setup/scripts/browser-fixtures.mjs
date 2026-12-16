@@ -13,6 +13,11 @@
 //   - on every engine (U3):
 //     the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
 //     not clicked (exit 3), an allowed control is, and a production host is refused before a browser starts;
+//   - U8: off-token, component-drift, states, line-length, forced-colors, rtl, slow-first-content and long-task through
+//     their HTML fixtures (rtl with app.rtl; the Chromium-only measurements on Chromium), and visual regression: a
+//     baseline image kept by `baseline update --images`, the same page again without a change, a changed price found
+//     as a region with a diff image;
+//   - acceptance (U8): a custom rule in the project (rules.custom) fails the gate's replay run (`cli.mjs run --replay`);
 //   - determinism: two runs give the same results apart from the timestamp;
 //   - the AI review without a model (U4): the trial pages (fixtures/review/) audited, a review prepared with page
 //     sections cut by a real canvas and checked against the screenshot, a recorded answer collected (its evidence crop
@@ -24,14 +29,14 @@
 //
 //   node plugins/ui-audit/skills/setup/scripts/browser-fixtures.mjs --playwright-root <dir with node_modules>
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { engineDir, load } from "./engine.mjs";
 
-// Rules whose fixtures measure something only Chromium reports or that differs by design across engines.
-const U3_RULES = new Set(["safe-area", "keyboard-cover", "sticky-stack", "page-length", "target-spacing", "focus-visible", "focus-order", "focus-trap", "hover-only", "font-scale", "dark-parity", "layout-shift"]);
+// Rules whose fixtures measure something only Chromium reports or that differs by design across engines (U3, U8).
+const ENGINE_SPECIFIC = new Set(["safe-area", "keyboard-cover", "sticky-stack", "page-length", "target-spacing", "focus-visible", "focus-order", "focus-trap", "hover-only", "font-scale", "dark-parity", "layout-shift", "states", "forced-colors", "rtl", "slow-first-content", "long-task"]);
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json" };
 
@@ -125,9 +130,15 @@ async function main() {
         const state = meta("ui-audit-state");
         const screen = { key: `${rule}--${f.replace(/\.html$/, "")}`, route: `/rules/${rule}/${f}`, ...(primary ? { primary } : {}), ...(state ? { state: { click: state } } : {}) };
         const run = meta("ui-audit-run") ?? "web";
+        if (run === "visual") continue; // visual-diff needs a baseline image: its own check below
+        if (run === "alone") {
+          // component-drift compares a page with the other screens of the run: each fixture page runs on its own.
+          add(`alone ${screen.key}`, screen);
+          continue;
+        }
         if (run === "mobile-web") for (const e of (meta("ui-audit-engines") ?? "chromium webkit").split(/\s+/)) add(`mobile-web ${e}`, screen);
-        else add(run === "dark" ? "web chromium dark" : "web chromium", screen);
-        if (run === "web" && !state && !U3_RULES.has(rule)) u1u2.push(screen);
+        else add(run === "dark" ? "web chromium dark" : run === "rtl" ? "web chromium rtl" : "web chromium", screen);
+        if (run === "web" && !state && !ENGINE_SPECIFIC.has(rule)) u1u2.push(screen);
         if (rule.startsWith("focus-")) add("web firefox", screen); // the keyboard walk runs on Firefox too
       }
     }
@@ -140,10 +151,13 @@ async function main() {
       "mobile-web chromium": { web: [], "mobile-web": [{ device: "iPhone 15", engine: ["chromium"], theme: ["light"] }] },
       "mobile-web webkit": { web: [], "mobile-web": [{ device: "iPhone 15", engine: ["webkit"], theme: ["light"] }] },
     };
+    MATRIX["web chromium rtl"] = WEB();
+    for (const g of groups.keys()) if (g.startsWith("alone ")) MATRIX[g] = WEB();
+    const EXTRA = { "web chromium rtl": { app: { rtl: true } } };
     let results = null;
     let firstScreens = null;
     for (const [group, screens] of groups) {
-      const run = await audit(screens, {}, MATRIX[group]);
+      const run = await audit(screens, EXTRA[group] ?? {}, MATRIX[group]);
       if (group === "web chromium") {
         results = run.results;
         firstScreens = screens;
@@ -151,15 +165,36 @@ async function main() {
       check(run.results.errors.length === 0, `${group}: rule fixtures ran without audit errors ${JSON.stringify(run.results.errors)}`);
       for (const sc of screens) {
         const [rule, name] = sc.key.split("--");
-        const hits = run.results.findings.filter((f) => f.screens.includes(sc.key) && (f.rule === rule || (rule === "axe" && f.rule.startsWith("axe/"))));
+        const hits = run.results.findings.filter((f) => f.screens.includes(sc.key) && (f.rule === rule || f.rule.startsWith(`${rule}/`))); // axe/<id>, states/<kind>
         if (name.startsWith("bad")) check(hits.length > 0, `${group}: ${rule}/${name}.html is reported by ${rule}`);
         else check(hits.length === 0, `${group}: ${rule}/${name}.html is not reported by ${rule}${hits.length ? `: ${hits.map((h) => h.observation).join("; ")}` : ""}`);
       }
     }
 
+    // ---------- U8: visual regression against a baseline image (pixels decoded and compared in Node) ----------
+    {
+      const { updateBaseline } = await load("core/run.mjs");
+      const vd = (route) => [{ key: "product", route }];
+      const { config: vc } = resolveConfig({ targets: { web: { baseUrl: base } }, matrix: WEB(), screens: vd("/rules/visual-diff/good.html") });
+      await audit(vd("/rules/visual-diff/good.html"));
+      const kept = updateBaseline({ root: project, config: vc, images: true });
+      check(kept.images?.written === 1, `baseline update --images kept the screenshot (${kept.images?.written})`);
+      const same = await audit(vd("/rules/visual-diff/good.html"));
+      check(!same.results.findings.some((f) => f.rule === "visual-diff"), "visual-diff: the same page twice is not a change (Chromium renders it identically)");
+      const changed = await audit(vd("/rules/visual-diff/bad.html"));
+      const v = changed.results.findings.find((f) => f.rule === "visual-diff");
+      check(Boolean(v) && v.instances.some((i) => /data-testid="price"/.test(String(i.measured?.elements))) && existsSync(join(project, v.evidence[0].image)), `visual-diff: the changed price is a region around [data-testid="price"] with a diff image (${v?.observation})`);
+      rmSync(join(project, "ui-audit", "baseline-images"), { recursive: true, force: true });
+      rmSync(join(project, "ui-audit", "baseline.json"), { force: true });
+      rmSync(join(project, "ui-audit", "first-audit.json"), { force: true });
+    }
+
     // ---------- determinism ----------
+    // Timings (LCP, interaction and task durations) are measurements of the moment: perf findings keep their identity,
+    // but their measured values and observations are left out of the comparison.
+    const stable = (r) => JSON.stringify({ ...r, findings: r.findings.map((f) => (f.class === "perf" ? { ...f, observation: "", instances: f.instances.map((i) => ({ ...i, measured: {}, bounds: null })), evidence: [] } : f)) });
     const again = await audit(firstScreens);
-    check(JSON.stringify(again.results) === JSON.stringify(results), "two runs give identical results");
+    check(stable(again.results) === stable(results), "two runs give identical results (timings aside)");
 
     // ---------- acceptance: an iOS-Safari-only bug ----------
     // fixtures/ios-safari/request-idle-callback.html renders its primary action from requestIdleCallback, which Safari
@@ -294,6 +329,22 @@ async function main() {
     const stale = await replayRun([{ key: "orders-extra", route: "/replay/orders.html?extra=1" }]);
     check(stale.exitCode === EXIT.error && stale.results.errors.some((e) => e.kind === "fixture" && /\/api\/not-recorded is not in the recording .*refresh the fixture/.test(e.message)), "a request missing from the fixture is an audit error that says refresh the fixture");
     check(api.length === 0, "a missing request never reaches the server");
+
+    // ---------- acceptance (U8): a custom rule written in the project runs in the gate's replay run ----------
+    if (engine === "chromium") {
+      const { main } = await load("cli.mjs");
+      const apiUrl = pathToFileURL(join(engineDir(), "rules", "api.mjs")).href;
+      mkdirSync(join(project, "ui-audit", "rules", "fixtures"), { recursive: true });
+      writeFileSync(join(project, "ui-audit", "rules", "no-orders.mjs"), `import { defineRule } from ${JSON.stringify(apiUrl)};\nexport default defineRule({ id: "shop/no-orders", platforms: ["web"], gate: "error", title: "Orders are hidden", check: (s) => s.nodes.filter((n) => /\\([a-z]{3}_\\d{5}\\)/.test(n.text)).map((n) => ({ node: n, observation: n.text })), fixtures: { bad: ["fixtures/bad.json"], good: ["fixtures/good.json"] } });\n`);
+      writeFileSync(join(project, "ui-audit", "rules", "fixtures", "bad.json"), JSON.stringify({ description: "an order row", snapshot: { nodes: [{ path: "#orders>li:nth-of-type(1)", text: "Blue shirt (abc_12345)", bounds: { x: 0, y: 0, w: 99, h: 20 } }] } }));
+      writeFileSync(join(project, "ui-audit", "rules", "fixtures", "good.json"), JSON.stringify({ description: "the heading", snapshot: { nodes: [{ path: "main>h1", text: "Orders", bounds: { x: 0, y: 0, w: 99, h: 20 } }] } }));
+      writeFileSync(join(project, "ui-audit", "config.json"), JSON.stringify({ targets: { web: { baseUrl: base } }, screens: orders, ...u2, rules: { custom: "ui-audit/rules" } }));
+      const summary = join(project, "summary.md");
+      const lines = [];
+      const code = await main(["run", "--replay", "--root", project, "--summary", summary], { playwright, out: (l) => lines.push(l), err: (l) => lines.push(l), driverFactory: (o) => createWebDriver({ ...o, playwright, axe }) });
+      const md = readFileSync(summary, "utf8");
+      check(code === EXIT.gate && /`shop\/no-orders`/.test(md), `acceptance: the gate's replay run fails on the project's custom rule (exit ${code}) ${code === EXIT.gate ? "" : lines.join(" | ")}`);
+    }
     }
     prefix = "";
   } finally {

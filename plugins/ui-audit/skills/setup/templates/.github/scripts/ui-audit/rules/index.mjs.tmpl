@@ -9,14 +9,21 @@ import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpac
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
 import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
+import { componentDrift, offToken, visualDiff } from "./design.mjs";
+import { forcedColors, lineLength, longTask, rtl, slowFirstContent, states } from "./quality.mjs";
 
 export const RULES = [
   offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen,
   safeArea, keyboardCover, stickyStack, pageLength, orientation,
-  smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly,
-  smallText, fontScale, darkParity, nativeContrast, colorOnly, srText, a11yEngine, atf, xcuiAudit,
-  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, consoleError, layoutShift, jank,
+  smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly, states,
+  smallText, fontScale, lineLength, darkParity, nativeContrast, colorOnly, forcedColors, srText, a11yEngine, atf, xcuiAudit,
+  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl,
+  offToken, componentDrift, visualDiff,
+  consoleError, layoutShift, slowFirstContent, longTask, jank,
 ];
+
+/** The ids of the built-in rules and the prefixes of their sub-rules (axe/…, atf/…), which custom rules may not use. */
+export const BUILT_IN_IDS = new Set(RULES.map((r) => r.id));
 
 /** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */
 export function thresholdsFor(rule, config, platform) {
@@ -32,15 +39,34 @@ export function thresholdsFor(rule, config, platform) {
   return t;
 }
 
-/** Run every rule that applies to the snapshot's platform. Returns flat issues, one per rule and element. */
-export function runRules(snap, config = { rules: {} }, rules = RULES) {
+/**
+ * Run every rule that applies to the snapshot's platform. Returns flat issues, one per rule and element. A built-in
+ * rule that throws fails the screen; a custom rule (rule.custom) that throws or returns something other than a list
+ * is passed to `onError` (an audit error in the run) and never silently ignored.
+ */
+export function runRules(snap, config = { rules: {} }, rules = RULES, { onError = null } = {}) {
   const platform = snap.combo.platform;
   const issues = [];
   for (const rule of rules) {
     if (!rule.platforms.includes(platform)) continue;
     const t = thresholdsFor(rule, config, platform);
     if (!t) continue;
-    for (const hit of rule.check(snap, t)) {
+    let hits;
+    try {
+      hits = rule.check(snap, t);
+      if (!Array.isArray(hits)) throw new Error(`check() returned ${hits === null ? "null" : typeof hits}, not a list of issues`);
+      if (rule.custom) {
+        for (const h of hits) {
+          if (!h || typeof h.observation !== "string" || !h.observation) throw new Error("every issue needs an observation (a string)");
+          if (h.rule !== undefined && h.rule !== rule.id && !String(h.rule).startsWith(`${rule.id}/`)) throw new Error(`an issue's rule must be ${rule.id} or ${rule.id}/<sub-rule>, not ${h.rule}`);
+        }
+      }
+    } catch (err) {
+      if (!rule.custom || !onError) throw err;
+      onError({ rule: rule.id, message: `custom rule ${rule.id} (${rule.file ?? "?"}) failed: ${err?.message ?? err}` });
+      continue;
+    }
+    for (const hit of hits) {
       const node = hit.node;
       const bounds = round(hit.bounds ?? node?.visibleBounds ?? node?.bounds ?? null);
       issues.push({
@@ -62,7 +88,7 @@ export function runRules(snap, config = { rules: {} }, rules = RULES) {
         observation: hit.observation,
         recommendation: hit.recommendation ?? rule.recommendation,
         references: hit.references ?? rule.references,
-        evidence: { image: snap.screenshot.full, box: bounds },
+        evidence: { image: hit.evidence ?? snap.screenshot.full, box: bounds },
       });
     }
   }

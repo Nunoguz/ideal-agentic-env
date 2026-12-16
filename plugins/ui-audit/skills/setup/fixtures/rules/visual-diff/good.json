@@ -1,0 +1,38 @@
+{
+ "rule": "visual-diff",
+ "description": "Same as the baseline image",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ],
+  "visual": {
+   "baseline": "b.png",
+   "diff": null,
+   "ratio": 0,
+   "sizeChanged": false,
+   "before": {
+    "w": 1280,
+    "h": 800
+   },
+   "after": {
+    "w": 1280,
+    "h": 800
+   },
+   "regions": []
+  }
+ }
+}

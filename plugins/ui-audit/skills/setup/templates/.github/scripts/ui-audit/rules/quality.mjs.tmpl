@@ -1,0 +1,260 @@
+// Quality rules (ideal-agentic-env/ui-audit, plan §4.2 states, §4.3 line-length, §4.4 forced-colors, §4.6 rtl,
+// §4.8 slow-first-content and long-task; U8). Pure functions over a Snapshot; the measurements that change the page
+// (hover and focus, forced colours, dir="rtl", a throttled reload) come from the driver's probe().
+import { contrast, parseColor, variantBreaks } from "./theme.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const clip = (s, n = 50) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const pair = (fg, bg) => {
+  const f = parseColor(fg);
+  const b = parseColor(bg);
+  return f && b && f.a > 0 ? contrast(f, b) : null;
+};
+const largeText = (s) => s.fontSize >= 24 || (s.fontSize >= 18.66 && s.fontWeight >= 700);
+const words = (texts) => new Set(texts.join(" ").toLocaleLowerCase().match(/\p{L}{2,}/gu) ?? []);
+
+// ---------- states ----------
+
+export const states = {
+  id: "states",
+  class: "bug",
+  platforms: ["web"],
+  gate: "warning",
+  severity: "medium",
+  title: "A state is missing or breaks the layout",
+  recommendation: "Design every state of a control and a screen: hover and focus without moving anything (outline, colour, shadow), a disabled look, and loading, empty and error states with a message.",
+  references: ["WCAG 1.4.3", "WCAG 2.4.7", "Design system: states"],
+  defaults: { shift: 1, minContrast: 4.5, largeContrast: 3 },
+  // snap.interaction: the driver's hover and focus pass over the controls of the first screen (desktop pointer only
+  // for hover). snap.edge: the edge case this combination injects, the visible text of the same screen without it,
+  // and an early sample of the page while slow answers are pending.
+  check(snap, t) {
+    const out = [];
+    const items = snap.interaction?.items ?? [];
+    for (const it of items) {
+      for (const kind of ["hover", "focus"]) {
+        const s = it[kind];
+        if (!s) continue;
+        const dw = Math.abs(s.bounds.w - it.bounds.w);
+        const dh = Math.abs(s.bounds.h - it.bounds.h);
+        if (dw > t.shift || dh > t.shift || s.moved > 0) {
+          out.push({ rule: "states/shift", path: it.path, bounds: it.bounds, measured: { state: kind, dw: Math.round(dw), dh: Math.round(dh), moved: s.moved }, observation: `On ${kind} ${it.path} changes size by ${Math.round(dw)}×${Math.round(dh)} px${s.moved ? ` and moves ${s.moved} other control(s)` : ""}.` });
+          continue;
+        }
+        const min = largeText(it.rest) ? t.largeContrast : t.minContrast;
+        const before = pair(it.rest.color, it.rest.backdrop);
+        const after = pair(s.color, s.backdrop);
+        if (before !== null && after !== null && before >= min && after < min) {
+          out.push({ rule: "states/contrast", path: it.path, bounds: it.bounds, measured: { state: kind, before: Math.round(before * 100) / 100, after: Math.round(after * 100) / 100 }, observation: `On ${kind} the text of ${it.path} drops to contrast ${after.toFixed(2)} (${before.toFixed(2)} at rest): ${s.color} on ${s.backdrop}.` });
+        }
+      }
+      if (snap.interaction.pointer && it.hover && it.role === "button" && it.hover.look === it.rest.look) {
+        out.push({ rule: "states/no-hover", path: it.path, bounds: it.bounds, confidence: 0.4, measured: { state: "hover" }, observation: `${it.path} looks the same under the pointer as at rest: nothing shows that it reacts.` });
+      }
+    }
+    // A disabled control that looks like its enabled siblings.
+    const controls = snap.nodes.filter((n) => shown(n) && n.interactive && inScope(snap)(n));
+    const look = (n) => [n.style.color, n.style.background, n.style.opacity ?? 1].join("|");
+    for (const d of controls.filter((n) => n.states.disabled === true || n.states.disabled === "true")) {
+      const twins = controls.filter((n) => n !== d && n.tag === d.tag && n.role === d.role && !(n.states.disabled === true || n.states.disabled === "true"));
+      if (twins.length && twins.some((n) => look(n) === look(d))) {
+        out.push({ rule: "states/disabled", node: d, confidence: 0.6, measured: { color: d.style.color, background: d.style.background, opacity: d.style.opacity ?? 1 }, observation: `${d.path} is disabled but looks exactly like an enabled ${d.role}.` });
+      }
+    }
+    // Empty, error and loading states, from the replay's edge cases.
+    const edge = snap.edge;
+    if (edge?.normalTexts && (edge.use === "empty-list" || edge.use === "api-error")) {
+      const now = snap.nodes.filter((n) => shown(n) && n.text.trim()).map((n) => n.text);
+      const before = words(edge.normalTexts);
+      const after = words(now);
+      const added = [...after].filter((w) => !before.has(w));
+      const lost = [...before].filter((w) => !after.has(w));
+      if (!added.length && lost.length) {
+        const what = edge.use === "empty-list" ? "empty" : "error";
+        out.push({ rule: `states/${what}`, path: `document:${what}-state`, bounds: null, confidence: 0.6, measured: { edge: edge.use, wordsLost: lost.length }, observation: edge.use === "empty-list" ? `With an empty list the screen loses ${lost.length} word(s) of content and says nothing about it: no empty state.` : `When the API fails the screen loses ${lost.length} word(s) of content and shows no error message.` });
+      }
+    }
+    if (edge?.use === "slow" && edge.loading && !edge.loading.busy) {
+      out.push({ rule: "states/loading", path: "document:loading-state", bounds: null, confidence: 0.5, measured: { edge: "slow", at: edge.loading.at }, observation: `While the API answers slowly the screen shows no loading indicator (no aria-busy, progress bar, status, spinner or skeleton) ${edge.loading.at} ms after it opened.` });
+    }
+    return out;
+  },
+};
+
+// ---------- line-length ----------
+
+const BODY = new Set(["p", "li", "dd", "blockquote", "figcaption"]);
+
+export const lineLength = {
+  id: "line-length",
+  class: "visual",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "low",
+  title: "Body text lines are too long or too short",
+  recommendation: "Keep body text between about 45 and 80 characters per line (max-width: 70ch on the text column); a narrow column breaks every few words.",
+  references: ["WCAG 1.4.8", "Typography: measure"],
+  defaults: { max: 100, min: 20, minChars: 120, minLines: 3 },
+  check(snap, t) {
+    const native = snap.combo.platform === "android" || snap.combo.platform === "ios";
+    const out = [];
+    for (const n of snap.nodes.filter((x) => shown(x) && inScope(snap)(x) && !x.code && !x.masked)) {
+      if (!(BODY.has(n.tag) || n.role === "paragraph" || (native && n.text.trim()))) continue;
+      const text = (native ? n.text : n.fullText).trim();
+      if (text.length < t.minChars) continue;
+      const lines = Math.round(n.bounds.h / n.style.lineHeight);
+      if (lines < t.minLines) continue;
+      const perLine = Math.round(text.length / lines);
+      if (perLine <= t.max && perLine >= t.min) continue;
+      out.push({ node: n, confidence: native ? 0.5 : 0.8, measured: { charactersPerLine: perLine, lines, max: t.max, min: t.min }, observation: `"${clip(text)}" runs about ${perLine} characters per line over ${lines} lines (${perLine > t.max ? `more than ${t.max}` : `fewer than ${t.min}`}).` });
+    }
+    return out;
+  },
+};
+
+// ---------- forced-colors ----------
+
+export const forcedColors = {
+  id: "forced-colors",
+  class: "a11y",
+  platforms: ["web"],
+  gate: "warning",
+  severity: "medium",
+  title: "Content disappears in forced colours (high contrast)",
+  recommendation: "Do not carry meaning or boundaries with background colours alone: give controls a border (transparent is enough), draw marks with currentColor or a system colour, and use forced-color-adjust: none only with system colours.",
+  references: ["WCAG 1.4.11", "CSS forced-colors"],
+  defaults: { visible: 1.5, gone: 1.2 },
+  // snap.forcedColors is the page measured again under forced-colors: active (Chromium; WebKit matches the media query
+  // but does not force colours). Compared with the page at rest by path.
+  check(snap, t) {
+    const fc = snap.forcedColors;
+    if (!fc) return [];
+    const out = [];
+    const forced = new Map(fc.nodes.map((n) => [n.path, n]));
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    for (const n of snap.nodes.filter((x) => shown(x) && inScope(snap)(x) && !x.masked)) {
+      const f = forced.get(n.path);
+      if (!f) continue;
+      if (n.text.trim() && (pair(n.style.color, n.style.backdrop) ?? 0) >= t.visible) {
+        const c = f.hidden ? 0 : pair(f.color, f.backdrop);
+        if (f.hidden || (c !== null && c < t.gone)) {
+          out.push({ node: n, measured: { forcedColor: f.color, forcedBackdrop: f.backdrop }, observation: `"${clip(n.text)}" ${f.hidden ? "is hidden" : `has contrast ${c.toFixed(2)}`} in forced colours (${f.color} on ${f.backdrop}).` });
+          continue;
+        }
+      }
+      // A control drawn only by its background loses its edge: forced colours replace backgrounds.
+      if (n.interactive && !["button", "input", "select", "textarea"].includes(n.tag)) {
+        const parent = byId.get(n.parent);
+        const around = parent?.style.backdrop ?? "";
+        const restEdge = pair(n.style.background, around);
+        const fp = forced.get(parent?.path);
+        const forcedEdge = pair(f.background || f.backdrop, fp?.backdrop ?? f.backdrop);
+        if ((n.style.borderWidth ?? 0) === 0 && restEdge !== null && restEdge >= 1.3 && (f.borderWidth ?? 0) === 0 && (forcedEdge === null || forcedEdge < 1.1)) {
+          out.push({ node: n, confidence: 0.6, measured: { restEdge: Math.round(restEdge * 100) / 100, border: 0 }, observation: `${n.path} is outlined only by its background (${n.style.background}); in forced colours its edge disappears.` });
+        }
+      }
+    }
+    const fcues = new Map((fc.cues ?? []).map((c) => [c.path, c]));
+    for (const c of snap.cues ?? []) {
+      if ((pair(c.color, c.backdrop ?? "") ?? 0) < t.visible) continue;
+      const f = fcues.get(c.path);
+      const after = f ? pair(f.color, f.backdrop ?? "") : 0;
+      if (after === null || after >= t.gone) continue;
+      out.push({ path: c.path, bounds: c.bounds, measured: { color: c.color, forced: f?.color ?? "gone" }, observation: `The ${c.color} mark at ${c.path}${c.context ? ` ("${clip(c.context, 40)}")` : ""} disappears in forced colours.` });
+    }
+    return out;
+  },
+};
+
+// ---------- rtl ----------
+
+const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "yi", "ps", "sd", "ug", "dv", "ckb"]);
+/** Whether a locale is written right to left. */
+export const isRtlLocale = (l) => RTL_LANGS.has(String(l ?? "").toLowerCase().split(/[-_]/)[0]);
+
+export const rtl = {
+  id: "rtl",
+  class: "bug",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "The layout breaks or does not mirror right to left",
+  recommendation: "Use logical properties (margin-inline-start, inset-inline-end, text-align: start) and flex or grid order instead of left and right, so dir=\"rtl\" mirrors the layout.",
+  references: ["W3C: Structural markup and right-to-left text", "Material Design: Bidirectionality"],
+  defaults: { centred: 0.1, still: 4, wide: 0.6 },
+  // snap.rtl is the page measured again with dir="rtl" on <html> (when the app ships a right-to-left locale, or
+  // app.rtl is true). Reported: what overflows only right to left, and the outermost element that stayed where it was
+  // instead of mirroring.
+  check(snap, t) {
+    const r = snap.rtl;
+    if (!r) return [];
+    const out = variantBreaks(snap, r, (rule, hit) => ({ measured: { check: rule.id }, observation: `Right to left, ${rule.id} breaks: ${hit.observation}` }));
+    const seen = new Set(out.map((o) => o.path));
+    const vw = snap.viewport.w;
+    const twin = new Map(r.nodes.map((n) => [n.path, n]));
+    const stuck = new Set();
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    for (const n of snap.nodes.filter((x) => shown(x) && inScope(snap)(x) && (x.text.trim() || x.interactive) && !x.inScroller)) {
+      const m = twin.get(n.path);
+      if (!m || n.bounds.w > t.wide * vw) continue;
+      const cx = n.bounds.x + n.bounds.w / 2;
+      if (Math.abs(cx - vw / 2) <= t.centred * vw) continue;
+      const mirrored = vw - (n.bounds.x + n.bounds.w);
+      if (Math.abs(m.bounds.x - n.bounds.x) < t.still && Math.abs(m.bounds.x - mirrored) > 4 * t.still) stuck.add(n.id);
+    }
+    for (const id of stuck) {
+      const n = byId.get(id);
+      let p = byId.get(n.parent);
+      let inner = false;
+      for (let g = 0; p && g < 500; p = byId.get(p.parent), g++) if (stuck.has(p.id)) inner = true;
+      if (inner || seen.has(n.path)) continue;
+      out.push({ path: n.path, bounds: n.bounds, confidence: 0.6, measured: { x: Math.round(n.bounds.x), rtlX: Math.round(twin.get(n.path).bounds.x), mirroredX: Math.round(vw - n.bounds.x - n.bounds.w) }, observation: `${n.path} stays at x ${Math.round(n.bounds.x)} right to left; mirrored it would be at ${Math.round(vw - n.bounds.x - n.bounds.w)}.` });
+    }
+    return out;
+  },
+};
+
+// ---------- performance ----------
+
+export const slowFirstContent = {
+  id: "slow-first-content",
+  class: "perf",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "The main content appears late",
+  recommendation: "Send the largest first-screen element early: no render-blocking scripts before it, a preloaded and sized hero image, server-rendered or cached data.",
+  references: ["Core Web Vitals: LCP"],
+  defaults: { max: 2500 },
+  // perf.lcp is Largest Contentful Paint in ms. On Chromium it is measured on a reload with a throttled network and
+  // CPU (perf.throttle); WebKit and Firefox report LCP too but cannot be throttled, so theirs is the plain load.
+  check(snap, t) {
+    const lcp = snap.perf?.lcp;
+    if (typeof lcp !== "number" || lcp <= t.max) return [];
+    return [{ path: "document:lcp", bounds: snap.perf.lcpBox ?? null, confidence: snap.perf.throttle ? 0.8 : 0.6, measured: { lcp, maximum: t.max, throttle: snap.perf.throttle ?? "none" }, observation: `Largest Contentful Paint is ${lcp} ms${snap.perf.throttle ? ` on a throttled ${snap.perf.throttle} load` : ""} (good: at most ${t.max} ms)${snap.perf.lcpElement ? `; the element is ${snap.perf.lcpElement}` : ""}.` }];
+  },
+};
+
+export const longTask = {
+  id: "long-task",
+  class: "perf",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "The page freezes after an interaction",
+  recommendation: "Break the work after the click into smaller tasks (yield to the main thread, move work off it), and show feedback before the heavy work starts.",
+  references: ["Core Web Vitals: INP"],
+  defaults: { max: 200 },
+  // perf.interactions are Event Timing entries of the driver's own interactions (the screen's state click, the
+  // keyboard walk), on every engine; perf.longTasks are main-thread tasks that started after the first of them
+  // (Chromium only). An INP approximation: the slowest one over the limit.
+  check(snap, t) {
+    const p = snap.perf ?? {};
+    const slow = (p.interactions ?? []).filter((e) => e.duration > t.max).sort((a, b) => b.duration - a.duration)[0];
+    const task = (p.longTasks ?? []).filter((e) => e.duration > t.max).sort((a, b) => b.duration - a.duration)[0];
+    if (!slow && !task) return [];
+    const what = slow ? `the ${slow.name} on ${slow.target || "the page"} took ${Math.round(slow.duration)} ms to paint the next frame` : `a ${Math.round(task.duration)} ms main-thread task ran after the interaction`;
+    return [{ path: "document:long-task", bounds: null, measured: { interaction: slow ? Math.round(slow.duration) : null, longTask: task ? Math.round(task.duration) : null, maximum: t.max }, observation: `After an interaction ${what} (good: at most ${t.max} ms).` }];
+  },
+};

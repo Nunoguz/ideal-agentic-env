@@ -46,7 +46,7 @@ export const CONFIG_SCHEMA = {
   required: ["targets", "screens"],
   properties: {
     $schema: str,
-    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str } },
+    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str, rtl: { type: "boolean", description: "The app ships a right-to-left locale: the rtl rule measures every screen with dir=\"rtl\" (also on when app.locale or matrix.locale is Arabic, Hebrew, Persian or Urdu)" } } },
     targets: {
       type: "object",
       additionalProperties: false,
@@ -255,7 +255,8 @@ export const CONFIG_SCHEMA = {
       properties: {
         preset: { enum: ["recommended"] },
         override: { type: "object", additionalProperties: { type: ["number", "string", "object"] } },
-        custom: str,
+        custom: { type: "string", description: "A folder (every *.mjs in it) or one module of the project's own rules (defineRule from .github/scripts/ui-audit/rules/api.mjs), inside the project; their fixtures run before every audit" },
+        tokens: { type: "array", items: str, description: "Globs of the design token files off-token reads (default: design.tokenFiles, else the design plugin's defaults); the page's own CSS custom properties are always read" },
       },
     },
     ai: {
@@ -286,6 +287,8 @@ export const CONFIG_SCHEMA = {
           },
         },
         decisions: { type: "string", description: "Decisions file for the html report type (default ui-audit/decisions.json)" },
+        baselineImages: { type: "string", description: "Baseline screenshots for visual regression, written only by `baseline update --images` (default ui-audit/baseline-images)" },
+        firstAudit: { type: "string", description: "The first accepted audit, kept by the first `baseline update` for `compare` (default ui-audit/first-audit.json)" },
         tracker: { type: "object", additionalProperties: false, properties: { type: { enum: ["work-github"] }, onDecision: { enum: ["do"] } } },
       },
     },

@@ -1,0 +1,66 @@
+{
+ "rule": "states",
+ "description": "A disabled button that looks like the enabled one next to it",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "role=button[name=\"Save\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Save",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 120,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(0, 85, 255)",
+     "opacity": 1
+    }
+   },
+   {
+    "path": "role=button[name=\"Send\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Send",
+    "states": {
+     "disabled": true
+    },
+    "bounds": {
+     "x": 150,
+     "y": 16,
+     "w": 120,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(0, 85, 255)",
+     "opacity": 1
+    }
+   }
+  ]
+ }
+}

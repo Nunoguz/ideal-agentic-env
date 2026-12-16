@@ -1,0 +1,46 @@
+{
+ "rule": "states",
+ "description": "With an empty list the screen goes blank: no empty state",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "h1",
+    "id": 1,
+    "parent": 0,
+    "tag": "h1",
+    "role": "heading",
+    "text": "Orders",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 200,
+     "h": 40
+    }
+   }
+  ],
+  "edge": {
+   "name": "empty-list",
+   "use": "empty-list",
+   "normalTexts": [
+    "Orders",
+    "Blue shirt",
+    "Red scarf"
+   ]
+  }
+ }
+}

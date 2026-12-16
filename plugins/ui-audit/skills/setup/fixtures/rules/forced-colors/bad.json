@@ -1,0 +1,85 @@
+{
+ "rule": "forced-colors",
+ "description": "A chip drawn only by its background and a green status dot both vanish in forced colours",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)",
+     "backdrop": "rgb(255, 255, 255)",
+     "background": "rgb(255, 255, 255)"
+    }
+   },
+   {
+    "path": "[data-testid=\"filter\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "div",
+    "role": "button",
+    "interactive": true,
+    "text": "Filter",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 100,
+     "h": 36
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)",
+     "background": "rgb(220, 225, 235)",
+     "backdrop": "rgb(220, 225, 235)",
+     "borderWidth": 0
+    }
+   }
+  ],
+  "cues": [
+   {
+    "path": "[data-testid=\"dot\"]",
+    "bounds": {
+     "x": 16,
+     "y": 70,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(0, 160, 60)",
+    "backdrop": "rgb(255, 255, 255)",
+    "context": "Online"
+   }
+  ],
+  "forcedColors": {
+   "nodes": [
+    {
+     "path": "body",
+     "color": "rgb(0, 0, 0)",
+     "backdrop": "rgb(255, 255, 255)",
+     "background": "rgb(255, 255, 255)",
+     "borderWidth": 0
+    },
+    {
+     "path": "[data-testid=\"filter\"]",
+     "color": "rgb(0, 0, 0)",
+     "background": "rgb(255, 255, 255)",
+     "backdrop": "rgb(255, 255, 255)",
+     "borderWidth": 0
+    }
+   ],
+   "cues": [
+    {
+     "path": "[data-testid=\"dot\"]",
+     "color": "rgb(255, 255, 255)",
+     "backdrop": "rgb(255, 255, 255)"
+    }
+   ]
+  }
+ }
+}

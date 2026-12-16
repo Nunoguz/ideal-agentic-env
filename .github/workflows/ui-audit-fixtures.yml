@@ -4,7 +4,9 @@ name: ui-audit-fixtures
 # Firefox, and an emulated iPhone on Chromium and WebKit), an iOS-Safari-only bug found on WebKit and not on Chromium,
 # the AI review's preparation with real canvas crops (U4), the content rules and a pseudo-localization overflow (U5),
 # the mutation shield end to end on every engine (no write reaches the server; neverClick controls are not clicked;
-# production hosts are refused), record, replay and masking on every engine, and a determinism check. The repository keeps zero dependencies: a pinned Playwright and @axe-core/playwright are installed
+# production hosts are refused), record, replay and masking on every engine, U8's rules (states, forced colours, RTL,
+# LCP and long tasks on the engines that measure them), a visual regression against a baseline image, a project's
+# custom rule failing the gate's replay run, and a determinism check. The repository keeps zero dependencies: a pinned Playwright and @axe-core/playwright are installed
 # into a scratch directory, and the engine resolves them from there as it would from a project root. Linux only, and
 # only when ui-audit changes (ADR-0005 minutes).
 on:

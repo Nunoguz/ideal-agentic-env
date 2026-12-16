@@ -27,7 +27,13 @@
 //   node .github/scripts/ui-audit/cli.mjs record [--screens a,b]   record, anonymize and secret-scan the fixture
 //   node .github/scripts/ui-audit/cli.mjs login              sign in once in a visible browser; keeps the session
 //   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
-//   node .github/scripts/ui-audit/cli.mjs baseline update    accept the last run's findings as the baseline
+//   node .github/scripts/ui-audit/cli.mjs baseline update [--images]
+//                 accept the last run's findings as the baseline; --images also keeps its screenshots as the baseline
+//                 images of visual regression (output.baselineImages). The first baseline keeps the audit as
+//                 output.firstAudit for `compare`.
+//   node .github/scripts/ui-audit/cli.mjs rules test|list   run the custom rules' fixtures (rules.custom), or list them
+//   node .github/scripts/ui-audit/cli.mjs compare [--first <file>]   the first audit against the last run (compare.md)
+//   node .github/scripts/ui-audit/cli.mjs sarif [--out <file>] [--all]   results.json as SARIF 2.1.0 (results.sarif)
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
 //   node .github/scripts/ui-audit/cli.mjs browsers           the Playwright browsers the matrix needs, for
 //                                                            npx playwright install $(… browsers)
@@ -78,12 +84,25 @@ import { createSimctl } from "./drivers/simctl.mjs";
 import { createDeviceBrowserDriver } from "./drivers/device-browser.mjs";
 import { createEngineRouter } from "./drivers/engines.mjs";
 import { usesDeviceEngines } from "./core/config.mjs";
+import { loadCustomRules, testCustomRules } from "./core/custom-rules.mjs";
+import { auditRecord, compareAudits, compareMarkdown, readFirstAudit } from "./core/compare.mjs";
+import { checkSarif, configText, toSarif } from "./core/sarif.mjs";
+
+/** ui-audit's version, from this file's managed mark (written by /ui-audit:setup). */
+export function engineVersion() {
+  try {
+    return /Managed by ui-audit (\S+)/.exec(readFileSync(fileURLToPath(import.meta.url), "utf8"))?.[1] ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
 
 const SPEC = {
   "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
   "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
   "--source": "string", "--existing": "string", "--evidence-url": "string", "--date": "string",
   "--platform": "string", "--boot": "boolean",
+  "--images": "boolean", "--first": "string", "--out": "string", "--all": "boolean",
 };
 
 /** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
@@ -229,7 +248,7 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         try {
           const web = () => driverFactory({ root, config, mode, fixture, edgeCases });
           const driver = real ? createEngineRouter({ web, device: (engine) => deviceBrowserFactory({ root, config, engine, boot: Boolean(opts.boot), env, log: (m) => err(`  ${engine} ${m}`) }) }) : web();
-          ran = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), mode, edges });
+          ran = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), mode, edges, edgeCases });
         } finally {
           app?.stop();
         }
@@ -267,10 +286,57 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         return EXIT.ok;
       }
       case "baseline": {
-        if (opts.args[0] !== "update") throw new ConfigError("usage: cli.mjs baseline update");
+        if (opts.args[0] !== "update") throw new ConfigError("usage: cli.mjs baseline update [--images]");
         const { config } = loadConfig(configFile, env);
-        const b = updateBaseline({ root, config });
+        const b = updateBaseline({ root, config, images: Boolean(opts.images) });
         out(`wrote ${config.output.baseline} with ${b.findings.length} finding(s)`);
+        if (b.images) out(`wrote ${b.images.written} baseline image(s) to ${b.images.dir}/; commit them with the baseline`);
+        if (b.firstAudit) out(`kept this audit as the first audit in ${b.firstAudit} (cli.mjs compare)`);
+        return EXIT.ok;
+      }
+      case "rules": {
+        const sub = opts.args[0];
+        if (sub !== "test" && sub !== "list") throw new ConfigError("usage: cli.mjs rules test|list");
+        const { config } = loadConfig(configFile, env);
+        const rules = await loadCustomRules(root, config);
+        if (!rules.length) {
+          out(config.rules?.custom ? `no custom rule in ${config.rules.custom}` : "rules.custom is not set: no custom rules");
+          return EXIT.ok;
+        }
+        if (sub === "list") {
+          for (const r of rules) out(`${r.id}\t${r.gate}\t${r.platforms.join(",")}\t${r.file}`);
+          return EXIT.ok;
+        }
+        const res = testCustomRules(root, rules);
+        for (const r of res) out(`${r.ok ? "ok  " : "FAIL"} ${r.rule} ${r.kind} ${r.fixture}${r.message ? `: ${r.message}` : ""}`);
+        const failed = res.filter((r) => !r.ok).length;
+        out(`${rules.length} custom rule(s), ${res.length} fixture(s), ${failed} failed`);
+        return failed ? EXIT.error : EXIT.ok;
+      }
+      case "compare": {
+        const { config } = loadConfig(configFile, env);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const first = readFirstAudit(root, config, opts.first ?? null);
+        if (!first) throw new ConfigError(`no first audit in ${opts.first ?? config.output.firstAudit}; the first \`baseline update\` keeps one`);
+        const md = compareMarkdown(compareAudits(first, auditRecord(results)));
+        writeFileSync(resolve(root, config.output.dir, "compare.md"), md);
+        out(md);
+        out(`  ${config.output.dir}/compare.md`);
+        return EXIT.ok;
+      }
+      case "sarif": {
+        const { config } = loadConfig(configFile, env);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const configPath = (opts.config ?? CONFIG_PATH).split("\\").join("/");
+        const log = toSarif(results, { configPath, configText: configText(root, configPath), version: engineVersion(), all: Boolean(opts.all) });
+        const problems = checkSarif(log);
+        if (problems.length) throw new ConfigError(`the SARIF log is not valid: ${problems.slice(0, 5).join("; ")}`);
+        const file = resolve(root, opts.out ?? `${config.output.dir}/results.sarif`);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, `${JSON.stringify(log, null, 2)}\n`);
+        out(`wrote ${file.slice(resolve(root).length + 1).split("\\").join("/")} with ${log.runs[0].results.length} result(s) and ${log.runs[0].tool.driver.rules.length} rule(s)`);
         return EXIT.ok;
       }
       case "review": {
@@ -380,7 +446,7 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
+        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update [--images] | rules test|list | compare | sarif | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

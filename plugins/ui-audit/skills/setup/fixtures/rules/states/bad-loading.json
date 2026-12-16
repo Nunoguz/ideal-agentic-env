@@ -1,0 +1,32 @@
+{
+ "rule": "states",
+ "description": "Nothing tells the person to wait while the answers are slow",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ],
+  "edge": {
+   "name": "slow",
+   "use": "slow",
+   "normalTexts": null,
+   "loading": {
+    "busy": false,
+    "at": 300
+   }
+  }
+ }
+}

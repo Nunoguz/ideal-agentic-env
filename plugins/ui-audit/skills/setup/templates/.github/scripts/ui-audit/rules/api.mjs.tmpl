@@ -1,0 +1,79 @@
+// The custom rule API (ideal-agentic-env/ui-audit, U8). A project writes its own rules in the folder rules.custom names
+// (for example ui-audit/rules/), one module per rule or a list per module:
+//
+//   import { defineRule } from "../../.github/scripts/ui-audit/rules/api.mjs";
+//   export default defineRule({
+//     id: "acme/no-lorem",                 // <namespace>/<name>, kebab-case; the namespace is the team's, not ours
+//     platforms: ["web", "mobile-web"],    // web, mobile-web, android, ios
+//     gate: "error",                       // error fails the CI gate on a new finding; warning does not
+//     title: "Placeholder text on screen",
+//     check(snapshot, thresholds) {        // pure: read the Snapshot (core/types.mjs), return issues
+//       return snapshot.nodes.filter((n) => /lorem ipsum/i.test(n.text)).map((n) => ({ node: n, observation: `"${n.text}" is placeholder text.` }));
+//     },
+//     fixtures: { bad: ["fixtures/no-lorem-bad.json"], good: ["fixtures/no-lorem-good.json"] },
+//   });
+//
+// An issue is { node } or { path, bounds }, plus observation (required), and optionally measured, confidence,
+// severity, title, recommendation and rule (`<id>/<sub-rule>`). A fixture is { "description", "snapshot" }, as the
+// plugin's own; the paths are relative to the rule's module. The engine runs every fixture before an audit and in
+// `cli.mjs rules test`: a bad fixture must give at least one issue, a good one none.
+//
+// Custom rules are the project's own code. ui-audit imports them only from paths inside the project root, in the same
+// Node process as the audit, with no sandbox: review them as you review any code in the repository.
+
+export const RULE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const PLATFORMS = ["web", "mobile-web", "android", "ios"];
+export const CLASSES = ["bug", "a11y", "visual", "content", "perf"];
+export const SEVERITIES = ["high", "medium", "low"];
+// Namespaces a team rule may not take: ours, and the sub-rule prefixes of the built-in engines.
+export const RESERVED_NAMESPACES = ["ui-audit", "axe", "atf", "xcui-audit", "states", "visual", "document", "off-token"];
+
+const MARK = Symbol.for("ui-audit.rule");
+
+export class RuleError extends Error {}
+
+/**
+ * Check and complete a rule definition. Throws RuleError with every problem. `builtIns` are the built-in rule ids
+ * (the loader passes them; a namespace may not equal one).
+ */
+export function defineRule(def, { builtIns = [] } = {}) {
+  const problems = [];
+  if (!def || typeof def !== "object") throw new RuleError("defineRule needs an object");
+  const id = def.id;
+  if (typeof id !== "string" || !RULE_ID.test(id)) problems.push(`id ${JSON.stringify(id)} must be <namespace>/<name> in kebab-case, for example acme/no-lorem`);
+  else {
+    const ns = id.split("/")[0];
+    if (RESERVED_NAMESPACES.includes(ns) || builtIns.includes(ns) || builtIns.includes(id)) problems.push(`id ${id}: the namespace ${ns} belongs to ui-audit's built-in rules; use your team's or project's name`);
+  }
+  if (!Array.isArray(def.platforms) || !def.platforms.length || def.platforms.some((p) => !PLATFORMS.includes(p))) problems.push(`platforms must be a non-empty list of ${PLATFORMS.join(", ")}`);
+  if (!["error", "warning"].includes(def.gate)) problems.push('gate must be "error" or "warning"');
+  if (typeof def.check !== "function") problems.push("check(snapshot, thresholds) must be a function");
+  if (def.class !== undefined && !CLASSES.includes(def.class)) problems.push(`class must be one of ${CLASSES.join(", ")}`);
+  if (def.severity !== undefined && !SEVERITIES.includes(def.severity)) problems.push(`severity must be one of ${SEVERITIES.join(", ")}`);
+  if (def.title !== undefined && typeof def.title !== "string") problems.push("title must be a string");
+  if (def.defaults !== undefined && (typeof def.defaults !== "object" || def.defaults === null || Array.isArray(def.defaults))) problems.push("defaults must be an object of thresholds");
+  const f = def.fixtures;
+  const list = (k) => (Array.isArray(f?.[k]) ? f[k] : f?.[k] === undefined ? [] : [f[k]]);
+  if (!list("bad").length || !list("good").length) problems.push("fixtures needs at least one bad and one good fixture: { bad: [...], good: [...] }");
+  for (const x of [...list("bad"), ...list("good")]) if (typeof x !== "string" && !(x && typeof x === "object" && x.snapshot)) problems.push("a fixture is a path to a JSON file or { description, snapshot }");
+  if (problems.length) throw new RuleError(`custom rule ${typeof id === "string" ? id : "?"}: ${problems.join("; ")}`);
+  return Object.freeze({
+    id,
+    class: def.class ?? "bug",
+    source: "rule",
+    platforms: [...def.platforms],
+    gate: def.gate,
+    severity: def.severity ?? "medium",
+    title: def.title ?? id,
+    recommendation: def.recommendation ?? "",
+    references: Array.isArray(def.references) ? [...def.references] : [],
+    defaults: { ...def.defaults },
+    check: def.check,
+    fixtures: { bad: list("bad"), good: list("good") },
+    custom: true,
+    [MARK]: true,
+  });
+}
+
+/** Whether a value came from defineRule. */
+export const isDefinedRule = (r) => Boolean(r && r[MARK]);

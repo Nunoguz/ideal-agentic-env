@@ -1,0 +1,23 @@
+{
+ "rule": "visual-diff",
+ "description": "No baseline image yet: nothing to compare",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ]
+ }
+}

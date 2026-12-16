@@ -78,4 +78,5 @@ it again; tell the user which one and why.
 
 Say where the plan is, how many items were created and how many already existed, with their links or PBI ids, and
 which "do" findings had no evidence image. Committing the plan and its images is the user's call; suggest it, since
-the issues link to them. The closing check of phase 4 is the next audit: `/ui-audit:audit`, then `cli.mjs diff`.
+the issues link to them. The closing check of phase 4 is the next audit: `/ui-audit:audit`, then `cli.mjs diff`, and `cli.mjs compare` for the
+first audit against now (finding counts and the measurable goals).

@@ -25,7 +25,7 @@ const NODE_DEFAULTS = {
 const STYLE_DEFAULTS = {
   fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",
   overflowY: "visible", textOverflow: "clip", whiteSpace: "normal", radius: "0px", padding: "0px", display: "block",
-  position: "static", backdrop: "",
+  position: "static", backdrop: "", opacity: 1, borderWidth: 0,
 };
 
 /** Nodes with every field present. */
@@ -74,18 +74,36 @@ export function normalizeSnapshot(s) {
     a11yViolations: s.a11yViolations ?? [],
     pinned: (s.pinned ?? []).map((p) => ({ edge: "none", hidden: false, inModal: false, ...p, bounds: { x: 0, y: 0, w: 0, h: 0, ...p.bounds } })),
     page: { viewportFit: "auto", interactiveWidget: "resizes-visual", keyboardOverlays: false, ...s.page },
-    perf: { cls: null, clsBox: null, ...s.perf },
+    perf: { cls: null, clsBox: null, lcp: null, lcpBox: null, lcpElement: null, throttle: null, interactions: [], longTasks: [], ...s.perf },
     keyboard: s.keyboard ?? null,
     native: s.native ?? null,
     jank: s.jank ?? null,
     cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
+    // Added in 0.8 (U8), all optional: tokens (off-token), peers and controls (component-drift), edge (states),
+    // visual (visual-diff); pageTokens and loadingSample are the driver's raw parts the run turns into them.
+    tokens: s.tokens ?? null,
+    ...(s.peers ? { peers: s.peers } : {}),
+    ...(s.controls ? { controls: s.controls } : {}),
+    edge: s.edge ?? null,
+    visual: s.visual ?? null,
+    ...(s.pageTokens ? { pageTokens: s.pageTokens } : {}),
+    ...(s.loadingSample ? { loadingSample: s.loadingSample } : {}),
     ...normalizeProbe(s),
   };
 }
 
-/** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc, keyboard. */
+/**
+ * The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc,
+ * keyboard; in 0.8 interaction (states), forcedColors and rtl. perfProbe is merged into perf by mergePerf.
+ */
 export function normalizeProbe(p) {
-  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null };
+  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null, interaction: null, forcedColors: null, rtl: null };
+  if (p.interaction) out.interaction = { pointer: false, ...p.interaction, items: (p.interaction.items ?? []).map((it) => ({ role: "button", hover: null, focus: null, ...it, bounds: { x: 0, y: 0, w: 0, h: 0, ...it.bounds } })) };
+  if (p.forcedColors) out.forcedColors = { nodes: [], cues: [], ...p.forcedColors };
+  if (p.rtl) {
+    const viewport = { w: 1280, h: 800, dpr: 1, ...p.rtl.viewport };
+    out.rtl = { aligned: true, ...p.rtl, viewport, nodes: normalizeNodes(p.rtl.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.rtl.scroll } };
+  }
   if (p.jank) out.jank = { frames: 0, janky: 0, jankyPercent: 0, ...p.jank };
   // A real keyboard measured by a device driver (U7) replaces the estimate's share.
   if (p.keyboard?.real) out.keyboard = { shown: true, measured: [], ...p.keyboard };
@@ -125,4 +143,15 @@ export function isAncestor(nodes, a, b) {
   const byId = nodes.byId ?? new Map(nodes.map((n) => [n.id, n]));
   for (let p = byId.get(b.parent), guard = 0; p && guard < 500; p = byId.get(p.parent), guard++) if (p.id === a.id) return true;
   return false;
+}
+
+/** The probe's performance measurements merged into a Snapshot's perf: interactions and long tasks added, LCP replaced. */
+export function mergePerf(perf, probe) {
+  if (!probe) return perf;
+  return {
+    ...perf,
+    interactions: [...(perf.interactions ?? []), ...(probe.interactions ?? [])],
+    longTasks: [...(perf.longTasks ?? []), ...(probe.longTasks ?? [])],
+    ...(typeof probe.lcp === "number" ? { lcp: probe.lcp, lcpBox: probe.lcpBox ?? null, lcpElement: probe.lcpElement ?? null, throttle: probe.throttle ?? null } : {}),
+  };
 }

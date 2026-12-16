@@ -1,0 +1,191 @@
+// Visual regression (ideal-agentic-env/ui-audit, U8): a screenshot against its baseline image, in Node with node:zlib
+// (core/png.mjs), so the CI gate needs nothing more than the audit itself. A pixel differs when its perceptual colour
+// distance (YIQ, as pixelmatch measures it) is over the threshold and it is not anti-aliasing: a pixel whose colour a
+// neighbour in the other image has (a one-pixel shift of an edge) does not count. Differing pixels are grouped on a
+// grid into regions, small regions are dropped, and each region is described in CSS pixels with the elements inside.
+// Baseline images live with the baseline (output.baselineImages) and change only through `baseline update --images`;
+// diff images are evidence in output.dir/diff/.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { decodePng, encodePng } from "./png.mjs";
+
+export const VISUAL_DEFAULTS = { threshold: 0.1, cell: 16, minPixels: 20, maxRegions: 12 };
+const MAX_DELTA = 35215; // the YIQ distance between black and white
+
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+/** The baseline image of a screen and combination. */
+export const baselineImageName = (screen, combo) => `${fileSafe(screen)}--${fileSafe(combo)}.png`;
+
+function yiq(a, i, b, j) {
+  // Blend with white by alpha first, so a transparent pixel compares as what is shown.
+  const blend = (d, k) => {
+    const al = d[k + 3] / 255;
+    return [255 + (d[k] - 255) * al, 255 + (d[k + 1] - 255) * al, 255 + (d[k + 2] - 255) * al];
+  };
+  const [r1, g1, b1] = blend(a, i);
+  const [r2, g2, b2] = blend(b, j);
+  const y = (r, g, bb) => r * 0.29889531 + g * 0.58662247 + bb * 0.11448223;
+  const ii = (r, g, bb) => r * 0.59597799 - g * 0.2741761 - bb * 0.32180189;
+  const q = (r, g, bb) => r * 0.21147017 - g * 0.52261711 + bb * 0.31114694;
+  const dy = y(r1, g1, b1) - y(r2, g2, b2);
+  const di = ii(r1, g1, b1) - ii(r2, g2, b2);
+  const dq = q(r1, g1, b1) - q(r2, g2, b2);
+  return 0.5053 * dy * dy + 0.299 * di * di + 0.1957 * dq * dq;
+}
+
+/**
+ * Compare two decoded RGBA images over their shared area. Returns { w, h, differing, mask, regions, sizeChanged,
+ * before, after }: regions in image pixels, each { box, pixels }.
+ */
+export function compareImages(before, after, opts = {}) {
+  const o = { ...VISUAL_DEFAULTS, ...opts };
+  const w = Math.min(before.w, after.w);
+  const h = Math.min(before.h, after.h);
+  const limit = MAX_DELTA * o.threshold * o.threshold;
+  const mask = new Uint8Array(w * h);
+  let differing = 0;
+  const near = (img, other, x, y, k) => {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        if (yiq(img.data, k, other.data, (ny * other.w + nx) * 4) <= limit) return true;
+      }
+    }
+    return false;
+  };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * before.w + x) * 4;
+      const j = (y * after.w + x) * 4;
+      if (yiq(before.data, i, after.data, j) <= limit) continue;
+      // Anti-aliasing and sub-pixel shifts: the pixel's colour is next to it in the other image, both ways.
+      if (near(before, after, x, y, i) && near(after, before, x, y, j)) continue;
+      mask[y * w + x] = 1;
+      differing++;
+    }
+  }
+  // Group on a grid: cells with a differing pixel, joined when they touch (8 neighbours).
+  const cw = Math.ceil(w / o.cell);
+  const ch = Math.ceil(h / o.cell);
+  const cells = new Uint32Array(cw * ch);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x]) cells[Math.floor(y / o.cell) * cw + Math.floor(x / o.cell)]++;
+  const seen = new Uint8Array(cw * ch);
+  const regions = [];
+  for (let s = 0; s < cells.length; s++) {
+    if (!cells[s] || seen[s]) continue;
+    const stack = [s];
+    seen[s] = 1;
+    let [x0, y0, x1, y1, pixels] = [cw, ch, 0, 0, 0];
+    while (stack.length) {
+      const c = stack.pop();
+      const cx = c % cw;
+      const cy = Math.floor(c / cw);
+      pixels += cells[c];
+      x0 = Math.min(x0, cx);
+      y0 = Math.min(y0, cy);
+      x1 = Math.max(x1, cx);
+      y1 = Math.max(y1, cy);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+          const n = ny * cw + nx;
+          if (cells[n] && !seen[n]) {
+            seen[n] = 1;
+            stack.push(n);
+          }
+        }
+      }
+    }
+    if (pixels < o.minPixels) continue;
+    const box = { x: x0 * o.cell, y: y0 * o.cell, w: Math.min(w, (x1 + 1) * o.cell) - x0 * o.cell, h: Math.min(h, (y1 + 1) * o.cell) - y0 * o.cell };
+    regions.push({ box, pixels });
+  }
+  regions.sort((a, b) => b.pixels - a.pixels || a.box.y - b.box.y || a.box.x - b.box.x);
+  const sizeChanged = before.w !== after.w || before.h !== after.h;
+  return { w, h, differing, mask, regions: regions.slice(0, o.maxRegions).sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x), sizeChanged, before: { w: before.w, h: before.h }, after: { w: after.w, h: after.h } };
+}
+
+/** The diff image: the current screenshot dimmed, changed pixels red, the area only one image has in grey. */
+export function diffImage(after, cmp) {
+  const data = Buffer.alloc(after.w * after.h * 4);
+  for (let y = 0; y < after.h; y++) {
+    for (let x = 0; x < after.w; x++) {
+      const k = (y * after.w + x) * 4;
+      const shared = x < cmp.w && y < cmp.h;
+      if (shared && cmp.mask[y * cmp.w + x]) data.set([230, 30, 40, 255], k);
+      else if (!shared) data.set([150, 150, 150, 255], k);
+      else {
+        const g = (after.data[k] * 0.3 + after.data[k + 1] * 0.59 + after.data[k + 2] * 0.11) * 0.35 + 255 * 0.65;
+        data.set([g, g, g, 255], k);
+      }
+    }
+  }
+  return { w: after.w, h: after.h, data };
+}
+
+/**
+ * The visual part of a Snapshot (snap.visual) for the visual-diff rule, or null when there is no baseline image.
+ * Boxes become CSS pixels (image width over viewport width) and name the smallest visible elements inside them.
+ */
+export function visualOf({ root, config, snap, opts = {} }) {
+  const dir = resolve(root, config.output.baselineImages ?? "ui-audit/baseline-images");
+  const base = join(dir, baselineImageName(snap.screen, snap.combo.id));
+  const current = resolve(root, snap.screenshot.full ?? "");
+  if (!snap.screenshot.full || !existsSync(base) || !existsSync(current)) return null;
+  const before = decodePng(readFileSync(base));
+  const after = decodePng(readFileSync(current));
+  const cmp = compareImages(before, after, opts);
+  const scale = snap.viewport.w ? after.w / snap.viewport.w : 1;
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const out = { baseline: rel(base), diff: null, ratio: cmp.w * cmp.h ? Math.round((cmp.differing / (cmp.w * cmp.h)) * 10000) / 10000 : 0, sizeChanged: cmp.sizeChanged, before: cmp.before, after: cmp.after, regions: [] };
+  if (!cmp.regions.length && !cmp.sizeChanged) return out;
+  const named = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0 && (n.interactive || n.text.trim() || n.role !== "generic"));
+  out.regions = cmp.regions.map((r) => {
+    const box = { x: Math.round(r.box.x / scale), y: Math.round(r.box.y / scale), w: Math.round(r.box.w / scale), h: Math.round(r.box.h / scale) };
+    const hits = named
+      .filter((n) => n.bounds.x < box.x + box.w && n.bounds.x + n.bounds.w > box.x && n.bounds.y < box.y + box.h && n.bounds.y + n.bounds.h > box.y)
+      .sort((a, b) => a.bounds.w * a.bounds.h - b.bounds.w * b.bounds.h)
+      .slice(0, 4)
+      .map((n) => n.path);
+    return { box, pixels: r.pixels, nodes: hits };
+  });
+  const diffDir = resolve(root, config.output.dir, "diff");
+  mkdirSync(diffDir, { recursive: true });
+  const diff = join(diffDir, baselineImageName(snap.screen, snap.combo.id));
+  writeFileSync(diff, encodePng(diffImage(after, cmp)));
+  out.diff = rel(diff);
+  return out;
+}
+
+/**
+ * `baseline update --images`: copy the last run's full-page screenshots into output.baselineImages, one per screen and
+ * combination of that run. Images of screens the run did not audit are left as they are. Returns the number written.
+ */
+export function updateBaselineImages({ root, config, results }) {
+  const dir = resolve(root, config.output.baselineImages ?? "ui-audit/baseline-images");
+  mkdirSync(dir, { recursive: true });
+  const snapDir = resolve(root, config.output.dir, "snapshots");
+  const keep = new Set();
+  let written = 0;
+  for (const f of existsSync(snapDir) ? readdirSync(snapDir).filter((x) => x.endsWith(".json")).sort() : []) {
+    let s;
+    try {
+      s = JSON.parse(readFileSync(join(snapDir, f), "utf8"));
+    } catch {
+      continue;
+    }
+    if (!results.screens.includes(s.screen) || (!results.combos.includes(s.combo?.id) && !s.combo?.native)) continue;
+    const src = resolve(root, s.screenshot?.full ?? "");
+    if (!s.screenshot?.full || !existsSync(src)) continue;
+    const name = baselineImageName(s.screen, s.combo.id);
+    copyFileSync(src, join(dir, name));
+    keep.add(name);
+    written++;
+  }
+  return { written, dir: relative(resolve(root), dir).split(sep).join("/"), kept: [...keep] };
+}

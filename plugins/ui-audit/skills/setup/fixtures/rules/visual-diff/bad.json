@@ -1,0 +1,51 @@
+{
+ "rule": "visual-diff",
+ "description": "The price block changed since the baseline image",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   }
+  ],
+  "visual": {
+   "baseline": "ui-audit/baseline-images/fixture--web-1280x800-light.png",
+   "diff": "ui-audit/out/diff/fixture--web-1280x800-light.png",
+   "ratio": 0.0123,
+   "sizeChanged": false,
+   "before": {
+    "w": 1280,
+    "h": 800
+   },
+   "after": {
+    "w": 1280,
+    "h": 800
+   },
+   "regions": [
+    {
+     "box": {
+      "x": 640,
+      "y": 96,
+      "w": 224,
+      "h": 48
+     },
+     "pixels": 2140,
+     "nodes": [
+      "[data-testid=\"price\"]"
+     ]
+    }
+   ]
+  }
+ }
+}
