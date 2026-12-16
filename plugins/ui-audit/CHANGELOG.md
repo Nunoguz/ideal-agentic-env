@@ -1,5 +1,40 @@
 # Changelog: ui-audit
 
+## 0.5.0
+
+Content rules, plans and work items (U5 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking
+change: a 0.4 configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and
+fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **Rules:**
+  - `mixed-language` (warning, low confidence): a sentence of four or more words in another script, or with another
+    language's function words, than `app.locale`. It uses no dictionary. Text marked with its own `lang`, code, and
+    words without function words (proper names) are left out.
+  - `pseudo-loc` (error): the driver lengthens every text node by 35% and accents it in the browser, measures again
+    and puts the text back. Overflow, clipping or overlap that appears only with the longer text is reported. It runs
+    once per layout (not again on the dark twin); `rules.override["pseudo-loc"]: "off"` skips the measurement.
+  - `format` (warning): numbers with group and decimal separators, currency amounts (symbol side, cents), numeric
+    dates (order and separator; ISO 8601 is fine everywhere) and 12-hour times, checked against the locale's
+    conventions from Node's `Intl`.
+  - `duplicate-content` (warning): an item repeated in a list of otherwise distinct items, or a long passage shown
+    twice. Repeated labels such as "Add to cart" are not reported.
+  - `color-only` (warning): marks of one component (status dots, SVG circles, symbol glyphs) that differ only by
+    colour, with no word or shape that tells the states apart, and a field marked `aria-invalid` with no message
+    linked or shown below it.
+- **Snapshot** (schemaVersion stays "1", all optional): `cues` (small marks without text), `pseudoLoc` (the
+  lengthened page, its elements keeping the real page's paths), `node.lang`, `node.code`, `node.described` and
+  `states.invalid`.
+- **`/ui-audit:plan`** (user-only): turns the "do" decisions into `docs/plans/ui-audit-<date>.md` with four phases
+  (bug fixes, design foundation, screen by screen, closing check) and an evidence crop per finding. Each "do" finding
+  becomes one work item in work-github's schema (type, context, acceptance criteria, out of scope, risks, test plan,
+  compliance impact) with its evidence image and fingerprint. Items are GitHub issues (`gh issue create`, the
+  `type:` and `status:needs-triage` labels) or local PBIs (work-github's `pbi.mjs new`, then `plan fill-pbi`). The
+  skill shows the list and creates nothing before the user's yes. A finding whose fingerprint is already in an issue or
+  a PBI gets no second item. Without work-github set up, the plan stops and says what is missing.
+- **CLI:** `plan [--source github|pbi] [--existing <file>] [--evidence-url <url>] [--date YYYY-MM-DD]` and `plan
+  fill-pbi <file> <fingerprint>`. They build the requests and never call GitHub. Screens in `safety.aiExcludeScreens`
+  get no image in a work item.
+
 ## 0.4.0
 
 The AI review, merging and the decision report (U4 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No

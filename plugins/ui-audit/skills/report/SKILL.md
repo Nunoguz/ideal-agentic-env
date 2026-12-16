@@ -67,5 +67,5 @@ With `--read-back`, do only step 1 and report the counts.
 ## 4. Report
 
 Say where the report is, how many findings it holds (by severity and class), how many have a decision, the lowest
-screen scores, and how decisions are saved for this form. Decided "do" findings are the input of the plan step that
-comes in a later release.
+screen scores, and how decisions are saved for this form. Decided "do" findings are the input of `/ui-audit:plan`,
+which writes a phased plan and opens their work items.

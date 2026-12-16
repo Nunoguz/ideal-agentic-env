@@ -25,11 +25,15 @@
 //   node .github/scripts/ui-audit/cli.mjs review merge [--model <id>]     merge AI findings into results.json
 //   node .github/scripts/ui-audit/cli.mjs report [--type html|artifact] [--remember]   the decision report
 //   node .github/scripts/ui-audit/cli.mjs decisions import <file>          merge decisions (do, later, won't)
+//   node .github/scripts/ui-audit/cli.mjs plan [--source github|pbi] [--existing <file>] [--evidence-url <url>]
+//                 [--date YYYY-MM-DD]       the phased fix plan in docs/plans/ and the work items for /ui-audit:plan;
+//                                           --existing is `gh issue list --json number,url,title,body,state` output
+//   node .github/scripts/ui-audit/cli.mjs plan fill-pbi <PBI file> <fingerprint>   fill a PBI work-github created
 //   common flags: --root <project root> (default: the current directory)
 //
 // Exit codes: 0 pass, 1 the gate failed (a new finding whose rule is an error), 2 an audit or config error,
 // 3 the mutation shield refused something (a host, a control), 4 the review is over its cap (ask the user, then
-// --allow). Writes are always blocked. No command calls a model.
+// --allow). Writes are always blocked. No command calls a model, and none calls GitHub: `plan` only builds the requests.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
@@ -52,10 +56,12 @@ import { encodePng } from "./core/png.mjs";
 import { CapError, EXIT_CAP, collectReview, mergeReviewFiles, prepareReview } from "./core/review.mjs";
 import { buildReport } from "./core/decision-report.mjs";
 import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } from "./core/decisions.mjs";
+import { fillPbi, planItem, workSource, writePlan } from "./core/plan.mjs";
 
 const SPEC = {
   "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
   "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
+  "--source": "string", "--existing": "string", "--evidence-url": "string", "--date": "string",
 };
 
 /** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
@@ -272,8 +278,43 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         out(`decisions: ${changed} changed, ${Object.keys(decisions).length} in ${path.slice(resolve(root).length + 1).split("\\").join("/")}`);
         return EXIT.ok;
       }
+      case "plan": {
+        const { config } = loadConfig(configFile, env);
+        if (opts.args[0] === "fill-pbi") {
+          const [, file, fp] = opts.args;
+          if (!file || !fp) throw new ConfigError("usage: cli.mjs plan fill-pbi <PBI file> <fingerprint>");
+          const item = planItem(root, config, fp);
+          const path = resolve(root, file);
+          writeFileSync(path, fillPbi(readFileSync(path, "utf8"), fp, item.sectionsText));
+          out(`filled ${file} with ${item.id} (${fp})`);
+          return EXIT.ok;
+        }
+        if (opts.args.length) throw new ConfigError("usage: cli.mjs plan [--source github|pbi] [--existing <file>] [--evidence-url <url>] [--date YYYY-MM-DD] | plan fill-pbi <PBI file> <fingerprint>");
+        const source = workSource(root, opts.source ?? null);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const date = opts.date ?? new Date().toISOString().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ConfigError("--date must be YYYY-MM-DD");
+        if (opts["evidence-url"] && !/^https:\/\//.test(opts["evidence-url"])) throw new ConfigError("--evidence-url must be an https URL");
+        let issues = [];
+        if (opts.existing) {
+          try {
+            issues = JSON.parse(readFileSync(resolve(root, opts.existing), "utf8"));
+          } catch (e) {
+            throw new ConfigError(`${opts.existing}: ${e.message}`);
+          }
+          if (!Array.isArray(issues)) throw new ConfigError(`${opts.existing}: expected the JSON list gh issue list --json prints`);
+        } else if (source === "github") err("  no --existing list: open issues cannot be matched, so items may repeat ones already on GitHub");
+        const decisions = loadDecisions(decisionsPath(root, config));
+        const r = await writePlan({ root, config, results, decisions, source, date, issues, evidenceUrl: opts["evidence-url"] ?? null, cropper: cropper ?? nodeCropper() });
+        out(`plan: ${r.path} with ${r.items.length} "do" finding(s); ${r.toCreate} work item(s) to create (${source}), ${r.items.length - r.toCreate} already exist`);
+        for (const i of r.items) out(`  ${i.id}\t${i.fingerprint}\t${i.phase}\t${i.existing ? `exists ${i.existing.ref}` : "create"}\t${i.title}`);
+        if (r.toCreate) out(`  requests: ${config.output.dir}/plan/items.json`);
+        for (const n of r.notes) err(`  ${n}`);
+        return EXIT.ok;
+      }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file>");
+        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

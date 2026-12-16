@@ -10,7 +10,8 @@ import { urlMatches } from "../core/glob.mjs";
 import { KEYBOARD_SHARE, safeAreaFor } from "../core/devices.mjs";
 import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
 import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
-import { collect, settleInPage } from "./web-collect.mjs";
+import { alignPaths } from "../core/snapshot.mjs";
+import { collect, pseudoLocalize, restorePseudo, settleInPage } from "./web-collect.mjs";
 
 // axe-core 4.14 tags for WCAG 2.0, 2.1 and 2.2, levels A and AA (WCAG 2.2 added only AA criteria, so there is no wcag22a).
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -117,6 +118,8 @@ function observeLayoutShift() {
 }
 
 const MAX_TABS = 40;
+/** pseudo-loc lengthens every text by 35% (plan §4.6). */
+export const PSEUDO_FACTOR = 1.35;
 
 /**
  * Create the web driver. `options.playwright` and `options.axe` replace module resolution (tests).
@@ -364,7 +367,8 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     /**
      * Measurements that change the page, taken after the snapshot and the a11y engine: the light-theme counterpart of a
      * dark combination (dark-parity), the page at 200% zoom (font-scale, web) and the keyboard walk (focus-*, web on
-     * Chromium and Firefox; WebKit moves Tab only between form fields, as Safari does by default).
+     * Chromium and Firefox; WebKit moves Tab only between form fields, as Safari does by default), and the page with its
+     * text pseudo-localized (pseudo-loc, light combinations; the text is put back before the keyboard walk).
      */
     async probe() {
       const out = {};
@@ -387,6 +391,19 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         out.fontScale = { factor: 2, method: "page-zoom", viewport: z.viewport, nodes: z.nodes, scroll: z.scroll, modalOpen: z.modalOpen };
         await page.setViewportSize(size);
         await rest();
+      }
+      if (combo.theme !== "dark" && config.rules?.override?.["pseudo-loc"] !== "off") {
+        // The same page measured right before, so the longer text keeps each element's own path (paths carry names).
+        const base = await page.evaluate(collect, opts);
+        const changed = await page.evaluate(pseudoLocalize, { factor: PSEUDO_FACTOR, mask: opts.mask });
+        try {
+          await rest();
+          const p = await page.evaluate(collect, opts);
+          out.pseudoLoc = { factor: PSEUDO_FACTOR, changed, ...alignPaths(base.nodes, p.nodes), viewport: p.viewport, scroll: p.scroll, modalOpen: p.modalOpen };
+        } finally {
+          await page.evaluate(restorePseudo).catch(() => {});
+          await rest();
+        }
       }
       if (combo.platform === "web" && (combo.engine ?? "chromium") !== "webkit") out.focus = await keyboardWalk();
       return out;

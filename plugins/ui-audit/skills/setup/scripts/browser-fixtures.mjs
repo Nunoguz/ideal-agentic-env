@@ -8,6 +8,8 @@
 //     the engines); <meta name="ui-audit-state"> is a state click. The U1 and U2 fixtures run on WebKit and Firefox too,
 //     and the focus-* fixtures on Firefox (WebKit moves Tab only between form fields, as Safari does by default);
 //   - acceptance (U3): an iOS-Safari-only bug (fixtures/ios-safari/) is found on WebKit and not on Chromium;
+//   - acceptance (U5): pseudo-loc overflows are reported, on desktop and in an emulated iPhone on WebKit and Chromium,
+//     with the lengthened page's elements keeping the real page's paths;
 //   - on every engine (U3):
 //     the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
 //     not clicked (exit 3), an allowed control is, and a production host is refused before a browser starts;
@@ -167,6 +169,18 @@ async function main() {
     const on = (engine, rule) => both.results.findings.some((f) => f.rule === rule && f.combos.some((c) => c.includes(`-${engine}-`)));
     check(on("webkit", "console-error") && on("webkit", "first-screen"), "acceptance: on WebKit the missing requestIdleCallback is a console error and the primary action is missing");
     check(!on("chromium", "console-error") && !on("chromium", "first-screen"), "acceptance: Chromium shows neither");
+
+    // ---------- acceptance (U5): pseudo-localization overflows ----------
+    const pseudo = [{ key: "pseudo-bad", route: "/rules/pseudo-loc/bad.html" }, { key: "pseudo-good", route: "/rules/pseudo-loc/good.html" }];
+    const pl = await audit(pseudo, {}, { web: [{ size: "1280x800", theme: ["light", "dark"] }], "mobile-web": [{ device: "iPhone 15", engine: ["webkit", "chromium"], theme: ["light"] }] });
+    const plHits = pl.results.findings.filter((f) => f.rule === "pseudo-loc");
+    check(plHits.some((f) => f.screens.includes("pseudo-bad") && f.combos.includes("web-1280x800-light")) && ["webkit", "chromium"].every((e) => plHits.some((f) => f.screens.includes("pseudo-bad") && f.combos.some((c) => c.includes(`-${e}-`)))), "acceptance: the pseudo-loc overflow is reported on desktop and in the iPhone on WebKit and Chromium");
+    check(!plHits.some((f) => f.screens.includes("pseudo-good")), "acceptance: a box that grows with its text is not reported");
+    check(plHits.every((f) => f.instances.every((i) => i.path === '[data-testid="cta"]')), `pseudo-loc findings carry the real element's path (${[...new Set(plHits.flatMap((f) => f.instances.map((i) => i.path)))].join(", ")})`);
+    const plSnap = JSON.parse(readFileSync(join(project, "ui-audit/out/snapshots", "pseudo-bad--web-1280x800-light.json"), "utf8"));
+    check(plSnap.pseudoLoc?.aligned === true && plSnap.pseudoLoc.changed > 0 && plSnap.nodes.some((n) => n.text === "Continue to payment"), "the pseudo-localized page was measured aligned with the real one, and the Snapshot keeps the real text");
+    const plDark = JSON.parse(readFileSync(join(project, "ui-audit/out/snapshots", "pseudo-bad--web-1280x800-dark.json"), "utf8"));
+    check(plDark.pseudoLoc === null, "pseudo-loc runs once per layout: not again on the dark twin");
 
     // ---------- U4: the AI review around the model, with real canvas crops ----------
     const trial = JSON.parse(readFileSync(join(FIXTURES, "review", "trial.json"), "utf8"));

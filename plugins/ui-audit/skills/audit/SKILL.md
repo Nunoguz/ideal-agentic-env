@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Audit a whole web app's UI and UX with evidence - every configured screen and theme measured by deterministic rules (overflow, overlap, clipped or squeezed text, covered or small targets, small text, axe WCAG 2.2, raw translation keys, console errors), with stable finding ids diffed against a baseline. Use when the user asks what is wrong with the app's UI, for a full UI, UX or accessibility audit, or what changed since the last audit. Not for checking a page just changed (design:ui-verify).
+description: Audit a whole web app's UI and UX with evidence - every configured screen and theme measured by deterministic rules (overflow, overlap, clipped or squeezed text, covered or small targets, small text, axe WCAG 2.2, raw translation keys, mixed languages, formats, duplicates, colour-only cues, pseudo-localized overflow, console errors), with stable finding ids diffed against a baseline. Use when the user asks what is wrong with the app's UI, for a full UI, UX or accessibility audit, or what changed since the last audit. Not for checking a page just changed (design:ui-verify).
 ---
 
 # Audit the UI
@@ -54,10 +54,13 @@ Report, briefly:
 - requests blocked by the auditor (a screen that needs a write to render may look broken for that reason; a search or
   GraphQL query endpoint belongs in `safety.readOnlyPosts`) and audit errors;
 - suppressed findings and expired suppressions (an expired one is new again);
+- content findings: `mixed-language` is a low-confidence heuristic (script and frequent words), so read the text
+  before calling it a bug; `pseudo-loc` is an overflow that appears once every text is 35% longer, which translations
+  will cause even if today's text fits;
 - the engines and devices that ran (`results.json` `engines.browsers`, the combination ids), and confidence below 1:
   `safe-area` and `keyboard-cover` are estimates under emulation (no on-screen keyboard; safe-area insets only on
   Chromium), so say they need a check on a simulator or device;
-- what was not covered: ui-audit 0.4 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
+- what was not covered: ui-audit 0.5 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
   (`matrix["mobile-web"]`); native apps and real mobile browsers come in later releases. The visual AI review runs
   only on request (below).
 
@@ -68,7 +71,8 @@ AI; `ai` findings are unverified suggestions and never fail the gate.
 
 When the user asks for the AI review as well (a design review, "look at the screens too"), read `SKILL.md` in the
 `review` skill directory next to this skill's directory and follow it; it runs read-only subagents and asks before
-going over the cap. For do / later / won't decisions, tell the user to run `/ui-audit:report`.
+going over the cap. For do / later / won't decisions, tell the user to run `/ui-audit:report`; to turn the "do"
+decisions into a phased plan and work items, `/ui-audit:plan`.
 
 ## 7. The baseline
 

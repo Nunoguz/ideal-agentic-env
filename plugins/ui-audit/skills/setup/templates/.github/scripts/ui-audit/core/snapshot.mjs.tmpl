@@ -20,7 +20,7 @@ const NODE_DEFAULTS = {
   parent: -1, path: "", signature: "", tag: "div", role: "generic", name: "", text: "", fullText: "",
   interactive: false, inline: false, hidden: false, srOnly: false,
   clippedBy: null, clipScrolls: false, inScroller: false, inModal: false, centerHit: "self", hasTooltip: false,
-  pinned: null, hoverOnly: false, states: {},
+  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false,
 };
 const STYLE_DEFAULTS = {
   fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",
@@ -76,20 +76,36 @@ export function normalizeSnapshot(s) {
     page: { viewportFit: "auto", interactiveWidget: "resizes-visual", keyboardOverlays: false, ...s.page },
     perf: { cls: null, clsBox: null, ...s.perf },
     keyboard: s.keyboard ?? null,
+    cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
     ...normalizeProbe(s),
   };
 }
 
-/** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale) and focus (the keyboard walk). */
+/** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc. */
 export function normalizeProbe(p) {
-  const out = { counterpart: null, fontScale: null, focus: null };
+  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null };
   if (p.counterpart) out.counterpart = { theme: "light", ...p.counterpart, nodes: normalizeNodes(p.counterpart.nodes ?? []) };
   if (p.fontScale) {
     const viewport = { w: 640, h: 400, dpr: 1, ...p.fontScale.viewport };
     out.fontScale = { factor: 2, method: "page-zoom", ...p.fontScale, viewport, nodes: normalizeNodes(p.fontScale.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.fontScale.scroll } };
   }
+  if (p.pseudoLoc) {
+    const viewport = { w: 1280, h: 800, dpr: 1, ...p.pseudoLoc.viewport };
+    out.pseudoLoc = { factor: 1.35, aligned: true, ...p.pseudoLoc, viewport, nodes: normalizeNodes(p.pseudoLoc.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.pseudoLoc.scroll } };
+  }
   if (p.focus) out.focus = { complete: true, startedInModal: null, modal: null, ...p.focus, steps: (p.focus.steps ?? []).map((st) => ({ ring: true, inModal: false, pinned: null, tabindex: 0, ...st, bounds: { x: 0, y: 0, w: 0, h: 0, ...st.bounds } })) };
   return out;
+}
+
+/**
+ * The pseudo-localized page's nodes with the paths of the page measured right before. Paths carry accessible names,
+ * which the longer text changes; the walk visits the same elements in the same order, so index i is the same element
+ * when the counts and tags agree. Otherwise the nodes keep their own paths and `aligned` is false.
+ */
+export function alignPaths(base = [], nodes = []) {
+  const aligned = base.length === nodes.length && base.every((b, i) => b.tag === nodes[i].tag);
+  if (!aligned) return { aligned: false, nodes };
+  return { aligned: true, nodes: nodes.map((n, i) => ({ ...n, path: base[i].path, signature: base[i].signature, name: base[i].name })) };
 }
 
 /** The size class of a width, as in Material's window size classes. */

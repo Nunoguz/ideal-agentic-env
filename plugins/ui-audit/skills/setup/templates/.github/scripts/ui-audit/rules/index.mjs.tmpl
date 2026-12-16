@@ -7,12 +7,14 @@ import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from
 import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
 import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
+import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
 
 export const RULES = [
   offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, firstScreen,
   safeArea, keyboardCover, stickyStack, pageLength,
   smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly,
-  smallText, fontScale, darkParity, srText, a11yEngine, rawKey, consoleError, layoutShift,
+  smallText, fontScale, darkParity, colorOnly, srText, a11yEngine,
+  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, consoleError, layoutShift,
 ];
 
 /** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */

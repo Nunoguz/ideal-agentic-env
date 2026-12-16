@@ -1,0 +1,160 @@
+{
+ "rule": "duplicate-content",
+ "description": "Distinct products, each with the same Add to cart label",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=heading[name=\"Blue shirt\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Blue shirt",
+    "fullText": "Blue shirt",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    },
+    "role": "heading",
+    "tag": "h3",
+    "style": {
+     "fontSize": 18,
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "role=heading[name=\"Red scarf\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Red scarf",
+    "fullText": "Red scarf",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    },
+    "role": "heading",
+    "tag": "h3",
+    "style": {
+     "fontSize": 18,
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "role=heading[name=\"Green hat\"]",
+    "id": 3,
+    "parent": 0,
+    "text": "Green hat",
+    "fullText": "Green hat",
+    "bounds": {
+     "x": 20,
+     "y": 140,
+     "w": 600,
+     "h": 24
+    },
+    "role": "heading",
+    "tag": "h3",
+    "style": {
+     "fontSize": 18,
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "role=heading[name=\"Black boots\"]",
+    "id": 4,
+    "parent": 0,
+    "text": "Black boots",
+    "fullText": "Black boots",
+    "bounds": {
+     "x": 20,
+     "y": 180,
+     "w": 600,
+     "h": 24
+    },
+    "role": "heading",
+    "tag": "h3",
+    "style": {
+     "fontSize": 18,
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 5,
+    "parent": 0,
+    "text": "Add to cart",
+    "fullText": "Add to cart",
+    "bounds": {
+     "x": 700,
+     "y": 40,
+     "w": 120,
+     "h": 24
+    },
+    "role": "button",
+    "tag": "button",
+    "interactive": true
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 6,
+    "parent": 0,
+    "text": "Add to cart",
+    "fullText": "Add to cart",
+    "bounds": {
+     "x": 700,
+     "y": 80,
+     "w": 120,
+     "h": 24
+    },
+    "role": "button",
+    "tag": "button",
+    "interactive": true
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 7,
+    "parent": 0,
+    "text": "Add to cart",
+    "fullText": "Add to cart",
+    "bounds": {
+     "x": 700,
+     "y": 120,
+     "w": 120,
+     "h": 24
+    },
+    "role": "button",
+    "tag": "button",
+    "interactive": true
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 8,
+    "parent": 0,
+    "text": "Add to cart",
+    "fullText": "Add to cart",
+    "bounds": {
+     "x": 700,
+     "y": 160,
+     "w": 120,
+     "h": 24
+    },
+    "role": "button",
+    "tag": "button",
+    "interactive": true
+   }
+  ]
+ }
+}
