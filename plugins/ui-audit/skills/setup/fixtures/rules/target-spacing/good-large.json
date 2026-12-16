@@ -1,0 +1,66 @@
+{
+ "rule": "target-spacing",
+ "description": "A segmented control: two adjacent 48 px buttons",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-chromium-light",
+   "platform": "mobile-web",
+   "engine": "chromium",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web:compact"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 659
+    }
+   },
+   {
+    "path": "role=button[name=\"Day\"]",
+    "id": 1,
+    "parent": 0,
+    "role": "button",
+    "name": "Day",
+    "text": "Day",
+    "interactive": true,
+    "bounds": {
+     "x": 10,
+     "y": 10,
+     "w": 100,
+     "h": 48
+    }
+   },
+   {
+    "path": "role=button[name=\"Week\"]",
+    "id": 2,
+    "parent": 0,
+    "role": "button",
+    "name": "Week",
+    "text": "Week",
+    "interactive": true,
+    "bounds": {
+     "x": 110,
+     "y": 10,
+     "w": 100,
+     "h": 48
+    }
+   }
+  ]
+ }
+}

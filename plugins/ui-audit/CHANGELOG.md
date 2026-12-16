@@ -1,5 +1,37 @@
 # Changelog: ui-audit
 
+## 0.3.0
+
+Mobile web and keyboard (U3 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.2
+configuration, baseline and Snapshot stay valid (Chromium combinations keep their ids; schemaVersion stays "1"). Run
+`/ui-audit:setup --refresh` to update the engine and the gate workflow.
+
+- **Engines:** `matrix.web[].engine` audits desktop web in Chromium, WebKit and Firefox. Each resolves from the
+  project's Playwright as Chromium does; a missing browser stops the run with `npx playwright install <browser>`.
+  `cli.mjs browsers` prints what the matrix needs, and the gate workflow installs exactly that.
+- **Mobile web:** `matrix["mobile-web"]` entries (`device`, `engine`, `theme`, optional `safeArea` and `keyboard`) open
+  `targets.web` in an emulated phone with Playwright's device descriptors (viewport, device pixel ratio, `isMobile`,
+  `hasTouch`, user agent) on WebKit or Chromium. One defect in several engines is one finding (the combination class
+  leaves the engine out). The mutation shield, replay, masking and the safety rules hold on every engine: the browser
+  fixtures check that no write reaches the server, and they check recording, replay and masking on Chromium, WebKit
+  and Firefox.
+- **Snapshot (backward compatible):** `pinned` (fixed and sticky bars), `page` (`viewport-fit`, `interactive-widget`),
+  `viewport.safeArea`, `keyboard` (the on-screen keyboard model), `perf.cls`, node `pinned`, `hoverOnly` and
+  `style.backdrop`. A driver's new optional `probe()` adds what changes the page after the screenshot and the a11y
+  engine: `counterpart` (a dark combination's light twin), `fontScale` (the page at 200% zoom) and `focus` (a Tab walk
+  of up to 40 steps, plus Escape when a dialog is open). Rules stay pure functions over the Snapshot.
+- **Rules:** `safe-area`, `keyboard-cover`, `sticky-stack`, `page-length`, `target-spacing`, `focus-visible`,
+  `focus-order`, `focus-trap`, `hover-only`, `font-scale` (web, 200% zoom), `dark-parity` and `layout-shift`
+  (CLS > 0.1). Each has bad and good Snapshot and HTML fixtures.
+- **What emulation shows (Playwright 1.65.2):** only Chromium accepts `env(safe-area-inset-*)` values (DevTools
+  protocol `Emulation.setSafeAreaInsetsOverride`), so `safe-area` is judged there with the device's insets
+  (confidence 0.7). No engine opens an on-screen keyboard, so `keyboard-cover` is geometry: 0.7 when the page asks the
+  keyboard to overlay it, 0.3 for an iOS Safari fixed bar. WebKit moves Tab only between form fields, as Safari does by
+  default, so the focus rules run on Chromium and Firefox. Only Chromium reports layout shifts.
+- **Acceptance:** an iOS-Safari-only bug is found on WebKit and not on Chromium. Its fixture renders the primary action
+  from `requestIdleCallback`, which Safari lacks. On WebKit the page throws, which gives a `console-error` finding, and
+  the action never appears, which gives a `first-screen` finding.
+
 ## 0.2.0
 
 Fixtures, privacy and the CI gate (U2 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking

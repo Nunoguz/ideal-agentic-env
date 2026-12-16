@@ -14,7 +14,7 @@
   "hints": [
     {
       "when": { "notDependencies": ["@playwright/test", "playwright"] },
-      "note": "ui-audit drives the app with the project's Playwright, which is missing. Ask before adding it: npm install -D @playwright/test --before {{COOLDOWN_DATE}}, then npx playwright install chromium"
+      "note": "ui-audit drives the app with the project's Playwright, which is missing. Ask before adding it: npm install -D @playwright/test --before {{COOLDOWN_DATE}}, then npx playwright install chromium (a matrix with WebKit, Firefox or mobile-web needs more: npx playwright install $(node .github/scripts/ui-audit/cli.mjs browsers))"
     },
     {
       "when": { "notDependencies": ["@axe-core/playwright"] },

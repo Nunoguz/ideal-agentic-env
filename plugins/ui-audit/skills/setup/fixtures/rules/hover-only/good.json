@@ -1,0 +1,51 @@
+{
+ "rule": "hover-only",
+ "description": "The reveal is inside @media (hover: hover); on touch the actions are always shown",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-chromium-light",
+   "platform": "mobile-web",
+   "engine": "chromium",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web:compact"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 659
+    }
+   },
+   {
+    "path": "role=button[name=\"Archive\"]",
+    "id": 1,
+    "parent": 0,
+    "role": "button",
+    "name": "Archive",
+    "text": "Archive",
+    "interactive": true,
+    "bounds": {
+     "x": 300,
+     "y": 100,
+     "w": 80,
+     "h": 44
+    }
+   }
+  ]
+ }
+}

@@ -1,5 +1,6 @@
 // The in-page collector of the web driver (ideal-agentic-env/ui-audit). `collect` runs inside the browser through
 // page.evaluate, so it must not use anything from this module's scope. It returns the platform part of a Snapshot.
+// `opts.mode` "focus-prep" and "focus-step" serve the keyboard walk instead (drivers/web.mjs probe()).
 
 /* eslint-disable no-undef */
 export function collect(opts) {
@@ -31,6 +32,12 @@ export function collect(opts) {
     return out;
   }
   const cssq = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&"));
+  const styles = new Map();
+  const csOf = (e) => {
+    let c = styles.get(e);
+    if (!c) styles.set(e, (c = getComputedStyle(e)));
+    return c;
+  };
 
   function roleOf(el) {
     const explicit = el.getAttribute("role");
@@ -88,6 +95,61 @@ export function collect(opts) {
   }
   const signatureOf = (path) => path.replace(/:nth-of-type\(\d+\)/g, "").replace(/\d+/g, "#");
 
+  const findModal = () =>
+    [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].find((d) => {
+      const r = d.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(d).visibility !== "hidden";
+    });
+  // The keyboard walk: "focus-prep" keeps every focusable element's resting look; "focus-step" describes the focused
+  // element and whether focusing it changed how it (or its parent) looks: an outline, a shadow, a border, a colour,
+  // an underline, or a skip link moving into view.
+  const look = (e) => {
+    const c = getComputedStyle(e);
+    const outline = c.outlineStyle === "none" || px(c.outlineWidth) === 0 ? "none" : `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor} ${c.outlineOffset}`;
+    return [outline, c.boxShadow, c.borderTopColor, c.borderTopWidth, c.borderBottomColor, c.borderBottomWidth, c.backgroundColor, c.color, c.textDecorationLine].join("|");
+  };
+  const onScreen = (r) => r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  if (opts.mode === "focus-prep") {
+    const rest = new Map();
+    const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=true], [contenteditable='']";
+    for (const e of document.querySelectorAll(FOCUSABLE)) {
+      rest.set(e, { look: look(e), seen: onScreen(e.getBoundingClientRect()) });
+      if (e.parentElement && !rest.has(e.parentElement)) rest.set(e.parentElement, { look: look(e.parentElement), seen: true });
+    }
+    window.__uiAuditRest = rest;
+    let first = null;
+    for (const e of document.querySelectorAll(FOCUSABLE)) {
+      const ti = e.getAttribute("tabindex");
+      if ((ti !== null && Number(ti) < 0) || e.disabled || e.getClientRects().length === 0 || getComputedStyle(e).visibility === "hidden") continue;
+      first = pathOf(e, roleOf(e), masked(e) ? hide(nameOf(e)) : nameOf(e));
+      break;
+    }
+    if (!findModal() && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    return { focusable: rest.size, first };
+  }
+  if (opts.mode === "focus-step") {
+    let el = document.activeElement;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    const rest = window.__uiAuditRest || new Map();
+    const before = rest.get(el);
+    const parentBefore = el.parentElement ? rest.get(el.parentElement) : undefined;
+    const r = el.getBoundingClientRect();
+    const ring = !before || before.look !== look(el) || (parentBefore !== undefined && parentBefore.look !== look(el.parentElement)) || (!before.seen && onScreen(r));
+    const role = roleOf(el);
+    const name = masked(el) ? hide(nameOf(el)) : nameOf(el);
+    const modal = findModal();
+    let pinned = null;
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      const pos = getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "sticky") {
+        pinned = pos;
+        break;
+      }
+    }
+    return { path: pathOf(el, role, name), role, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, ring, inModal: Boolean(modal && modal.contains(el)), pinned, tabindex: Number(el.getAttribute("tabindex") || 0) };
+  }
+
   const all = [];
   const index = new Map();
   const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
@@ -102,10 +164,67 @@ export function collect(opts) {
     all.push({ el, role, interactive, text });
   }
 
-  const modal = [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].find((d) => {
-    const r = d.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && getComputedStyle(d).visibility !== "hidden";
-  });
+  const modal = findModal();
+
+  // The effective background behind an element: the first opaque background up the tree, else the canvas.
+  const darkCanvas = window.matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme || "");
+  const CANVAS = darkCanvas ? "rgb(18, 18, 18)" : "rgb(255, 255, 255)";
+  const alphaOf = (c) => {
+    if (!c || c === "transparent") return 0;
+    const m = /^rgba?\(([^)]*)\)$/.exec(c);
+    if (!m) return 1;
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    return parts.length > 3 ? parseFloat(parts[3]) : 1;
+  };
+  function backdropOf(el) {
+    for (let p = el; p; p = p.parentElement) {
+      const c = csOf(p);
+      if (c.backgroundImage && c.backgroundImage !== "none") return "image";
+      if (alphaOf(c.backgroundColor) >= 0.5) return c.backgroundColor;
+    }
+    return CANVAS;
+  }
+
+  // Content a touch screen cannot reach: a :hover rule that reveals an element hidden at rest. Rules inside media
+  // queries count only when the query matches, so @media (hover: hover) reveals do not count on a touch device.
+  const hoverHidden = new Set();
+  const restHidden = (e) => {
+    const c = csOf(e);
+    return c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0;
+  };
+  const reveals = (st) => (st.display && st.display !== "none") || st.visibility === "visible" || (st.opacity !== "" && parseFloat(st.opacity) > 0);
+  function scanRules(rules, depth) {
+    if (depth > 8) return;
+    for (const r of rules) {
+      try {
+        if (r.media && r.cssRules) {
+          if (window.matchMedia(r.media.mediaText).matches) scanRules(r.cssRules, depth + 1);
+          continue;
+        }
+        if (r.conditionText !== undefined && r.cssRules && !r.containerName && r.constructor && /Supports/.test(r.constructor.name)) {
+          if (CSS.supports(r.conditionText)) scanRules(r.cssRules, depth + 1);
+          continue;
+        }
+        if (r.selectorText && r.selectorText.includes(":hover") && r.style && reveals(r.style)) {
+          for (const sel of r.selectorText.split(",")) {
+            if (!sel.includes(":hover")) continue;
+            const target = sel.replace(/:hover/g, "").trim() || "*";
+            for (const e of document.querySelectorAll(target)) if (restHidden(e)) hoverHidden.add(e);
+          }
+        }
+        if (r.cssRules) scanRules(r.cssRules, depth + 1);
+      } catch {
+        /* an unreadable rule or selector */
+      }
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      scanRules(sheet.cssRules, 0);
+    } catch {
+      /* a cross-origin stylesheet cannot be read */
+    }
+  }
 
   const nodes = all.map(({ el, role, interactive, text }, id) => {
     const cs = getComputedStyle(el);
@@ -161,6 +280,15 @@ export function collect(opts) {
         if (hit.contains(el)) centerHit = "self";
       }
     }
+    let pinned = null;
+    let hoverOnly = false;
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      if (!pinned) {
+        const pos = csOf(p).position;
+        if (pos === "fixed" || pos === "sticky") pinned = pos;
+      }
+      if (hoverHidden.has(p)) hoverOnly = true;
+    }
     const full = isMasked ? hide(clean(el.innerText || el.textContent)) : clean(shownText(el));
     const label = clean(el.getAttribute("aria-label"));
     const states = {};
@@ -189,6 +317,8 @@ export function collect(opts) {
       inScroller,
       inModal: Boolean(modal && modal.contains(el)),
       centerHit,
+      pinned,
+      ...(hoverOnly ? { hoverOnly: true } : {}),
       hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
       style: {
         fontSize: px(cs.fontSize),
@@ -205,6 +335,7 @@ export function collect(opts) {
         padding: cs.padding,
         display: cs.display,
         position: cs.position,
+        backdrop: backdropOf(el),
       },
       metrics: { scrollW: el.scrollWidth, clientW: el.clientWidth || Math.round(r.width), scrollH: el.scrollHeight, clientH: el.clientHeight || Math.round(r.height) },
       states,
@@ -217,6 +348,30 @@ export function collect(opts) {
     const r = p && p.getBoundingClientRect();
     primary = { selector: opts.primary, found: Boolean(p && r.width > 0 && r.height > 0), bounds: p ? { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } : null };
   }
+  // Fixed and sticky containers (outermost only), with the edge of the screen they hold on to.
+  const pinnedEls = [];
+  for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+    if (SKIP.has(e.tagName)) continue;
+    const c = csOf(e);
+    if (c.position !== "fixed" && c.position !== "sticky") continue;
+    if (pinnedEls.some((p) => p.contains(e))) continue;
+    pinnedEls.push(e);
+    if (pinnedEls.length >= 50) break;
+  }
+  const pinnedOut = pinnedEls.map((e) => {
+    const c = csOf(e);
+    const r = e.getBoundingClientRect();
+    const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
+    const edge = c.position === "fixed" ? (r.top + r.height / 2 < vh / 2 ? "top" : "bottom") : c.top !== "auto" ? "top" : c.bottom !== "auto" ? "bottom" : "none";
+    const hidden = c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0 || r.width === 0 || r.height === 0;
+    return { path: tid ? `[data-testid="${tid}"]` : structural(e), position: c.position, edge, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, hidden, inModal: Boolean(modal && (modal.contains(e) || e.contains(modal))) };
+  });
+  const meta = (document.querySelector('meta[name="viewport"]') || { getAttribute: () => "" }).getAttribute("content") || "";
+  const vp = {};
+  for (const part of meta.split(/[,;]/)) {
+    const [k, v] = part.split("=").map((x) => (x || "").trim().toLowerCase());
+    if (k) vp[k] = v || "";
+  }
   const doc = document.documentElement;
   return {
     viewport: { w: vw, h: vh, dpr: window.devicePixelRatio },
@@ -224,6 +379,12 @@ export function collect(opts) {
     scroll: { pageHeight: Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0), scrollWidth: doc.scrollWidth, overflowX: doc.scrollWidth > doc.clientWidth + 1 },
     modalOpen: Boolean(modal),
     primary,
+    pinned: pinnedOut,
+    page: {
+      viewportFit: vp["viewport-fit"] || "auto",
+      interactiveWidget: vp["interactive-widget"] || "resizes-visual",
+      keyboardOverlays: Boolean(navigator.virtualKeyboard && navigator.virtualKeyboard.overlaysContent),
+    },
   };
 }
 

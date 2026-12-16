@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+.banner { height: 300px; background: #fd0; } .slot { min-height: 300px; }
+</style>
+</head>
+<body>
+<div id="slot" class="slot"></div>
+<main><h1>News</h1><div style="height:700px">Article text</div></main>
+<script>setTimeout(() => { const b = document.createElement("div"); b.className = "banner"; b.textContent = "Subscribe"; document.getElementById("slot").appendChild(b); }, 300);</script>
+</body>
+</html>

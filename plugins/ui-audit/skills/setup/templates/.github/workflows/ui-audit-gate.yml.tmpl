@@ -46,9 +46,9 @@ jobs:
           elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
           else npm ci
           fi
-      - name: Install Chromium for Playwright
+      - name: Install the browsers the matrix needs
         if: steps.ready.outputs.go == 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps $(node .github/scripts/ui-audit/cli.mjs browsers)
       - name: Audit in replay mode
         if: steps.ready.outputs.go == 'true'
         run: node .github/scripts/ui-audit/cli.mjs run --replay --start --summary "$GITHUB_STEP_SUMMARY"

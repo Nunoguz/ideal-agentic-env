@@ -1,0 +1,116 @@
+{
+ "rule": "dark-parity",
+ "description": "A hard-coded #222 total fades into the dark page, and a summary panel keeps its white background",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-dark",
+   "theme": "dark"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "backdrop": "rgb(18, 18, 18)",
+     "background": "rgb(18, 18, 18)"
+    }
+   },
+   {
+    "path": "[data-testid=\"total\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Total 120 TL",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 200,
+     "h": 24
+    },
+    "style": {
+     "color": "rgb(34, 34, 34)",
+     "backdrop": "rgb(18, 18, 18)"
+    }
+   },
+   {
+    "path": "[data-testid=\"panel\"]",
+    "id": 2,
+    "parent": 0,
+    "role": "region",
+    "name": "Summary",
+    "tag": "section",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 400,
+     "h": 200
+    },
+    "style": {
+     "background": "rgb(255, 255, 255)",
+     "backdrop": "rgb(255, 255, 255)"
+    }
+   }
+  ],
+  "counterpart": {
+   "nodes": [
+    {
+     "path": "body",
+     "id": 0,
+     "parent": -1,
+     "tag": "body",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800
+     },
+     "style": {
+      "backdrop": "rgb(255, 255, 255)",
+      "background": "rgb(255, 255, 255)"
+     }
+    },
+    {
+     "path": "[data-testid=\"total\"]",
+     "id": 1,
+     "parent": 0,
+     "text": "Total 120 TL",
+     "bounds": {
+      "x": 20,
+      "y": 20,
+      "w": 200,
+      "h": 24
+     },
+     "style": {
+      "color": "rgb(34, 34, 34)",
+      "backdrop": "rgb(255, 255, 255)"
+     }
+    },
+    {
+     "path": "[data-testid=\"panel\"]",
+     "id": 2,
+     "parent": 0,
+     "role": "region",
+     "name": "Summary",
+     "tag": "section",
+     "bounds": {
+      "x": 20,
+      "y": 60,
+      "w": 400,
+      "h": 200
+     },
+     "style": {
+      "background": "rgb(255, 255, 255)",
+      "backdrop": "rgb(255, 255, 255)"
+     }
+    }
+   ]
+  }
+ }
+}

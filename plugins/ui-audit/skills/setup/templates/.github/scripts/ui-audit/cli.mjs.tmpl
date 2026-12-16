@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// ui-audit (ideal-agentic-env/ui-audit): a read-only UI and UX audit of a running web app. Zero dependencies of its
+// ui-audit (ideal-agentic-env/ui-audit): a read-only UI and UX audit of a running web app, in desktop browsers
+// (Chromium, WebKit, Firefox) and emulated mobile browsers (matrix["mobile-web"]). Zero dependencies of its
 // own (Node >= 20); Playwright and @axe-core/playwright come from the project's devDependencies.
 //
 //   node .github/scripts/ui-audit/cli.mjs init               write ui-audit/ui-audit.schema.json and a config draft
@@ -15,6 +16,8 @@
 //   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
 //   node .github/scripts/ui-audit/cli.mjs baseline update    accept the last run's findings as the baseline
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
+//   node .github/scripts/ui-audit/cli.mjs browsers           the Playwright browsers the matrix needs, for
+//                                                            npx playwright install $(… browsers)
 //   common flags: --root <project root> (default: the current directory)
 //
 // Exit codes: 0 pass, 1 the gate failed (a new finding whose rule is an error), 2 an audit or config error,
@@ -24,7 +27,7 @@ import { createInterface } from "node:readline";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
-import { CONFIG_DRAFT, CONFIG_PATH, ConfigError, loadConfig } from "./core/config.mjs";
+import { CONFIG_DRAFT, CONFIG_PATH, ConfigError, browsersFor, loadConfig } from "./core/config.mjs";
 import { readiness, readinessText } from "./core/readiness.mjs";
 import { CONFIG_SCHEMA } from "./core/schema.mjs";
 import { startApp } from "./core/app.mjs";
@@ -94,6 +97,17 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         out(`wrote ${r.schema}\n${r.config}`);
         return EXIT.ok;
       }
+      case "browsers": {
+        const { config } = loadConfig(configFile, env);
+        let devices = null;
+        try {
+          devices = (playwright ?? resolvePlaywright(root)).devices ?? null;
+        } catch {
+          /* without Playwright, devices fall back to their names */
+        }
+        out(browsersFor(config, devices).join(" "));
+        return EXIT.ok;
+      }
       case "readiness": {
         out(`ui-audit readiness\n${readinessText(readiness(root))}`);
         return EXIT.ok;
@@ -155,7 +169,7 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness");
+        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

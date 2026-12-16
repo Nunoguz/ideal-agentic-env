@@ -1,0 +1,66 @@
+{
+ "rule": "focus-order",
+ "description": "Top to bottom, and up into the next column on the right",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 800
+    }
+   }
+  ],
+  "focus": {
+   "steps": [
+    {
+     "path": "role=link[name=\"Home\"]",
+     "role": "link",
+     "bounds": {
+      "x": 10,
+      "y": 10,
+      "w": 120,
+      "h": 24
+     },
+     "ring": true,
+     "inModal": false,
+     "pinned": null,
+     "tabindex": 0
+    },
+    {
+     "path": "role=link[name=\"Pricing\"]",
+     "role": "link",
+     "bounds": {
+      "x": 10,
+      "y": 300,
+      "w": 120,
+      "h": 24
+     },
+     "ring": true,
+     "inModal": false,
+     "pinned": null,
+     "tabindex": 0
+    },
+    {
+     "path": "role=link[name=\"Help\"]",
+     "role": "link",
+     "bounds": {
+      "x": 600,
+      "y": 10,
+      "w": 120,
+      "h": 24
+     },
+     "ring": true,
+     "inModal": false,
+     "pinned": null,
+     "tabindex": 0
+    }
+   ]
+  }
+ }
+}

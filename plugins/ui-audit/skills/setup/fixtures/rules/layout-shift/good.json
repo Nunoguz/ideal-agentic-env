@@ -1,0 +1,23 @@
+{
+ "rule": "layout-shift",
+ "description": "Space is reserved for the banner: CLS 0.02",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 800
+    }
+   }
+  ],
+  "perf": {
+   "cls": 0.02
+  }
+ }
+}

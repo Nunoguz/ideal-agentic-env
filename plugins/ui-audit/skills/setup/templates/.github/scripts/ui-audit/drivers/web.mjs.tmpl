@@ -1,11 +1,13 @@
-// The web driver (ideal-agentic-env/ui-audit): Playwright Chromium. Playwright and @axe-core/playwright are the
-// project's devDependencies, resolved from the project root with createRequire, so this script needs no
-// node_modules of its own and works from .github/scripts/.
+// The web and mobile-web driver (ideal-agentic-env/ui-audit): Playwright Chromium, WebKit and Firefox, and Playwright's
+// device emulation for mobile-web combinations. Playwright and @axe-core/playwright are the project's devDependencies,
+// resolved from the project root with createRequire, so this script needs no node_modules of its own and works from
+// .github/scripts/.
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { DEFAULT_STORAGE_STATE, authOptions } from "../core/auth.mjs";
 import { urlMatches } from "../core/glob.mjs";
+import { KEYBOARD_SHARE, safeAreaFor } from "../core/devices.mjs";
 import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
 import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
 import { collect, settleInPage } from "./web-collect.mjs";
@@ -34,7 +36,7 @@ function versionOf(req, name) {
   }
 }
 
-/** The project's Playwright: { name, version, chromium }. Throws with what to install when there is none. */
+/** The project's Playwright: { name, version, chromium, webkit, firefox, devices }. Throws with what to install when there is none. */
 export function resolvePlaywright(root) {
   const req = createRequire(join(resolve(root), "package.json"));
   for (const name of PLAYWRIGHT_PACKAGES) {
@@ -44,7 +46,7 @@ export function resolvePlaywright(root) {
     } catch {
       continue;
     }
-    if (mod?.chromium) return { name, version: versionOf(req, name), chromium: mod.chromium };
+    if (mod?.chromium) return { name, version: versionOf(req, name), chromium: mod.chromium, webkit: mod.webkit, firefox: mod.firefox, devices: mod.devices };
   }
   throw new Error("Playwright is not installed in this project. Add @playwright/test as a devDependency (ask first; pick a version past the 14-day cooldown), then run npx playwright install chromium.");
 }
@@ -63,6 +65,59 @@ export function resolveAxe(root) {
 
 const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
 
+/** A launch failure caused by a browser binary that was never downloaded, as an instruction. */
+export function browserMissing(engine, err) {
+  const text = String(err?.message ?? err);
+  if (!/Executable doesn't exist|playwright install|browserType\.launch.*(not found|ENOENT)/i.test(text)) return null;
+  return new Error(`Playwright's ${engine} browser is not installed. Run npx playwright install ${engine} (in CI: npx playwright install --with-deps ${engine}).`);
+}
+
+// Chromium only: env(safe-area-inset-*) through the DevTools protocol. Returns whether the values were applied.
+async function emulateSafeArea(context, page, insets) {
+  if (typeof context.newCDPSession !== "function") return false;
+  try {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: insets.top, topMax: insets.top, right: insets.right, rightMax: insets.right, bottom: insets.bottom, bottomMax: insets.bottom, left: insets.left, leftMax: insets.left } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Cumulative Layout Shift as the largest session window (gaps under 1 s, windows up to 5 s), where the engine reports
+// layout-shift entries (Chromium). Elsewhere window.__uiAuditCls stays undefined and the Snapshot says null.
+function observeLayoutShift() {
+  try {
+    if (!(PerformanceObserver.supportedEntryTypes || []).includes("layout-shift")) return;
+    let cls = 0;
+    let win = 0;
+    let first = 0;
+    let last = 0;
+    window.__uiAuditCls = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.hadRecentInput) continue;
+        if (win && e.startTime - last < 1000 && e.startTime - first < 5000) win += e.value;
+        else {
+          win = e.value;
+          first = e.startTime;
+        }
+        last = e.startTime;
+        if (win > cls) {
+          cls = win;
+          const src = (e.sources || []).map((s) => s.currentRect).find((r) => r && r.width && r.height);
+          if (src) window.__uiAuditClsBox = { x: src.x + window.scrollX, y: src.y + window.scrollY, w: src.width, h: src.height };
+        }
+      }
+      window.__uiAuditCls = cls;
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {
+    /* no layout-shift support */
+  }
+}
+
+const MAX_TABS = 40;
+
 /**
  * Create the web driver. `options.playwright` and `options.axe` replace module resolution (tests).
  * `mode` is "live" (the running app), "replay" (data.replayUrls answered from `fixture`, a loaded HAR; `edgeCases` are
@@ -77,7 +132,7 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
   const axeOff = config.rules?.override?.axe === "off";
   let pw = playwright;
   let axeMod = axe;
-  let browser = null;
+  const browsers = new Map();
   let context = null;
   let page = null;
   let combo = null;
@@ -86,7 +141,10 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
   let network = [];
   let screenBlocked = [];
   let screenMissing = [];
+  let opener = null;
+  let safeArea = null;
   const blocked = [];
+  const used = new Map();
 
   const urlFor = (route) => new URL(route, config.targets.web.baseUrl).href;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -132,6 +190,50 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       return "?";
     }
   };
+  const c0 = (c) => c && c.platform === "mobile-web";
+
+  // Tab through the page (at most MAX_TABS presses) and record each focused element. Only Tab and, with a modal open,
+  // Escape are pressed: neither submits or clicks anything.
+  async function keyboardWalk() {
+    const mask = config.safety.mask ?? [];
+    const prep = await page.evaluate(collect, { mode: "focus-prep", mask });
+    const modalOpen = await page.evaluate(collect, { mode: "focus-step", mask }).then((s) => s?.inModal ?? null).catch(() => null);
+    const hasModal = await page.locator("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]").count().catch(() => 0);
+    const steps = [];
+    const seen = new Set();
+    let outside = 0;
+    let left = false;
+    for (let i = 0; i < MAX_TABS + 2 && steps.length < MAX_TABS; i++) {
+      await page.keyboard.press("Tab");
+      const s = await page.evaluate(collect, { mode: "focus-step", mask }).catch(() => null);
+      if (!s) {
+        if (++outside > 1) break; // focus left the page twice: the order has been walked
+        left = true;
+        continue;
+      }
+      // An element reached before (same path and place) means the order wrapped around, wherever the walk started.
+      const id = `${s.path}@${Math.round(s.bounds.x)},${Math.round(s.bounds.y)}`;
+      if (seen.has(id)) break;
+      seen.add(id);
+      // A step after focus left the page, or onto the first element in the document, starts the order again.
+      const wrap = left || (steps.length > 0 && s.path === prep.first);
+      left = false;
+      steps.push({ ...s, ...(wrap ? { wrap: true } : {}), bounds: { x: Math.round(s.bounds.x), y: Math.round(s.bounds.y), w: Math.round(s.bounds.w), h: Math.round(s.bounds.h) } });
+    }
+    const out = { focusable: prep.focusable, steps, complete: steps.length < MAX_TABS, startedInModal: modalOpen };
+    if (hasModal) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      const still = await page.locator("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]").count().catch(() => 0);
+      const returned = still || !opener ? null : await opener.evaluate((el) => {
+        let a = document.activeElement;
+        while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+        return el === a || el.contains(a);
+      }).catch(() => null);
+      out.modal = { closedOnEscape: !still, returned, opener: Boolean(opener) };
+    }
+    return out;
+  }
 
   return {
     async open(target, c) {
@@ -145,9 +247,19 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       const auth = mode !== "replay" || replayState ? authOptions(root, target.auth, check) : { mode: "none" };
       if (context) await context.close();
       combo = c;
+      const engine = c.engine ?? "chromium";
+      const type = pw[engine];
+      if (!type) throw new Error(`${pw.name} ${pw.version} has no ${engine} browser type`);
+      let device = {};
+      if (c.platform === "mobile-web") {
+        const d = pw.devices?.[c.device];
+        if (!d) throw new Error(`Playwright has no device "${c.device}"`);
+        device = { viewport: d.viewport, screen: d.screen, deviceScaleFactor: d.deviceScaleFactor, isMobile: d.isMobile, hasTouch: d.hasTouch, userAgent: d.userAgent };
+      }
       const options = {
         viewport: { width: c.w, height: c.h },
         deviceScaleFactor: c.dpr,
+        ...device,
         colorScheme: c.theme,
         reducedMotion: "reduce",
         locale: c.locale,
@@ -155,18 +267,31 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         ...(auth.storageState ? { storageState: auth.storageState } : {}),
         ...(mode === "record" ? { recordHar: { path: join(recordHarDir, `${fileSafe(c.id)}.har`), content: "embed", mode: "minimal" } } : {}),
       };
-      if (auth.mode === "profile") context = await pw.chromium.launchPersistentContext(auth.profileDir, { headless: true, ...options });
-      else {
-        if (!browser) browser = await pw.chromium.launch({ headless: true });
-        context = await browser.newContext(options);
+      try {
+        if (auth.mode === "profile") context = await type.launchPersistentContext(auth.profileDir, { headless: true, ...options });
+        else {
+          if (!browsers.has(engine)) browsers.set(engine, await type.launch({ headless: true }));
+          context = await browsers.get(engine).newContext(options);
+        }
+      } catch (err) {
+        throw browserMissing(engine, err) ?? err;
       }
+      if (!used.has(engine)) used.set(engine, safe(() => (browsers.get(engine) ?? context.browser?.())?.version?.()) ?? "?");
       // Fail closed: when the shield cannot be installed, nothing is opened.
       await installShield(context, config.safety, (b) => {
         blocked.push(b);
         screenBlocked.push(b);
       });
       if (mode === "replay") await installReplay(context, c);
+      if (typeof context.addInitScript === "function") await context.addInitScript(observeLayoutShift);
       page = context.pages?.()[0] ?? (await context.newPage());
+      safeArea = null;
+      if (c.platform === "mobile-web") {
+        const insets = safeAreaFor(c.device, c.safeArea ?? null);
+        const any = insets.top || insets.right || insets.bottom || insets.left;
+        // WebKit and Firefox cannot emulate env(safe-area-inset-*): their values stay 0, so the rule does not judge them.
+        safeArea = { ...insets, emulated: Boolean(any) && engine === "chromium" && (await emulateSafeArea(context, page, insets)) };
+      }
       page.on("console", (m) => consoleLog.push({ type: m.type(), text: m.text() }));
       page.on("pageerror", (e) => consoleLog.push({ type: "pageerror", text: String(e?.message ?? e) }));
       page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), failure: r.failure()?.errorText ?? "failed" }));
@@ -194,6 +319,7 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
 
     async navigate(s) {
       screen = s;
+      opener = null;
       consoleLog = [];
       network = [];
       screenBlocked = [];
@@ -215,6 +341,7 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       if (!state.click) return;
       const loc = page.locator(state.click).first();
       if (!(await loc.count())) throw new Error(`state.click ${state.click} matched nothing`);
+      opener = loc;
       await guardedClick(loc, config.safety, (l) => l.evaluate((el) => [el.innerText, el.getAttribute("aria-label"), el.value, el.getAttribute("title")].filter((v) => typeof v === "string" && v.trim()).join(" "), undefined, { timeout: 5000 }));
     },
 
@@ -228,7 +355,41 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       const mask = (config.safety.mask ?? []).map((m) => page.locator(m));
       await page.screenshot({ path: `${base}-full.png`, fullPage: true, animations: "disabled", mask });
       await page.screenshot({ path: `${base}-first.png`, animations: "disabled", mask });
-      return { ...data, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
+      const cls = await page.evaluate(() => ({ cls: typeof window.__uiAuditCls === "number" ? Math.round(window.__uiAuditCls * 1000) / 1000 : null, box: window.__uiAuditClsBox || null })).catch(() => ({ cls: null, box: null }));
+      const viewport = { ...data.viewport, ...(safeArea ? { safeArea } : {}) };
+      const keyboard = c0(combo) ? { share: combo.keyboard ?? KEYBOARD_SHARE, emulated: false } : undefined;
+      return { ...data, viewport, ...(keyboard ? { keyboard } : {}), perf: { cls: typeof cls?.cls === "number" ? cls.cls : null, clsBox: cls?.box ?? null }, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
+    },
+
+    /**
+     * Measurements that change the page, taken after the snapshot and the a11y engine: the light-theme counterpart of a
+     * dark combination (dark-parity), the page at 200% zoom (font-scale, web) and the keyboard walk (focus-*, web on
+     * Chromium and Firefox; WebKit moves Tab only between form fields, as Safari does by default).
+     */
+    async probe() {
+      const out = {};
+      const opts = { primary: null, maxNodes: 4000, mask: config.safety.mask ?? [] };
+      const rest = () => page.evaluate(settleInPage, { timeout: 3000 }).catch(() => {});
+      if (combo.theme === "dark") {
+        await page.emulateMedia({ colorScheme: "light" });
+        await rest();
+        const light = await page.evaluate(collect, opts);
+        out.counterpart = { theme: "light", nodes: light.nodes.map((n) => ({ path: n.path, role: n.role, tag: n.tag, text: n.text, hidden: n.hidden, srOnly: n.srOnly, bounds: n.bounds, style: { color: n.style.color, background: n.style.background, backdrop: n.style.backdrop } })) };
+        await page.emulateMedia({ colorScheme: "dark" });
+        await rest();
+      }
+      if (combo.platform === "web" && combo.w / 2 >= 320) {
+        // 200% page zoom lays the page out in half the CSS pixels, as a browser does (WCAG 1.4.4 and 1.4.10).
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: Math.round(combo.w / 2), height: Math.round(combo.h / 2) });
+        await rest();
+        const z = await page.evaluate(collect, opts);
+        out.fontScale = { factor: 2, method: "page-zoom", viewport: z.viewport, nodes: z.nodes, scroll: z.scroll, modalOpen: z.modalOpen };
+        await page.setViewportSize(size);
+        await rest();
+      }
+      if (combo.platform === "web" && (combo.engine ?? "chromium") !== "webkit") out.focus = await keyboardWalk();
+      return out;
     },
 
     async runA11yEngine() {
@@ -251,6 +412,11 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       return out.sort((a, b) => a.id.localeCompare(b.id));
     },
 
+    /** Playwright's device descriptors (mobile-web combinations), from the project's Playwright. */
+    devices() {
+      if (!pw) pw = resolvePlaywright(root);
+      return pw.devices ?? null;
+    },
     blocked: () => [...blocked],
     /** Requests of the last screen that matched data.replayUrls but are not in the fixture; clears the list. */
     takeMissing() {
@@ -258,14 +424,14 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       screenMissing = [];
       return out;
     },
-    engines: () => ({ playwright: pw ? `${pw.name} ${pw.version}` : null, axe: axeMod ? `@axe-core/playwright ${axeMod.version ?? "unknown"}` : "off" }),
+    engines: () => ({ playwright: pw ? `${pw.name} ${pw.version}` : null, axe: axeMod ? `@axe-core/playwright ${axeMod.version ?? "unknown"}` : "off", ...(used.size ? { browsers: Object.fromEntries(used) } : {}) }),
 
     async close() {
       // Awaited before the browser closes, so a recording's HAR is flushed to disk.
       await context?.close().catch(() => {});
-      await browser?.close().catch(() => {});
+      for (const b of browsers.values()) await b.close().catch(() => {});
       context = null;
-      browser = null;
+      browsers.clear();
     },
   };
 }

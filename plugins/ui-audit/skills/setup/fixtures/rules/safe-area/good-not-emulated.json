@@ -1,0 +1,59 @@
+{
+ "rule": "safe-area",
+ "description": "On WebKit the insets cannot be emulated (env() is 0), so the rule does not judge",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web:compact"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "safeArea": {
+    "top": 59,
+    "right": 0,
+    "bottom": 34,
+    "left": 0,
+    "emulated": false
+   }
+  },
+  "page": {
+   "viewportFit": "cover"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 659
+    }
+   },
+   {
+    "path": "[data-testid=\"title\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Orders",
+    "pinned": "fixed",
+    "bounds": {
+     "x": 16,
+     "y": 12,
+     "w": 200,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

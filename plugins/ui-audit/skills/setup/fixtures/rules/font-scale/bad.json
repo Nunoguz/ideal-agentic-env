@@ -1,0 +1,84 @@
+{
+ "rule": "font-scale",
+ "description": "At 200% zoom a fixed-width nowrap label spills out of its box",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"plan\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Professional plan with priority support",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 400,
+     "h": 40
+    },
+    "metrics": {
+     "scrollW": 380,
+     "clientW": 400,
+     "scrollH": 40,
+     "clientH": 40
+    },
+    "style": {
+     "whiteSpace": "nowrap"
+    }
+   }
+  ],
+  "fontScale": {
+   "factor": 2,
+   "method": "page-zoom",
+   "viewport": {
+    "w": 640,
+    "h": 400
+   },
+   "nodes": [
+    {
+     "path": "body",
+     "id": 0,
+     "parent": -1,
+     "tag": "body",
+     "bounds": {
+      "x": 0,
+      "y": 0,
+      "w": 640,
+      "h": 400
+     }
+    },
+    {
+     "path": "[data-testid=\"plan\"]",
+     "id": 1,
+     "parent": 0,
+     "text": "Professional plan with priority support",
+     "bounds": {
+      "x": 20,
+      "y": 20,
+      "w": 300,
+      "h": 40
+     },
+     "metrics": {
+      "scrollW": 380,
+      "clientW": 300,
+      "scrollH": 40,
+      "clientH": 40
+     },
+     "style": {
+      "whiteSpace": "nowrap"
+     }
+    }
+   ]
+  }
+ }
+}

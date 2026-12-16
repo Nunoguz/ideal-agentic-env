@@ -2,11 +2,11 @@
 // findings against the baseline, results.json and findings.md. The driver is injected, so tests run without a browser.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ConfigError, webCombos } from "./config.mjs";
+import { ConfigError, mobileWebCombos, webCombos } from "./config.mjs";
 import { baselineOf, buildFindings, clusters, gateFailures, resolvedFindings } from "./findings.mjs";
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
-import { normalizeSnapshot } from "./snapshot.mjs";
+import { normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
 import { applySuppressions, loadSuppressions } from "./suppressions.mjs";
 import { inventory, runRules } from "../rules/index.mjs";
 
@@ -27,8 +27,9 @@ export function readJson(path, fallback = null) {
 export const aiExcluded = (screen, config) => (config.safety?.aiExcludeScreens ?? []).includes(screen.from ?? screen.key);
 
 /**
- * Run the audit. `driver` implements the Driver interface (core/types.mjs) plus optional discover(screen), blocked()
- * and takeMissing(). `mode` is "live" or "replay"; `edges` are the edge cases a replay adds as combinations.
+ * Run the audit. `driver` implements the Driver interface (core/types.mjs) plus optional discover(screen), blocked(),
+ * takeMissing(), probe() (measurements that change the page, merged into the Snapshot) and devices() (Playwright's
+ * device descriptors, needed by matrix["mobile-web"]). `mode` is "live" or "replay"; `edges` are the edge cases a replay adds as combinations.
  * Returns { results, exitCode } and writes results.json and findings.md under output.dir.
  */
 export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [] }) {
@@ -41,8 +42,9 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   mkdirSync(join(outDir, "snapshots"), { recursive: true });
   if (edges.length && mode !== "replay") throw new ConfigError("edge cases run only in replay mode (run --replay --edge …)");
   const suppressions = loadSuppressions(resolve(root, config.output.suppressions), config.output.suppressions);
-  const combos = webCombos(config, edges);
-  if (!combos.length) throw new ConfigError("matrix.web has no combinations");
+  const mobile = config.matrix["mobile-web"] ?? [];
+  const combos = [...webCombos(config, edges), ...mobileWebCombos(config, mobile.length ? driver.devices?.() ?? null : null)];
+  if (!combos.length) throw new ConfigError('matrix.web and matrix["mobile-web"] have no combinations');
   let screens = config.screens.filter((s) => !only || only.includes(s.key));
   if (!screens.length) throw new ConfigError(`no screen matches ${only?.join(", ")}`);
 
@@ -71,6 +73,8 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           const snap = normalizeSnapshot({ ...(await driver.snapshot()), screen: screen.key, combo });
           snap.aiExcluded = aiExcluded(screen, config);
           snap.a11yViolations = await driver.runA11yEngine();
+          // Last, because they change the page: the theme counterpart, 200% zoom, the keyboard walk.
+          Object.assign(snap, normalizeProbe((await driver.probe?.()) ?? {}));
           if (screen.primary && !snap.primary) snap.primary = { selector: screen.primary, found: false, bounds: null };
           writeFileSync(join(outDir, "snapshots", `${fileSafe(screen.key)}--${fileSafe(combo.id)}.json`), `${JSON.stringify(snap, null, 1)}\n`);
           issues.push(...runRules(snap, config));
