@@ -1,0 +1,593 @@
+// The visual AI pass (ideal-agentic-env/ui-audit), everything around the model: which screens, combinations and
+// eyes go out, what each eye sees (images and a short text summary, never rule results), the output contract, the
+// caps, the crops, the verifier's checklist and the merge with the rule findings. The model itself runs only in a
+// Claude Code session (/ui-audit:review, read-only subagents); nothing here calls a model, and the CI gate never runs it.
+//
+//   prepare  results.json + snapshots → out/review/manifest.json, images/, jobs/<job>.md (one prompt per job)
+//   collect  answers/<job>.json (the subagents' replies) → candidates.json, crops/, verify.md (high severity)
+//   merge    candidates.json + answers/verify.json → results.json and findings.md with the AI findings
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { ConfigError } from "./config.mjs";
+import { cropChecked, cropRect, sections, toPage } from "./crop.mjs";
+import { buildFindings, fingerprint } from "./findings.mjs";
+import { pngSize } from "./png.mjs";
+import { findingsMarkdown } from "./report.mjs";
+import { validate } from "./schema.mjs";
+import { area, intersect, normalizeSnapshot, round } from "./snapshot.mjs";
+
+/** The two eyes and their categories; a category fixes the finding's class. */
+export const EYES = {
+  bugs: { overflow: "bug", overlap: "bug", clipping: "bug", mobile: "bug", contrast: "a11y" },
+  design: { hierarchy: "visual", language: "content", liveliness: "visual", actions: "visual", consistency: "visual" },
+};
+const LOOK_FOR = {
+  bugs: [
+    "overflow: text or elements spilling out of their box or off the screen, horizontal scrolling",
+    "overlap: elements drawn over each other, text over text, a control under another",
+    "clipping: text or icons cut off, truncated labels with no way to the full text",
+    "mobile: layouts broken at this size (squeezed columns, cramped tables, controls too close or too small)",
+    "contrast: text or icons that are hard to read against their background",
+  ],
+  design: [
+    "hierarchy: no clear focal point or primary action; repetition that hides what matters",
+    "language: unclear, inconsistent or untranslated wording; labels that do not say what happens",
+    "liveliness: empty, loading or error states that leave the user stuck; a screen that feels dead",
+    "actions: primary and destructive actions placed where they are hard to find or easy to hit by mistake",
+    "consistency: the same thing styled or named differently across the screen",
+  ],
+};
+export const EXIT_CAP = 4;
+const SEVERITY = { high: 0, medium: 1, low: 2 };
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+const r2 = (n) => Math.round(n * 100) / 100;
+const box = { type: "object", required: ["x", "y", "w", "h"], properties: { x: { type: "number", minimum: 0 }, y: { type: "number", minimum: 0 }, w: { type: "number", minimum: 1 }, h: { type: "number", minimum: 1 } } };
+
+/** The output contract of one eye on one screen and combination (plan §5 U4). */
+export const AI_OUTPUT_SCHEMA = {
+  type: "object",
+  required: ["screen", "combo", "findings"],
+  properties: { screen: { type: "string" }, combo: { type: "string" }, findings: { type: "array" } },
+};
+export const AI_FINDING_SCHEMA = {
+  type: "object",
+  required: ["class", "category", "severity", "title", "observation", "recommendation", "evidence", "confidence"],
+  properties: {
+    class: { enum: ["bug", "a11y", "visual", "content", "perf"] },
+    category: { type: "string" },
+    severity: { enum: ["high", "medium", "low"] },
+    title: { type: "string" },
+    observation: { type: "string" },
+    recommendation: { type: "string" },
+    evidence: { type: "object", required: ["image", "box"], properties: { image: { type: "string" }, box } },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+  },
+};
+export const VERDICTS_SCHEMA = {
+  type: "object",
+  required: ["verdicts"],
+  properties: { verdicts: { type: "array", items: { type: "object", required: ["id", "verdict"], properties: { id: { type: "string" }, verdict: { enum: ["confirmed", "rejected", "unsure"] }, reason: { type: "string" } } } } },
+};
+
+export class CapError extends ConfigError {
+  constructor(count, cap) {
+    super(`the review would send ${count} screen × combination × eye jobs, over the cap of ${cap} (ai.maxScreenCombos); ask the user, then run again with --allow ${count}, or narrow it with --screens, --combos or --eyes`);
+    this.count = count;
+    this.cap = cap;
+  }
+}
+
+export const reviewDir = (root, config) => resolve(root, config.output.dir, "review");
+const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
+const put = (p, text) => {
+  mkdirSync(resolve(p, ".."), { recursive: true });
+  writeFileSync(p, text);
+};
+
+/** The Snapshots of the last run, keyed by "screen\ncombo". */
+export function loadSnapshots(root, config, results) {
+  const dir = resolve(root, config.output.dir, "snapshots");
+  const out = new Map();
+  if (!existsSync(dir)) return out;
+  const screens = new Set(results.screens);
+  const combos = new Set(results.combos);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".json")).sort()) {
+    const raw = readJson(join(dir, f));
+    const s = normalizeSnapshot(raw);
+    s.aiExcluded = raw.aiExcluded === true;
+    if (screens.has(s.screen) && combos.has(s.combo.id)) out.set(`${s.screen}\n${s.combo.id}`, s);
+  }
+  return out;
+}
+
+/**
+ * What the model learns about a screen besides the images: its name, the primary element and the visible text.
+ * Masked text is left out (the Snapshot already holds bullets in its place), and no rule result goes in.
+ */
+export function screenSummary(snap, screenCfg = {}) {
+  const lines = [];
+  let chars = 0;
+  const seen = new Set();
+  for (const n of snap.nodes) {
+    if (n.hidden || n.srOnly || n.masked || !n.text.trim() || n.bounds.w <= 0 || n.bounds.h <= 0) continue;
+    if (/^•+( •+)*$/.test(n.text.trim())) continue;
+    const t = n.text.trim().replace(/\s+/g, " ").slice(0, 120);
+    if (seen.has(t) || snap.nodes.some((c) => c.parent === n.id && c.text.trim() === n.text.trim())) continue;
+    seen.add(t);
+    if (chars + t.length > 2000 || lines.length >= 60) break;
+    chars += t.length;
+    lines.push(`${n.role === "heading" ? "# " : ""}${t}${n.bounds.y >= snap.viewport.h ? " (below the first screen)" : ""}`);
+  }
+  return {
+    screen: snap.screen,
+    combo: snap.combo.id,
+    device: snap.combo.device ?? `${snap.combo.platform} ${snap.viewport.w}×${snap.viewport.h}`,
+    theme: snap.combo.theme,
+    primary: screenCfg.primary ? { selector: screenCfg.primary, found: snap.primary?.found ?? false } : null,
+    pageHeight: snap.scroll.pageHeight,
+    visibleText: lines,
+  };
+}
+
+/** The eyes of a run: the bug eye alone in gate-like runs, else ai.passes (both by default), narrowed by --eyes. */
+export function eyesFor(config, { gateLike = false, eyes = null } = {}) {
+  if (config.ai?.enabled === false) throw new ConfigError("ai.enabled is false in ui-audit/config.json; the AI review is off for this project");
+  const base = gateLike ? ["bugs"] : (config.ai?.passes ?? ["bugs", "design"]).map((p) => (p === "bugs" ? "bugs" : "design"));
+  const out = eyes ? base.filter((e) => eyes.includes(e)) : base;
+  for (const e of eyes ?? []) if (!EYES[e]) throw new ConfigError(`--eyes: unknown eye ${e} (bugs, design)`);
+  if (!out.length) throw new ConfigError("no eye left to run");
+  return [...new Set(out)];
+}
+
+/** Screen × combination pairs that may go to the model, and those kept back by safety.aiExcludeScreens. */
+export function reviewPairs({ results, snapshots, config, only = null, combos = null }) {
+  const excludedKeys = new Set([...(config.safety?.aiExcludeScreens ?? []), ...(results.aiExcludedScreens ?? [])]);
+  const pairs = [];
+  const excluded = new Set();
+  for (const snap of snapshots.values()) {
+    if (only && !only.includes(snap.screen)) continue;
+    if (combos && !combos.includes(snap.combo.id)) continue;
+    // Fail closed: the Snapshot's own mark, the run's list and the configuration each keep a screen back.
+    if (snap.aiExcluded || excludedKeys.has(snap.screen) || excludedKeys.has(snap.screen.replace(/-\d+$/, ""))) {
+      excluded.add(snap.screen);
+      continue;
+    }
+    pairs.push(snap);
+  }
+  return { pairs, excluded: [...excluded].sort() };
+}
+
+/** The cap counts screens × combinations × eyes (ADR-0028 item 6); exceeding it needs the user's yes (--allow). */
+export function checkCap(count, cap, allow = null) {
+  if (count > cap && !(allow >= count)) throw new CapError(count, cap);
+}
+
+const findingsCap = (config) => config.ai?.maxFindingsPerScreen ?? 8;
+export const reportLocale = (config) => config.output?.report?.locale ?? config.app?.locale ?? "en-US";
+
+/** The prompt of one job: the eye, the images, the summary, the rules and the output contract. */
+export function jobPrompt(job, { locale, cap, designMd = null }) {
+  const cats = Object.keys(EYES[job.eye]);
+  const example = { screen: job.screen, combo: job.combo, findings: [{ class: EYES[job.eye][cats[0]], category: cats[0], severity: "high", title: "…", observation: "…", recommendation: "…", evidence: { image: job.images[0].name, box: { x: 0, y: 0, w: 100, h: 40 } }, confidence: 0.8 }] };
+  const lines = [
+    `# ui-audit review: the ${job.eye === "bugs" ? "bug" : "design"} eye on "${job.screen}" (${job.combo})`,
+    "",
+    "You are one of two independent eyes of a read-only UI audit. Look only at the images and the summary below. You do",
+    "not see the rule engine's results, and you change nothing.",
+    "",
+    `Write every title, observation and recommendation in ${locale}. Keep the JSON keys and enum values in English.`,
+    "",
+    "## Images (read every one)",
+    "",
+    ...job.images.map((i) => `- \`${i.name}\`: \`${i.path}\` (${i.size.w}×${i.size.h} px) ${i.name === "first" ? "the first screen, as it opens" : `the page further down, from ${Math.round(i.offset.y)} CSS px`}`),
+    "",
+    "## The screen",
+    "",
+    "```json",
+    JSON.stringify(job.summary, null, 1),
+    "```",
+    "",
+    "## What to look for",
+    "",
+    ...LOOK_FOR[job.eye].map((l) => `- ${l}`),
+    "",
+    job.eye === "bugs"
+      ? "Report defects only: something broken, unreadable or unusable. Give no design advice (taste, style, wording)."
+      : "Judge the design: hierarchy, meaning, liveliness, placement and consistency. Leave rendering defects to the bug eye.",
+    ...(designMd ? ["", `The project's design direction is in \`${designMd}\`: read it and judge against it.`] : []),
+    "",
+    "## Rules",
+    "",
+    "- Every finding points at what you see: `evidence.image` is an image name above (`first`, `full-2`, …) and",
+    "  `evidence.box` is `{ x, y, w, h }` in that image's own pixels, tight around the problem. A finding without a box",
+    "  is dropped.",
+    `- At most ${cap} findings, most severe first, spread over the categories; fewer is fine, none is fine.`,
+    "- `severity`: high (blocks or misleads the user), medium (hurts), low (polish). `confidence` is 0 to 1: how sure you",
+    "  are from the image alone. Say nothing you cannot see.",
+    "- Solid magenta areas hide private data on purpose. Never describe, guess or report them.",
+    `- \`category\` is one of: ${cats.map((c) => `\`${c}\``).join(", ")}; \`class\` follows it (${cats.map((c) => `${c} → ${EYES[job.eye][c]}`).join(", ")}).`,
+    "",
+    "## Answer",
+    "",
+    "Reply with this JSON object only, no prose:",
+    "",
+    "```json",
+    JSON.stringify(example, null, 1),
+    "```",
+    "",
+  ];
+  return lines.join("\n");
+}
+
+/**
+ * prepare: the jobs of a review. Writes manifest.json, the page sections (cut in the browser and checked) and one
+ * prompt per job. Throws CapError when screens × combinations × eyes exceed ai.maxScreenCombos without --allow.
+ */
+export async function prepareReview({ root = ".", config, results, cropper, gateLike = false, eyes = null, only = null, combos = null, allow = null, designAgent = null, generatedAt = new Date().toISOString() }) {
+  if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+  const run = eyesFor(config, { gateLike, eyes });
+  const snapshots = loadSnapshots(root, config, results);
+  const { pairs, excluded } = reviewPairs({ results, snapshots, config, only, combos });
+  if (!pairs.length) throw new ConfigError(excluded.length ? "every screen is in safety.aiExcludeScreens; nothing to review" : "no Snapshot to review; run the audit first");
+  const cap = config.ai?.maxScreenCombos ?? 40;
+  checkCap(pairs.length * run.length, cap, allow);
+
+  const dir = reviewDir(root, config);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(join(dir, "jobs"), { recursive: true });
+  const relOut = `${config.output.dir.replace(/\/$/, "")}/review`;
+  const locale = reportLocale(config);
+  const designMd = existsSync(resolve(root, "DESIGN.md")) ? "DESIGN.md" : null;
+  const problems = [];
+  const jobs = [];
+  for (const snap of pairs) {
+    const base = `${fileSafe(snap.screen)}--${fileSafe(snap.combo.id)}`;
+    const dpr = snap.viewport.dpr || 1;
+    const images = [];
+    const firstPath = snap.screenshot.firstScreen;
+    if (firstPath && existsSync(resolve(root, firstPath))) images.push({ name: "first", path: firstPath, offset: { x: 0, y: 0 }, dpr, size: pngSize(readFileSync(resolve(root, firstPath))) });
+    const fullPath = snap.screenshot.full;
+    if (fullPath && existsSync(resolve(root, fullPath))) {
+      const src = readFileSync(resolve(root, fullPath));
+      const size = pngSize(src);
+      // The first section repeats the first screen; the rest show the page further down.
+      const secs = sections(size, snap.viewport.h, dpr).slice(1);
+      const cut = await cropChecked(cropper, src, secs.map((s) => s.rect), problems, `${snap.screen} ${snap.combo.id}`);
+      for (const c of cut) {
+        const s = secs.find((x) => x.rect.y === c.rect.y);
+        const name = `full-${secs.indexOf(s) + 2}`;
+        const path = `${relOut}/images/${base}--${name}.png`;
+        put(resolve(root, path), c.png);
+        images.push({ name, path, offset: s.offset, dpr, size: { w: c.rect.w, h: c.rect.h } });
+      }
+    }
+    if (!images.length) {
+      problems.push(`${snap.screen} ${snap.combo.id}: no screenshot`);
+      continue;
+    }
+    const screenCfg = config.screens.find((s) => s.key === snap.screen || s.key === snap.screen.replace(/-\d+$/, "")) ?? {};
+    for (const eye of run) {
+      const id = `${base}--${eye}`;
+      const job = { id, eye, screen: snap.screen, combo: snap.combo.id, agent: eye === "design" && designAgent ? designAgent : "ui-audit:visual-reviewer", images, summary: screenSummary(snap, screenCfg), prompt: `${relOut}/jobs/${id}.md`, answer: `${relOut}/answers/${id}.json` };
+      put(resolve(root, job.prompt), jobPrompt(job, { locale, cap: findingsCap(config), designMd: eye === "design" ? designMd : null }));
+      jobs.push(job);
+    }
+  }
+  const manifest = { schemaVersion: "1", generatedAt, resultsAt: results.generatedAt, locale, eyes: run, gateLike, cap, count: pairs.length * run.length, findingsCap: findingsCap(config), excluded, problems, jobs };
+  put(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  // The rule-only results this review started from: merge always begins here, so running it twice changes nothing.
+  put(join(dir, "base-results.json"), `${JSON.stringify(results, null, 2)}\n`);
+  return manifest;
+}
+
+/** The JSON object in a reply: a bare object, or one in a ```json fence or surrounded by prose. */
+export function parseAnswer(text) {
+  const t = String(text).trim();
+  try {
+    return JSON.parse(t);
+  } catch {
+    /* fall through */
+  }
+  const fence = /```(?:json)?\s*([\s\S]*?)```/.exec(t);
+  if (fence) {
+    try {
+      return JSON.parse(fence[1]);
+    } catch {
+      /* fall through */
+    }
+  }
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw new Error("no JSON object in the answer");
+}
+
+const clip = (s, n) => {
+  const t = String(s ?? "").trim().replace(/\s+/g, " ");
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+
+/**
+ * Check one reply against the contract and the job. Returns { findings, dropped }: every finding that passes, with
+ * its box clamped to the image; dropped ones with the reason (no box, an unknown image, a category of the other eye…).
+ */
+export function checkAnswer(raw, job) {
+  const dropped = [];
+  const problems = validate(raw, AI_OUTPUT_SCHEMA);
+  if (problems.length) return { findings: [], dropped: [{ job: job.id, reason: `answer does not match the contract: ${problems.join("; ")}` }] };
+  if (raw.screen !== job.screen || raw.combo !== job.combo) return { findings: [], dropped: [{ job: job.id, reason: `answer is for ${raw.screen} ${raw.combo}, not ${job.screen} ${job.combo}` }] };
+  const findings = [];
+  raw.findings.forEach((f, i) => {
+    const drop = (reason) => dropped.push({ job: job.id, index: i, title: clip(f?.title, 80), reason });
+    const p = validate(f, AI_FINDING_SCHEMA);
+    if (p.length) return drop(p.join("; "));
+    const kind = EYES[job.eye][f.category];
+    if (!kind) return drop(`category ${f.category} is not one of the ${job.eye} eye's`);
+    const img = job.images.find((x) => x.name === f.evidence.image);
+    if (!img) return drop(`evidence.image ${f.evidence.image} is not one of this job's images`);
+    const rect = cropRect(f.evidence.box, img.size);
+    if (!rect) return drop("evidence.box lies outside its image");
+    findings.push({ ...f, class: kind, title: clip(f.title, 120), observation: clip(f.observation, 600), recommendation: clip(f.recommendation, 600), image: img, imageBox: rect });
+  });
+  return { findings, dropped };
+}
+
+/**
+ * The findings cap per screen with a category balance: categories take turns, each giving its most severe and most
+ * certain finding, until the cap is reached.
+ */
+export function balance(findings, cap) {
+  const by = new Map();
+  const order = [...findings].sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || b.confidence - a.confidence || a.title.localeCompare(b.title));
+  for (const f of order) (by.get(f.category) ?? by.set(f.category, []).get(f.category)).push(f);
+  const queues = [...by.values()].sort((a, b) => SEVERITY[a[0].severity] - SEVERITY[b[0].severity] || b[0].confidence - a[0].confidence || a[0].category.localeCompare(b[0].category));
+  const kept = [];
+  while (kept.length < cap && queues.some((q) => q.length)) for (const q of queues) if (q.length && kept.length < cap) kept.push(q.shift());
+  const rest = queues.flat();
+  return { kept, over: rest };
+}
+
+/** The element a page box points at: the smallest visible node holding the box's centre (fingerprint identity). */
+export function anchorPath(snap, pageBox) {
+  const cx = pageBox.x + pageBox.w / 2;
+  const cy = pageBox.y + pageBox.h / 2;
+  let best = null;
+  for (const n of snap.nodes) {
+    if (n.hidden || n.srOnly) continue;
+    const b = n.visibleBounds ?? n.bounds;
+    if (!b || cx < b.x || cy < b.y || cx > b.x + b.w || cy > b.y + b.h) continue;
+    if (!best || area(b) < area(best.visibleBounds ?? best.bounds)) best = n;
+  }
+  return best ? { path: best.path, signature: best.signature } : { path: `box:${Math.round(pageBox.x / 40)},${Math.round(pageBox.y / 40)}`, signature: "box" };
+}
+
+/** What the verifier checks a finding against: the elements in its box, as measured, and axe's hits there. */
+export function measurementsAt(snap, pageBox) {
+  const nodes = snap.nodes
+    .filter((n) => !n.hidden && intersect(n.visibleBounds ?? n.bounds, pageBox))
+    .sort((a, b) => area(b.visibleBounds ?? b.bounds) - area(a.visibleBounds ?? a.bounds))
+    .slice(-12)
+    .map((n) => ({
+      path: n.path,
+      role: n.role,
+      text: clip(n.masked ? "(masked)" : n.text, 80),
+      bounds: round(n.bounds),
+      visibleBounds: round(n.visibleBounds),
+      ...(n.clippedBy ? { clippedBy: n.clippedBy } : {}),
+      style: { fontSize: n.style.fontSize, color: n.style.color, background: n.style.background, backdrop: n.style.backdrop, overflowX: n.style.overflowX, textOverflow: n.style.textOverflow },
+      metrics: n.metrics,
+    }));
+  const axe = snap.a11yViolations.filter((v) => v.nodes.some((x) => x.bounds && intersect(x.bounds, pageBox))).map((v) => v.id);
+  return { viewport: { w: snap.viewport.w, h: snap.viewport.h }, overflowX: snap.scroll.overflowX, nodes, axe };
+}
+
+/** The verifier's checklist: every high-severity candidate with its crop, its box and the measurements. */
+export function verifyPrompt(items, locale) {
+  const lines = [
+    "# ui-audit: verify the AI review's high-severity findings",
+    "",
+    "Another eye reported these. For each one, open the crop (and the source image if the crop is not enough), read the",
+    "measurements, and decide whether the defect is really there. You change nothing.",
+    "",
+    "- `confirmed`: the image shows it, and the measurements agree or do not contradict it.",
+    "- `rejected`: the image does not show it, the box points elsewhere, or a measurement contradicts it (say which).",
+    "- `unsure`: a still image cannot settle it.",
+    "",
+    `Write each reason in ${locale}, in one sentence.`,
+    "",
+  ];
+  for (const it of items) {
+    lines.push(`## ${it.id}: ${it.title}`, "", `- Eye and category: ${it.eye} / ${it.category}; severity ${it.severity}`, `- Observation: ${it.observation}`, `- Crop: \`${it.crop}\``, `- Source: \`${it.source}\`, box ${JSON.stringify(it.imageBox)} (image pixels)`, `- Page box: ${JSON.stringify(it.box)} (CSS px)`, "- Measurements:", "", "```json", JSON.stringify(it.measurements), "```", "");
+  }
+  lines.push("## Answer", "", "Reply with this JSON object only:", "", "```json", JSON.stringify({ verdicts: items.slice(0, 1).map((i) => ({ id: i.id, verdict: "confirmed", reason: "…" })) }, null, 1), "```", "");
+  return lines.join("\n");
+}
+
+const aiConfidence = (c) => r2(Math.min(1, Math.max(0, c)) * 0.6);
+
+/**
+ * collect: read each job's answer, check it, cap and balance it per screen, crop its evidence (in the browser, checked)
+ * and write candidates.json plus the verifier's checklist for the high-severity ones.
+ */
+export async function collectReview({ root = ".", config, cropper, model = null }) {
+  const dir = reviewDir(root, config);
+  if (!existsSync(join(dir, "manifest.json"))) throw new ConfigError("no review manifest; run cli.mjs review prepare first");
+  const manifest = readJson(join(dir, "manifest.json"));
+  const base = readJson(join(dir, "base-results.json"));
+  const snapshots = loadSnapshots(root, config, base);
+  const relOut = `${config.output.dir.replace(/\/$/, "")}/review`;
+  const dropped = [];
+  const missing = [];
+  const problems = [];
+  const candidates = [];
+  const sources = new Map();
+  for (const job of manifest.jobs) {
+    const file = resolve(root, job.answer);
+    if (!existsSync(file)) {
+      missing.push(job.id);
+      continue;
+    }
+    let raw;
+    try {
+      raw = parseAnswer(readFileSync(file, "utf8"));
+    } catch (err) {
+      dropped.push({ job: job.id, reason: `unreadable answer: ${err.message}` });
+      continue;
+    }
+    const checked = checkAnswer(raw, job);
+    dropped.push(...checked.dropped);
+    const { kept, over } = balance(checked.findings, manifest.findingsCap);
+    for (const f of over) dropped.push({ job: job.id, title: f.title, reason: `over the cap of ${manifest.findingsCap} findings per screen and eye` });
+    const snap = snapshots.get(`${job.screen}\n${job.combo}`);
+    for (const f of kept) {
+      const pad = Math.round(12 * f.image.dpr);
+      const src = sources.get(f.image.path) ?? readFileSync(resolve(root, f.image.path));
+      sources.set(f.image.path, src);
+      const rect = cropRect(f.imageBox, f.image.size, pad);
+      const [cut] = await cropChecked(cropper, src, [rect], problems, `${job.id} ${f.title}`);
+      if (!cut) {
+        dropped.push({ job: job.id, title: f.title, reason: "its evidence crop failed the check" });
+        continue;
+      }
+      const id = `ai${candidates.length + 1}`;
+      const crop = `${relOut}/crops/${id}.png`;
+      put(resolve(root, crop), cut.png);
+      const pageBox = toPage(f.imageBox, f.image.dpr, f.image.offset);
+      const anchor = snap ? anchorPath(snap, pageBox) : { path: `box:${pageBox.x},${pageBox.y}`, signature: "box" };
+      candidates.push({
+        id, eye: job.eye, agent: job.agent, category: f.category, class: f.class, severity: f.severity, confidence: f.confidence,
+        screen: job.screen, combo: job.combo, comboClass: snap?.combo.cls ?? job.combo, platform: snap?.combo.platform ?? "web",
+        title: f.title, observation: f.observation, recommendation: f.recommendation,
+        image: f.image.name, source: f.image.path, imageBox: f.imageBox, box: pageBox, crop, path: anchor.path, signature: anchor.signature,
+        full: snap?.screenshot.full ?? f.image.path,
+        ...(f.severity === "high" && snap ? { measurements: measurementsAt(snap, pageBox) } : {}),
+      });
+    }
+  }
+  const high = candidates.filter((c) => c.severity === "high");
+  const verify = config.ai?.verifier === false ? [] : high;
+  if (verify.length) put(join(dir, "verify.md"), verifyPrompt(verify, manifest.locale));
+  const out = { schemaVersion: "1", model, resultsAt: manifest.resultsAt, candidates, dropped, missing, problems, verify: verify.map((c) => c.id), verifyPrompt: verify.length ? `${relOut}/verify.md` : null, verifyAnswer: verify.length ? `${relOut}/answers/verify.json` : null };
+  put(join(dir, "candidates.json"), `${JSON.stringify(out, null, 2)}\n`);
+  return out;
+}
+
+/** Check the verifier's reply: { id → { verdict, reason } } for the ids it was asked about. */
+export function checkVerdicts(raw, ids) {
+  const p = validate(raw, VERDICTS_SCHEMA);
+  if (p.length) throw new ConfigError(`the verifier's answer does not match the contract: ${p.join("; ")}`);
+  const out = {};
+  for (const v of raw.verdicts) if (ids.includes(v.id)) out[v.id] = { verdict: v.verdict, reason: clip(v.reason, 300) };
+  return out;
+}
+
+/**
+ * merge: the AI candidates into the rule-only results. A candidate whose box intersects a rule finding's instance on
+ * the same screen and combination merges into it: the rule finding becomes `rule+ai`, keeps its fingerprint, id and
+ * gate, and gains confidence. Any other candidate becomes an AI finding, marked unverified (no rule saw it), with a
+ * warning gate: AI findings never fail the CI gate and never enter the baseline. Candidates the verifier rejected
+ * are left out and listed.
+ */
+export function mergeReview({ base, collected, verdicts = {}, meta = {}, now }) {
+  const results = structuredClone(base);
+  const rules = results.findings.filter((f) => f.source !== "ai");
+  const aiIssues = [];
+  const merged = [];
+  const rejected = [];
+  for (const c of collected.candidates) {
+    const v = verdicts[c.id];
+    if (v?.verdict === "rejected") {
+      rejected.push({ id: c.id, screen: c.screen, combo: c.combo, title: c.title, reason: v.reason ?? "" });
+      continue;
+    }
+    let conf = aiConfidence(c.confidence);
+    if (v?.verdict === "confirmed") conf = r2(Math.min(0.9, conf + 0.3));
+    let best = null;
+    for (const f of rules) {
+      for (const i of f.instances) {
+        if (i.screen !== c.screen || i.combo !== c.combo) continue;
+        const hit = intersect(i.bounds, c.box);
+        if (hit && (!best || area(hit) > best.a)) best = { f, a: area(hit) };
+      }
+    }
+    const note = { candidate: c.id, eye: c.eye, category: c.category, title: c.title, observation: c.observation, recommendation: c.recommendation, crop: c.crop, box: c.box, ...(v ? { verifier: v.verdict } : {}) };
+    if (best) {
+      const f = best.f;
+      if (f.source !== "rule+ai") f.sourceBefore = f.source;
+      f.source = "rule+ai";
+      f.confidence = r2(1 - (1 - f.confidence) * (1 - conf));
+      (f.ai ??= []).push(note);
+      merged.push({ candidate: c.id, finding: f.id });
+      continue;
+    }
+    aiIssues.push({
+      rule: `ai/${c.eye}/${c.category}`, class: c.class, source: "ai", gate: "warning", severity: c.severity, confidence: conf, platform: c.platform,
+      screen: c.screen, combo: c.combo, comboClass: c.comboClass, path: c.path, signature: c.signature, bounds: c.box, measured: {},
+      title: c.title, observation: c.observation, recommendation: c.recommendation, references: [],
+      evidence: { image: c.full, box: c.box, crop: c.crop },
+      _verifier: v?.verdict ?? null,
+    });
+  }
+  const ai = buildFindings(aiIssues, { now });
+  // One AI finding may hold several candidates (light and dark): the strongest verdict among them counts.
+  const RANK = { confirmed: 2, unsure: 1 };
+  const verdictOf = new Map();
+  for (const i of aiIssues) {
+    const fp = fingerprint(i);
+    if ((RANK[i._verifier] ?? 0) >= (RANK[verdictOf.get(fp)] ?? 0)) verdictOf.set(fp, i._verifier ?? verdictOf.get(fp) ?? null);
+  }
+  // AI ids continue after the rule findings' (B1…B4 from rules, then B5…), so rule ids never move.
+  const counters = {};
+  for (const f of rules) {
+    const m = /^([A-Z])(\d+)$/.exec(f.id);
+    if (m) counters[m[1]] = Math.max(counters[m[1]] ?? 0, Number(m[2]));
+  }
+  for (const f of ai) {
+    const p = f.id[0];
+    counters[p] = (counters[p] ?? 0) + 1;
+    f.id = `${p}${counters[p]}`;
+    const [, eye, category] = f.rule.split("/");
+    Object.assign(f, { eye, category, unverified: true, verifier: verdictOf.get(f.fingerprint) ?? null });
+  }
+  results.findings = [...rules, ...ai];
+  const checked = collected.verify ?? [];
+  const tally = (k) => checked.filter((id) => verdicts[id]?.verdict === k).length;
+  results.ai = {
+    model: meta.model ?? collected.model ?? null,
+    agents: meta.agents ?? {},
+    eyes: meta.eyes ?? [],
+    locale: meta.locale ?? null,
+    reviewedAt: meta.reviewedAt ?? null,
+    jobs: meta.jobs ?? null,
+    excludedScreens: meta.excluded ?? [],
+    candidates: collected.candidates.length,
+    findings: ai.length,
+    merged,
+    rejected,
+    dropped: collected.dropped,
+    missingAnswers: collected.missing,
+    verifier: { checked: checked.length, confirmed: tally("confirmed"), rejected: tally("rejected"), unsure: tally("unsure"), unanswered: checked.filter((id) => !verdicts[id]).length, passRate: checked.length ? r2(tally("confirmed") / checked.length) : null },
+    notes: meta.notes ?? [],
+  };
+  return results;
+}
+
+/** merge from the files of a review: base-results.json, candidates.json, answers/verify.json. */
+export function mergeReviewFiles({ root = ".", config, model = null, now = new Date().toISOString().slice(0, 10), notes = [] }) {
+  const dir = reviewDir(root, config);
+  if (!existsSync(join(dir, "candidates.json"))) throw new ConfigError("no candidates.json; run cli.mjs review collect first");
+  const manifest = readJson(join(dir, "manifest.json"));
+  const base = readJson(join(dir, "base-results.json"));
+  const current = readJson(resolve(root, config.output.dir, "results.json"));
+  // A new audit run since prepare means the boxes may point at another page: refuse instead of merging stale findings.
+  if (current?.generatedAt !== manifest.resultsAt) throw new ConfigError("results.json changed since review prepare (a new audit run); prepare the review again");
+  const collected = readJson(join(dir, "candidates.json"));
+  const vfile = resolve(root, collected.verifyAnswer ?? join(dir, "answers", "verify.json"));
+  const verdicts = collected.verify.length && existsSync(vfile) ? checkVerdicts(parseAnswer(readFileSync(vfile, "utf8")), collected.verify) : {};
+  const agents = Object.fromEntries(manifest.jobs.map((j) => [j.eye, j.agent]));
+  const results = mergeReview({ base, collected, verdicts, now, meta: { model: model ?? collected.model, agents, eyes: manifest.eyes, locale: manifest.locale, reviewedAt: manifest.generatedAt, jobs: manifest.count, excluded: manifest.excluded, notes: [...manifest.problems, ...collected.problems, ...notes] } });
+  results.generatedAt = base.generatedAt;
+  writeFileSync(resolve(root, config.output.dir, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
+  writeFileSync(resolve(root, config.output.dir, "findings.md"), findingsMarkdown(results));
+  return results;
+}

@@ -1,8 +1,8 @@
 # ui-audit
 
-> **Status:** Experimental, 0.3.0. Web in Chromium, WebKit and Firefox, and mobile web under Playwright's device
-> emulation; native apps, real mobile browsers, the AI review and the decision report follow in later releases. Becomes stable after a real web app and a real native app have been audited end
-> to end (ADR-0012).
+> **Status:** Experimental, 0.4.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> emulation, an on-demand visual AI review and a decision report; native apps and real mobile browsers follow in later
+> releases. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
 application?": every configured screen and theme is measured by deterministic rules for layout, touch, type, colour,
@@ -29,11 +29,48 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
   checklist.
 - **`audit`** (also "audit the UI", "UI/UX denetimi yap"): runs `node .github/scripts/ui-audit/cli.mjs run`, reads
   `ui-audit/out/findings.md` and the evidence, and reports new, open and resolved findings.
+- **`/ui-audit:review`** (user-only): the visual AI review of the last audit, with read-only subagents (see below).
+- **`/ui-audit:report`** (user-only): the decision report, a private Claude artifact or a static HTML file (see below).
 - **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
   [--summary <file>]`, `record`, `login`, `diff`, `baseline update`, `readiness`, `browsers` (the Playwright browsers
   the matrix needs). Exit codes: 0 pass, 1 a new finding
   whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
-  refused a host or a control, or a secret stopped a recording.
+  refused a host or a control, or a secret stopped a recording. `review prepare | collect | merge`, `report` and
+  `decisions import` serve the two skills above; exit 4 means the review is over its cap. No command calls a model.
+
+## The AI review
+
+Rules measure; the AI judges what rules cannot. It runs only in a Claude Code session, on request, never in CI.
+
+- **Two eyes, independent of the rules.** The bug eye looks for overflow, overlap, clipping, mobile breakage and
+  unreadable contrast, and gives no design advice (`--gate-like` runs it alone). The design eye judges hierarchy,
+  language, liveliness and empty states, placement of actions and consistency. Both are the read-only
+  `ui-audit:visual-reviewer` agent; with `design` installed the design eye is `design:design-critic`.
+- **What the model sees:** per screen and combination, the first screen and the full page in viewport-high sections,
+  and a summary from the Snapshot (screen, primary element, visible text). Never the rule results. Screens in
+  `safety.aiExcludeScreens` are never sent, and `safety.mask` areas stay painted over.
+- **The contract:** each answer is `{ screen, combo, findings: [{ class, category, severity, title, observation,
+  recommendation, evidence: { image, box }, confidence }] }`; the engine drops a finding without a box, on an unknown
+  image or of the other eye's categories, keeps at most `ai.maxFindingsPerScreen` (8) per screen and eye with a
+  category balance, and asks for findings in `output.report.locale`.
+- **The cap:** screens × combinations × eyes over `ai.maxScreenCombos` (40) needs the user's yes.
+- **Crops** are cut in the browser with a canvas and checked against the screenshot pixel by pixel (a full-page crop
+  at the wrong offset would make the model judge the wrong area).
+- **Verifier and merge:** `ui-audit:finding-verifier` re-checks every high-severity AI finding against its crop and
+  the measured elements in its box; rejected ones are left out. An AI finding whose box meets a rule finding merges into
+  it (`rule+ai`, higher confidence, same id and fingerprint); others are unverified AI findings with a warning gate.
+  AI findings never fail the gate and never enter the baseline. `results.json` `ai` records the model, the agents and
+  the verifier's tally.
+
+## The decision report
+
+`/ui-audit:report` asks once whether the team wants a **private Claude artifact** (decisions kept in the artifact's
+data, read back by the skill) or a **static HTML file** (`ui-audit/out/report/report.html`, decisions saved to
+`ui-audit/decisions.json` with `decisions import`, reviewable in pull requests), and records the answer in
+`output.report.type`. The report has filters (class, severity, screen, decision), evidence crops, do / later / won't
+with a reason and a note, screen scores and a gallery of first screens. Decisions are keyed by fingerprint, so they
+survive new runs. The artifact starts private and leaves out images of screens kept from the AI; sharing it is the
+user's step.
 
 ## Browsers and mobile web
 
@@ -99,7 +136,7 @@ The auditor is read-only, enforced in code and tested on both paths:
   those POSTs come from the fixture;
 - screenshots stay in `ui-audit/out/`, which is git-ignored; `safety.mask` selectors are painted over in them and their
   text is replaced with bullets of the same length in the Snapshot. `safety.aiExcludeScreens` marks screens the AI
-  pass must never see;
+  review never sees (a misspelled key is a config error);
 - a recording is anonymized and secret-scanned before it is written, and the raw capture (kept outside the project)
   is deleted after success and after every failure. Replay refuses a fixture that `record` did not write or that holds
   a secret.
@@ -146,9 +183,10 @@ object, or `"off"`). Each screen also gets an inventory of the font sizes, weigh
 - `ui-audit/config.json`: targets, matrix, screens, safety, rules, output (`${ENV}` is interpolated).
 - `ui-audit/baseline.json`: the accepted findings (written by `baseline update`, never by hand).
 - `ui-audit/suppressions.json`: findings silenced on purpose, each with a reason, an owner and an expiry.
+- `ui-audit/decisions.json`: do / later / won't per finding fingerprint (the html report type).
 - `ui-audit/fixtures/app.har`: the anonymized recording replay serves (committed).
 - `ui-audit/auth/`: the signed-in session (git-ignored).
-- `ui-audit/out/`: `results.json`, `findings.md`, screenshots and snapshots (git-ignored).
+- `ui-audit/out/`: `results.json`, `findings.md`, screenshots, snapshots, `review/` and `report/` (git-ignored).
 - `.github/scripts/ui-audit/` and `.github/workflows/ui-audit-gate.yml`: the engine and the gate (managed by setup).
 
 ## Development
@@ -159,4 +197,7 @@ WebKit, Firefox and an emulated iPhone 15) with a pinned Playwright installed in
 (`skills/setup/scripts/browser-fixtures.mjs`), together with an iOS-Safari-only bug that must be found on WebKit and
 not on Chromium (`fixtures/ios-safari/`), the mutation shield's end-to-end checks on every engine, a determinism check,
 and the fixture flow on every engine (record against a live server, replay with no
-API request reaching it, an edge case, a missing request, masking checked on the screenshot's pixels).
+API request reaching it, an edge case, a missing request, masking checked on the screenshot's pixels). The AI review's
+deterministic parts (contract, caps, balance, merge, crops, report and decisions) are tested in `npm test` without a
+model; the workflow also prepares a review of the trial pages (`fixtures/review/`) with real canvas crops, collects a
+recorded answer and builds the HTML report.

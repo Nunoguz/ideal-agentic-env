@@ -57,11 +57,20 @@ Report, briefly:
 - the engines and devices that ran (`results.json` `engines.browsers`, the combination ids), and confidence below 1:
   `safe-area` and `keyboard-cover` are estimates under emulation (no on-screen keyboard; safe-area insets only on
   Chromium), so say they need a check on a simulator or device;
-- what was not covered: ui-audit 0.3 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
-  (`matrix["mobile-web"]`); native apps, real mobile browsers, the visual AI review and the decision report come in
-  later releases.
+- what was not covered: ui-audit 0.4 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
+  (`matrix["mobile-web"]`); native apps and real mobile browsers come in later releases. The visual AI review runs
+  only on request (below).
 
-## 6. The baseline
+If `results.json` has an `ai` section, an AI review was merged: `rule+ai` findings were seen by both a rule and the
+AI; `ai` findings are unverified suggestions and never fail the gate.
+
+## 6. The AI review and the decision report, on request
+
+When the user asks for the AI review as well (a design review, "look at the screens too"), read `SKILL.md` in the
+`review` skill directory next to this skill's directory and follow it; it runs read-only subagents and asks before
+going over the cap. For do / later / won't decisions, tell the user to run `/ui-audit:report`.
+
+## 7. The baseline
 
 `node .github/scripts/ui-audit/cli.mjs baseline update` accepts the last run's findings, so later runs report only what
 changed. Run it only when the user says the current findings are accepted. Never edit `ui-audit/baseline.json` by hand.

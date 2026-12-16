@@ -1,5 +1,37 @@
 # Changelog: ui-audit
 
+## 0.4.0
+
+The AI review, merging and the decision report (U4 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No
+breaking change: a 0.3 configuration, baseline and Snapshot stay valid, and rule findings keep their ids and
+fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **`/ui-audit:review`** (user-only; `audit` follows it when the user asks for the AI review too): the bug eye
+  (overflow, overlap, clipping, mobile breakage, contrast; no design advice; the only eye with `--gate-like`) and the
+  design eye (hierarchy, language, liveliness, actions, consistency) run as read-only subagents. With `design`
+  installed the design eye is `design:design-critic`, given ui-audit's output contract in its prompt. The model sees
+  each screen's first screen and full page (as viewport-high sections) and a short summary from the Snapshot (screen,
+  primary element, visible text), never the rule results. Screens in `safety.aiExcludeScreens` are never sent and
+  masked elements stay painted over.
+- **Agents:** `visual-reviewer` (the eyes) and `finding-verifier` (re-checks high-severity AI findings against the
+  crop, the image and the measured elements there), both `Read, Glob, Grep`.
+- **Engine (`cli.mjs review prepare | collect | merge`):** the cap on screens × combinations × eyes
+  (`ai.maxScreenCombos`) stops with exit code 4 until the user agrees (`--allow`); answers are checked against the
+  output contract and a finding without an evidence box is dropped; at most `ai.maxFindingsPerScreen` (default 8)
+  per screen and eye, balanced across categories; findings are asked for in `output.report.locale`; the model, the
+  agents and the verifier's tally are recorded in `results.json` `ai`. Every crop is cut in the browser with a canvas
+  and checked against its screenshot pixel by pixel (a zero-dependency PNG reader in `core/png.mjs`).
+- **Merge:** an AI finding whose box meets a rule finding's merges into it as `rule+ai` with higher confidence; the
+  rule finding keeps its id and fingerprint. Other AI findings are marked unverified, have a warning gate and stay out
+  of the baseline, so the CI gate and the diff are those of the rules alone.
+- **`/ui-audit:report`** (user-only): asks once for a private Claude artifact or a static HTML file and records it in
+  `output.report.type` (`report --type … --remember`). The report has filters (class, severity, screen, decision),
+  evidence crops, do / later / won't with a reason and a note, screen scores and a gallery of first screens. HTML: one
+  self-contained file; `decisions import` writes `ui-audit/decisions.json`. Artifact: decisions are documents in the
+  artifact's `db` data, read back with the artifact tools and imported the same way (into a git-ignored copy); screens
+  kept from the AI get no images there. Sharing stays the user's step.
+- **Config:** `ai.maxFindingsPerScreen`, `output.report.artifact`, `output.decisions`.
+
 ## 0.3.0
 
 Mobile web and keyboard (U3 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.2

@@ -1,0 +1,325 @@
+// The decision report (ideal-agentic-env/ui-audit): one page per audit with filters (class, severity, screen,
+// decision), evidence crops, do / later / won't with a note, screen scores and a gallery of first screens.
+//   html      one self-contained file (images as data: URIs); decisions stay in the browser until the user copies or
+//             downloads them, and `cli.mjs decisions import` writes them to ui-audit/decisions.json.
+//   artifact  a directory (index.html + img/) to publish as a private Claude artifact that declares `db`; decisions
+//             are documents decisions/<fingerprint> in its data, read back with the artifact tools and imported the
+//             same way. Screens in safety.aiExcludeScreens get no images there: they never leave the machine.
+// Crops are cut in the browser and checked against their source (core/crop.mjs).
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { cropChecked, cropRect, toImage } from "./crop.mjs";
+import { withDecisions } from "./decisions.mjs";
+import { pngSize } from "./png.mjs";
+import { loadSnapshots, reportLocale } from "./review.mjs";
+
+const SEVERITY = { high: 0, medium: 1, low: 2 };
+const WEIGHT = { high: 12, medium: 5, low: 2 };
+export const MAX_EVIDENCE = 120;
+export const MAX_GALLERY = 30;
+
+/** 0-100 per screen: 100 minus weighted open findings; a won't does not count. */
+export function screenScores(findings, screens, decisions = {}) {
+  return screens.map((key) => {
+    const mine = findings.filter((f) => f.screens.includes(key) && f.status !== "suppressed" && decisions[f.fingerprint]?.value !== "wont");
+    const counts = { high: 0, medium: 0, low: 0 };
+    for (const f of mine) counts[f.severity]++;
+    const score = Math.max(0, 100 - mine.reduce((s, f) => s + WEIGHT[f.severity], 0));
+    return { key, score, counts };
+  });
+}
+
+/** The data the page renders; images are names into `images` (filled by buildReport). */
+export function reportData({ results, decisions = {}, mode = "html", title = "UI audit decisions", locale = "en-US" }) {
+  const findings = withDecisions(results.findings, decisions)
+    .filter((f) => f.status !== "resolved")
+    .sort((a, b) => SEVERITY[a.severity] - SEVERITY[b.severity] || a.id.localeCompare(b.id, "en", { numeric: true }));
+  return {
+    schemaVersion: "1",
+    mode,
+    title,
+    locale,
+    generatedAt: results.generatedAt,
+    baseUrl: results.baseUrl,
+    summary: results.summary,
+    ai: results.ai ? { model: results.ai.model, eyes: results.ai.eyes, verifier: results.ai.verifier, findings: results.ai.findings, merged: results.ai.merged.length } : null,
+    findings: findings.map((f) => ({
+      fp: f.fingerprint, id: f.id, class: f.class, severity: f.severity, gate: f.gate, source: f.source, rule: f.rule, status: f.status,
+      confidence: f.confidence, unverified: Boolean(f.unverified), verifier: f.verifier ?? null,
+      title: f.title, observation: f.observation, recommendation: f.recommendation ?? "", screens: f.screens, combos: f.combos,
+      path: f.instances[0]?.path ?? "", box: f.evidence[0]?.box ?? null, ai: (f.ai ?? []).map((a) => ({ eye: a.eye, title: a.title })), img: null,
+    })),
+    screens: screenScores(findings, results.screens, decisions),
+    gallery: [],
+    decisions,
+  };
+}
+
+/**
+ * Build the report: crop the evidence (most severe first, up to MAX_EVIDENCE), add the first screens (up to
+ * MAX_GALLERY) and write it. Returns { path, images, notes }.
+ */
+export async function buildReport({ root = ".", config, results, decisions = {}, mode = "html", cropper, outDir = null }) {
+  const locale = reportLocale(config);
+  const data = reportData({ results, decisions, mode, title: `UI audit decisions: ${config.app?.name ?? "app"}`, locale });
+  const snaps = loadSnapshots(root, config, results);
+  const keptBack = new Set([...(config.safety?.aiExcludeScreens ?? []), ...(results.aiExcludedScreens ?? [])]);
+  const mayShow = (screen) => mode !== "artifact" || !(keptBack.has(screen) || keptBack.has(screen.replace(/-\d+$/, "")));
+  const notes = [];
+  const images = new Map();
+  const src = new Map();
+  const read = (p) => {
+    if (!src.has(p)) src.set(p, existsSync(resolve(root, p)) ? readFileSync(resolve(root, p)) : null);
+    return src.get(p);
+  };
+  let n = 0;
+  for (const f of data.findings) {
+    if (n >= MAX_EVIDENCE) break;
+    const full = results.findings.find((x) => x.fingerprint === f.fp);
+    const ev = full.evidence[0];
+    const inst = full.instances[0];
+    if (!mayShow(inst?.screen ?? "")) continue;
+    if (ev?.crop && read(ev.crop)) {
+      images.set(`e${++n}`, read(ev.crop));
+      f.img = `e${n}`;
+      continue;
+    }
+    const snap = snaps.get(`${inst?.screen}\n${inst?.combo}`);
+    const png = ev?.image ? read(ev.image) : null;
+    if (!snap || !png || !ev.box) continue;
+    const rect = cropRect(toImage(ev.box, snap.viewport.dpr || 1), pngSize(png), Math.round(16 * (snap.viewport.dpr || 1)));
+    if (!rect) continue;
+    const [cut] = await cropChecked(cropper, png, [rect], notes, `${f.id}`);
+    if (cut) {
+      images.set(`e${++n}`, cut.png);
+      f.img = `e${n}`;
+    }
+  }
+  for (const s of snaps.values()) {
+    if (data.gallery.length >= MAX_GALLERY || !mayShow(s.screen)) continue;
+    const png = read(s.screenshot.firstScreen);
+    if (!png) continue;
+    const name = `g${data.gallery.length + 1}`;
+    images.set(name, png);
+    data.gallery.push({ screen: s.screen, combo: s.combo.id, img: name });
+  }
+
+  const base = resolve(root, outDir ?? join(config.output.dir, "report"));
+  if (mode === "artifact") {
+    const dir = join(base, "artifact");
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(join(dir, "img"), { recursive: true });
+    const urls = {};
+    for (const [name, png] of images) {
+      writeFileSync(join(dir, "img", `${name}.png`), png);
+      urls[name] = `img/${name}.png`;
+    }
+    writeFileSync(join(dir, "index.html"), renderReport(data, urls));
+    return { path: join(dir, "index.html"), dir, images: images.size, notes };
+  }
+  mkdirSync(base, { recursive: true });
+  const urls = Object.fromEntries([...images].map(([name, png]) => [name, `data:image/png;base64,${png.toString("base64")}`]));
+  const path = join(base, "report.html");
+  writeFileSync(path, renderReport(data, urls));
+  return { path, images: images.size, notes };
+}
+
+/** JSON inside a <script>: every < written as <, so no value can close the element. */
+export const scriptJson = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** The embedded data of a rendered report (tests and `decisions` round trips read it back). */
+export function readReportData(html) {
+  const m = /<script type="application\/json" id="ui-audit-data">([\s\S]*?)<\/script>/.exec(html);
+  if (!m) throw new Error("no ui-audit data in this file");
+  return JSON.parse(m[1]);
+}
+
+/** The page. `urls` maps image names to data: URIs (html) or relative files (artifact). */
+export function renderReport(data, urls = {}) {
+  const page = { ...data, urls };
+  return `<!DOCTYPE html>
+<html lang="${escHtml(data.locale.split("-")[0] || "en")}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escHtml(data.title)}</title>
+<meta name="claude:search" content="A private UI audit report. Each finding shows its evidence crop, severity and screen, and the team marks it do, later or won't with a note. Filters by class, severity, screen and decision, per-screen scores and a gallery of first screens.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mut:light-dark(#5b5f6b,#a3a7b8);--line:light-dark(#dfe1e8,#2a2d3e);--card:light-dark(#f6f7fa,#151827);--acc:light-dark(#1d2bd8,#8c96ff);--hi:light-dark(#b3261e,#ff8a80);--md:light-dark(#8a5a00,#ffcc66);--lo:light-dark(#3d6b35,#9bd38f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+header,main{max-width:1240px;margin:0 auto;padding:16px}
+header{padding-top:32px}
+h1{font:600 clamp(30px,5vw,46px)/1.05 Spectral,Georgia,serif;margin:0 0 8px}
+h2{font:600 24px/1.2 Spectral,Georgia,serif;margin:32px 0 12px}
+.lead{color:var(--mut);margin:0 0 16px}
+.figs{display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0}
+.figs b{display:block;font-size:34px;line-height:1.1}
+.figs span{color:var(--mut);font-size:14px}
+.bar{background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+@media(min-width:900px){.bar{position:sticky;top:0;z-index:2}}
+.bar>div{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,textarea,button{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 10px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.status{color:var(--mut);font-size:14px;margin-left:auto}
+.scores{display:grid;gap:6px}
+.score{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.score i{display:block;height:12px;border-radius:6px;background:var(--acc)}
+.list{display:grid;gap:16px}
+.f{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:16px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.f img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.f h3{margin:4px 0 6px;font-size:18px;line-height:1.3}
+.f p{margin:4px 0;overflow-wrap:anywhere}
+.meta{color:var(--mut);font-size:14px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin:0 4px 4px 0}
+.high{color:var(--hi);border-color:currentColor}.medium{color:var(--md);border-color:currentColor}.low{color:var(--lo);border-color:currentColor}
+.dec{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dec button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.dec textarea{flex:1 1 100%;min-height:60px}
+.gal{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.gal figure{flex:none;width:min(360px,80vw);margin:0;scroll-snap-align:start}
+.gal img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.gal figcaption{font-size:14px;color:var(--mut)}
+.empty{color:var(--mut)}
+@media(max-width:700px){.f{grid-template-columns:minmax(0,1fr)}.score{grid-template-columns:minmax(0,8em) minmax(0,1fr) 3em}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title"></h1>
+<p class="lead" id="lead"></p>
+<div class="figs" id="figs"></div>
+</header>
+<div class="bar"><div>
+<label>Class <select id="fClass"><option value="">all</option><option>bug</option><option>a11y</option><option>visual</option><option>content</option><option>perf</option></select></label>
+<label>Severity <select id="fSev"><option value="">all</option><option>high</option><option>medium</option><option>low</option></select></label>
+<label>Screen <select id="fScreen"><option value="">all</option></select></label>
+<label>Decision <select id="fDec"><option value="">all</option><option value="none">undecided</option><option value="do">do</option><option value="later">later</option><option value="wont">won't</option></select></label>
+<label>Name <input id="who" size="10" autocomplete="name"></label>
+<button id="copy" type="button">Copy decisions</button>
+<button id="download" type="button" hidden>Download decisions.json</button>
+<span class="status" id="status" role="status"></span>
+</div></div>
+<main>
+<h2>Screens</h2>
+<div class="scores" id="scores"></div>
+<h2 id="lh">Findings</h2>
+<div class="list" id="list"></div>
+<h2>First screens</h2>
+<div class="gal" id="gal" tabindex="0"></div>
+</main>
+<script type="application/json" id="ui-audit-data">${scriptJson(page)}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById("ui-audit-data").textContent);
+const $ = (id) => document.getElementById(id);
+const h = (tag, props, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props || {})) { if (k === "on") for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn); else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+const KEY = "ui-audit-decisions:" + D.generatedAt;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+let decisions = { ...D.decisions };
+const newer = (a, b) => !b || Date.parse(a.at) > Date.parse(b.at);
+try { const saved = JSON.parse(store.get(KEY) || "{}"); for (const [fp, d] of Object.entries(saved)) if (d && newer(d, decisions[fp])) decisions[fp] = d; else if (d === null) delete decisions[fp]; } catch {}
+$("who").value = store.get("ui-audit-who") || "";
+$("who").addEventListener("change", () => store.set("ui-audit-who", $("who").value.trim()));
+let db = null;
+const pending = new Map();
+const status = (t) => { $("status").textContent = t; };
+const file = () => JSON.stringify({ schemaVersion: "1", decisions: Object.fromEntries(Object.keys(decisions).sort().map((k) => [k, decisions[k]])) }, null, 2) + "\\n";
+function persist(fp) {
+  if (db) {
+    const d = decisions[fp];
+    const prev = pending.get(fp) || Promise.resolve();
+    const next = prev.then(() => (d ? db.doc("decisions/" + fp).set({ ...d }) : db.doc("decisions/" + fp).delete())).then(() => status("Saved in the artifact"), (e) => status("Not saved: " + (e && e.code || "error")));
+    pending.set(fp, next);
+  } else {
+    const local = JSON.parse(store.get(KEY) || "{}");
+    local[fp] = decisions[fp] || null;
+    store.set(KEY, JSON.stringify(local));
+    status(Object.keys(decisions).length + " decision(s) in this browser; copy or download them to keep them");
+  }
+}
+function decide(f, patch) {
+  const prev = decisions[f.fp] || {};
+  const d = { ...prev, ...patch, title: f.title, rule: f.rule, screen: f.screens[0], at: new Date().toISOString() };
+  const who = $("who").value.trim();
+  if (who) d.by = who; else delete d.by;
+  if (d.value !== "wont") delete d.reason; else if (!d.reason) d.reason = "other";
+  if (!d.note) delete d.note;
+  decisions[f.fp] = d;
+  persist(f.fp);
+  render();
+}
+function clear(f) { delete decisions[f.fp]; persist(f.fp); render(); }
+const LABEL = { do: "Do", later: "Later", wont: "Won't" };
+function card(f) {
+  const d = decisions[f.fp];
+  const img = f.img && D.urls[f.img] ? h("img", { src: D.urls[f.img], alt: "Evidence for " + f.id, loading: "lazy" }) : h("p", { className: "empty" }, "No image");
+  const reason = h("select", { "aria-label": "Reason", on: { change: (e) => decide(f, { value: "wont", reason: e.target.value }) } }, ["false-positive", "by-design", "other"].map((r) => h("option", { value: r, selected: d && d.reason === r }, r)));
+  reason.hidden = !(d && d.value === "wont");
+  const note = h("textarea", { "aria-label": "Note for " + f.id, placeholder: "Note", value: (d && d.note) || "", on: { change: (e) => d ? decide(f, { value: d.value, reason: d.reason, note: e.target.value.trim() }) : status("Choose do, later or won't first") } });
+  const tags = [h("span", { className: "tag " + f.severity }, f.severity), h("span", { className: "tag" }, f.class), h("span", { className: "tag" }, f.source === "ai" ? (f.verifier === "confirmed" ? "AI, verifier confirmed" : "AI, unverified") : f.source), h("span", { className: "tag" }, f.gate)];
+  return h("article", { className: "f", id: "f-" + f.id },
+    h("div", {}, img),
+    h("div", {},
+      h("div", {}, tags),
+      h("h3", {}, f.id + " " + f.title),
+      h("p", {}, f.observation),
+      f.recommendation ? h("p", {}, h("b", {}, "Fix: "), f.recommendation) : null,
+      f.ai.length ? h("p", { className: "meta" }, "The AI saw it too: " + f.ai.map((a) => a.title).join("; ")) : null,
+      h("p", { className: "meta" }, f.screens.join(", ") + " · " + f.combos.join(", ") + " · " + f.rule + " · confidence " + f.confidence),
+      h("div", { className: "dec", role: "group", "aria-label": "Decision for " + f.id },
+        ["do", "later", "wont"].map((v) => h("button", { type: "button", "aria-pressed": String(Boolean(d && d.value === v)), on: { click: () => decide(f, { value: v, reason: d && d.reason }) } }, LABEL[v])),
+        d ? h("button", { type: "button", on: { click: () => clear(f) } }, "Clear") : null,
+        reason, note)));
+}
+function render() {
+  const c = $("fClass").value, s = $("fSev").value, sc = $("fScreen").value, dv = $("fDec").value;
+  const shown = D.findings.filter((f) => (!c || f.class === c) && (!s || f.severity === s) && (!sc || f.screens.includes(sc)) && (!dv || (dv === "none" ? !decisions[f.fp] : decisions[f.fp] && decisions[f.fp].value === dv)));
+  const focusId = document.activeElement && document.activeElement.closest && document.activeElement.closest("article") ? document.activeElement.closest("article").id : null;
+  $("list").replaceChildren(...(shown.length ? shown.map(card) : [h("p", { className: "empty" }, "No finding matches these filters.")]));
+  $("lh").textContent = "Findings (" + shown.length + " of " + D.findings.length + ")";
+  const decided = D.findings.filter((f) => decisions[f.fp]).length;
+  const high = D.findings.filter((f) => f.severity === "high").length;
+  $("figs").replaceChildren(...[[D.findings.length, "open findings"], [high, "high severity"], [decided + " / " + D.findings.length, "decided"], [D.ai ? D.ai.findings + D.ai.merged : 0, "from the AI review"]].map(([n, l]) => h("div", {}, h("b", {}, String(n)), h("span", {}, l))));
+  const weight = { high: 12, medium: 5, low: 2 };
+  $("scores").replaceChildren(...D.screens.map((x) => { const mine = D.findings.filter((f) => f.screens.includes(x.key) && !(decisions[f.fp] && decisions[f.fp].value === "wont")); const score = Math.max(0, 100 - mine.reduce((a, f) => a + weight[f.severity], 0)); return h("div", { className: "score" }, h("span", {}, x.key), h("span", { role: "img", "aria-label": x.key + " scores " + score + " of 100" }, h("i", { style: "width:" + score + "%" })), h("b", {}, String(score))); }));
+  if (focusId && $(focusId)) $(focusId).querySelector("button[aria-pressed=true]")?.focus();
+}
+$("title").textContent = D.title;
+$("lead").textContent = (D.baseUrl || "") + " · audited " + (D.generatedAt || "").slice(0, 10) + (D.ai ? " · AI review by " + (D.ai.model || "a model") + (D.ai.verifier && D.ai.verifier.checked ? ", verifier confirmed " + D.ai.verifier.confirmed + " of " + D.ai.verifier.checked + " high-severity" : "") : " · rules only") + " · private until you share it";
+for (const x of D.screens) $("fScreen").append(h("option", { value: x.key }, x.key));
+for (const id of ["fClass", "fSev", "fScreen", "fDec"]) $(id).addEventListener("change", render);
+$("gal").replaceChildren(...(D.gallery.length ? D.gallery.map((g) => h("figure", {}, h("img", { src: D.urls[g.img], alt: "First screen of " + g.screen + " in " + g.combo, loading: "lazy" }), h("figcaption", {}, g.screen + " · " + g.combo))) : [h("p", { className: "empty" }, "No images.")]));
+$("copy").addEventListener("click", () => navigator.clipboard.writeText(file()).then(() => status("Copied; paste into ui-audit/decisions-import.json and run cli.mjs decisions import"), () => status("Copy was refused by the browser")));
+if (D.mode === "html") {
+  $("download").hidden = false;
+  $("download").addEventListener("click", () => { const a = h("a", { href: URL.createObjectURL(new Blob([file()], { type: "application/json" })), download: "decisions.json" }); document.body.append(a); a.click(); a.remove(); });
+}
+render();
+if (D.mode === "artifact" && window.claude && window.claude.use) {
+  status("Connecting to the artifact's data…");
+  window.claude.use("db").then((x) => {
+    if (!x) { status("Decisions stay in this browser: the artifact's data is not available here"); return; }
+    db = x;
+    const timer = setTimeout(() => status("The artifact's data cannot be reached yet"), 10000);
+    db.collection("decisions").onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      const remote = {};
+      for (const doc of snap.docs) remote[doc.id] = doc.data();
+      if (!snap.metadata.fromCache) decisions = { ...D.decisions, ...remote };
+      else for (const [fp, d] of Object.entries(remote)) if (newer(d, decisions[fp])) decisions[fp] = d;
+      status(Object.keys(remote).length + " decision(s) in the artifact");
+      render();
+    }, (e) => { clearTimeout(timer); status("The artifact's data failed: " + (e && e.code || "error")); });
+  });
+}
+}
+</script>
+</body>
+</html>
+`;
+}

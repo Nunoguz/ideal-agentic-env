@@ -1,0 +1,88 @@
+// Crops (ideal-agentic-env/ui-audit): where to cut, and a check of every cut. A full-page screenshot cropped at the
+// wrong offset makes the AI judge the wrong area (plan §4.9), so a crop is made in the browser with a canvas
+// (drivers/web-crop.mjs) and then compared with its source image here, pixel by pixel, before anything uses it.
+import { cropRgba, decodePng, encodePng } from "./png.mjs";
+
+/** A box in image pixels, padded and clamped to the image; null when it lies outside or is empty. */
+export function cropRect(box, size, pad = 0) {
+  if (!box || !(box.w > 0) || !(box.h > 0)) return null;
+  const x0 = Math.max(0, Math.floor(box.x - pad));
+  const y0 = Math.max(0, Math.floor(box.y - pad));
+  const x1 = Math.min(size.w, Math.ceil(box.x + box.w + pad));
+  const y1 = Math.min(size.h, Math.ceil(box.y + box.h + pad));
+  return x1 - x0 >= 1 && y1 - y0 >= 1 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+/** A page box (CSS px) as image pixels of a screenshot taken at `dpr`, whose top left is the page point `offset`. */
+export const toImage = (box, dpr = 1, offset = { x: 0, y: 0 }) => ({ x: (box.x - offset.x) * dpr, y: (box.y - offset.y) * dpr, w: box.w * dpr, h: box.h * dpr });
+/** An image box back to page CSS px. */
+export const toPage = (box, dpr = 1, offset = { x: 0, y: 0 }) => ({ x: Math.round(box.x / dpr + offset.x), y: Math.round(box.y / dpr + offset.y), w: Math.round(box.w / dpr), h: Math.round(box.h / dpr) });
+
+/**
+ * The full-page screenshot as sections the model can read: one per viewport height (image pixels), at most `max`.
+ * Each has its page offset in CSS px, so a box the model gives on a section maps back to the page.
+ */
+export function sections(size, viewportH, dpr = 1, max = 6) {
+  const step = Math.max(1, Math.round(viewportH * dpr));
+  const out = [];
+  for (let y = 0; y < size.h && out.length < max; y += step) out.push({ rect: { x: 0, y, w: size.w, h: Math.min(step, size.h - y) }, offset: { x: 0, y: y / dpr } });
+  return out;
+}
+
+/**
+ * Check a crop against its source: the same size as `rect` and the same pixels at a grid of points (corners
+ * included). `tolerance` allows a canvas's colour rounding. Returns { ok, reason }.
+ */
+export function verifyCrop(srcPng, cropPng, rect, { tolerance = 3, grid = 9 } = {}) {
+  let src;
+  let crop;
+  try {
+    src = decodePng(srcPng);
+    crop = decodePng(cropPng);
+  } catch (err) {
+    return { ok: false, reason: `unreadable image: ${err.message}` };
+  }
+  if (crop.w !== rect.w || crop.h !== rect.h) return { ok: false, reason: `crop is ${crop.w}×${crop.h}, expected ${rect.w}×${rect.h}` };
+  if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > src.w || rect.y + rect.h > src.h) return { ok: false, reason: "crop lies outside its source" };
+  const at = (n, i) => (n <= 1 ? 0 : Math.round((i * (n - 1)) / (grid - 1)));
+  for (let gy = 0; gy < grid; gy++) {
+    for (let gx = 0; gx < grid; gx++) {
+      const cx = at(rect.w, gx);
+      const cy = at(rect.h, gy);
+      const s = ((rect.y + cy) * src.w + rect.x + cx) * 4;
+      const c = (cy * crop.w + cx) * 4;
+      for (let k = 0; k < 4; k++) {
+        if (Math.abs(src.data[s + k] - crop.data[c + k]) > tolerance) return { ok: false, reason: `pixel ${cx},${cy} differs from the source at ${rect.x + cx},${rect.y + cy}` };
+      }
+    }
+  }
+  return { ok: true, reason: "" };
+}
+
+/**
+ * A cropper in plain Node, for tests and as the fallback when no browser starts. Same interface as the browser
+ * cropper: crop(srcPng, rects) → PNG buffers.
+ */
+export function nodeCropper() {
+  return {
+    kind: "node",
+    async crop(srcPng, rects) {
+      const img = decodePng(srcPng);
+      return rects.map((r) => encodePng(cropRgba(img, r)));
+    },
+    async close() {},
+  };
+}
+
+/** Crop and check: returns [{ rect, png }] for the crops that match their source; failures go to `problems`. */
+export async function cropChecked(cropper, srcPng, rects, problems, label) {
+  if (!rects.length) return [];
+  const pngs = await cropper.crop(srcPng, rects);
+  const out = [];
+  rects.forEach((rect, i) => {
+    const v = verifyCrop(srcPng, pngs[i], rect);
+    if (v.ok) out.push({ rect, png: pngs[i] });
+    else problems.push(`${label}: crop ${rect.x},${rect.y} ${rect.w}×${rect.h} rejected (${v.reason})`);
+  });
+  return out;
+}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout (ui-audit review trial)</title>
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #fff; color: #222; }
+  header { padding: 16px 24px; border-bottom: 1px solid #ddd; }
+  main { padding: 24px; max-width: 900px; }
+  .row { display: flex; gap: 16px; align-items: center; margin: 12px 0; }
+  .price { position: relative; font-size: 28px; font-weight: 700; width: 160px; }
+  /* Known defect 1: the badge overlaps the price. */
+  .badge { position: absolute; left: 40px; top: 6px; background: #e33; color: #fff; font-size: 14px; padding: 2px 8px; border-radius: 10px; }
+  /* Known defect 2: the button label spills out of its fixed box. */
+  .pay { width: 120px; height: 40px; overflow: visible; white-space: nowrap; background: #1d2bd8; color: #fff; border: 0; border-radius: 6px; font-size: 16px; text-align: left; padding: 0 8px; }
+  /* Known defect 3: light grey on white, hard to read. */
+  .note { color: #c8c8c8; font-size: 14px; }
+  /* Known defect 4: the delivery card is cut off by its container. */
+  .box { height: 60px; overflow: hidden; border: 1px solid #ddd; padding: 8px; width: 300px; }
+  .box p { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<header><strong>Shop</strong></header>
+<main>
+  <h1>Checkout</h1>
+  <div class="row"><div class="price">€1,249.00<span class="badge">-20% today only</span></div></div>
+  <div class="row"><button class="pay" data-testid="pay">Complete secure payment now</button></div>
+  <p class="note" data-testid="note">Your card is charged only when the order ships. Returns are free for 30 days.</p>
+  <div class="box" data-testid="delivery">
+    <p>Delivery to the address on file.</p>
+    <p>Estimated arrival: three to five working days.</p>
+    <p>Change the address before paying.</p>
+  </div>
+  <section class="faq" style="min-height: 1100px; margin-top: 32px;">
+    <h2>Questions</h2>
+    <p>When is my card charged? When the order ships.</p>
+    <p>Can I return an item? Yes, within 30 days, free of charge.</p>
+  </section>
+</main>
+</body>
+</html>

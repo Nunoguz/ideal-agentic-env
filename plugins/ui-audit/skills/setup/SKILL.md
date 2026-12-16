@@ -13,7 +13,7 @@ never overwrites a file the project owns. Run `/core:init` first.
 ## 1. Dry run
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
-and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.2 audits
+and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.4 audits
 web apps (mobile web and native apps come in later releases).
 
 ## 2. Apply

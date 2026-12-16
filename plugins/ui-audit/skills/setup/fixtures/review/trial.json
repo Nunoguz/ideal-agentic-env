@@ -1,0 +1,9 @@
+{
+  "$comment": "The ui-audit U4 trial: pages with known visual defects for the AI review's acceptance check (at least 90% of high-severity AI findings pass the verifier). browser-fixtures.mjs audits them and prepares a review with real canvas crops; the billed part (the subagents) runs only with the owner's yes.",
+  "screens": [
+    { "key": "checkout", "route": "/review/checkout.html", "known": ["badge overlaps the price", "pay button label spills out", "low-contrast note", "delivery box cuts its last line"] },
+    { "key": "orders", "route": "/review/orders.html", "known": ["table wider than a phone", "heading clipped", "help button covers the table"] },
+    { "key": "wishlist", "route": "/review/empty.html", "known": ["empty state with no way forward", "no primary action among equal buttons"] }
+  ],
+  "matrix": { "web": [{ "size": "1280x800", "theme": ["light"] }], "mobile-web": [{ "device": "iPhone 15", "engine": ["chromium"], "theme": ["light"] }] }
+}

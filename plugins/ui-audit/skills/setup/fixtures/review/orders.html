@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders (ui-audit review trial)</title>
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #222; }
+  main { padding: 16px; }
+  /* Known defect 5: a wide table pushes the page sideways on a phone. */
+  table { border-collapse: collapse; width: 720px; }
+  td, th { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  /* Known defect 6: the heading is clipped by a single-line box. */
+  .title { width: 220px; height: 28px; overflow: hidden; font-size: 24px; line-height: 28px; }
+  /* Known defect 7: the floating help button covers the last column's links. */
+  .help { position: fixed; right: 12px; top: 150px; width: 56px; height: 56px; border-radius: 28px; background: #1d2bd8; color: #fff; border: 0; font-size: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="title" data-testid="title">Your recent orders and returns</h1>
+  <table data-testid="orders">
+    <tr><th>Order</th><th>Date</th><th>Items</th><th>Total</th><th>Status</th><th>Action</th></tr>
+    <tr><td>A-1042</td><td>2026-01-12</td><td>Blue shirt, black socks</td><td>€59.90</td><td>Shipped</td><td><a href="#a">Track</a></td></tr>
+    <tr><td>A-1041</td><td>2026-01-09</td><td>Rain jacket</td><td>€129.00</td><td>Delivered</td><td><a href="#b">Return</a></td></tr>
+    <tr><td>A-1038</td><td>2026-01-02</td><td>Wool scarf</td><td>€35.00</td><td>Delivered</td><td><a href="#c">Return</a></td></tr>
+  </table>
+  <button class="help" aria-label="Help">?</button>
+</main>
+</body>
+</html>

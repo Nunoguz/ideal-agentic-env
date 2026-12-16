@@ -12,6 +12,9 @@
 //     the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
 //     not clicked (exit 3), an allowed control is, and a production host is refused before a browser starts;
 //   - determinism: two runs give the same results apart from the timestamp;
+//   - the AI review without a model (U4): the trial pages (fixtures/review/) audited, a review prepared with page
+//     sections cut by a real canvas and checked against the screenshot, a recorded answer collected (its evidence crop
+//     cut and checked), merged with the rule findings, and the HTML decision report built with canvas crops;
 //   - fixtures (U2): record against the live server (a read-only GraphQL POST passes, a mutation does not), the
 //     fixture is anonymized and the raw capture deleted; replay answers the API from the fixture with no API request
 //     reaching the server; an edge case changes the page; a request the fixture lacks is a "refresh the fixture"
@@ -19,7 +22,7 @@
 //
 //   node plugins/ui-audit/skills/setup/scripts/browser-fixtures.mjs --playwright-root <dir with node_modules>
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,6 +92,10 @@ async function main() {
   const { SafetyError } = await load("core/safety.mjs");
   const { recordFixture } = await load("core/record.mjs");
   const { loadFixture } = await load("core/replay.mjs");
+  const review = await load("core/review.mjs");
+  const { toImage } = await load("core/crop.mjs");
+  const { buildReport } = await load("core/decision-report.mjs");
+  const { createBrowserCropper } = await load("drivers/web-crop.mjs");
   // The same createRequire resolution a project gets, pointed at the scratch install.
   const playwright = resolvePlaywright(pwRoot);
   const axe = resolveAxe(pwRoot);
@@ -160,6 +167,35 @@ async function main() {
     const on = (engine, rule) => both.results.findings.some((f) => f.rule === rule && f.combos.some((c) => c.includes(`-${engine}-`)));
     check(on("webkit", "console-error") && on("webkit", "first-screen"), "acceptance: on WebKit the missing requestIdleCallback is a console error and the primary action is missing");
     check(!on("chromium", "console-error") && !on("chromium", "first-screen"), "acceptance: Chromium shows neither");
+
+    // ---------- U4: the AI review around the model, with real canvas crops ----------
+    const trial = JSON.parse(readFileSync(join(FIXTURES, "review", "trial.json"), "utf8"));
+    const trialScreens = trial.screens.map(({ key, route }) => ({ key, route }));
+    const trialRun = await audit(trialScreens, { output: { report: { type: "html", locale: "tr-TR" } } }, trial.matrix);
+    check(trialRun.results.errors.length === 0, `trial pages audited without errors ${JSON.stringify(trialRun.results.errors)}`);
+    const { config: tc } = resolveConfig({ targets: { web: { baseUrl: base } }, matrix: trial.matrix, screens: trialScreens, output: { report: { type: "html", locale: "tr-TR" } } });
+    const cropper = createBrowserCropper({ root: project, playwright });
+    try {
+      const m = await review.prepareReview({ root: project, config: tc, results: trialRun.results, cropper });
+      check(m.jobs.length === trialScreens.length * 2 * 2, `review prepare: one job per screen × combination × eye (${m.jobs.length})`);
+      check(m.problems.length === 0, `every page section was cut by the canvas and matched its screenshot ${JSON.stringify(m.problems)}`);
+      check(m.jobs.some((j) => j.images.length > 1) && m.jobs.every((j) => j.images.every((i) => existsSync(join(project, i.path)))), "long pages are sent as sections, and every image exists");
+      // A recorded bug-eye answer on the pay button, the box taken from the Snapshot (image pixels).
+      const job = m.jobs.find((j) => j.screen === "checkout" && j.eye === "bugs" && j.combo.startsWith("mobile-web"));
+      const snap = JSON.parse(readFileSync(join(project, "ui-audit/out/snapshots", `checkout--${job.combo}.json`), "utf8"));
+      const pay = snap.nodes.find((n) => n.path === '[data-testid="pay"]');
+      const b = toImage(pay.bounds, snap.viewport.dpr);
+      mkdirSync(dirname(join(project, job.answer)), { recursive: true });
+      writeFileSync(join(project, job.answer), JSON.stringify({ screen: job.screen, combo: job.combo, findings: [{ class: "bug", category: "overflow", severity: "high", title: "Pay button label spills out", observation: "The label runs past the button.", recommendation: "Shorten the label or widen the button.", evidence: { image: "first", box: { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) } }, confidence: 0.9 }] }));
+      const c = await review.collectReview({ root: project, config: tc, cropper, model: "recorded" });
+      check(c.candidates.length === 1 && c.problems.length === 0 && existsSync(join(project, c.candidates[0].crop)), `the evidence crop was cut in the browser and checked ${JSON.stringify(c.problems)}`);
+      const merged = review.mergeReviewFiles({ root: project, config: tc, model: "recorded" });
+      check(merged.ai?.candidates === 1, "review merge wrote the AI section into results.json");
+      const r = await buildReport({ root: project, config: tc, results: merged, mode: "html", cropper });
+      check(r.notes.length === 0 && r.images > 0, `the HTML decision report was built with canvas crops (${r.images} images) ${JSON.stringify(r.notes)}`);
+    } finally {
+      await cropper.close();
+    }
 
     // ---------- on every engine: the shield, fixtures, replay, masking ----------
     for (const engine of ENGINES) {

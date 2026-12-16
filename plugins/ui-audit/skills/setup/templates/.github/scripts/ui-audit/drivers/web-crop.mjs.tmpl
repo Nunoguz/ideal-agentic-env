@@ -1,0 +1,55 @@
+// The browser cropper (ideal-agentic-env/ui-audit): cuts screenshots with a canvas in a headless Chromium from the
+// project's Playwright. core/crop.mjs checks every cut against its source before it is used.
+import { resolvePlaywright } from "./web.mjs";
+
+/** crop(srcPng, rects) → PNG buffers; one browser for all crops of a run, closed by close(). */
+export function createBrowserCropper({ root = ".", playwright = null } = {}) {
+  let browser = null;
+  let page = null;
+  return {
+    kind: "browser",
+    async crop(srcPng, rects) {
+      if (!page) {
+        const pw = playwright ?? resolvePlaywright(root);
+        browser = await pw.chromium.launch();
+        page = await browser.newPage();
+      }
+      const out = await page.evaluate(
+        async ({ src, rects }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${src}`;
+          await img.decode();
+          return rects.map((r) => {
+            const c = document.createElement("canvas");
+            c.width = r.w;
+            c.height = r.h;
+            const g = c.getContext("2d", { colorSpace: "srgb" });
+            g.imageSmoothingEnabled = false;
+            g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+            return c.toDataURL("image/png").slice("data:image/png;base64,".length);
+          });
+        },
+        { src: srcPng.toString("base64"), rects },
+      );
+      return out.map((b) => Buffer.from(b, "base64"));
+    },
+    async close() {
+      await browser?.close().catch(() => {});
+      browser = null;
+      page = null;
+    },
+  };
+}
+
+/** The browser cropper, or the Node one when no browser starts (the note says why). */
+export async function defaultCropper({ root = ".", playwright = null, fallback }) {
+  const b = createBrowserCropper({ root, playwright });
+  try {
+    const probe = fallback.probe;
+    await b.crop(probe, [{ x: 0, y: 0, w: 1, h: 1 }]);
+    return { cropper: b, note: null };
+  } catch (err) {
+    await b.close();
+    return { cropper: fallback.cropper, note: `crops made in Node, not in the browser (${String(err.message).split("\n")[0]})` };
+  }
+}
