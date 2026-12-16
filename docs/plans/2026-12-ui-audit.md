@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67) and U6 (#69) merged; U7 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69) and U7 (#71) merged; U8 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -773,6 +773,63 @@ What the phase found:
 - **No eval case changed.** `audit`'s description is unchanged and `setup` is user-only. Only skill bodies changed, so
   the existing cases were not rerun.
 
+### U7 (2026-12-17, #71)
+
+- **§8 re-checked on 2026-12-17:**
+  - The XCUITest driver 13.8.5 was the newest release past the 14-day cooldown (13.11.1 was newer). It runs on Appium
+    4.0.2 with Xcode 27.1 and iOS 27.0 simulators; WebDriverAgent builds on the first session (about a minute).
+  - The `mobile:` commands used are `deviceScreenInfo` (status bar size and scale), `getAppearance`, `contentSize`,
+    `deepLink` (url, bundleId), `activateApp`, `terminateApp`, `getContexts` (`waitForWebviewMs`), `hideKeyboard` and
+    `performAccessibilityAudit`. Log types are `syslog`, `crashlog`, `performance`, `safariConsole`, `safariNetwork`
+    and `server`.
+  - **`performAccessibilityAudit` works through Appium.** It returns each issue's audit type, description and element
+    (label, identifier, rect). Decision: it becomes the `xcui-audit/*` rule (gate warning), and its TextClipped at AX5
+    feeds `font-scale`.
+  - `xcrun simctl ui <udid> appearance light|dark` and `content_size <size>` (extra-small to
+    accessibility-extra-extra-extra-large) work, and a SwiftUI app relayouts live. Reduce Motion has no `simctl ui`
+    switch: `simctl spawn <udid> defaults write com.apple.Accessibility ReduceMotionEnabled -bool true`, deleted to
+    restore. `simctl appinfo`, `list devices|runtimes -j`, `boot` and `bootstatus -b` behave as §3.2 expects. Xcode
+    27 has no Simulator.app; everything goes through `simctl`.
+  - **WebView contexts on iOS:** a WKWebView appears only when it sets `isInspectable = true`. A debug app built outside
+    Xcode is listed by the remote debugger as `process-<CFBundleExecutable>`, so the session passes
+    `additionalWebviewBundleIds`. Inside the WebView CSS px equal points.
+  - `os_log`: `simctl spawn <udid> log show --style ndjson --predicate 'process == "…" AND (messageType == error OR
+    messageType == fault)'`. Most errors in an app's process come from Apple's own subsystems; those are dropped.
+  - Appium's Safari session (`browserName: Safari`) starts in about 7 s in a WEBVIEW context. Chrome in the Android
+    emulator needs a Chromedriver that matches the emulator's Chrome (124 on the API 35 image); Appium downloads one
+    only with the `chromedriver_autodownload` insecure feature and the capability, so it is opt-in
+    (`targets.web.appium.chromedriverAutodownload`).
+- **XCUITest's page source has gaps:**
+  - No font size: it is estimated from a text's height (`h / 1.19`), so iOS `small-text` has confidence 0.5.
+  - `visible="false"` marks elements under the status bar, so it cannot mean hidden; only a zero size or an off-screen
+    box does.
+  - No safe-area API: the top inset is the status bar (54 pt on iPhone 17), the bottom 34 pt on Face ID iPhones. The
+    real WebView there starts at 62 pt, so `targets.ios.safeArea` overrides the estimate.
+- **Real Safari on iOS 27 changes U3's estimates.** In a portrait tab `env(safe-area-inset-*)` is 0 even with
+  `viewport-fit=cover`, and the keyboard pushed a fixed bottom bar above itself: U3's "WebKit leaves fixed bars behind
+  the keyboard" did not reproduce. The emulated `safe-area` drops to 0.5 and the WebKit fixed-bar `keyboard-cover` to
+  0.2; on a real device both are measured (0.9).
+- **Safari's WebView element covers the whole screen.** Its y is not where the page starts. The page offset comes from
+  the focused input's native twin (native 435 pt, CSS 373 px: 62).
+- **Acceptance (2026-12-17):**
+  - Setup: iPhone 17 simulator, iOS 27.0, Xcode 27.1, Appium 4.0.2, XCUITest 13.8.5. The trial app was a small SwiftUI
+    app built with `swiftc` for the simulator, with deliberate defects (a title under the status bar, a button over the
+    home indicator, a fixed one-line summary, 9 pt fine print, a 4 pt info button, an `os_log` error and a WebView
+    screen). Write protection was a small stand-in for WireMock's admin API. No WireMock or mitmproxy was installed.
+  - Result: `run --platform ios` (light and dark, hybrid on) failed the gate on 20 findings. They included `safe-area`
+    for the title, the summary and Continue, and `font-scale` at Dynamic Type AX5 (title, summary and fine print
+    overlapping). Also `xcui-audit/*` (hit region, contrast, Dynamic Type, text clipped, element description),
+    `small-text` (about 10 pt), `small-target`, `contrast` and `console-error`. The WebView combination got
+    `page-overflow-x`, `offscreen-x`, `raw-key` and `small-target`. Acceptance is met.
+  - Appearance, content size and Reduce Motion were back to light, large and unset after each run.
+  - Safari (`engine: "ios-simulator"`) on a chat page: the keyboard was measured (top at 528 px in the page), and the
+    fixed input sat above it, so no finding. Chrome (`engine: "android-emulator"`) on the Android 15 AVD with `--boot`:
+    dpr 2.62, keyboard measured, input above it, no finding; the emulator was shut down after.
+- **Not exercised on a device:** mitmproxy, `.app` install from `targets.ios.app`, `steps` on iOS, landscape on an app
+  that locks rotation, and hybrid on Android. The fake-server tests cover each one.
+- **No eval case changed.** `audit`'s description is unchanged and `setup` is user-only. Only skill bodies changed, so
+  the existing cases were not rerun.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
@@ -781,6 +838,6 @@ What the phase found:
 - [x] U4 AI pass, merging and the decision report (0.4.0) (#65)
 - [x] U5 content rules, plans and work items (0.5.0) (#67)
 - [x] U6 Android (0.6.0) (#69)
-- [ ] U7 iOS and hybrid (0.7.0)
+- [x] U7 iOS and hybrid (0.7.0) (#71)
 - [ ] U8 regression, tokens, custom rules (0.8.0)
 - [ ] U9 trial and maturity (owner)
