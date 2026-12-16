@@ -5,6 +5,38 @@
 const str = { type: "string" };
 const strings = { type: "array", items: str };
 const open = { type: "object" }; // reserved for later phases; accepted as written
+const writeProtection = (where) => ({
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "url"],
+  description: `The mock server or proxy that answers ${where}'s writes with a fake success; a live run refuses without it`,
+  properties: {
+    kind: { enum: ["wiremock", "mitmproxy"] },
+    url: { type: "string", description: "Where it listens on the host, for example http://127.0.0.1:8080" },
+    deviceProxy: { type: "boolean", description: "Android: set the emulator's HTTP proxy to it during the run (default: true for mitmproxy, false for WireMock). iOS: must be false for mitmproxy (the app points at it in reverse mode; the Simulator uses the Mac's network)" },
+  },
+});
+const appium = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    url: { type: "string", description: "The Appium server (default http://127.0.0.1:4723)" },
+    chromedriverAutodownload: { type: "boolean", description: "Chrome in the Android emulator: let Appium download a Chromedriver that matches the emulator's Chrome. The Appium server must run with --allow-insecure '*:chromedriver_autodownload'. Off by default: ask the owner first" },
+  },
+};
+const simulator = {
+  type: "object",
+  additionalProperties: false,
+  description: 'The iOS Simulator: { "kind": "simulator", "name": "iPhone 17", "runtime": "iOS-27-1" } or { "udid": "<udid>" }; without it the only booted simulator',
+  properties: { kind: { enum: ["simulator"] }, name: str, runtime: str, udid: str },
+};
+const emulator = {
+  type: "object",
+  additionalProperties: false,
+  description: 'The target: { "kind": "emulator", "avd": "Pixel_8_API_35" } or { "kind": "device", "serial": "emulator-5554" }; without it the only running device',
+  properties: { kind: { enum: ["emulator", "device"] }, avd: str, serial: str },
+};
+const insets = { type: "object", additionalProperties: false, properties: { top: { type: "number", minimum: 0 }, right: { type: "number", minimum: 0 }, bottom: { type: "number", minimum: 0 }, left: { type: "number", minimum: 0 } } };
 
 export const CONFIG_SCHEMA = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -37,6 +69,15 @@ export const CONFIG_SCHEMA = {
                 loginRoute: { type: "string", description: "Where `cli.mjs login` opens the app (default /)" },
               },
             },
+            devices: {
+              type: "object",
+              additionalProperties: false,
+              description: 'Real mobile browsers (matrix["mobile-web"] engine "ios-simulator" or "android-emulator"): which simulator and emulator',
+              properties: { ios: simulator, android: emulator },
+            },
+            writeProtection: writeProtection("the web app in a real device browser (engine ios-simulator or android-emulator)"),
+            appium,
+            settleMs: { type: "integer", minimum: 0, description: "Real device browsers: extra wait after navigation before measuring (default 500)" },
           },
         },
         "mobile-web": open,
@@ -49,31 +90,37 @@ export const CONFIG_SCHEMA = {
             package: { type: "string", description: "The application id, for example com.example.app" },
             activity: { type: "string", description: "The launch activity (default: the package's launcher activity)" },
             app: { type: "string", description: "A debug .apk to install before the run (adb install -r); the project builds it" },
-            device: {
-              type: "object",
-              additionalProperties: false,
-              description: 'The target: { "kind": "emulator", "avd": "Pixel_8_API_35" } or { "kind": "device", "serial": "emulator-5554" }; without it the only running device',
-              properties: { kind: { enum: ["emulator", "device"] }, avd: str, serial: str },
-            },
+            device: emulator,
             deepLinks: { type: "object", additionalProperties: str, description: "Deep link per screen key, for example { \"home\": \"app://home\" }" },
-            appium: { type: "object", additionalProperties: false, properties: { url: { type: "string", description: "The Appium server (default http://127.0.0.1:4723)" } } },
-            writeProtection: {
-              type: "object",
-              additionalProperties: false,
-              required: ["kind", "url"],
-              description: "The mock server or proxy that answers the app's writes with a fake success; a live run refuses without it",
-              properties: {
-                kind: { enum: ["wiremock", "mitmproxy"] },
-                url: { type: "string", description: "Where it listens on the host, for example http://127.0.0.1:8080" },
-                deviceProxy: { type: "boolean", description: "Set the emulator's HTTP proxy to it during the run (default: true for mitmproxy, false for WireMock)" },
-              },
-            },
+            appium,
+            writeProtection: writeProtection("the app"),
             clockExtra: { type: "string", description: "A string intent extra that receives data.freezeTime at launch (the app's own clock flag)" },
-            webview: { type: "boolean", description: "Measure WebView contexts too (needs a Chromedriver for the WebView's Chrome)" },
+            webview: { type: "boolean", description: "Measure WebView contexts too, merged into the native screen (needs a Chromedriver for the WebView's Chrome)" },
+            hybrid: { type: "boolean", description: "The hybrid driver: audit each WebView context as its own web page with the web rules (instead of webview)" },
             settleMs: { type: "integer", minimum: 0, description: "Extra wait after navigation before measuring (default 500)" },
           },
         },
-        ios: open,
+        ios: {
+          type: "object",
+          additionalProperties: false,
+          required: ["bundleId"],
+          description: "A native iOS app on a local iOS Simulator, through Appium and the XCUITest driver (plan §3.2)",
+          properties: {
+            bundleId: { type: "string", description: "The bundle identifier, for example com.example.app" },
+            app: { type: "string", description: "A simulator build (.app) to install before the run (xcrun simctl install); the project builds it" },
+            device: simulator,
+            deepLinks: { type: "object", additionalProperties: str, description: "Deep link per screen key, for example { \"home\": \"app://home\" }" },
+            appium,
+            writeProtection: writeProtection("the app"),
+            launchArguments: { type: "array", items: str, description: "Arguments the app is launched with (locale, a mock-server flag)" },
+            clockArgument: { type: "string", description: "A launch argument that receives data.freezeTime (the app's own clock flag), for example -UIAuditNow" },
+            logSubsystems: { type: "array", items: str, description: "os_log subsystems kept in console (default: every subsystem outside com.apple.*)" },
+            safeArea: { type: "object", additionalProperties: false, description: "Safe-area insets in pt when the estimate from the status bar is wrong", properties: { portrait: insets, landscape: insets } },
+            hybrid: { type: "boolean", description: "The hybrid driver: audit each WebView context as its own web page with the web rules (the build must set WKWebView.isInspectable)" },
+            webviewWaitMs: { type: "integer", minimum: 0, description: "How long to wait for WebView contexts (default 5000)" },
+            settleMs: { type: "integer", minimum: 0, description: "Extra wait after navigation before measuring (default 500)" },
+          },
+        },
       },
     },
     matrix: {
@@ -101,8 +148,8 @@ export const CONFIG_SCHEMA = {
             additionalProperties: false,
             required: ["device"],
             properties: {
-              device: { type: "string", description: 'A Playwright device name, for example "iPhone 15" or "Pixel 8"' },
-              engine: { type: "array", items: { enum: ["webkit", "chromium"] }, description: "Default: the device's own (WebKit for Apple devices). Firefox cannot emulate a mobile device." },
+              device: { type: "string", description: 'A Playwright device name, for example "iPhone 15" or "Pixel 8" (for ios-simulator and android-emulator only a label: the size is the real device\'s)' },
+              engine: { type: "array", items: { enum: ["webkit", "chromium", "ios-simulator", "android-emulator"] }, description: "Default: the device's own (WebKit for Apple devices). Firefox cannot emulate a mobile device. ios-simulator is Safari in the iOS Simulator, android-emulator Chrome in the Android emulator (Appium; targets.web.devices and writeProtection)." },
               theme: { type: "array", items: { enum: ["light", "dark"] } },
               safeArea: {
                 type: "object",
@@ -128,7 +175,20 @@ export const CONFIG_SCHEMA = {
             },
           },
         },
-        ios: { type: "array" },
+        ios: {
+          type: "array",
+          description: "iOS combinations; Dynamic Type AX5 (font-scale), orientation, keyboard and dark-parity variants are measured by the probe",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              device: { type: "string", description: "A label for the device in combination ids, for example iPhone 17" },
+              theme: { type: "array", items: { enum: ["light", "dark"] } },
+              dynamicType: { type: "array", items: { enum: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "AX1", "AX2", "AX3", "AX4", "AX5"] }, description: "Text sizes measured as their own combinations (default [L])" },
+              orientation: { type: "array", items: { enum: ["portrait", "landscape"] }, description: "Orientations measured as their own combinations (default [portrait])" },
+            },
+          },
+        },
         locale: strings,
         edgeCases: { type: "array", items: str, description: "Edge cases a replay run adds (built-in names or data.edgeCases names)" },
       },
@@ -144,7 +204,7 @@ export const CONFIG_SCHEMA = {
           route: str,
           primary: { type: "string", description: "Selector of the element that must be in the first screen" },
           state: { type: "object", additionalProperties: false, properties: { click: str } },
-          deepLink: { type: "string", description: "Native: the deep link that opens the screen (overrides targets.android.deepLinks)" },
+          deepLink: { type: "string", description: "Native: the deep link that opens the screen (overrides targets.<platform>.deepLinks)" },
           intent: {
             type: "object",
             additionalProperties: false,
@@ -154,7 +214,7 @@ export const CONFIG_SCHEMA = {
           },
           steps: {
             type: "array",
-            description: 'Native: steps after the deep link or launch, for example [{ "tap": "id:new" }, { "waitMs": 300 }]; a tap target is "id:<resource-id>", "text:<text>", "textContains:<text>" or "desc:<content-desc>"',
+            description: 'Native: steps after the deep link or launch, for example [{ "tap": "id:new" }, { "waitMs": 300 }]; a tap target is "id:<resource-id or accessibilityIdentifier>", "text:<text>", "textContains:<text>" or "desc:<content-desc or label>"',
             items: { type: "object", additionalProperties: false, properties: { tap: str, back: { type: "boolean" }, waitMs: { type: "integer", minimum: 0 } } },
           },
           discover: {

@@ -1,0 +1,137 @@
+[
+ {
+  "elementDescription": "Attributes: Button, 0x106f9bd40, {{63.0, 97.3}, {4.0, 20.3}}, identifier: 'info', label: 'i'",
+  "detailedDescription": "The size of this SwiftUI.AccessibilityNode is too small for user to interact.",
+  "elementAttributes": {
+   "customActions": null,
+   "rect": {
+    "y": 97,
+    "x": 63,
+    "width": 4,
+    "height": 21
+   },
+   "label": "i",
+   "rawIdentifier": "info",
+   "traits": "Button",
+   "frame": "{{63, 97}, {4, 21}}",
+   "type": "Button",
+   "value": null,
+   "isEnabled": "1",
+   "isNativeAccessibilityElement": "1",
+   "isFocused": "0",
+   "name": "info",
+   "nativeFrame": "{{63, 97.333333333333329}, {4, 20.333333333333343}}"
+  },
+  "auditType": "XCUIAccessibilityAuditTypeHitRegion",
+  "element": "\"info\" Button",
+  "compactDescription": "Hit area is too small"
+ },
+ {
+  "elementDescription": "Attributes: Button, 0x106f9b840, {{63.0, 97.3}, {4.0, 20.3}}, identifier: 'info', label: 'i'",
+  "detailedDescription": "Contrast is not high enough for SwiftUI.AccessibilityNode unless font size is larger.",
+  "elementAttributes": {
+   "customActions": null,
+   "rect": {
+    "y": 97,
+    "x": 63,
+    "width": 4,
+    "height": 21
+   },
+   "label": "i",
+   "rawIdentifier": "info",
+   "traits": "Button",
+   "frame": "{{63, 97}, {4, 21}}",
+   "type": "Button",
+   "value": null,
+   "isEnabled": "1",
+   "isNativeAccessibilityElement": "1",
+   "isFocused": "0",
+   "name": "info",
+   "nativeFrame": "{{63, 97.333333333333329}, {4, 20.333333333333343}}"
+  },
+  "auditType": "XCUIAccessibilityAuditTypeContrast",
+  "element": "\"info\" Button",
+  "compactDescription": "Contrast nearly passed"
+ },
+ {
+  "elementDescription": "Attributes: Button, 0x106f9b480, {{0.0, 830.0}, {402.0, 44.0}}, identifier: 'continue', label: 'Continue'",
+  "detailedDescription": "Contrast is not high enough for SwiftUI.AccessibilityNode unless font size is larger.",
+  "elementAttributes": {
+   "customActions": null,
+   "rect": {
+    "y": 830,
+    "x": 0,
+    "width": 402,
+    "height": 44
+   },
+   "label": "Continue",
+   "rawIdentifier": "continue",
+   "traits": "Button",
+   "frame": "{{0, 830}, {402, 44}}",
+   "type": "Button",
+   "value": null,
+   "isEnabled": "1",
+   "isNativeAccessibilityElement": "1",
+   "isFocused": "0",
+   "name": "continue",
+   "nativeFrame": "{{0, 830}, {402, 44}}"
+  },
+  "auditType": "XCUIAccessibilityAuditTypeContrast",
+  "element": "\"continue\" Button",
+  "compactDescription": "Contrast nearly passed"
+ },
+ {
+  "elementDescription": "Attributes: StaticText, 0x106f9b5c0, {{51.0, 70.3}, {53.7, 11.0}}, identifier: 'fine-print', label: 'Terms apply'",
+  "detailedDescription": "User will not be able to change the font size of this SwiftUI.AccessibilityNode",
+  "elementAttributes": {
+   "customActions": null,
+   "rect": {
+    "y": 70,
+    "x": 51,
+    "width": 54,
+    "height": 12
+   },
+   "label": "Terms apply",
+   "rawIdentifier": "fine-print",
+   "traits": "StaticText",
+   "frame": "{{51, 70}, {54, 12}}",
+   "type": "StaticText",
+   "value": "Terms apply",
+   "isEnabled": "1",
+   "isNativeAccessibilityElement": "1",
+   "isFocused": "0",
+   "name": "fine-print",
+   "nativeFrame": "{{51, 70.333333333333329}, {53.666666666666671, 11}}"
+  },
+  "auditType": "XCUIAccessibilityAuditTypeDynamicType",
+  "element": "\"fine-print\" StaticText",
+  "compactDescription": "Dynamic Type font sizes are unsupported"
+ },
+ {
+  "elementDescription": "Attributes: StaticText, 0x106f9b0c0, {{51.0, 37.2}, {299.3, 20.3}}, identifier: 'summary', label: 'Your balance is updated every morning at nine'",
+  "detailedDescription": "Text of this SwiftUI.AccessibilityNode may be clipped at larger Dynamic Type sizes.",
+  "elementAttributes": {
+   "customActions": null,
+   "rect": {
+    "y": 37,
+    "x": 51,
+    "width": 300,
+    "height": 21
+   },
+   "label": "Your balance is updated every morning at nine",
+   "rawIdentifier": "summary",
+   "traits": "StaticText",
+   "frame": "{{51, 37}, {300, 21}}",
+   "type": "StaticText",
+   "value": "Your balance is updated every morning at nine",
+   "isEnabled": "1",
+   "isNativeAccessibilityElement": "1",
+   "isFocused": "0",
+   "name": "summary",
+   "nativeFrame": "{{51, 37.166666666666664}, {299.33333333333331, 20.333333333333336}}"
+  },
+  "auditType": "XCUIAccessibilityAuditTypeTextClipped",
+  "element": "\"summary\" StaticText",
+  "compactDescription": "Text clipped"
+ }
+]

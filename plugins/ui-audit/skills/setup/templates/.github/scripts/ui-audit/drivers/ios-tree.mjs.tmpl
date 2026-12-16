@@ -1,0 +1,285 @@
+// XCUITest page source → Snapshot nodes (ideal-agentic-env/ui-audit, plan §3.3, U7). Pure functions, tested with
+// recorded page sources. Units are points (re-checked on Xcode 27.1 and iOS 27, 2026-12-16: x, y, width and height
+// attributes in pt, the screenshot is pt × scale), so the rules' iOS thresholds (44 pt targets, 11 pt text) apply as
+// written. The source has no font sizes: a text's size is estimated from its height (low confidence). XCUITest's
+// `visible` attribute is not used: it is false for an element under the status bar, which is what safe-area looks for.
+import { parseXml } from "./android-tree.mjs";
+
+const ROLE_BY_TYPE = {
+  Button: "button",
+  Link: "link",
+  Switch: "switch",
+  Toggle: "switch",
+  TextField: "textbox",
+  SecureTextField: "textbox",
+  TextView: "textbox",
+  SearchField: "searchbox",
+  Slider: "slider",
+  Stepper: "spinbutton",
+  PickerWheel: "combobox",
+  Image: "img",
+  Icon: "img",
+  StaticText: "text",
+  WebView: "webview",
+  Table: "list",
+  CollectionView: "list",
+  ScrollView: "list",
+  NavigationBar: "navigation",
+  TabBar: "tablist",
+  Tab: "tab",
+  Alert: "dialog",
+  Sheet: "dialog",
+  ProgressIndicator: "progressbar",
+  ActivityIndicator: "progressbar",
+  Cell: "cell",
+  Keyboard: "keyboard",
+};
+const INTERACTIVE = new Set(["button", "link", "switch", "textbox", "searchbox", "slider", "spinbutton", "combobox", "tab"]);
+const TEXTUAL = new Set(["StaticText", "TextField", "SecureTextField", "TextView", "SearchField"]);
+const SCROLLERS = new Set(["Table", "CollectionView", "ScrollView"]);
+// San Francisco's default line height is about 1.19 em (17 pt body text: a 20.3 pt line; 9 pt: 12 pt boxes on iOS 27).
+export const SF_LINE = 1.19;
+const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+const short = (type) => String(type ?? "").replace(/^XCUIElementType/, "") || "Other";
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** The intersection of two rectangles, or null. */
+const clip = (a, b) => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+};
+
+/** The application element of a page source: its size in points, its bundle id and its process. */
+export function iosAppInfo(xml) {
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  const top = tree.children[0]?.tag === "AppiumAUT" ? tree.children[0] : tree;
+  const app = top.children.find((c) => short(c.attrs.type ?? c.tag) === "Application") ?? top.children[0];
+  const a = app?.attrs ?? {};
+  return { w: num(a.width), h: num(a.height), bundleId: a.bundleId ?? null, name: a.label ?? a.name ?? null };
+}
+
+/** The on-screen keyboard's frame in a page source (pt), or null when no keyboard is shown. */
+export function keyboardFrame(xml) {
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  let found = null;
+  const go = (el) => {
+    if (found) return;
+    if (short(el.attrs.type ?? el.tag) === "Keyboard") {
+      const r = { x: num(el.attrs.x), y: num(el.attrs.y), w: num(el.attrs.width), h: num(el.attrs.height) };
+      if (r.w > 0 && r.h > 0) found = r;
+      return;
+    }
+    el.children.forEach(go);
+  };
+  go(tree);
+  return found;
+}
+
+/**
+ * The vertical offset between a web page's CSS coordinates and the screen's points, from the native text field
+ * that matches the focused input's CSS rectangle (same x, width and height within 2 pt). Safari's WebView element can
+ * span the whole screen while the page starts below the address bar, so the WebView's own y is not the offset.
+ */
+export function webFieldOffset(xml, rect) {
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  let best = null;
+  const go = (el) => {
+    const t = short(el.attrs.type ?? el.tag);
+    if (t === "Keyboard") return;
+    if (t === "TextField" || t === "SecureTextField" || t === "TextView" || t === "SearchField") {
+      const r = { x: num(el.attrs.x), y: num(el.attrs.y), w: num(el.attrs.width), h: num(el.attrs.height) };
+      const d = Math.abs(r.x - rect.x) + Math.abs(r.w - rect.w) + Math.abs(r.h - rect.h);
+      if (Math.abs(r.h - rect.h) <= 2 && Math.abs(r.w - rect.w) <= 2 && Math.abs(r.x - rect.x) <= 2 && (!best || d < best.d)) best = { d, off: r.y - rect.y };
+    }
+    el.children.forEach(go);
+  };
+  go(tree);
+  return best ? best.off : null;
+}
+
+/**
+ * The flattened nodes of a page source, in points. `screen` is the app's size (pt), `mask` the safety.mask entries that
+ * apply to native ("id:<accessibilityIdentifier>" or "desc:<label>"), whose text and name become bullets of the same
+ * length. `skipWebContent`: leave out what is inside a WebView (the hybrid driver measures it with the web collector).
+ * The keyboard and everything in it is left out (its keys are the system's, not the app's).
+ */
+export function toIosNodes(xml, { screen = null, mask = [], skipWebContent = false } = {}) {
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  const top = tree.children[0]?.tag === "AppiumAUT" ? tree.children[0] : tree;
+  const app = screen ?? iosAppInfo(tree);
+  const screenRect = { x: 0, y: 0, w: app.w || 10000, h: app.h || 10000 };
+  const masks = mask.filter((m) => /^(id|desc):/.test(m));
+  const isMasked = (a) => masks.some((m) => (m.startsWith("id:") ? a.name === m.slice(3) && a.name !== a.label : clean(a.label) === m.slice(5)));
+  const hide = (s) => s.replace(/\S/g, "•");
+  const out = [];
+  const used = new Map();
+  const idCount = new Map();
+  const countIds = (el) => {
+    const a = el.attrs;
+    if (a.name && a.name !== a.label) idCount.set(a.name, (idCount.get(a.name) ?? 0) + 1);
+    el.children.forEach(countIds);
+  };
+  top.children.forEach(countIds);
+
+  // A container that is one accessibility element is named by the text below it, as VoiceOver reads it.
+  function textBelow(el) {
+    const parts = [];
+    const go = (e) => {
+      for (const c of e.children) {
+        const t = clean(c.attrs.label || c.attrs.value);
+        if (t && TEXTUAL.has(short(c.attrs.type ?? c.tag))) parts.push(isMasked(c.attrs) ? hide(t) : t);
+        else go(c);
+      }
+    };
+    go(el);
+    return parts.join(", ").slice(0, 300);
+  }
+
+  function visit(el, parent, structural, scroller, maskedAbove, inWeb) {
+    const a = el.attrs;
+    const type = short(a.type ?? el.tag);
+    if (type === "Keyboard") return;
+    const traits = String(a.traits ?? "");
+    const bounds = { x: num(a.x), y: num(a.y), w: num(a.width), h: num(a.height) };
+    let role = ROLE_BY_TYPE[type] ?? "generic";
+    if (/\bHeader\b/.test(traits) && (role === "text" || role === "generic")) role = "heading";
+    if (role === "generic" && /\bButton\b/.test(traits)) role = "button";
+    if (role === "generic" && /\bLink\b/.test(traits)) role = "link";
+    const enabled = a.enabled !== "false";
+    const interactive = enabled && INTERACTIVE.has(role) && a.accessible !== "false";
+    const masked = maskedAbove || isMasked(a);
+    const label = clean(a.label);
+    const value = clean(a.value);
+    const placeholder = clean(a.placeholderValue);
+    const textual = TEXTUAL.has(type) || role === "heading";
+    let text = textual ? (type === "StaticText" || role === "heading" ? value || label : value && value !== placeholder ? value : "") : role === "button" || role === "link" || role === "tab" ? label : "";
+    let name = label || placeholder || (interactive ? textBelow(el) : "") || (a.name && a.name !== label ? "" : clean(a.name));
+    if (masked) {
+      text = hide(text);
+      name = hide(name);
+    }
+    const identifier = a.name && a.name !== a.label ? a.name : "";
+    let path;
+    if (identifier && idCount.get(identifier) === 1) path = `id:${identifier}`;
+    else if (identifier && name) path = `id:${identifier} "${name.slice(0, 60)}"`;
+    else if (name && role !== "generic" && role !== "text") path = `${role} "${name.slice(0, 60)}"`;
+    else path = structural;
+    const n = used.get(path) ?? 0;
+    used.set(path, n + 1);
+    if (n) path = `${path}[${n + 1}]`;
+    let visible = clip(bounds, screenRect);
+    if (visible && scroller) visible = clip(visible, scroller.bounds);
+    const states = {};
+    if (role === "switch") states.checked = value === "1" || value === "on";
+    if (a.selected === "true") states.selected = true;
+    if (!enabled) states.disabled = true;
+    // No font size in the source: a single text line is about SF_LINE × its size, so the height gives an upper estimate.
+    const estimated = (type === "StaticText" || role === "heading") && bounds.h > 0 && text.trim();
+    const node = {
+      id: out.length,
+      parent,
+      path,
+      signature: path.replace(/\[\d+\]/g, "").replace(/"[^"]*"/g, '""').replace(/\d+/g, "#"),
+      tag: type,
+      role,
+      name,
+      text,
+      fullText: text,
+      interactive,
+      inline: false,
+      hidden: bounds.w <= 0 || bounds.h <= 0 || !visible,
+      srOnly: false,
+      bounds,
+      visibleBounds: visible,
+      clippedBy: null,
+      clipScrolls: false,
+      inScroller: Boolean(scroller),
+      inModal: false,
+      centerHit: "self",
+      hasTooltip: false,
+      style: estimated ? { fontSize: Math.round((bounds.h / SF_LINE) * 10) / 10, lineHeight: bounds.h } : {},
+      states,
+      masked,
+      native: { type, identifier, traits, scrollable: SCROLLERS.has(type), accessible: a.accessible === "true", sizeEstimated: Boolean(estimated), ...(inWeb ? { inWebview: true } : {}) },
+    };
+    out.push(node);
+    if (skipWebContent && type === "WebView") return;
+    const nextScroller = SCROLLERS.has(type) ? node : scroller;
+    el.children.forEach((c, i) => visit(c, node.id, `${structural}>${short(c.attrs.type ?? c.tag)}[${i}]`, nextScroller, masked, inWeb || type === "WebView"));
+  }
+  top.children.forEach((c, i) => visit(c, -1, `${short(c.attrs.type ?? c.tag)}[${i}]`, null, false, false));
+  // A row cut by its list's edge is only partly scrolled into view (as on Android): not a small target, not clipped text.
+  const byId = new Map(out.map((x) => [x.id, x]));
+  for (const n of out) {
+    for (let p = byId.get(n.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) {
+      if (!p.native.scrollable) continue;
+      const cut = n.visibleBounds && (n.visibleBounds.h < n.bounds.h - 1 || n.visibleBounds.w < n.bounds.w - 1);
+      if (cut) {
+        n.native.edgeClipped = true;
+        n.clippedBy = p.path;
+        n.clipScrolls = true;
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+/** The interactive nodes as VoiceOver sees them (role, name, state), for sr-text. */
+export const iosA11yTree = (nodes) => nodes.filter((n) => n.interactive && !n.hidden).map((n) => ({ path: n.path, role: n.role, name: n.name, states: n.states }));
+
+/**
+ * Safe-area insets in points. XCUITest has no API for them, so they come from the status bar
+ * (`mobile: deviceScreenInfo`, re-checked 2026-12-16: 54 pt on iPhone 17, 0 in landscape) and the device class: a
+ * phone with a status bar taller than 20 pt has no home button and a 34 pt home indicator (21 pt in landscape, where the
+ * sensor housing takes about 59 pt on one side). `override` (targets.ios.safeArea) replaces the estimate.
+ */
+export function iosSafeArea({ statusBar = 0, notched = statusBar > 20, landscape = false, override = null } = {}) {
+  if (override) return { top: 0, right: 0, bottom: 0, left: 0, ...override, source: "config" };
+  if (landscape) return notched ? { top: 0, right: 59, bottom: 21, left: 59, source: "estimate" } : { top: 0, right: 0, bottom: 0, left: 0, source: "estimate" };
+  return { top: statusBar, right: 0, bottom: notched ? 34 : 0, left: 0, source: "status-bar" };
+}
+
+const AUDIT_NAMES = {
+  Contrast: "contrast",
+  ElementDetection: "element-detection",
+  HitRegion: "hit-region",
+  SufficientElementDescription: "sufficient-element-description",
+  DynamicType: "dynamic-type",
+  TextClipped: "text-clipped",
+  Trait: "trait",
+  Action: "action",
+  ParentChild: "parent-child",
+};
+export const auditId = (type) => {
+  const s = String(type ?? "");
+  const k = s.replace(/^XCUIAccessibilityAuditType/, "");
+  return AUDIT_NAMES[k] ?? (k ? k.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase() : "unknown");
+};
+
+/**
+ * `mobile: performAccessibilityAudit` issues → A11yViolation entries (engine "xcui"). Each issue's element is matched
+ * to a node by its rect and identifier or label, so the finding keeps the node's stable path.
+ */
+export function auditViolations(issues, nodes) {
+  const byId = new Map();
+  for (const issue of Array.isArray(issues) ? issues : []) {
+    const id = auditId(issue.auditType);
+    const at = issue.elementAttributes ?? {};
+    const r = at.rect ? { x: num(at.rect.x), y: num(at.rect.y), w: num(at.rect.width), h: num(at.rect.height) } : null;
+    const ident = at.rawIdentifier || at.name || "";
+    const label = clean(at.label);
+    const same = (b) => r && Math.abs(b.x - r.x) <= 1 && Math.abs(b.y - r.y) <= 1 && Math.abs(b.w - r.w) <= 1 && Math.abs(b.h - r.h) <= 1;
+    const node = nodes.find((n) => same(n.bounds) && (n.native?.identifier === ident || n.name === label || n.text === label)) ?? nodes.find((n) => same(n.bounds));
+    const v = byId.get(id) ?? { id, engine: "xcui", impact: id === "contrast" && /nearly/i.test(issue.compactDescription ?? "") ? "minor" : "serious", tags: [], help: clean(issue.compactDescription) || id, helpUrl: "", detail: clean(issue.detailedDescription), nodes: [] };
+    v.nodes.push({ target: node?.path ?? `xcui:${clean(issue.element) || id}`, ...(r ? { bounds: r } : {}), ...(issue.compactDescription ? { note: clean(issue.compactDescription) } : {}) });
+    byId.set(id, v);
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}

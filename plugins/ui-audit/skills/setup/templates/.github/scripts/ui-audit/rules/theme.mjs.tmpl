@@ -25,6 +25,16 @@ export const fontScale = {
       measured: { factor: fs.factor, method: fs.method, check: rule.id },
       observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}) ${rule.id} breaks: ${hit.observation}`,
     }));
+    // iOS (U7): the Xcode accessibility audit's clipped text at AX5, when the same text was not clipped at the default size.
+    if (snap.combo.platform === "ios" && fs.clipped?.length) {
+      const before = new Set(snap.a11yViolations.filter((v) => v.engine === "xcui" && v.id === "text-clipped").flatMap((v) => v.nodes.map((x) => x.target)));
+      const seen = new Set(out.map((o) => o.path));
+      for (const c of fs.clipped) {
+        if (before.has(c.target) || seen.has(c.target)) continue;
+        seen.add(c.target);
+        out.push({ path: c.target, bounds: c.bounds ?? null, confidence: 0.8, measured: { factor: fs.factor, method: fs.method, check: "xcui text-clipped" }, observation: `At ${fs.method} the Xcode accessibility audit finds ${c.target} clipped (${c.note ?? "text clipped"}); it was not clipped at the default size.` });
+      }
+    }
     // Native text has no scroll metrics: compare each text with itself at both scales.
     if (snap.combo.platform === "android" || snap.combo.platform === "ios") {
       const seen = new Set(out.map((o) => o.path));

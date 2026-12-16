@@ -1,0 +1,426 @@
+// The ios driver (ideal-agentic-env/ui-audit, plan §3.1, §3.2, U7): a native app on a local iOS Simulator, measured
+// through Appium 2+ and the XCUITest driver over W3C WebDriver HTTP. Zero dependencies: the project runs Appium;
+// `xcrun simctl` comes with Xcode. The driver never builds the app, never creates a simulator, and restores every
+// simulator setting it changes (appearance, content size, Reduce Motion, orientation), also after a crash. With
+// targets.ios.hybrid it is the hybrid driver: each WebView context is audited as a web page with the web rules.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { DEFAULT_APPIUM_URL, createAppiumClient } from "./appium.mjs";
+import { DeviceError, execRunner, restoreStore } from "./adb.mjs";
+import { BODY_PT, DEFAULT_SIZE, LARGEST_SIZE, createSimctl, findSimulator, sizeName } from "./simctl.mjs";
+import { auditViolations, iosA11yTree, iosAppInfo, iosSafeArea, keyboardFrame, toIosNodes } from "./ios-tree.mjs";
+import { axeSource, cropShot, measureWeb, runAxe, webSnapshotParts } from "./web-context.mjs";
+import { assertWriteProtection } from "../core/native-guard.mjs";
+import { decodePng, encodePng } from "../core/png.mjs";
+import { dominantColor, paintRects, sampleTextColors } from "../core/sample.mjs";
+import { SafetyError, assertHostAllowed, neverClickMatch } from "../core/safety.mjs";
+import { sizeClass } from "../core/snapshot.mjs";
+
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+const quote = (s) => JSON.stringify(String(s));
+
+/** A step's tap target ("id:<accessibilityIdentifier>", "desc:<label>", "text:<label>", "textContains:<text>") as a locator. */
+export function iosLocatorOf(target) {
+  const m = /^(id|text|textContains|desc):(.+)$/.exec(String(target ?? ""));
+  if (!m) throw new Error(`a native tap target is "id:<accessibilityIdentifier>", "text:<label>", "textContains:<text>" or "desc:<label>", not ${target}`);
+  const v = m[2];
+  if (m[1] === "id" || m[1] === "desc") return { using: "accessibility id", value: v };
+  if (m[1] === "textContains") return { using: "-ios predicate string", value: `label CONTAINS ${quote(v)} OR value CONTAINS ${quote(v)}` };
+  return { using: "-ios predicate string", value: `label == ${quote(v)} OR value == ${quote(v)}` };
+}
+
+/** The node a native selector names (for screens[].primary), or null. */
+export function findIosNode(nodes, selector) {
+  const m = /^(id|text|desc):(.+)$/.exec(String(selector ?? ""));
+  if (!m) return null;
+  return nodes.find((n) => !n.hidden && (m[1] === "id" ? n.native?.identifier === m[2] : m[1] === "desc" ? n.name === m[2] : n.text === m[2])) ?? null;
+}
+
+/**
+ * Create the driver. Everything that touches the outside is injectable: `client` (an Appium client), `run` (the xcrun
+ * command runner), `guard` (the write-protection check), `sleep`, `now`. `boot`: boot targets.ios.device when it is
+ * not booted (--boot) and shut it down afterwards.
+ */
+export function createIosDriver({ root = ".", config, client = null, run = execRunner(), boot = false, guard = assertWriteProtection, sleep = sleepReal, now = () => new Date(), log = () => {} } = {}) {
+  const target = config.targets?.ios;
+  if (!target?.bundleId) throw new Error("targets.ios.bundleId is required for an ios audit");
+  const outDir = resolve(root, config.output.dir);
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const store = restoreStore(join(outDir, "ios-restore.json"));
+  const appium = client ?? createAppiumClient({ url: target.appium?.url ?? DEFAULT_APPIUM_URL });
+  const settleMs = target.settleMs ?? 500;
+  const mask = config.safety?.mask ?? [];
+  const off = (id) => config.rules?.override?.[id] === "off";
+  const hybrid = Boolean(target.hybrid);
+  let sim = null;
+  let device = null;
+  let saved = null;
+  let protection = null;
+  let started = false;
+  let combo = null;
+  let screen = null;
+  let source = null;
+  let scale = 3;
+  let statusBar = 0;
+  let notched = true;
+  let executable = null;
+  let since = null;
+  let appiumVersion = null;
+  let axe = undefined;
+  let lastShot = null;
+  const notes = [];
+
+  async function restoreLeftover() {
+    const left = store.read();
+    if (!left?.udid || !left.saved) return;
+    log(`restoring simulator settings left by an earlier run on ${left.udid}`);
+    try {
+      await createSimctl({ udid: left.udid, run }).applyState(left.saved);
+      store.clear();
+    } catch (err) {
+      throw new DeviceError(`an earlier run left changed settings on the simulator ${left.udid} (${store.file}) and they could not be restored: ${err.message}`);
+    }
+  }
+
+  async function start() {
+    // Fail closed before the simulator is touched: no live run without working write protection.
+    protection = await guard(target.writeProtection ?? null, config.safety, { platform: "ios" });
+    await restoreLeftover();
+    device = await findSimulator({ device: target.device ?? null, boot, run, log });
+    sim = createSimctl({ udid: device.udid, run });
+    const before = await sim.readState();
+    // Only what the run changes is saved, so a setting that was never set stays unset.
+    saved = { appearance: before.appearance, contentSize: before.contentSize, reduceMotion: before.reduceMotion };
+    store.write({ udid: device.udid, saved, booted: device.booted });
+    // Reduce Motion before the app starts: apps read it at launch, and it shortens transitions while measuring.
+    await sim.applyState({ reduceMotion: true });
+    if (target.app) {
+      log(`installing ${target.app}`);
+      await sim.install(resolve(root, target.app));
+    }
+    const info = await sim.appInfo(target.bundleId);
+    if (!info) throw new DeviceError(`${target.bundleId} is not installed on ${device.name}; set targets.ios.app to the simulator build (.app) or install it (xcrun simctl install ${device.udid} <App.app>)`);
+    executable = info.executable;
+    appiumVersion = (await appium.status().catch(() => null))?.build?.version ?? null;
+    const caps = {
+      platformName: "iOS",
+      "appium:automationName": "XCUITest",
+      "appium:udid": device.udid,
+      "appium:platformVersion": device.runtime.replace(/^iOS-/, "").replace(/-/g, "."),
+      "appium:bundleId": target.bundleId,
+      "appium:noReset": true,
+      "appium:newCommandTimeout": 600,
+      "appium:wdaLaunchTimeout": 600000,
+      "appium:connectHardwareKeyboard": false,
+    };
+    const args = [...(target.launchArguments ?? [])];
+    if (target.clockArgument && config.data?.freezeTime) args.push(target.clockArgument, config.data.freezeTime);
+    if (args.length) caps["appium:processArguments"] = { args };
+    // WebView contexts of a debug build: the remote debugger lists an app by its process ("process-<executable>").
+    if (hybrid) Object.assign(caps, { "appium:additionalWebviewBundleIds": [`process-${executable}`], "appium:webviewConnectTimeout": 10000 });
+    await appium.createSession(caps);
+    const info2 = await appium.mobile("deviceScreenInfo").catch(() => null);
+    scale = Number(info2?.scale) || 3;
+    statusBar = Number(info2?.statusBarSize?.height) || 0;
+    notched = statusBar > 20;
+    started = true;
+  }
+
+  function viewportOf(xml, landscape) {
+    const app = iosAppInfo(xml);
+    const safeArea = { ...iosSafeArea({ statusBar: landscape ? 0 : statusBar, notched, landscape, override: target.safeArea?.[landscape ? "landscape" : "portrait"] ?? null }), emulated: false, native: true };
+    return { viewport: { w: app.w, h: app.h, dpr: scale, safeArea }, native: { scale, statusBar, runtime: device?.runtime ?? null, bundleId: target.bundleId, simulator: true, contentSize: combo?.dynamicType ?? DEFAULT_SIZE } };
+  }
+
+  const readSource = () => appium.source();
+  async function stableSource(tries = 5) {
+    let last = await readSource();
+    for (let i = 0; i < tries; i++) {
+      await sleep(250);
+      const next = await readSource();
+      if (next === last) return next;
+      last = next;
+    }
+    return last;
+  }
+  const nodesFrom = (xml) => toIosNodes(xml, { mask, skipWebContent: hybrid });
+
+  async function setOrientation(o) {
+    await appium.setOrientation(o === "landscape" ? "LANDSCAPE" : "PORTRAIT").catch((err) => notes.push(`orientation ${o}: ${err.message}`));
+  }
+
+  async function tap(step) {
+    const loc = iosLocatorOf(step.tap);
+    const id = await appium.findElement(loc.using, loc.value).catch(() => null);
+    if (!id) throw new Error(`step tap ${step.tap} matched nothing`);
+    const label = [await appium.attribute(id, "label").catch(() => ""), await appium.attribute(id, "value").catch(() => "")].filter((v) => typeof v === "string" && v.trim()).join(" ");
+    if (!label.trim()) throw new SafetyError(`the control ${step.tap} has no readable label; not tapping (safety.neverClick cannot be checked)`);
+    const hit = neverClickMatch(label, config.safety?.neverClick);
+    if (hit) throw new SafetyError(`"${label.trim().slice(0, 60)}" matches safety.neverClick "${hit}"; not tapping`);
+    await appium.click(id);
+  }
+
+  async function runSteps(steps = []) {
+    for (const st of steps) {
+      if (st.tap) await tap(st);
+      if (st.back) await appium.back().catch(() => {});
+      if (st.waitMs) await sleep(st.waitMs);
+    }
+  }
+
+  async function open(s) {
+    since = now();
+    const link = s.deepLink ?? target.deepLinks?.[s.key] ?? null;
+    if (link) {
+      if (/^https?:/i.test(link)) assertHostAllowed(link, config.safety);
+      await appium.mobile("deepLink", { url: link, bundleId: target.bundleId });
+    } else {
+      await appium.mobile("terminateApp", { bundleId: target.bundleId }).catch(() => {});
+      await appium.mobile("activateApp", { bundleId: target.bundleId });
+    }
+    await runSteps(s.steps);
+  }
+
+  /** Nodes with colours sampled from the screenshot (contrast, dark-parity); masked text stays masked. */
+  function sampled(nodes, img) {
+    if (!img) return nodes;
+    const px = (b) => ({ x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale });
+    for (const n of nodes) {
+      if (n.parent === -1) {
+        const bg = dominantColor(img, px(n.bounds));
+        if (bg) n.style = { ...n.style, backdrop: bg, background: bg };
+        continue;
+      }
+      if (n.hidden || n.masked || !n.text.trim() || n.bounds.w * n.bounds.h < 16) continue;
+      const c = sampleTextColors(img, px(n.visibleBounds ?? n.bounds));
+      if (c) n.style = { ...n.style, color: c.color, backdrop: c.background, sampled: { bgShare: c.bgShare } };
+    }
+    return nodes;
+  }
+
+  async function screenshotImage(nodes) {
+    const png = await appium.screenshot();
+    const img = decodePng(png);
+    const rects = nodes.filter((n) => n.masked && !n.hidden).map((n) => ({ x: n.bounds.x * scale, y: n.bounds.y * scale, w: n.bounds.w * scale, h: n.bounds.h * scale }));
+    if (rects.length) paintRects(img, rects);
+    return { img, png: rects.length ? encodePng(img) : png };
+  }
+
+  /** The Xcode accessibility audit (performAccessibilityAudit, Xcode 15+), optionally limited to some audit types. */
+  async function audit(nodes, auditTypes) {
+    const issues = await appium.mobile("performAccessibilityAudit", auditTypes ? { auditTypes } : {});
+    return auditViolations(issues, nodes);
+  }
+
+  /** Tap the first visible text field, read the keyboard's frame and the field's, then close the keyboard. */
+  async function measureKeyboard(nodes) {
+    const field = nodes.find((n) => !n.hidden && n.interactive && (n.role === "textbox" || n.role === "searchbox") && !n.masked);
+    if (!field) return null;
+    const loc = field.native.identifier ? { using: "accessibility id", value: field.native.identifier } : { using: "-ios predicate string", value: `type == "XCUIElementType${field.tag}" AND label == ${quote(field.name)}` };
+    const id = await appium.findElement(loc.using, loc.value).catch(() => null);
+    if (!id) return null;
+    await appium.click(id);
+    await sleep(Math.max(settleMs, 800));
+    const xml = await readSource();
+    const kb = keyboardFrame(xml);
+    const after = toIosNodes(xml, { mask }).find((n) => n.path === field.path) ?? field;
+    await appium.mobile("hideKeyboard").catch(() => {});
+    await sleep(300);
+    if (!kb) return { real: true, shown: false, measured: [] };
+    return { real: true, shown: true, top: kb.y, measured: [{ path: field.path, bottom: after.bounds.y + after.bounds.h, keyboardTop: kb.y, bounds: after.bounds }] };
+  }
+
+  return {
+    platform: "ios",
+
+    async open(_t, c) {
+      if (!started) await start();
+      combo = c;
+      await sim.applyState({ appearance: c.theme === "dark" ? "dark" : "light", contentSize: sizeName(c.dynamicType ?? DEFAULT_SIZE) });
+      await setOrientation(c.orientation);
+      await sleep(Math.max(settleMs, 800));
+      const xml = await readSource();
+      const { viewport } = viewportOf(xml, c.orientation === "landscape");
+      Object.assign(c, { w: viewport.w, h: viewport.h, dpr: viewport.dpr, cls: `ios:${sizeClass(viewport.w)}${c.clsExtra ?? ""}` });
+    },
+
+    async navigate(s) {
+      screen = s;
+      await open(s);
+    },
+
+    async settle() {
+      await sleep(settleMs);
+      source = await stableSource();
+    },
+
+    async applyState(state) {
+      if (state.click) await tap({ tap: state.click });
+    },
+
+    async snapshot() {
+      const landscape = combo.orientation === "landscape";
+      const { viewport, native } = viewportOf(source, landscape);
+      const nodes0 = nodesFrom(source);
+      const { img, png } = await screenshotImage(nodes0);
+      const nodes = sampled(nodes0, img);
+      const dir = join(outDir, "shots");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}-first.png`);
+      writeFileSync(file, png);
+      lastShot = png;
+      const logs = await sim.osLog(executable, since, { subsystems: target.logSubsystems ?? null }).catch(() => []);
+      const p = screen.primary ? findIosNode(nodes, screen.primary) : null;
+      return {
+        viewport,
+        native,
+        nodes,
+        a11yTree: iosA11yTree(nodes),
+        console: logs,
+        network: [],
+        scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false },
+        modalOpen: false,
+        primary: screen.primary ? { selector: screen.primary, found: Boolean(p), bounds: p?.bounds ?? null } : null,
+        screenshot: { full: rel(file), firstScreen: rel(file) },
+      };
+    },
+
+    async runA11yEngine() {
+      if (off("xcui-audit")) return [];
+      try {
+        return await audit(nodesFrom(source));
+      } catch (err) {
+        notes.push(`performAccessibilityAudit on ${screen.key}: ${err.message}`);
+        return [];
+      }
+    },
+
+    /**
+     * Variants that change the simulator, measured after the Snapshot (base combination only: default text size,
+     * portrait): the light twin of a dark combination (dark-parity), Dynamic Type AX5 with the Xcode audit's clipped
+     * text (font-scale), landscape (orientation) and the real keyboard over the first text field (keyboard-cover).
+     * Each setting is put back before returning.
+     */
+    async probe() {
+      const out = {};
+      const base = (combo.dynamicType ?? DEFAULT_SIZE) === DEFAULT_SIZE && combo.orientation !== "landscape";
+      if (!base) return out;
+      const rest = async () => {
+        await sleep(Math.max(settleMs, 800));
+        source = await stableSource();
+      };
+      try {
+        if (combo.theme === "dark" && !off("dark-parity")) {
+          await sim.applyState({ appearance: "light" });
+          await rest();
+          const n = toIosNodes(source, { mask, skipWebContent: hybrid });
+          const { img } = await screenshotImage(n);
+          out.counterpart = { theme: "light", nodes: sampled(n, img) };
+          await sim.applyState({ appearance: "dark" });
+          await rest();
+        }
+        if (combo.theme !== "light") return out;
+        if (!off("font-scale")) {
+          const before = source;
+          await sim.applyState({ contentSize: sizeName(LARGEST_SIZE) });
+          await rest();
+          // An app that reads the text size only at launch: open the screen again.
+          const reopen = source === before;
+          if (reopen) {
+            await open(screen);
+            await rest();
+          }
+          const v = viewportOf(source, false);
+          const nodes = nodesFrom(source);
+          let clipped = [];
+          if (!off("xcui-audit")) clipped = await audit(nodes, ["XCUIAccessibilityAuditTypeTextClipped"]).then((vs) => vs.flatMap((x) => x.nodes)).catch(() => []);
+          out.fontScale = { factor: Math.round((BODY_PT[LARGEST_SIZE] / BODY_PT[DEFAULT_SIZE]) * 100) / 100, method: `dynamic-type ${LARGEST_SIZE}`, viewport: v.viewport, native: { ...v.native, contentSize: LARGEST_SIZE }, nodes, clipped, scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+          await sim.applyState({ contentSize: sizeName(DEFAULT_SIZE) });
+          await rest();
+          if (reopen) {
+            await open(screen);
+            await rest();
+          }
+        }
+        if (!off("orientation")) {
+          await setOrientation("landscape");
+          await rest();
+          const v = viewportOf(source, true);
+          const locked = v.viewport.w <= v.viewport.h;
+          out.orientation = { name: "landscape", locked, viewport: v.viewport, native: v.native, nodes: locked ? [] : nodesFrom(source), scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+          await setOrientation("portrait");
+          await rest();
+        }
+        if (!off("keyboard-cover")) {
+          const kb = await measureKeyboard(nodesFrom(source));
+          if (kb) out.keyboard = kb;
+          if (kb) source = await stableSource();
+        }
+      } catch (err) {
+        notes.push(`probe ${screen.key} ${combo.id}: ${err.message}`);
+      }
+      return out;
+    },
+
+    /** Hybrid: each WebView context as a web page (CSS px), with the web rules and axe-core when the project has it. */
+    async contextSnapshots() {
+      if (!hybrid) return [];
+      const out = [];
+      const contexts = await appium.mobile("getContexts", { waitForWebviewMs: target.webviewWaitMs ?? 5000 }).catch(() => []);
+      const webs = (Array.isArray(contexts) ? contexts : []).filter((c) => /^WEBVIEW/.test(c.id ?? c));
+      const hosts = toIosNodes(source, { mask }).filter((n) => n.role === "webview" && !n.hidden && n.parent !== -1 && !n.native.inWebview);
+      if (axe === undefined) axe = axeSource(resolve(root));
+      for (const [i, ctx] of webs.entries()) {
+        const id = ctx.id ?? ctx;
+        const host = hosts[i] ?? hosts[0] ?? null;
+        try {
+          await appium.setContext(id);
+          const m = await measureWeb(appium, { mask: mask.filter((x) => !/^(id|desc):/.test(x)) });
+          const violations = await runAxe(appium, axe).catch(() => null);
+          const parts = webSnapshotParts(m, { dpr: scale, real: false });
+          const crop = cropShot(lastShot, host ? { x: host.bounds.x * scale, y: host.bounds.y * scale, w: host.bounds.w * scale, h: host.bounds.h * scale } : null);
+          const file = join(outDir, "shots", `${fileSafe(screen.key)}--${fileSafe(combo.id)}-webview${i + 1}-first.png`);
+          writeFileSync(file, crop.png);
+          out.push({
+            key: `webview${webs.length > 1 ? i + 1 : ""}`,
+            context: id,
+            url: ctx.url ?? null,
+            snapshot: { ...parts, console: [], network: [], screenshot: { full: rel(file), firstScreen: rel(file) }, ...(violations ? { a11yViolations: violations } : {}) },
+          });
+        } catch (err) {
+          notes.push(`the ${id} context could not be measured: ${err.message}`);
+        } finally {
+          await appium.setContext("NATIVE_APP").catch(() => {});
+        }
+      }
+      if (!webs.length && hosts.length) notes.push(`${screen.key}: a WebView is on screen but has no inspectable context (a debug build must set WKWebView.isInspectable = true)`);
+      return out;
+    },
+
+    async close() {
+      const errors = [];
+      if (started) await setOrientation("portrait");
+      try {
+        await appium.deleteSession();
+      } catch (err) {
+        errors.push(err.message);
+      }
+      if (sim && saved) {
+        try {
+          await sim.applyState(saved);
+          store.clear();
+        } catch (err) {
+          errors.push(`simulator settings were not restored (kept in ${rel(store.file)}; the next run restores them): ${err.message}`);
+        }
+      }
+      if (device?.booted) await sim.shutdown();
+      if (errors.length) throw new DeviceError(errors.join("; "));
+    },
+
+    blocked: () => [],
+    engines: () => ({ appium: appiumVersion, automation: "XCUITest", device: device ? `${device.name} (${device.runtime})` : null, udid: device?.udid ?? null, scale, writeProtection: protection ? `${protection.kind} ${protection.url}` : null, axe: hybrid ? (axe ? "axe-core (injected)" : "off") : undefined, notes }),
+    devices: () => null,
+  };
+}
+

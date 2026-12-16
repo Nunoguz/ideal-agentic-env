@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // ui-audit (ideal-agentic-env/ui-audit): a read-only UI and UX audit of a running web app, in desktop browsers
-// (Chromium, WebKit, Firefox) and emulated mobile browsers (matrix["mobile-web"]), and of a native Android app on a
-// local emulator. Zero dependencies of its own (Node >= 20); Playwright and @axe-core/playwright come from the
-// project's devDependencies, Appium and the Android SDK from the machine.
+// (Chromium, WebKit, Firefox), emulated mobile browsers and real ones (matrix["mobile-web"]: Safari in the iOS
+// Simulator, Chrome in the Android emulator), and of a native Android or iOS app on a local emulator or simulator.
+// Zero dependencies of its own (Node >= 20); Playwright and @axe-core/playwright come from the project's
+// devDependencies, Appium, the Android SDK and Xcode from the machine.
 //
 //   node .github/scripts/ui-audit/cli.mjs init               write ui-audit/ui-audit.schema.json and a config draft
 //   node .github/scripts/ui-audit/cli.mjs run [--screens a,b] [--config <file>] [--json]
@@ -16,8 +17,13 @@
 //                 a native Android app on a local emulator through Appium and UiAutomator2 (targets.android);
 //                 refuses unless targets.android.writeProtection (WireMock or mitmproxy) answers. --boot starts
 //                 targets.android.device's AVD when it is not running, and shuts it down afterwards.
-//   node .github/scripts/ui-audit/cli.mjs doctor android     what a native Android audit needs here, and what is missing
-//   node .github/scripts/ui-audit/cli.mjs restore android    put back device settings a crashed run left changed
+//   node .github/scripts/ui-audit/cli.mjs run --platform ios [--boot] [--screens a,b]
+//                 a native iOS app on a local iOS Simulator through Appium and XCUITest (targets.ios); refuses
+//                 unless targets.ios.writeProtection answers. With targets.ios.hybrid (or targets.android.hybrid)
+//                 each WebView context is audited as a web page with the web rules (the hybrid driver).
+//   node .github/scripts/ui-audit/cli.mjs doctor android|ios what a native audit needs here, and what is missing
+//   node .github/scripts/ui-audit/cli.mjs restore android|ios|ios-simulator|android-emulator
+//                                                            put back settings a crashed run left changed
 //   node .github/scripts/ui-audit/cli.mjs record [--screens a,b]   record, anonymize and secret-scan the fixture
 //   node .github/scripts/ui-audit/cli.mjs login              sign in once in a visible browser; keeps the session
 //   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
@@ -66,7 +72,12 @@ import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } fro
 import { fillPbi, planItem, workSource, writePlan } from "./core/plan.mjs";
 import { createAndroidDriver } from "./drivers/android.mjs";
 import { createAdb, execRunner, restoreStore, sdkRoot, sdkTools } from "./drivers/adb.mjs";
-import { androidDoctor, doctorText } from "./core/doctor.mjs";
+import { androidDoctor, doctorText, iosDoctor } from "./core/doctor.mjs";
+import { createIosDriver } from "./drivers/ios.mjs";
+import { createSimctl } from "./drivers/simctl.mjs";
+import { createDeviceBrowserDriver } from "./drivers/device-browser.mjs";
+import { createEngineRouter } from "./drivers/engines.mjs";
+import { usesDeviceEngines } from "./core/config.mjs";
 
 const SPEC = {
   "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
@@ -135,7 +146,7 @@ export function init(root) {
   return { schema: `${dirname(CONFIG_PATH)}/ui-audit.schema.json`, config: created ? `${CONFIG_PATH} (created)` : `${CONFIG_PATH} (kept)` };
 }
 
-export async function main(argv, { driverFactory = createWebDriver, androidDriverFactory = createAndroidDriver, run: runCmd = execRunner(), out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
+export async function main(argv, { driverFactory = createWebDriver, androidDriverFactory = createAndroidDriver, iosDriverFactory = createIosDriver, deviceBrowserFactory = createDeviceBrowserDriver, hostPlatform = process.platform, run: runCmd = execRunner(), out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
   let opts;
   try {
     opts = parse(argv);
@@ -163,44 +174,50 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         return EXIT.ok;
       }
       case "doctor": {
-        if (opts.args[0] !== "android") throw new ConfigError("usage: cli.mjs doctor android");
-        const items = await androidDoctor({ run: runCmd, env });
-        out(`ui-audit doctor android\n${doctorText(items)}`);
-        if (items.some((i) => !i.ok)) out("Install nothing without asking: each fix downloads software. ui-audit never installs Appium, the SDK or an AVD.");
+        const what = opts.args[0];
+        if (what !== "android" && what !== "ios") throw new ConfigError("usage: cli.mjs doctor android|ios");
+        const items = what === "ios" ? await iosDoctor({ run: runCmd, platform: hostPlatform }) : await androidDoctor({ run: runCmd, env });
+        out(`ui-audit doctor ${what}\n${doctorText(items)}`);
+        if (items.some((i) => !i.ok)) out(`Install nothing without asking: each fix downloads software. ui-audit never installs Appium, ${what === "ios" ? "Xcode, a runtime or a simulator" : "the SDK or an AVD"}.`);
         return items.every((i) => i.ok) ? EXIT.ok : EXIT.error;
       }
       case "restore": {
-        if (opts.args[0] !== "android") throw new ConfigError("usage: cli.mjs restore android");
+        const what = opts.args[0];
+        if (!["android", "ios", "ios-simulator", "android-emulator"].includes(what)) throw new ConfigError("usage: cli.mjs restore android|ios|ios-simulator|android-emulator");
         const { config } = loadConfig(configFile, env);
-        const store = restoreStore(resolve(root, config.output.dir, "android-restore.json"));
+        const store = restoreStore(resolve(root, config.output.dir, `${what}-restore.json`));
         const left = store.read();
         if (!left) {
           out("nothing to restore");
           return EXIT.ok;
         }
-        await createAdb({ adb: sdkTools(sdkRoot(env)).adb, serial: left.serial, run: runCmd }).applyState(left.saved);
+        const id = left.serial ?? left.udid ?? left.id;
+        if (what === "ios" || what === "ios-simulator") await createSimctl({ udid: id, run: runCmd }).applyState(left.saved);
+        else await createAdb({ adb: sdkTools(sdkRoot(env)).adb, serial: id, run: runCmd }).applyState(left.saved);
         store.clear();
-        out(`restored the settings of ${left.serial}`);
+        out(`restored the settings of ${id}`);
         return EXIT.ok;
       }
       case "run": {
         const { config, missing } = loadConfig(configFile, env);
         const platform = opts.platform ?? "web";
-        if (!["web", "android"].includes(platform)) throw new ConfigError(`--platform must be web or android, not ${platform}`);
-        if (platform === "android") {
+        if (!["web", "android", "ios"].includes(platform)) throw new ConfigError(`--platform must be web, android or ios, not ${platform}`);
+        if (platform === "android" || platform === "ios") {
           if (opts.replay || opts.edge || opts.start) throw new ConfigError("--replay, --edge and --start are web only");
-          const driver = androidDriverFactory({ root, config, boot: Boolean(opts.boot), env, log: (m) => err(`  android ${m}`) });
+          const factory = platform === "ios" ? iosDriverFactory : androidDriverFactory;
+          const driver = factory({ root, config, boot: Boolean(opts.boot), env, log: (m) => err(`  ${platform} ${m}`) });
           const { results, exitCode } = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), platform });
           if (opts.summary) appendFileSync(opts.summary, summaryMarkdown(results));
           if (opts.json) out(JSON.stringify(results.summary, null, 2));
           else {
-            out(`ui-audit (android): ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
+            out(`ui-audit (${platform}): ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
             out(`  ${config.output.dir}/findings.md and results.json`);
             for (const e of results.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
           }
           return exitCode;
         }
-        if (opts.boot) throw new ConfigError("--boot is for --platform android");
+        const real = usesDeviceEngines(config);
+        if (opts.boot && !real) throw new ConfigError('--boot is for --platform android or ios, or a matrix["mobile-web"] with engine ios-simulator or android-emulator');
         const mode = opts.replay ? "replay" : "live";
         const edges = opts.edge ?? (opts.replay ? config.matrix.edgeCases ?? [] : []);
         if (edges.length && !opts.replay) throw new ConfigError("--edge needs --replay: edge cases are injected into the recorded answers");
@@ -210,7 +227,8 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         const app = opts.start ? await start({ root, target: config.targets.web, log: (m) => err(`  app ${m}`) }) : null;
         let ran;
         try {
-          const driver = driverFactory({ root, config, mode, fixture, edgeCases });
+          const web = () => driverFactory({ root, config, mode, fixture, edgeCases });
+          const driver = real ? createEngineRouter({ web, device: (engine) => deviceBrowserFactory({ root, config, engine, boot: Boolean(opts.boot), env, log: (m) => err(`  ${engine} ${m}`) }) }) : web();
           ran = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), mode, edges });
         } finally {
           app?.stop();
@@ -362,7 +380,7 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--platform web|android] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android | restore android | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
+        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

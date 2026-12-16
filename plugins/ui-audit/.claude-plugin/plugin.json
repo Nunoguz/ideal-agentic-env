@@ -1,6 +1,6 @@
 {
   "name": "ui-audit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Whole-app UI and UX audit with evidence: every screen and state measured by deterministic rules for layout, touch, type, colour, content and accessibility defects, each finding with a stable identity, diffed against a baseline; an on-demand visual AI review, a do / later / won't decision report, and a phased fix plan with work-github work items; writes are always blocked.",
   "author": {
     "name": "Nunoguz"

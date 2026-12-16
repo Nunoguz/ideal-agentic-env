@@ -1,0 +1,167 @@
+{
+ "rule": "keyboard-cover",
+ "description": "iOS: the layout moved the field above the real keyboard",
+ "snapshot": {
+  "combo": {
+   "id": "ios-iphone-17-light",
+   "platform": "ios",
+   "device": "iPhone 17",
+   "w": 402,
+   "h": 874,
+   "dpr": 3,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "ios:compact"
+  },
+  "viewport": {
+   "w": 402,
+   "h": 874,
+   "dpr": 3,
+   "safeArea": {
+    "top": 54,
+    "right": 0,
+    "bottom": 34,
+    "left": 0,
+    "source": "status-bar",
+    "emulated": false,
+    "native": true
+   }
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "Application[0]",
+    "tag": "Application",
+    "role": "generic",
+    "name": "Trial",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Application"
+    }
+   },
+   {
+    "id": 1,
+    "parent": 0,
+    "path": "Application[0]>Window[0]",
+    "tag": "Window",
+    "role": "generic",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Window"
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "path": "Application[0]>Window[0]>Other[0]",
+    "tag": "Other",
+    "role": "generic",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Other"
+    }
+   },
+   {
+    "id": 3,
+    "parent": 2,
+    "path": "Application[0]>Window[0]>Other[0]>Other[0]",
+    "tag": "Other",
+    "role": "generic",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Other"
+    }
+   },
+   {
+    "id": 4,
+    "parent": 3,
+    "path": "Application[0]>Window[0]>Other[0]>Other[0]>Other[0]",
+    "tag": "Other",
+    "role": "generic",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Other"
+    }
+   },
+   {
+    "id": 5,
+    "parent": 4,
+    "path": "Application[0]>Window[0]>Other[0]>Other[0]>Other[0]>Other[0]",
+    "tag": "Other",
+    "role": "generic",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    },
+    "native": {
+     "type": "Other"
+    }
+   },
+   {
+    "id": 6,
+    "parent": 5,
+    "path": "id:message",
+    "tag": "TextField",
+    "role": "textbox",
+    "name": "Message",
+    "interactive": true,
+    "bounds": {
+     "x": 16,
+     "y": 700,
+     "w": 370,
+     "h": 40
+    },
+    "native": {
+     "type": "TextField",
+     "identifier": "message"
+    }
+   }
+  ],
+  "keyboard": {
+   "real": true,
+   "shown": true,
+   "top": 590,
+   "measured": [
+    {
+     "path": "id:message",
+     "bottom": 570,
+     "keyboardTop": 590,
+     "bounds": {
+      "x": 16,
+      "y": 530,
+      "w": 370,
+      "h": 40
+     }
+    }
+   ]
+  }
+ }
+}

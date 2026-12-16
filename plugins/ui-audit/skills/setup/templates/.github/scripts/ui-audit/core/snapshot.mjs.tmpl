@@ -83,10 +83,12 @@ export function normalizeSnapshot(s) {
   };
 }
 
-/** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc. */
+/** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc, keyboard. */
 export function normalizeProbe(p) {
   const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null };
   if (p.jank) out.jank = { frames: 0, janky: 0, jankyPercent: 0, ...p.jank };
+  // A real keyboard measured by a device driver (U7) replaces the estimate's share.
+  if (p.keyboard?.real) out.keyboard = { shown: true, measured: [], ...p.keyboard };
   if (p.orientation) {
     const viewport = { w: 800, h: 400, dpr: 1, ...p.orientation.viewport };
     out.orientation = { name: "landscape", locked: false, ...p.orientation, viewport, nodes: normalizeNodes(p.orientation.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.orientation.scroll } };

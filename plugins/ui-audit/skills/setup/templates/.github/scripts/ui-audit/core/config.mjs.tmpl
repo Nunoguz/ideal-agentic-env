@@ -5,6 +5,10 @@ import { tooBroad } from "./glob.mjs";
 import { CONFIG_SCHEMA, validate } from "./schema.mjs";
 import { sizeClass } from "./snapshot.mjs";
 
+/** Real mobile browsers through Appium (U7): Safari in the iOS Simulator, Chrome in the Android emulator. */
+export const DEVICE_ENGINES = ["ios-simulator", "android-emulator"];
+const isDeviceEngine = (e) => DEVICE_ENGINES.includes(e);
+
 export const CONFIG_PATH = "ui-audit/config.json";
 
 export const DEFAULTS = {
@@ -138,17 +142,25 @@ export function webCombos(config, edges = [], { firstEngineOnly = false } = {}) 
 export function mobileWebCombos(config, devices, { firstEngineOnly = false } = {}) {
   const entries = config.matrix["mobile-web"] ?? [];
   if (!entries.length) return [];
-  if (!devices) throw new ConfigError('matrix["mobile-web"] needs Playwright\'s device descriptors (the project\'s Playwright)');
   const locale = config.app?.locale ?? "en-US";
   const out = [];
   for (const m of entries) {
+    const themes0 = m.theme?.length ? m.theme : ["light"];
+    const real = (m.engine ?? []).filter(isDeviceEngine);
+    for (const engine of firstEngineOnly ? [] : real) {
+      // A real device's size is known when its browser opens (the driver fills w, h, dpr and the class).
+      for (const theme of themes0) out.push({ id: `mobile-web-${slug(m.device)}-${engine}-${theme}`, platform: "mobile-web", engine, device: m.device, w: 0, h: 0, dpr: 1, theme, locale, cls: "mobile-web", real: true });
+    }
+    const emulated = m.engine?.length ? m.engine.filter((e) => !isDeviceEngine(e)) : null;
+    if (emulated && !emulated.length) continue;
+    if (!devices) throw new ConfigError('matrix["mobile-web"] needs Playwright\'s device descriptors (the project\'s Playwright)');
     const d = devices[m.device];
     if (!d) {
       const near = Object.keys(devices).filter((k) => k.toLowerCase().startsWith(String(m.device).toLowerCase().split(" ")[0])).slice(0, 6);
       throw new ConfigError(`matrix["mobile-web"]: Playwright has no device "${m.device}"${near.length ? `; for example ${near.join(", ")}` : ""}`);
     }
     const themes = m.theme?.length ? m.theme : ["light"];
-    const all = m.engine?.length ? m.engine : [defaultEngine(m.device, d)];
+    const all = emulated ?? [defaultEngine(m.device, d)];
     for (const engine of firstEngineOnly ? all.slice(0, 1) : all) {
       for (const theme of themes) {
         out.push({
@@ -178,16 +190,19 @@ export const defaultEngine = (device, descriptor) => (descriptor?.defaultBrowser
 export function browsersFor(config, devices = null) {
   const need = new Set();
   for (const m of config.matrix.web ?? []) for (const e of m.engine?.length ? m.engine : ["chromium"]) need.add(e);
-  for (const m of config.matrix["mobile-web"] ?? []) for (const e of m.engine?.length ? m.engine : [defaultEngine(m.device, devices?.[m.device])]) need.add(e);
+  for (const m of config.matrix["mobile-web"] ?? []) for (const e of m.engine?.length ? m.engine : [defaultEngine(m.device, devices?.[m.device])]) if (!isDeviceEngine(e)) need.add(e);
   if (!need.size) need.add("chromium");
   return ENGINES.filter((e) => need.has(e));
 }
 
 /** Whether a screen is reachable in a native app: its own deepLink, intent or steps, or a targets.<platform>.deepLinks entry. */
 export const isNativeScreen = (s, config) => Boolean(s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key] || config.targets?.ios?.deepLinks?.[s.key]);
-/** The screens a web run visits (a route or discover) and the ones an android run visits. */
+/** The screens a web run visits (a route or discover) and the ones an android or ios run visits. */
 export const webScreens = (config) => config.screens.filter((s) => s.route || s.discover);
 export const androidScreens = (config) => config.screens.filter((s) => s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key]);
+export const iosScreens = (config) => config.screens.filter((s) => !s.intent && (s.deepLink || s.steps?.length || config.targets?.ios?.deepLinks?.[s.key]));
+/** Whether the matrix asks for a real device browser (engine ios-simulator or android-emulator). */
+export const usesDeviceEngines = (config) => (config.matrix["mobile-web"] ?? []).some((m) => (m.engine ?? []).some(isDeviceEngine));
 
 /**
  * The Android combinations: matrix.android entries of { device, theme, fontScale, orientation }, in that order. The
@@ -206,6 +221,29 @@ export function androidCombos(config) {
         for (const theme of m.theme?.length ? m.theme : ["light"]) {
           const extra = `${fontScale === 1 ? "" : `-fs${fontScale}`}${orientation === "landscape" ? "-landscape" : ""}`;
           out.push({ id: `android-${slug(label)}-${theme}${extra}`, platform: "android", device: label, w: 0, h: 0, dpr: 1, theme, locale, fontScale, orientation, cls: "android", clsExtra: `${fontScale === 1 ? "" : `+fs${fontScale}`}${orientation === "landscape" ? "+landscape" : ""}` });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The iOS combinations: matrix.ios entries of { device, theme, dynamicType, orientation }, in that order. As on
+ * Android, the size is filled in when the driver opens the combination; a text size other than L and landscape are
+ * part of the combination class, and the probe's AX5 and landscape variants belong to the base combination.
+ */
+export function iosCombos(config) {
+  const entries = config.matrix.ios ?? [];
+  const locale = config.app?.locale ?? "en-US";
+  const out = [];
+  for (const m of entries.length ? entries : [{}]) {
+    const label = m.device ?? config.targets?.ios?.device?.name ?? "simulator";
+    for (const orientation of m.orientation?.length ? m.orientation : ["portrait"]) {
+      for (const dynamicType of m.dynamicType?.length ? m.dynamicType : ["L"]) {
+        for (const theme of m.theme?.length ? m.theme : ["light"]) {
+          const extra = `${dynamicType === "L" ? "" : `-${dynamicType.toLowerCase()}`}${orientation === "landscape" ? "-landscape" : ""}`;
+          out.push({ id: `ios-${slug(label)}-${theme}${extra}`, platform: "ios", device: label, w: 0, h: 0, dpr: 1, theme, locale, dynamicType, orientation, cls: "ios", clsExtra: `${dynamicType === "L" ? "" : `+dt${dynamicType}`}${orientation === "landscape" ? "+landscape" : ""}` });
         }
       }
     }

@@ -1,7 +1,7 @@
 // A zero-dependency Appium client (ideal-agentic-env/ui-audit): W3C WebDriver over HTTP with fetch. Appium 2 and
 // later serve the WebDriver endpoints at the server root (no /wd/hub); the default server is http://127.0.0.1:4723.
-// Only what the native drivers need: sessions, page source, screenshots, settings, contexts, orientation, logs,
-// elements and `mobile:` execute methods.
+// Only what the native drivers and the device browsers need: sessions, page source, screenshots, settings, contexts,
+// orientation, logs, elements, navigation, scripts and `mobile:` execute methods.
 
 export const DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
 
@@ -89,6 +89,10 @@ export function createAppiumClient({ url = DEFAULT_APPIUM_URL, fetchImpl = globa
     logTypes: () => call("GET", s("/se/log/types")),
     logs: (type) => call("POST", s("/se/log"), { type }),
     execute: (script, args = []) => call("POST", s("/execute/sync"), { script, args }),
+    executeAsync: (script, args = []) => call("POST", s("/execute/async"), { script, args }),
+    navigateTo: (url) => call("POST", s("/url"), { url }),
+    currentUrl: () => call("GET", s("/url")),
+    windowRect: () => call("GET", s("/window/rect")),
     mobile: (name, args = {}) => call("POST", s("/execute/sync"), { script: `mobile: ${name}`, args: [args] }),
     findElement: (using, value) => call("POST", s("/element"), { using, value }).then(elementId),
     findElements: (using, value) => call("POST", s("/elements"), { using, value }).then((list) => (list ?? []).map(elementId)),

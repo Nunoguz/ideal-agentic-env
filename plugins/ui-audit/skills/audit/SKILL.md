@@ -32,10 +32,12 @@ node .github/scripts/ui-audit/cli.mjs run --screens home,cart
 node .github/scripts/ui-audit/cli.mjs run --replay   # API answers from the recorded fixture
 node .github/scripts/ui-audit/cli.mjs run --replay --edge long-text,empty-list,api-error
 node .github/scripts/ui-audit/cli.mjs run --platform android   # Android app on an emulator or device (live only)
+node .github/scripts/ui-audit/cli.mjs run --platform ios       # iOS app on a simulator (live only, macOS)
 ```
 
-An Android run needs `targets.android`, a running Appium and a device or AVD (`--boot` starts it). If
-`cli.mjs doctor android` reports something missing, tell the user what and ask before installing it. Exit 2 with
+An Android or iOS run needs `targets.android` or `targets.ios`, a running Appium and a device or simulator (`--boot`
+starts it); so does a web run whose `matrix["mobile-web"]` uses `ios-simulator` or `android-emulator`. If
+`cli.mjs doctor android` or `doctor ios` reports something missing, tell the user what and ask before installing it. Exit 2 with
 "write protection" means the project's WireMock or mitmproxy is not reachable: ask the user to start it; never
 remove `writeProtection` to get past it.
 
