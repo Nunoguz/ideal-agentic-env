@@ -249,7 +249,7 @@ export function formatProblems(text, c) {
   }
   if (!c.hour12) {
     const m = TIME12.exec(text);
-    if (m) out.push({ kind: "time", token: m[0], expected: "a 24-hour clock" });
+    if (m) out.push({ kind: "time", token: m[0], expected: "a 24-hour clock", weak: true });
   }
   return out;
 }
