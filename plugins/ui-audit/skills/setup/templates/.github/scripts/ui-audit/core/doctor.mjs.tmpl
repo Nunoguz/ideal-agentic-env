@@ -1,0 +1,58 @@
+// `cli.mjs doctor android` (ideal-agentic-env/ui-audit, plan §5 U6): what a native Android audit needs on this
+// machine, and what is missing. It only reads (versions, lists); it never installs, downloads or creates anything.
+import { sdkRoot, sdkTools } from "../drivers/adb.mjs";
+
+/**
+ * The checklist: [{ key, ok, detail, fix }]. `run(file, args)` returns a command's output (stdout, or stderr when
+ * stdout is empty, as `java -version` writes) and throws when the command is missing or fails.
+ */
+export async function androidDoctor({ run, env = process.env, platform = process.platform, exists } = {}) {
+  const sdk = exists ? sdkRoot(env, platform, undefined, exists) : sdkRoot(env, platform);
+  const tools = exists ? sdkTools(sdk, platform, exists) : sdkTools(sdk, platform);
+  const appium = platform === "win32" ? "appium.cmd" : "appium";
+  const tryRun = async (file, args) => {
+    try {
+      return { ok: true, out: String(await run(file, args)).trim() };
+    } catch (err) {
+      return { ok: false, out: err.message };
+    }
+  };
+  const first = (s) => s.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+  const items = [];
+
+  const ap = await tryRun(appium, ["-v"]);
+  const apVersion = ap.ok ? first(ap.out) : null;
+  items.push({ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: "npm install -g appium@<a version past the 14-day cooldown> (Appium 2 or later; ask first)" });
+
+  let driver = null;
+  if (ap.ok) {
+    const list = await tryRun(appium, ["driver", "list", "--installed", "--json"]);
+    try {
+      const json = JSON.parse(list.out.slice(list.out.indexOf("{")));
+      if (json.uiautomator2) driver = json.uiautomator2.version ?? "installed";
+    } catch {
+      /* not JSON: an old Appium */
+    }
+  }
+  items.push({ key: "uiautomator2", ok: Boolean(driver), detail: driver ? `UiAutomator2 driver ${driver}` : "not installed", fix: "appium driver install uiautomator2 (ask first)" });
+
+  const java = await tryRun("java", ["-version"]);
+  const javaVersion = java.ok ? /version "([^"]+)"/.exec(java.out)?.[1] ?? first(java.out) : null;
+  items.push({ key: "java", ok: java.ok, detail: java.ok ? `Java ${javaVersion}` : "not found", fix: "install a JDK 17 or later and put java on PATH (or set JAVA_HOME)" });
+
+  items.push({ key: "android-sdk", ok: Boolean(sdk), detail: sdk ?? "not found (ANDROID_HOME, ANDROID_SDK_ROOT, the default location)", fix: "install Android Studio or the command-line tools, then set ANDROID_HOME to the SDK" });
+
+  const adb = await tryRun(tools.adb, ["version"]);
+  items.push({ key: "adb", ok: adb.ok, detail: adb.ok ? first(adb.out) : "not found", fix: "install the SDK's platform-tools (sdkmanager \"platform-tools\")" });
+
+  const emu = await tryRun(tools.emulator, ["-version"]);
+  items.push({ key: "emulator", ok: emu.ok, detail: emu.ok ? first(emu.out) : "not found", fix: "install the SDK's emulator (sdkmanager \"emulator\")" });
+
+  const avds = emu.ok ? (await tryRun(tools.emulator, ["-list-avds"])).out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^(INFO|WARNING|ERROR)\b/.test(l)) : [];
+  items.push({ key: "avd", ok: avds.length > 0, detail: avds.length ? avds.join(", ") : "none", fix: "create an AVD in Android Studio's Device Manager (ui-audit never creates one)" });
+  return items;
+}
+
+export function doctorText(items) {
+  return items.map((i) => `  ${i.ok ? "ok     " : "missing"} ${i.key.padEnd(13)} ${i.detail}${i.ok ? "" : `\n          fix: ${i.fix}`}`).join("\n");
+}

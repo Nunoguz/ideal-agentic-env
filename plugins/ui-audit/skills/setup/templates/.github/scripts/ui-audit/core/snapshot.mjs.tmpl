@@ -76,6 +76,8 @@ export function normalizeSnapshot(s) {
     page: { viewportFit: "auto", interactiveWidget: "resizes-visual", keyboardOverlays: false, ...s.page },
     perf: { cls: null, clsBox: null, ...s.perf },
     keyboard: s.keyboard ?? null,
+    native: s.native ?? null,
+    jank: s.jank ?? null,
     cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
     ...normalizeProbe(s),
   };
@@ -83,7 +85,12 @@ export function normalizeSnapshot(s) {
 
 /** The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc. */
 export function normalizeProbe(p) {
-  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null };
+  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null };
+  if (p.jank) out.jank = { frames: 0, janky: 0, jankyPercent: 0, ...p.jank };
+  if (p.orientation) {
+    const viewport = { w: 800, h: 400, dpr: 1, ...p.orientation.viewport };
+    out.orientation = { name: "landscape", locked: false, ...p.orientation, viewport, nodes: normalizeNodes(p.orientation.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.orientation.scroll } };
+  }
   if (p.counterpart) out.counterpart = { theme: "light", ...p.counterpart, nodes: normalizeNodes(p.counterpart.nodes ?? []) };
   if (p.fontScale) {
     const viewport = { w: 640, h: 400, dpr: 1, ...p.fontScale.viewport };

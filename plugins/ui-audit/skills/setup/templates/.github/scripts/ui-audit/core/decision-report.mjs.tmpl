@@ -40,7 +40,7 @@ export function reportData({ results, decisions = {}, mode = "html", title = "UI
     title,
     locale,
     generatedAt: results.generatedAt,
-    baseUrl: results.baseUrl,
+    baseUrl: results.baseUrl ?? results.app,
     summary: results.summary,
     ai: results.ai ? { model: results.ai.model, eyes: results.ai.eyes, verifier: results.ai.verifier, findings: results.ai.findings, merged: results.ai.merged.length } : null,
     findings: findings.map((f) => ({

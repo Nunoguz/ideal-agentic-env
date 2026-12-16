@@ -1,0 +1,83 @@
+{
+ "rule": "text-truncated",
+ "description": "A row cut by the bottom of its list is only scrolled partly into view",
+ "snapshot": {
+  "combo": {
+   "id": "android-pixel-8-light",
+   "platform": "android",
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "android:compact"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625
+  },
+  "native": {
+   "density": 420,
+   "fontScale": 1,
+   "api": 35,
+   "package": "com.example.shop"
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "FrameLayout[0]",
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 411,
+     "h": 914
+    }
+   },
+   {
+    "id": 1,
+    "parent": 0,
+    "path": "id:list",
+    "tag": "RecyclerView",
+    "role": "list",
+    "bounds": {
+     "x": 0,
+     "y": 100,
+     "w": 411,
+     "h": 700
+    },
+    "native": {
+     "scrollable": true
+    }
+   },
+   {
+    "id": 2,
+    "parent": 1,
+    "path": "id:title",
+    "tag": "TextView",
+    "role": "text",
+    "text": "Notification history, conversations",
+    "name": "Notification history, conversations",
+    "bounds": {
+     "x": 72,
+     "y": 780,
+     "w": 200,
+     "h": 20
+    },
+    "style": {
+     "fontSize": 14,
+     "lineHeight": 16.8
+    },
+    "native": {
+     "className": "android.widget.TextView",
+     "textUnit": "sp",
+     "renderedSize": 14,
+     "desc": "",
+     "clickable": false
+    }
+   }
+  ]
+ }
+}

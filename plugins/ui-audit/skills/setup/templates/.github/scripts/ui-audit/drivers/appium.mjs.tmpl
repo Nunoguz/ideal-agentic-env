@@ -1,0 +1,101 @@
+// A zero-dependency Appium client (ideal-agentic-env/ui-audit): W3C WebDriver over HTTP with fetch. Appium 2 and
+// later serve the WebDriver endpoints at the server root (no /wd/hub); the default server is http://127.0.0.1:4723.
+// Only what the native drivers need: sessions, page source, screenshots, settings, contexts, orientation, logs,
+// elements and `mobile:` execute methods.
+
+export const DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
+
+export class WebDriverError extends Error {
+  constructor(method, path, status, error, message) {
+    super(`${method} ${path}: ${error ?? `HTTP ${status}`}${message ? `: ${String(message).split("\n")[0].slice(0, 300)}` : ""}`);
+    this.status = status;
+    this.error = error ?? null;
+  }
+}
+
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf"; // the W3C web element identifier
+
+/** The element id of a W3C element reference (or a legacy { ELEMENT }). */
+export const elementId = (ref) => ref?.[ELEMENT] ?? ref?.ELEMENT ?? null;
+export const W3C_ELEMENT_KEY = ELEMENT;
+
+/**
+ * A client for one Appium server. `fetchImpl` is injectable (tests use an in-process fake server through the real
+ * fetch). Every call has a timeout, so a hung server cannot hang the audit.
+ */
+export function createAppiumClient({ url = DEFAULT_APPIUM_URL, fetchImpl = globalThis.fetch, timeoutMs = 120000 } = {}) {
+  const base = String(url).replace(/\/+$/, "");
+  let sessionId = null;
+
+  async function call(method, path, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetchImpl(`${base}${path}`, {
+        method,
+        headers: body === undefined ? {} : { "content-type": "application/json; charset=utf-8" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+    } catch (err) {
+      throw new WebDriverError(method, path, 0, "unreachable", err.name === "AbortError" ? `no answer within ${timeoutMs} ms` : err.message);
+    } finally {
+      clearTimeout(timer);
+    }
+    const text = await res.text();
+    let json = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      /* not JSON */
+    }
+    const value = json?.value;
+    if (!res.ok || (value && typeof value === "object" && typeof value.error === "string")) throw new WebDriverError(method, path, res.status, value?.error, value?.message ?? text.slice(0, 200));
+    return value;
+  }
+  const s = (path) => {
+    if (!sessionId) throw new WebDriverError("POST", path, 0, "no session", "createSession first");
+    return `/session/${sessionId}${path}`;
+  };
+
+  return {
+    url: base,
+    get sessionId() {
+      return sessionId;
+    },
+    call,
+    status: () => call("GET", "/status"),
+    async createSession(capabilities) {
+      const v = await call("POST", "/session", { capabilities: { alwaysMatch: capabilities, firstMatch: [{}] } });
+      sessionId = v.sessionId;
+      return v.capabilities ?? {};
+    },
+    async deleteSession() {
+      if (!sessionId) return;
+      const id = sessionId;
+      sessionId = null;
+      await call("DELETE", `/session/${id}`).catch(() => {});
+    },
+    source: () => call("GET", s("/source")),
+    screenshot: async () => Buffer.from(await call("GET", s("/screenshot")), "base64"),
+    getSettings: () => call("GET", s("/appium/settings")),
+    updateSettings: (settings) => call("POST", s("/appium/settings"), { settings }),
+    contexts: () => call("GET", s("/contexts")),
+    context: () => call("GET", s("/context")),
+    setContext: (name) => call("POST", s("/context"), { name }),
+    orientation: () => call("GET", s("/orientation")),
+    setOrientation: (orientation) => call("POST", s("/orientation"), { orientation }),
+    logTypes: () => call("GET", s("/se/log/types")),
+    logs: (type) => call("POST", s("/se/log"), { type }),
+    execute: (script, args = []) => call("POST", s("/execute/sync"), { script, args }),
+    mobile: (name, args = {}) => call("POST", s("/execute/sync"), { script: `mobile: ${name}`, args: [args] }),
+    findElement: (using, value) => call("POST", s("/element"), { using, value }).then(elementId),
+    findElements: (using, value) => call("POST", s("/elements"), { using, value }).then((list) => (list ?? []).map(elementId)),
+    attribute: (id, name) => call("GET", s(`/element/${id}/attribute/${encodeURIComponent(name)}`)),
+    text: (id) => call("GET", s(`/element/${id}/text`)),
+    rect: (id) => call("GET", s(`/element/${id}/rect`)),
+    click: (id) => call("POST", s(`/element/${id}/click`), {}),
+    back: () => call("POST", s("/back"), {}),
+  };
+}

@@ -16,7 +16,7 @@ export const smallTarget = {
   check(snap, t) {
     const min = t[snap.combo.platform] ?? t.web;
     return snap.nodes
-      .filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n))
+      .filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped)
       .filter((n) => (n.visibleBounds ?? n.bounds).w < min - 0.5 || (n.visibleBounds ?? n.bounds).h < min - 0.5)
       .map((n) => {
         const b = n.visibleBounds ?? n.bounds;

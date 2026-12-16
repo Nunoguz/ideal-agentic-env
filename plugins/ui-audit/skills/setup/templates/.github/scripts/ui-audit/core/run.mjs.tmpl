@@ -2,7 +2,7 @@
 // findings against the baseline, results.json and findings.md. The driver is injected, so tests run without a browser.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ConfigError, mobileWebCombos, webCombos } from "./config.mjs";
+import { ConfigError, androidCombos, androidScreens, mobileWebCombos, webCombos, webScreens } from "./config.mjs";
 import { baselineOf, buildFindings, clusters, gateFailures, resolvedFindings } from "./findings.mjs";
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
@@ -32,20 +32,28 @@ export const aiExcluded = (screen, config) => (config.safety?.aiExcludeScreens ?
  * device descriptors, needed by matrix["mobile-web"]). `mode` is "live" or "replay"; `edges` are the edge cases a replay adds as combinations.
  * Returns { results, exitCode } and writes results.json and findings.md under output.dir.
  */
-export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [] }) {
-  const need = missing.filter((m) => m.path.startsWith("targets.web"));
+export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [], platform = "web" }) {
+  const native = platform === "android";
+  const need = missing.filter((m) => m.path.startsWith(native ? "targets.android" : "targets.web"));
   if (need.length) throw new ConfigError(`set ${[...new Set(need.map((m) => m.name))].join(", ")} (used by ${need.map((m) => m.path).join(", ")})`);
-  if (!config.targets?.web?.baseUrl) throw new ConfigError("targets.web.baseUrl is required for a web audit");
-  assertHostAllowed(config.targets.web.baseUrl, config.safety);
+  if (native) {
+    if (!config.targets?.android?.package) throw new ConfigError("targets.android.package is required for an android audit");
+    if (mode !== "live") throw new ConfigError("an android audit runs live against the write protection (targets.android.writeProtection); --replay and --edge are web only");
+  } else {
+    if (!config.targets?.web?.baseUrl) throw new ConfigError("targets.web.baseUrl is required for a web audit");
+    assertHostAllowed(config.targets.web.baseUrl, config.safety);
+  }
 
   const outDir = resolve(root, config.output.dir);
   mkdirSync(join(outDir, "snapshots"), { recursive: true });
   if (edges.length && mode !== "replay") throw new ConfigError("edge cases run only in replay mode (run --replay --edge …)");
   const suppressions = loadSuppressions(resolve(root, config.output.suppressions), config.output.suppressions);
   const mobile = config.matrix["mobile-web"] ?? [];
-  const combos = [...webCombos(config, edges), ...mobileWebCombos(config, mobile.length ? driver.devices?.() ?? null : null)];
+  const combos = native ? androidCombos(config) : [...webCombos(config, edges), ...mobileWebCombos(config, mobile.length ? driver.devices?.() ?? null : null)];
   if (!combos.length) throw new ConfigError('matrix.web and matrix["mobile-web"] have no combinations');
-  let screens = config.screens.filter((s) => !only || only.includes(s.key));
+  const all = native ? androidScreens(config) : webScreens(config);
+  if (!all.length) throw new ConfigError(native ? "no screen has a deep link, intent or steps for android (targets.android.deepLinks, screens[].deepLink, screens[].intent or screens[].steps)" : "no screen has a route or discover");
+  let screens = all.filter((s) => !only || only.includes(s.key));
   if (!screens.length) throw new ConfigError(`no screen matches ${only?.join(", ")}`);
 
   const issues = [];
@@ -56,7 +64,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   let discovered = false;
   try {
     for (const combo of combos) {
-      await driver.open(config.targets.web, combo);
+      await driver.open(native ? config.targets.android : config.targets.web, combo);
       if (!discovered) {
         screens = await expandDiscovered(driver, screens, errors);
         discovered = true;
@@ -110,7 +118,8 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   const results = {
     schemaVersion: "1",
     generatedAt,
-    baseUrl: config.targets.web.baseUrl,
+    platform,
+    ...(native ? { app: config.targets.android.package } : { baseUrl: config.targets.web.baseUrl }),
     summary: {
       screens: screens.length,
       combos: combos.length,

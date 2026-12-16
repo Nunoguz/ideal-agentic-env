@@ -75,7 +75,7 @@ export function resolveConfig(raw, env = process.env) {
   for (const s of config.screens) {
     if (keys.has(s.key)) throw new ConfigError(`screens: duplicate key ${s.key}`);
     keys.add(s.key);
-    if (!s.route && !s.discover) throw new ConfigError(`screens.${s.key}: give a route or discover`);
+    if (!s.route && !s.discover && !isNativeScreen(s, config)) throw new ConfigError(`screens.${s.key}: give a route or discover (web), or a deep link or steps (native)`);
   }
   for (const m of config.matrix.web ?? []) parseSize(m.size);
   if ((config.matrix["mobile-web"] ?? []).length && !config.targets?.web) throw new ConfigError('matrix["mobile-web"] audits targets.web (the same app in a mobile browser); set targets.web.baseUrl');
@@ -181,6 +181,36 @@ export function browsersFor(config, devices = null) {
   for (const m of config.matrix["mobile-web"] ?? []) for (const e of m.engine?.length ? m.engine : [defaultEngine(m.device, devices?.[m.device])]) need.add(e);
   if (!need.size) need.add("chromium");
   return ENGINES.filter((e) => need.has(e));
+}
+
+/** Whether a screen is reachable in a native app: its own deepLink, intent or steps, or a targets.<platform>.deepLinks entry. */
+export const isNativeScreen = (s, config) => Boolean(s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key] || config.targets?.ios?.deepLinks?.[s.key]);
+/** The screens a web run visits (a route or discover) and the ones an android run visits. */
+export const webScreens = (config) => config.screens.filter((s) => s.route || s.discover);
+export const androidScreens = (config) => config.screens.filter((s) => s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key]);
+
+/**
+ * The Android combinations: matrix.android entries of { device, theme, fontScale, orientation }, in that order. The
+ * size is the device's and is filled in when the driver opens the combination (w, h, dpr and the class). Font scale
+ * and orientation other than 1 and portrait are part of the combination class, so their findings keep their own
+ * identity; the probe's 2.0 and landscape variants belong to the base combination (font-scale, orientation rules).
+ */
+export function androidCombos(config) {
+  const entries = config.matrix.android ?? [];
+  const locale = config.app?.locale ?? "en-US";
+  const out = [];
+  for (const m of entries.length ? entries : [{}]) {
+    const label = m.device ?? config.targets?.android?.device?.avd ?? "device";
+    for (const orientation of m.orientation?.length ? m.orientation : ["portrait"]) {
+      for (const fontScale of m.fontScale?.length ? m.fontScale : [1]) {
+        for (const theme of m.theme?.length ? m.theme : ["light"]) {
+          const extra = `${fontScale === 1 ? "" : `-fs${fontScale}`}${orientation === "landscape" ? "-landscape" : ""}`;
+          out.push({ id: `android-${slug(label)}-${theme}${extra}`, platform: "android", device: label, w: 0, h: 0, dpr: 1, theme, locale, fontScale, orientation, cls: "android", clsExtra: `${fontScale === 1 ? "" : `+fs${fontScale}`}${orientation === "landscape" ? "+landscape" : ""}` });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 /** A threshold from rules.override: a number, a per-platform object or "off". */

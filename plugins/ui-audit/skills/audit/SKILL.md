@@ -31,7 +31,13 @@ node .github/scripts/ui-audit/cli.mjs run            # all screens, live data
 node .github/scripts/ui-audit/cli.mjs run --screens home,cart
 node .github/scripts/ui-audit/cli.mjs run --replay   # API answers from the recorded fixture
 node .github/scripts/ui-audit/cli.mjs run --replay --edge long-text,empty-list,api-error
+node .github/scripts/ui-audit/cli.mjs run --platform android   # Android app on an emulator or device (live only)
 ```
+
+An Android run needs `targets.android`, a running Appium and a device or AVD (`--boot` starts it). If
+`cli.mjs doctor android` reports something missing, tell the user what and ask before installing it. Exit 2 with
+"write protection" means the project's WireMock or mitmproxy is not reachable: ask the user to start it; never
+remove `writeProtection` to get past it.
 
 Exit codes: 0 pass, 1 a new finding whose rule is an error, 2 an audit or config error, 3 the shield refused a host
 or a control. Exit 1 is a result, not a failure of the tool. On exit 2 or 3 read the message, fix the configuration
@@ -60,8 +66,11 @@ Report, briefly:
 - the engines and devices that ran (`results.json` `engines.browsers`, the combination ids), and confidence below 1:
   `safe-area` and `keyboard-cover` are estimates under emulation (no on-screen keyboard; safe-area insets only on
   Chromium), so say they need a check on a simulator or device;
-- what was not covered: ui-audit 0.5 measures desktop web in Chromium, WebKit and Firefox and emulated mobile browsers
-  (`matrix["mobile-web"]`); native apps and real mobile browsers come in later releases. The visual AI review runs
+- Android findings with low confidence: `jank` on an emulator (its renderer drops frames that a phone would not),
+  `text-truncated` (an estimate from the text size) and `atf/*` (Accessibility Test Framework checks redone on the
+  element tree); say they need a look at the screenshot or a real device;
+- what was not covered: ui-audit 0.6 measures desktop web in Chromium, WebKit and Firefox, emulated mobile browsers
+  (`matrix["mobile-web"]`) and Android apps through Appium; iOS apps and real mobile browsers come in later releases. The visual AI review runs
   only on request (below).
 
 If `results.json` has an `ai` section, an AI review was merged: `rule+ai` findings were seen by both a rule and the

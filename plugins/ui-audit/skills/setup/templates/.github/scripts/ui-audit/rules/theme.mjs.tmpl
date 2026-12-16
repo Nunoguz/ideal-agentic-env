@@ -1,10 +1,10 @@
 // Cross-combination and performance rules (ideal-agentic-env/ui-audit, plan §4.3, §4.4, §4.8, U3): font-scale over the
 // Snapshot's 200% zoom variant, dark-parity over a dark Snapshot's light counterpart, layout-shift over perf.cls.
-import { ancestorClip, offscreenX, pageOverflowX, textClipped, textOverlap, textSpill } from "./layout.mjs";
+import { ancestorClip, grownTextBreaks, offscreenX, pageOverflowX, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
 
 const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
 
-const OVERFLOW_RULES = [textSpill, textClipped, offscreenX, textOverlap, ancestorClip, pageOverflowX];
+export const OVERFLOW_RULES = [textSpill, textClipped, offscreenX, textOverlap, ancestorClip, pageOverflowX, textTruncated];
 const keyOf = (rule, hit) => `${rule.id} ${hit.path ?? hit.node?.path ?? "document"}`;
 
 export const fontScale = {
@@ -21,29 +21,51 @@ export const fontScale = {
   check(snap) {
     const fs = snap.fontScale;
     if (!fs) return [];
-    const big = { ...snap, viewport: fs.viewport, nodes: fs.nodes, scroll: fs.scroll, modalOpen: fs.modalOpen ?? snap.modalOpen, primary: null };
-    const before = new Set();
-    for (const rule of OVERFLOW_RULES) for (const hit of rule.check(snap, { ...rule.defaults })) before.add(keyOf(rule, hit));
-    const out = [];
-    const seen = new Set();
-    for (const rule of OVERFLOW_RULES) {
-      for (const hit of rule.check(big, { ...rule.defaults })) {
-        const k = keyOf(rule, hit);
-        const path = hit.path ?? hit.node?.path ?? "document";
-        if (before.has(k) || seen.has(path)) continue;
-        seen.add(path);
-        out.push({
-          path,
-          // The variant's coordinates are in its own (zoomed) CSS pixels; the box marks where it broke there.
-          bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
-          measured: { factor: fs.factor, method: fs.method, check: rule.id },
-          observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}) ${rule.id} breaks: ${hit.observation}`,
-        });
+    const out = variantBreaks(snap, fs, (rule, hit) => ({
+      measured: { factor: fs.factor, method: fs.method, check: rule.id },
+      observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}) ${rule.id} breaks: ${hit.observation}`,
+    }));
+    // Native text has no scroll metrics: compare each text with itself at both scales.
+    if (snap.combo.platform === "android" || snap.combo.platform === "ios") {
+      const seen = new Set(out.map((o) => o.path));
+      for (const hit of grownTextBreaks(snap, fs)) {
+        if (seen.has(hit.node.path)) continue;
+        out.push({ path: hit.node.path, bounds: hit.node.bounds, confidence: hit.confidence, measured: { factor: fs.factor, method: fs.method, check: "grown-text", ...hit.measured }, observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}): ${hit.observation}` });
       }
     }
     return out;
   },
 };
+
+/**
+ * The overflow rules on a variant of the screen (a larger text size, another orientation): what breaks there and did
+ * not break in the Snapshot itself, once per element. A heuristic rule's confidence carries over. `native` in the
+ * variant replaces the Snapshot's (the font scale it was measured at).
+ */
+export function variantBreaks(snap, variant, describe) {
+  const other = { ...snap, viewport: variant.viewport, nodes: variant.nodes, scroll: variant.scroll, modalOpen: variant.modalOpen ?? snap.modalOpen, primary: null, native: variant.native ?? snap.native };
+  const applies = (rule) => rule.platforms.includes(snap.combo.platform);
+  const before = new Set();
+  for (const rule of OVERFLOW_RULES.filter(applies)) for (const hit of rule.check(snap, { ...rule.defaults })) before.add(keyOf(rule, hit));
+  const out = [];
+  const seen = new Set();
+  for (const rule of OVERFLOW_RULES.filter(applies)) {
+    for (const hit of rule.check(other, { ...rule.defaults })) {
+      const k = keyOf(rule, hit);
+      const path = hit.path ?? hit.node?.path ?? "document";
+      if (before.has(k) || seen.has(path)) continue;
+      seen.add(path);
+      out.push({
+        path,
+        // The variant's coordinates are its own (zoomed CSS pixels, or the rotated screen); the box marks where it broke.
+        bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
+        ...(hit.confidence !== undefined ? { confidence: hit.confidence } : {}),
+        ...describe(rule, hit),
+      });
+    }
+  }
+  return out;
+}
 
 /** An sRGB colour from a computed value ("rgb(…)", "rgba(…)", "color(srgb …)"), or null. */
 export function parseColor(value) {
@@ -96,7 +118,9 @@ export const darkParity = {
   check(snap, t) {
     const light = snap.counterpart;
     if (snap.combo.theme !== "dark" || !light) return [];
-    const page = parseColor(snap.nodes.find((n) => n.tag === "body")?.style.backdrop ?? "");
+    // The page: <body> on the web, the root view on native (its sampled background).
+    const root = snap.nodes.find((n) => n.tag === "body") ?? snap.nodes.find((n) => n.parent === -1 && n.style.backdrop);
+    const page = parseColor(root?.style.backdrop ?? "");
     if (!page || luminance(page) > t.darkPage) return [];
     const dark = new Map(snap.nodes.map((n) => [n.path, n]));
     const out = [];
@@ -116,7 +140,7 @@ export const darkParity = {
     }
     // A surface that kept its light-theme background on a dark page.
     const lightBg = new Map(light.nodes.map((n) => [n.path, n.style.background]));
-    for (const d of snap.nodes.filter((n) => shown(n) && n.tag !== "body" && n.bounds.w * n.bounds.h >= t.minArea)) {
+    for (const d of snap.nodes.filter((n) => shown(n) && n !== root && n.bounds.w * n.bounds.h >= t.minArea)) {
       const bg = parseColor(d.style.background);
       if (!bg || bg.a < 0.5 || luminance(bg) < t.lightSurface || lightBg.get(d.path) !== d.style.background) continue;
       if (out.some((o) => o.path === d.path || o.node === d)) continue;

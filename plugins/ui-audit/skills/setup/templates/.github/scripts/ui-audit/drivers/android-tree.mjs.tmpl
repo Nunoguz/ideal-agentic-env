@@ -1,0 +1,245 @@
+// UiAutomator2 page source → Snapshot nodes (ideal-agentic-env/ui-audit, plan §3.3). Pure functions, tested with
+// recorded page sources. Units are dp (pixels / (density / 160)), so the rules' Android thresholds (48 dp targets,
+// 12 sp text) apply as written. Text size comes from the server's extra rendering info (text-size, text-unit: sp, dp
+// or px), which the driver turns on (setting includeExtraRenderingInfo).
+
+/** A small XML reader for UiAutomator's page source: elements, attributes and entities; no text nodes, no DTD. */
+export function parseXml(xml) {
+  const root = { tag: "#root", attrs: {}, children: [] };
+  const stack = [root];
+  const re = /<(\/?)([A-Za-z_][\w.:$-]*)((?:\s+[\w.:-]+\s*=\s*"[^"]*")*)\s*(\/?)>|<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    if (!m[2]) continue; // declaration or comment
+    const [, close, tag, attrText, self] = m;
+    if (close) {
+      for (let i = stack.length - 1; i > 0; i--) {
+        if (stack[i].tag === tag) {
+          stack.length = i;
+          break;
+        }
+      }
+      continue;
+    }
+    const attrs = {};
+    for (const a of attrText.matchAll(/([\w.:-]+)\s*=\s*"([^"]*)"/g)) attrs[a[1]] = decodeEntities(a[2]);
+    const el = { tag, attrs, children: [] };
+    stack[stack.length - 1].children.push(el);
+    if (!self) stack.push(el);
+  }
+  return root;
+}
+
+export function decodeEntities(s) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (all, e) => {
+    const k = e.toLowerCase();
+    if (k === "amp") return "&";
+    if (k === "lt") return "<";
+    if (k === "gt") return ">";
+    if (k === "quot") return '"';
+    if (k === "apos") return "'";
+    const code = k.startsWith("#x") ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : all;
+  });
+}
+
+/** "[x1,y1][x2,y2]" → a pixel rectangle. */
+export function parseBounds(b) {
+  const m = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(String(b ?? ""));
+  if (!m) return { x: 0, y: 0, w: 0, h: 0 };
+  const [x1, y1, x2, y2] = m.slice(1).map(Number);
+  return { x: x1, y: y1, w: Math.max(0, x2 - x1), h: Math.max(0, y2 - y1) };
+}
+
+const ROLE_BY_CLASS = [
+  [/(^|\.)(Image)?Button$|MaterialButton$|AppCompatButton$|FloatingActionButton$|Chip$/, "button"],
+  [/CheckBox$/, "checkbox"],
+  [/Switch(Compat|Material)?$|ToggleButton$/, "switch"],
+  [/RadioButton$/, "radio"],
+  [/EditText$|AutoCompleteTextView$/, "textbox"],
+  [/SeekBar$|Slider$/, "slider"],
+  [/ProgressBar$/, "progressbar"],
+  [/ImageView$/, "img"],
+  [/WebView$/, "webview"],
+  [/(RecyclerView|ListView|GridView|ScrollView|NestedScrollView)$/, "list"],
+  [/TextView$/, "text"],
+];
+// Roboto's default line height is about 1.17 em (measured on Android 15: 13.9 sp at font scale 2.0 wraps in 32.5 dp lines).
+const LINE = 1.17;
+const STATEFUL = new Set(["checkbox", "switch", "radio"]);
+const short = (cls) => String(cls ?? "").split(".").pop() || "View";
+const bool = (v) => v === "true";
+const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * The scale factor for text on a device with Android 14's nonlinear font scaling: text already large grows less. The
+ * table is AOSP's for scale 2.0 (FontScaleConverterFactory, sp → dp); smaller scales are interpolated between it and
+ * linear. Used only for estimates, and findings built on it have low confidence.
+ */
+const NONLINEAR_2 = [[8, 16], [10, 20], [12, 24], [14, 28], [18, 32], [20, 35], [24, 40], [30, 50], [100, 100]];
+export function scaledSize(sp, fontScale = 1, nonlinear = true) {
+  if (!(fontScale > 1) || !nonlinear || fontScale < 1.3) return sp * fontScale;
+  let at2 = sp * 2;
+  if (sp >= 100) at2 = sp;
+  else {
+    for (let i = 1; i < NONLINEAR_2.length; i++) {
+      const [x0, y0] = NONLINEAR_2[i - 1];
+      const [x1, y1] = NONLINEAR_2[i];
+      if (sp <= x1) {
+        at2 = sp <= x0 ? sp * 2 : y0 + ((sp - x0) * (y1 - y0)) / (x1 - x0);
+        break;
+      }
+    }
+  }
+  const t = Math.min(1, (fontScale - 1) / 1);
+  return sp + (at2 - sp) * t;
+}
+
+/**
+ * The flattened nodes of a page source, in dp. `density` is the device's dpi (dp = px * 160 / density), `fontScale`
+ * the system font scale (text-unit px is turned back into sp with it), `mask` the safety.mask entries that apply to
+ * native ("id:<resource-id>" or "desc:<content-desc>"): their text and name become bullets of the same length.
+ */
+export function toNodes(xml, { density = 160, fontScale = 1, mask = [] } = {}) {
+  const scale = density / 160;
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  const top = tree.children[0]?.tag === "hierarchy" ? tree.children[0] : tree;
+  const out = [];
+  const idCount = new Map();
+  const walkIds = (el) => {
+    const id = el.attrs["resource-id"];
+    if (id) idCount.set(id, (idCount.get(id) ?? 0) + 1);
+    el.children.forEach(walkIds);
+  };
+  top.children.forEach(walkIds);
+  const masks = mask.filter((m) => /^(id|desc):/.test(m));
+  const isMasked = (a) => masks.some((m) => (m.startsWith("id:") ? a["resource-id"] === m.slice(3) || a["resource-id"]?.endsWith(`:id/${m.slice(3)}`) : a["content-desc"] === m.slice(5)));
+  const hide = (s) => s.replace(/\S/g, "•");
+  const usedPaths = new Map();
+
+  // A clickable container is named by its children, as TalkBack does; a masked child stays masked in that name.
+  function textBelow(el) {
+    const parts = [];
+    const go = (e, masked) => {
+      for (const c of e.children) {
+        if (bool(c.attrs.displayed ?? "true") === false) continue;
+        const m = masked || isMasked(c.attrs);
+        const t = clean(c.attrs["content-desc"] || c.attrs.text);
+        if (t) parts.push(m ? hide(t) : t);
+        else go(c, m);
+      }
+    };
+    go(el, false);
+    return parts.join(", ").slice(0, 300);
+  }
+
+  function visit(el, parent, structural, inScroller, maskedAbove) {
+    const a = el.attrs;
+    const cls = a.class ?? el.tag;
+    const px = parseBounds(a.bounds);
+    const bounds = { x: px.x / scale, y: px.y / scale, w: px.w / scale, h: px.h / scale };
+    const role0 = (bool(a.heading) && "heading") || ROLE_BY_CLASS.find(([re]) => re.test(cls))?.[1] || "generic";
+    const interactive = bool(a.enabled ?? "true") && (bool(a.clickable) || bool(a["long-clickable"]) || bool(a.checkable) || role0 === "textbox");
+    const role = role0 === "generic" && interactive ? "button" : role0 === "text" && interactive ? "button" : role0;
+    const masked = maskedAbove || isMasked(a);
+    let text = clean(a.text);
+    const desc = clean(a["content-desc"]);
+    let name = desc || text || clean(a.hint) || (interactive ? textBelow(el) : "");
+    if (masked) {
+      text = hide(text);
+      name = hide(name);
+    }
+    const id = a["resource-id"] || "";
+    const shortId = id.includes(":id/") ? id.split(":id/")[1] : id;
+    let path;
+    if (shortId && idCount.get(id) === 1) path = `id:${shortId}`;
+    else if (shortId && name) path = `id:${shortId} "${name.slice(0, 60)}"`;
+    else if (name && role !== "generic" && role !== "text") path = `${role} "${name.slice(0, 60)}"`;
+    else path = structural;
+    const n = usedPaths.get(path) ?? 0;
+    usedPaths.set(path, n + 1);
+    if (n) path = `${path}[${n + 1}]`;
+    const size = Number(a["text-size"]);
+    const unit = a["text-unit"] || null;
+    let fontSize = 0;
+    let rendered = 0;
+    if (Number.isFinite(size) && size > 0) {
+      fontSize = unit === "px" ? size / scale / Math.max(fontScale, 0.1) : size;
+      rendered = unit === "px" ? size / scale : unit === "dp" ? size : scaledSize(size, fontScale);
+    }
+    const states = {};
+    if (bool(a.checkable) || STATEFUL.has(role)) states.checked = bool(a.checked);
+    if (bool(a.selected)) states.selected = true;
+    if (a.enabled === "false") states.disabled = true;
+    if (a["content-invalid"] === "true") states.invalid = true;
+    const displayed = a.displayed === undefined ? true : bool(a.displayed);
+    const node = {
+      id: out.length,
+      parent,
+      path,
+      signature: path.replace(/\[\d+\]/g, "").replace(/"[^"]*"/g, '""').replace(/\d+/g, "#"),
+      tag: short(cls),
+      role,
+      name,
+      text,
+      fullText: text,
+      interactive,
+      inline: false,
+      hidden: !displayed || px.w <= 0 || px.h <= 0,
+      srOnly: false,
+      bounds,
+      visibleBounds: bounds, // UiAutomator's bounds are already the visible part
+      clippedBy: null,
+      clipScrolls: false,
+      inScroller,
+      inModal: false,
+      centerHit: "self",
+      hasTooltip: Boolean(clean(a["tooltip-text"])),
+      style: fontSize ? { fontSize: Math.round(fontSize * 100) / 100, lineHeight: Math.round(rendered * LINE * 100) / 100 } : {},
+      states,
+      masked,
+      native: { className: cls, resourceId: id, textUnit: unit, renderedSize: rendered ? Math.round(rendered * 100) / 100 : null, desc, hint: clean(a.hint), scrollable: bool(a.scrollable), clickable: bool(a.clickable), focusable: bool(a.focusable), importantForA11y: a["a11y-important"] === undefined ? true : bool(a["a11y-important"]), password: bool(a.password) },
+    };
+    out.push(node);
+    const scrolls = bool(a.scrollable);
+    el.children.forEach((c, i) => visit(c, node.id, `${structural}>${short(c.attrs.class ?? c.tag)}[${i}]`, inScroller || scrolls, masked));
+  }
+  top.children.forEach((c, i) => visit(c, -1, `${short(c.attrs.class ?? c.tag)}[${i}]`, false, false));
+  // A row cut by the top or bottom edge of its list is only partly scrolled into view; its box is the visible part.
+  for (const n of out) {
+    for (let p = out[n.parent], g = 0; p && g < 500; p = out[p.parent], g++) {
+      if (!p.native.scrollable) continue;
+      const top = n.bounds.y <= p.bounds.y + 1;
+      const bottom = n.bounds.y + n.bounds.h >= p.bounds.y + p.bounds.h - 1;
+      if ((top || bottom) && n.bounds.h < p.bounds.h - 1) {
+        n.native.edgeClipped = true;
+        n.clippedBy = p.path;
+        n.clipScrolls = true;
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * The screen of a page source in pixels: the union of the top-level views' bounds (the app's window, system bars
+ * included), else "<hierarchy width height>", which leaves the system bars out (Android 15: 1080×2201 on a 1080×2400
+ * screen). And the rotation (0-3) from the hierarchy.
+ */
+export function hierarchyInfo(xml) {
+  const tree = typeof xml === "string" ? parseXml(xml) : xml;
+  const top = tree.children[0]?.tag === "hierarchy" ? tree.children[0] : null;
+  const h = top?.attrs ?? {};
+  let w = 0;
+  let ht = 0;
+  for (const c of (top ?? tree).children) {
+    const b = parseBounds(c.attrs.bounds);
+    w = Math.max(w, b.x + b.w);
+    ht = Math.max(ht, b.y + b.h);
+  }
+  return { rotation: Number(h.rotation ?? 0), width: w || Number(h.width ?? 0) || null, height: ht || Number(h.height ?? 0) || null };
+}
+
+/** The interactive nodes as the screen reader sees them (role, name, state), for sr-text. */
+export const a11yTreeOf = (nodes) => nodes.filter((n) => n.interactive && !n.hidden && n.native?.importantForA11y !== false).map((n) => ({ path: n.path, role: n.role, name: n.name, states: n.states }));

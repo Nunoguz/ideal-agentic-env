@@ -1,0 +1,67 @@
+{
+ "rule": "atf",
+ "description": "Text sized in dp keeps its size when the user enlarges text",
+ "snapshot": {
+  "combo": {
+   "id": "android-pixel-8-light",
+   "platform": "android",
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "android:compact"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625
+  },
+  "native": {
+   "density": 420,
+   "fontScale": 1,
+   "api": 35,
+   "package": "com.example.shop"
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "FrameLayout[0]",
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 411,
+     "h": 914
+    }
+   },
+   {
+    "id": 1,
+    "parent": 0,
+    "path": "id:title",
+    "tag": "TextView",
+    "role": "text",
+    "text": "Settings",
+    "name": "Settings",
+    "bounds": {
+     "x": 24,
+     "y": 150,
+     "w": 131,
+     "h": 48
+    },
+    "style": {
+     "fontSize": 36,
+     "lineHeight": 43.199999999999996
+    },
+    "native": {
+     "className": "android.widget.TextView",
+     "textUnit": "dp",
+     "renderedSize": 36,
+     "desc": "",
+     "clickable": false
+    }
+   }
+  ]
+ }
+}
