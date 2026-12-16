@@ -335,15 +335,15 @@ async function main() {
       const { main } = await load("cli.mjs");
       const apiUrl = pathToFileURL(join(engineDir(), "rules", "api.mjs")).href;
       mkdirSync(join(project, "ui-audit", "rules", "fixtures"), { recursive: true });
-      writeFileSync(join(project, "ui-audit", "rules", "no-orders.mjs"), `import { defineRule } from ${JSON.stringify(apiUrl)};\nexport default defineRule({ id: "shop/no-orders", platforms: ["web"], gate: "error", title: "Orders are hidden", check: (s) => s.nodes.filter((n) => /#orders>li/.test(n.path) && n.text).map((n) => ({ node: n, observation: n.text })), fixtures: { bad: ["fixtures/bad.json"], good: ["fixtures/good.json"] } });\n`);
-      writeFileSync(join(project, "ui-audit", "rules", "fixtures", "bad.json"), JSON.stringify({ description: "an order row", snapshot: { nodes: [{ path: "#orders>li:nth-of-type(1)", text: "An order", bounds: { x: 0, y: 0, w: 99, h: 20 } }] } }));
+      writeFileSync(join(project, "ui-audit", "rules", "no-orders.mjs"), `import { defineRule } from ${JSON.stringify(apiUrl)};\nexport default defineRule({ id: "shop/no-orders", platforms: ["web"], gate: "error", title: "Orders are hidden", check: (s) => s.nodes.filter((n) => /\\([a-z]{3}_\\d{5}\\)/.test(n.text)).map((n) => ({ node: n, observation: n.text })), fixtures: { bad: ["fixtures/bad.json"], good: ["fixtures/good.json"] } });\n`);
+      writeFileSync(join(project, "ui-audit", "rules", "fixtures", "bad.json"), JSON.stringify({ description: "an order row", snapshot: { nodes: [{ path: "#orders>li:nth-of-type(1)", text: "Blue shirt (abc_12345)", bounds: { x: 0, y: 0, w: 99, h: 20 } }] } }));
       writeFileSync(join(project, "ui-audit", "rules", "fixtures", "good.json"), JSON.stringify({ description: "the heading", snapshot: { nodes: [{ path: "main>h1", text: "Orders", bounds: { x: 0, y: 0, w: 99, h: 20 } }] } }));
       writeFileSync(join(project, "ui-audit", "config.json"), JSON.stringify({ targets: { web: { baseUrl: base } }, screens: orders, ...u2, rules: { custom: "ui-audit/rules" } }));
       const summary = join(project, "summary.md");
       const lines = [];
       const code = await main(["run", "--replay", "--root", project, "--summary", summary], { playwright, out: (l) => lines.push(l), err: (l) => lines.push(l), driverFactory: (o) => createWebDriver({ ...o, playwright, axe }) });
       const md = readFileSync(summary, "utf8");
-      check(code === EXIT.gate && /`shop\/no-orders`/.test(md), `acceptance: the gate's replay run fails on the project's custom rule (exit ${code}) ${lines.filter((l) => /error/.test(l)).join(" ")}`);
+      check(code === EXIT.gate && /`shop\/no-orders`/.test(md), `acceptance: the gate's replay run fails on the project's custom rule (exit ${code}) ${code === EXIT.gate ? "" : lines.join(" | ")}`);
     }
     }
     prefix = "";
