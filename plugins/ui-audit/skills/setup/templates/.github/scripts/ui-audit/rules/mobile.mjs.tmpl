@@ -182,7 +182,7 @@ export const targetSpacing = {
       for (const [x, y] of [[a, b], [b, a]]) for (let p = byId.get(y.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.id === x.id) return true;
       return false;
     };
-    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && n.visibleBounds);
+    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && n.visibleBounds && !n.native?.edgeClipped);
     const small = (n) => Math.min(n.visibleBounds.w, n.visibleBounds.h) < t.comfortable;
     const out = [];
     for (let i = 0; i < targets.length; i++) {

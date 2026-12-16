@@ -1,0 +1,130 @@
+// Native rules (ideal-agentic-env/ui-audit, plan §4, U6): orientation, contrast sampled from the screenshot, jank from
+// gfxinfo, and accessibility checks after the Accessibility Test Framework's (ATF) on the element tree. Pure
+// functions over a Snapshot; the android driver fills snap.orientation, style.color and style.backdrop (sampled),
+// snap.jank and node.native.
+import { contrast, parseColor, variantBreaks } from "./theme.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const NATIVE = ["android", "ios"];
+
+export const orientation = {
+  id: "orientation",
+  class: "bug",
+  platforms: NATIVE,
+  gate: "error",
+  severity: "high",
+  title: "Layout breaks in landscape",
+  recommendation: "Let the screen reflow in landscape (scrolling content, no fixed heights), or lock the orientation on purpose in the manifest.",
+  references: ["WCAG 1.3.4"],
+  defaults: {},
+  // The overflow rules run again on the screen rotated to landscape; only what breaks there and not in portrait.
+  check(snap) {
+    const o = snap.orientation;
+    if (!o) return [];
+    if (o.locked) return [];
+    return variantBreaks(snap, o, (rule, hit) => ({
+      measured: { orientation: o.name, check: rule.id },
+      observation: `In ${o.name} (${o.viewport.w}×${o.viewport.h} dp) ${rule.id} breaks: ${hit.observation}`,
+    }));
+  },
+};
+
+export const nativeContrast = {
+  id: "contrast",
+  class: "a11y",
+  platforms: NATIVE,
+  gate: "error",
+  severity: "high",
+  title: "Text contrast too low",
+  recommendation: "Use a text and background colour pair from the theme with at least 4.5:1 (3:1 for large text).",
+  references: ["WCAG 1.4.3", "Material Design"],
+  defaults: { normal: 4.5, large: 3, largeSize: 18, minShare: 0.5 },
+  // Colours are sampled from the screenshot (style.sampled): the most common colour in the text's box is the
+  // background, the most different one the text. A busy background (an image) makes the sample uncertain.
+  check(snap, t) {
+    // WCAG 1.4.3 exempts inactive controls: a disabled view or one inside a disabled view.
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const disabled = (n) => {
+      for (let p = n, g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.states?.disabled) return true;
+      return false;
+    };
+    return snap.nodes
+      .filter((n) => shown(n) && n.text.trim() && n.style.sampled && inScope(snap)(n) && !n.masked && !disabled(n))
+      .flatMap((n) => {
+        const fg = parseColor(n.style.color);
+        const bg = parseColor(n.style.backdrop);
+        if (!fg || !bg) return [];
+        const ratio = contrast(fg, bg);
+        const large = n.style.fontSize >= t.largeSize;
+        const min = large ? t.large : t.normal;
+        if (ratio >= min - 0.01) return [];
+        const share = n.style.sampled.bgShare ?? 1;
+        return [{ node: n, confidence: share >= t.minShare ? 0.6 : 0.3, measured: { contrast: Math.round(ratio * 100) / 100, minimum: min, color: n.style.color, background: n.style.backdrop }, observation: `"${n.text.slice(0, 40)}" is ${n.style.color} on ${n.style.backdrop} (sampled), contrast ${ratio.toFixed(2)}; the minimum is ${min}.` }];
+      });
+  },
+};
+
+export const jank = {
+  id: "jank",
+  class: "perf",
+  platforms: ["android"],
+  gate: "warning",
+  severity: "medium",
+  title: "Dropped frames while scrolling",
+  recommendation: "Profile the scroll (Perfetto, the GPU rendering bars): move work off the main thread, avoid layout passes per frame and oversized images in lists.",
+  references: ["Android vitals: slow rendering"],
+  defaults: { maxPercent: 10, minFrames: 20 },
+  // dumpsys gfxinfo over one scroll of the screen. An emulator renders slower than a phone: low confidence.
+  check(snap, t) {
+    const j = snap.jank;
+    if (!j || j.frames < t.minFrames || j.jankyPercent <= t.maxPercent) return [];
+    // An emulator renders without the phone's GPU: most frames miss their deadline there. Confirm on a device.
+    return [{ path: "document:jank", confidence: snap.native?.emulator ? 0.2 : 0.5, measured: { frames: j.frames, janky: j.janky, jankyPercent: j.jankyPercent, p90: j.p90 ?? "", p99: j.p99 ?? "", maximum: t.maxPercent }, observation: `${j.janky} of ${j.frames} frames (${j.jankyPercent}%) were janky while scrolling; 90th percentile ${j.p90 ?? "?"} ms${snap.native?.emulator ? " (on an emulator: confirm on a device)" : ""}.` }];
+  },
+};
+
+const ROLE_WORDS = /\b(button|checkbox|check box|switch|toggle|radio button|link|image|icon|tab|düğme|buton|bağlantı|resim|simge)\b/i;
+
+/**
+ * Accessibility checks after ATF's, on the element tree (ATF itself runs only on the device, inside the app's own
+ * instrumentation, which ui-audit does not add; plan §8, U6). Touch targets and contrast are small-target and
+ * contrast; missing labels are sr-text. These are the rest, each with its ATF counterpart in the title.
+ */
+export const atf = {
+  id: "atf",
+  class: "a11y",
+  platforms: ["android"],
+  gate: "warning",
+  severity: "medium",
+  title: "Accessibility check (after ATF)",
+  recommendation: "",
+  references: ["Accessibility Test Framework for Android"],
+  defaults: {},
+  check(snap) {
+    const nodes = snap.nodes.filter((n) => shown(n) && inScope(snap)(n));
+    const out = [];
+    // DuplicateClickableBoundsCheck: two clickable views on the same box; TalkBack stops twice on one control.
+    const clickable = nodes.filter((n) => n.native?.clickable);
+    const seen = new Map();
+    for (const n of clickable) {
+      const k = [n.bounds.x, n.bounds.y, n.bounds.w, n.bounds.h].map((v) => Math.round(v)).join(",");
+      const first = seen.get(k);
+      if (!first) {
+        seen.set(k, n);
+        continue;
+      }
+      out.push({ rule: "atf/duplicate-clickable-bounds", node: n, confidence: 0.6, title: "Two clickable views share one box (ATF DuplicateClickableBoundsCheck)", recommendation: "Make only one of the nested views clickable (usually the outer one), so the control is one stop for TalkBack and Switch Access.", measured: { other: first.path }, observation: `${n.path} and ${first.path} are both clickable on the same ${Math.round(n.bounds.w)}×${Math.round(n.bounds.h)} dp box.` });
+    }
+    for (const n of nodes) {
+      const desc = n.native?.desc ?? "";
+      // RedundantDescriptionCheck: the role is announced by TalkBack already.
+      if (desc && n.interactive && ROLE_WORDS.test(desc)) out.push({ rule: "atf/redundant-description", node: n, confidence: 0.6, title: "The label repeats the control's role (ATF RedundantDescriptionCheck)", recommendation: 'Remove the role word ("button", "image") from contentDescription; TalkBack announces the role itself.', measured: { label: desc.slice(0, 80) }, observation: `"${desc.slice(0, 60)}" names the role, which TalkBack already announces.` });
+      // EditableContentDescCheck: an editable field reads its contentDescription instead of what was typed.
+      if (desc && n.role === "textbox") out.push({ rule: "atf/editable-content-desc", node: n, confidence: 0.6, title: "Text field with a content description (ATF EditableContentDescCheck)", recommendation: "Label the field with android:hint or a labelFor TextView (Compose: a label), not contentDescription.", measured: { label: desc.slice(0, 80) }, observation: `The field ${n.path} has contentDescription "${desc.slice(0, 60)}"; TalkBack reads it instead of the field's text.` });
+      // Text sized in dp does not follow the system font size (sp does). px is left alone: code often converts sp to px.
+      if (n.text.trim() && n.native?.textUnit === "dp") out.push({ rule: "atf/text-size-unit", node: n, confidence: 0.7, title: "Text does not follow the system font size", recommendation: "Size text in sp (Compose: .sp), so it grows with the user's font size setting.", references: ["WCAG 1.4.4", "Accessibility Test Framework for Android"], measured: { unit: n.native.textUnit, fontSize: n.style.fontSize }, observation: `"${n.text.slice(0, 40)}" is sized in ${n.native.textUnit}, so it keeps its size when the user enlarges text.` });
+    }
+    return out;
+  },
+};

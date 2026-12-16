@@ -1,0 +1,93 @@
+{
+ "rule": "contrast",
+ "description": "Greyed-out text inside a disabled button is exempt (WCAG 1.4.3 inactive components)",
+ "snapshot": {
+  "combo": {
+   "id": "android-pixel-8-light",
+   "platform": "android",
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "android:compact"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625
+  },
+  "native": {
+   "density": 420,
+   "fontScale": 1,
+   "api": 35,
+   "package": "com.example.shop"
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "FrameLayout[0]",
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 411,
+     "h": 914
+    }
+   },
+   {
+    "id": 2,
+    "parent": 0,
+    "path": "button \"Archive\"",
+    "tag": "View",
+    "role": "button",
+    "name": "Delivery in 3 days",
+    "interactive": false,
+    "states": {
+     "disabled": true
+    },
+    "bounds": {
+     "x": 20,
+     "y": 290,
+     "w": 220,
+     "h": 40
+    },
+    "native": {
+     "clickable": false
+    }
+   },
+   {
+    "id": 1,
+    "parent": 2,
+    "path": "id:hint",
+    "tag": "TextView",
+    "role": "text",
+    "text": "Delivery in 3 days",
+    "name": "Delivery in 3 days",
+    "bounds": {
+     "x": 24,
+     "y": 300,
+     "w": 200,
+     "h": 20
+    },
+    "style": {
+     "fontSize": 14,
+     "lineHeight": 16.8,
+     "color": "rgb(170, 170, 170)",
+     "backdrop": "rgb(255, 255, 255)",
+     "sampled": {
+      "bgShare": 0.8
+     }
+    },
+    "native": {
+     "className": "android.widget.TextView",
+     "textUnit": "sp",
+     "renderedSize": 14,
+     "desc": "",
+     "clickable": false
+    }
+   }
+  ]
+ }
+}

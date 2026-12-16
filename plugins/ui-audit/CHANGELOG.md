@@ -1,5 +1,33 @@
 # Changelog: ui-audit
 
+## 0.6.0
+
+Android apps (U6 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.5
+configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and fingerprints.
+Run `/ui-audit:setup --refresh` to update the engine.
+
+- **The Android driver:** `cli.mjs run --platform android [--boot]` drives the app through the project's Appium (2 or
+  newer) and the UiAutomator2 driver with a zero-dependency W3C WebDriver client. The element tree becomes a Snapshot
+  in dp and sp; screens open by `deepLink`, `intent` or `steps`; a WebView is measured in its own context; logcat of
+  the app's process feeds `console-error`; text colours are sampled from the screenshot; `safety.mask` and
+  `neverClick` apply as on the web.
+- **The device:** finds the attached device or AVD (`--boot` starts it), installs `targets.android.app`, sets theme,
+  font scale and rotation through adb, turns animations off and locks the accelerometer. Only the changed settings are
+  saved and they are always restored, also after a failure; `cli.mjs restore android` restores what a killed run left.
+- **Write protection (fail-closed):** `targets.android.writeProtection` names the project's WireMock or mitmproxy. A run
+  checks that it answers (WireMock: a stub for writes) before it touches the device and refuses otherwise. ui-audit
+  never installs it.
+- **Rules:** `font-scale` at system font scale 2.0 on Android (including text that stays on one line but is cut off,
+  found by comparing the screen at both scales), `orientation` (landscape), `contrast` (sampled native contrast),
+  `jank` (`dumpsys gfxinfo` during a scroll), `text-truncated` (an estimate from the rendered text size) and `atf/*`
+  (ATF checks redone on the element tree; the app is not changed). Rows cut by a scrolling list's edge are no longer
+  reported as small targets.
+- **Setup:** an `android` profile (an `AndroidManifest.xml`, React Native or Expo) and `cli.mjs doctor android`, which
+  checks Appium, the UiAutomator2 driver, a JDK, the SDK, adb, the emulator and an AVD and prints each fix.
+- **Config and results:** `targets.android`, `matrix.android` (device, theme, `fontScale`, `orientation`), screens
+  with `deepLink`, `intent` or `steps`; `results.json` gains `platform` and `app`, and the Snapshot an optional
+  `native` block and `jank`.
+
 ## 0.5.0
 
 Content rules, plans and work items (U5 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking

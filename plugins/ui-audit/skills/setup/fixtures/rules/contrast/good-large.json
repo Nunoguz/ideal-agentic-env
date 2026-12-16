@@ -1,0 +1,72 @@
+{
+ "rule": "contrast",
+ "description": "Large text (24 sp) needs 3:1 only (3.5:1 here)",
+ "snapshot": {
+  "combo": {
+   "id": "android-pixel-8-light",
+   "platform": "android",
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "android:compact"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625
+  },
+  "native": {
+   "density": 420,
+   "fontScale": 1,
+   "api": 35,
+   "package": "com.example.shop"
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "FrameLayout[0]",
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 411,
+     "h": 914
+    }
+   },
+   {
+    "id": 1,
+    "parent": 0,
+    "path": "id:title",
+    "tag": "TextView",
+    "role": "text",
+    "text": "Orders",
+    "name": "Orders",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 200,
+     "h": 32
+    },
+    "style": {
+     "fontSize": 24,
+     "lineHeight": 28.799999999999997,
+     "color": "rgb(128, 128, 128)",
+     "backdrop": "rgb(255, 255, 255)",
+     "sampled": {
+      "bgShare": 0.8
+     }
+    },
+    "native": {
+     "className": "android.widget.TextView",
+     "textUnit": "sp",
+     "renderedSize": 24,
+     "desc": "",
+     "clickable": false
+    }
+   }
+  ]
+ }
+}

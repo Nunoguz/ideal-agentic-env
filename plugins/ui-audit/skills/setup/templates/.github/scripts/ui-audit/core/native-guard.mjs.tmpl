@@ -1,0 +1,67 @@
+// Write protection for native apps (ideal-agentic-env/ui-audit, plan §5 U6). A native app's requests do not pass
+// through a browser, so the web shield cannot block them. The project runs a mock server or a proxy that answers
+// writes with a fake success (WireMock or mitmproxy; the project's choice, never installed by the plugin), and the
+// audit refuses to run unless that protection is configured and answers. Fail closed: every doubt refuses.
+import { connect as netConnect } from "node:net";
+import { SafetyError, assertHostAllowed } from "./safety.mjs";
+
+export const GUARD_KINDS = ["wiremock", "mitmproxy"];
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE", "ANY"]);
+
+/** How the Android emulator reaches the host: 10.0.2.2 is the host's loopback (plan §3.2). */
+export const EMULATOR_HOST = "10.0.2.2";
+
+function tcpReachable(host, port, timeoutMs = 3000) {
+  return new Promise((ok) => {
+    const sock = netConnect({ host, port, timeout: timeoutMs });
+    const done = (v) => {
+      sock.destroy();
+      ok(v);
+    };
+    sock.once("connect", () => done(true));
+    sock.once("timeout", () => done(false));
+    sock.once("error", () => done(false));
+  });
+}
+
+/**
+ * Check the configured write protection. Returns { kind, url, deviceProxy } (deviceProxy: the host:port the device's
+ * global HTTP proxy is set to during the run, or null). Throws SafetyError when it is missing, on a host
+ * safety.allowHosts does not list, or does not answer; for WireMock also when no stub answers a write method.
+ */
+export async function assertWriteProtection(guard, safety, { fetchImpl = globalThis.fetch, reachable = tcpReachable, timeoutMs = 5000 } = {}) {
+  if (!guard) throw new SafetyError("native apps bypass the browser's write block: set targets.android.writeProtection to a WireMock or mitmproxy that answers writes with a fake success (the project runs it; ui-audit never installs it)");
+  if (!GUARD_KINDS.includes(guard.kind)) throw new SafetyError(`targets.android.writeProtection.kind must be ${GUARD_KINDS.join(" or ")}`);
+  let url;
+  try {
+    url = new URL(guard.url);
+  } catch {
+    throw new SafetyError(`targets.android.writeProtection.url is not a URL: ${guard.url}`);
+  }
+  assertHostAllowed(url.href, safety);
+  if (guard.kind === "wiremock") {
+    const get = async (path) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetchImpl(new URL(path, url).href, { signal: ctrl.signal });
+        return res.ok ? await res.json().catch(() => null) : null;
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    const health = await get("/__admin/health");
+    const mappings = await get("/__admin/mappings");
+    if (!health && !mappings) throw new SafetyError(`the WireMock at ${url.origin} does not answer (/__admin/health, /__admin/mappings); start it before a live run`);
+    const stubs = mappings?.mappings ?? [];
+    const writes = stubs.filter((m) => WRITE_METHODS.has(String(m.request?.method ?? "").toUpperCase()));
+    if (!writes.length) throw new SafetyError(`the WireMock at ${url.origin} has no stub for POST, PUT, PATCH, DELETE or ANY; add one that answers writes with a fake success`);
+    return { kind: "wiremock", url: url.origin, deviceProxy: guard.deviceProxy ? `${EMULATOR_HOST}:${url.port || 80}` : null, writeStubs: writes.length };
+  }
+  const port = Number(url.port || 8080);
+  if (!(await reachable(url.hostname, port))) throw new SafetyError(`the mitmproxy at ${url.hostname}:${port} does not answer; start it (with the project's script that answers writes) before a live run`);
+  // mitmproxy only sees the app's traffic when the device uses it as its proxy; the driver sets and restores that.
+  return { kind: "mitmproxy", url: `${url.hostname}:${port}`, deviceProxy: guard.deviceProxy === false ? null : `${EMULATOR_HOST}:${port}` };
+}

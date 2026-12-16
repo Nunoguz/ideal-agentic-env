@@ -214,7 +214,7 @@ const HEADER = "| Finding | Severity | Screen | Work item title | Evidence | Wor
 /** The plan document (Markdown) for docs/plans/. */
 export function planMarkdown(plan, { app = "app", date, results, source }) {
   const out = [MARK, "", `# Plan: UI audit fixes (${app}, ${date})`, ""];
-  out.push(`- **Status:** Proposed`, `- **Date:** ${date}`, `- **Source:** the ui-audit run of ${results.generatedAt} (${results.baseUrl}); ${plan.items.length} finding(s) decided "do", ${plan.later.length} later, ${plan.wont.length} won't, ${plan.undecided} without a decision`, `- **Work items:** ${source === "github" ? "GitHub issues" : "local PBI files in docs/pbi/"} through work-github, one per "do" finding, matched by the ui-audit fingerprint`, "");
+  out.push(`- **Status:** Proposed`, `- **Date:** ${date}`, `- **Source:** the ui-audit run of ${results.generatedAt} (${results.baseUrl ?? results.app}); ${plan.items.length} finding(s) decided "do", ${plan.later.length} later, ${plan.wont.length} won't, ${plan.undecided} without a decision`, `- **Work items:** ${source === "github" ? "GitHub issues" : "local PBI files in docs/pbi/"} through work-github, one per "do" finding, matched by the ui-audit fingerprint`, "");
   for (const p of plan.phases) {
     out.push(`## ${p.title}`, "", p.intro, "");
     if (!p.items.length) {

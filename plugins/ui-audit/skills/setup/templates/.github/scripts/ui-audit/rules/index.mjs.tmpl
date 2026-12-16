@@ -2,19 +2,20 @@
 // recommendation, references, defaults, check(snapshot, thresholds) } and check returns raw issues.
 import { threshold } from "../core/config.mjs";
 import { round } from "../core/snapshot.mjs";
-import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill } from "./layout.mjs";
+import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
 import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
 import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
 import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
+import { atf, jank, nativeContrast, orientation } from "./native.mjs";
 
 export const RULES = [
-  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, firstScreen,
-  safeArea, keyboardCover, stickyStack, pageLength,
+  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen,
+  safeArea, keyboardCover, stickyStack, pageLength, orientation,
   smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly,
-  smallText, fontScale, darkParity, colorOnly, srText, a11yEngine,
-  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, consoleError, layoutShift,
+  smallText, fontScale, darkParity, nativeContrast, colorOnly, srText, a11yEngine, atf,
+  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, consoleError, layoutShift, jank,
 ];
 
 /** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */

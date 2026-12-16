@@ -10,16 +10,19 @@ import { load } from "./engine.mjs";
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "rules");
 const { RULES, runRules, inventory, thresholdsFor } = await load("rules/index.mjs");
 const { normalizeSnapshot } = await load("core/snapshot.mjs");
-const matches = (rule) => (i) => i.rule === rule || (rule === "axe" && i.rule.startsWith("axe/"));
+const matches = (rule) => (i) => i.rule === rule || i.rule.startsWith(`${rule}/`); // axe/<id>, atf/<check>
 
-test("every rule has bad and good Snapshot fixtures and bad and good HTML fixtures", () => {
+test("every rule has bad and good Snapshot fixtures, and a web rule bad and good HTML fixtures", () => {
   for (const rule of RULES) {
     const dir = join(FIXTURES, rule.id);
     assert.ok(existsSync(dir), `fixtures/rules/${rule.id} is missing`);
     const files = readdirSync(dir);
+    // A native-only rule's fixtures are recorded Snapshots (plan §4); there is no page to render.
+    const web = rule.platforms.some((p) => p === "web" || p === "mobile-web");
     for (const kind of ["bad", "good"]) {
       assert.ok(files.some((f) => f.startsWith(kind) && f.endsWith(".json")), `${rule.id}: no ${kind}*.json`);
-      assert.ok(files.includes(`${kind}.html`), `${rule.id}: no ${kind}.html`);
+      if (web) assert.ok(files.includes(`${kind}.html`), `${rule.id}: no ${kind}.html`);
+      else assert.ok(!files.some((f) => f.endsWith(".html")), `${rule.id}: a native rule has no HTML fixture`);
     }
   }
   assert.deepEqual(readdirSync(FIXTURES).sort(), RULES.map((r) => r.id).sort(), "a fixture folder without a rule");

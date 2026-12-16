@@ -1,0 +1,7 @@
+12-16 12:26:16.874  4123  4123 I ActivityThread: Init compatible state: true
+12-16 12:26:16.900  4123  4123 E ziparchive: Unable to open '/data/app/base.dm': No such file or directory
+12-16 12:26:16.901  4123  4123 E com.example.shop: Not starting debugger since process cannot load the jdwp agent.
+12-16 12:26:17.246  4123  4140 W Looper  : Slow dispatch took 47ms main h=android.os.Handler
+12-16 12:26:17.300  4123  4123 E OrdersRepository: HTTP 500 from /api/orders
+12-16 12:26:17.301  4123  4123 F libc    : Fatal signal 6 (SIGABRT), code -1 in tid 4123 (example.shop)
+--------- beginning of crash

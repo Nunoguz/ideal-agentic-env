@@ -1,9 +1,8 @@
 # ui-audit
 
-> **Status:** Experimental, 0.5.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
-> emulation, content and language rules, an on-demand visual AI review, a decision report and a fix plan with work
-> items; native apps and real mobile browsers follow in later
-> releases. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
+> **Status:** Experimental, 0.6.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> emulation, Android apps through Appium (UiAutomator2), content and language rules, an on-demand visual AI review, a
+> decision report and a fix plan with work items; iOS apps and real mobile browsers follow in later releases. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
 application?": every configured screen and theme is measured by deterministic rules for layout, touch, type, colour,
@@ -145,6 +144,37 @@ engine refuses a path git would commit. Replay needs no session, so the gate run
 `screen` and `path`). Reason, owner and expiry are required. After the expiry date the finding is new again and fails
 the gate.
 
+## Native Android
+
+```json
+"targets": { "android": { "package": "com.example.app", "activity": ".MainActivity", "device": { "kind": "emulator", "avd": "Pixel_8" },
+  "writeProtection": { "kind": "wiremock", "url": "http://127.0.0.1:8089" } } },
+"matrix": { "android": [{ "theme": ["light", "dark"] }] },
+"screens": [{ "key": "settings", "deepLink": "myapp://settings" }, { "key": "cart", "steps": [{ "tap": "id:open_cart" }] }]
+```
+
+- `node .github/scripts/ui-audit/cli.mjs run --platform android` drives the app with the project's Appium (2 or newer)
+  and the UiAutomator2 driver over W3C WebDriver; the client is plain `fetch`, with no dependency. `--boot` starts the
+  AVD when no device is attached. `cli.mjs doctor android` checks Appium, the driver, a JDK, the SDK, adb, the emulator
+  and an AVD and prints the fix for each missing one; ui-audit installs none of them.
+- The element tree becomes the same Snapshot the web rules read, in dp and sp, so the 48 dp touch target and 12 sp text
+  thresholds apply. Screens open by `deepLink`, `intent` (`mobile: startActivity`) or `steps` (`tap` with `id:`, `desc:`,
+  `text:` (scrolled into view) or `textContains:`, `back`, `waitMs`). A WebView is measured in its own context and
+  placed inside the native screen. Logcat lines of the app's process become `console-error` findings.
+- Theme (`cmd uimode night`), font scale and rotation are set through adb; animation scales are set to 0 and the
+  accelerometer is locked for the run. Only the settings that are changed are saved (`ui-audit/out/android-restore.json`)
+  and they are put back when the run ends, fails or crashes; `cli.mjs restore android` puts back what a killed run left.
+  `clockExtra` passes a frozen time to the app as an intent extra when it supports one.
+- Each base screen is measured again at font scale 2.0 (`font-scale`; Android 14+ scales large text less, which the
+  size estimate follows), in landscape (`orientation`) and during a scroll (`jank`, from `dumpsys gfxinfo`).
+- The Accessibility Test Framework (ATF) is an Android library that needs the app's views on the device: running it
+  would mean building an instrumentation APK into the app. ui-audit does not change the app, so it redoes ATF's checks
+  that the element tree can answer as `atf/*` rules (low confidence); touch target size and contrast are
+  `small-target` and `contrast`.
+- What an emulator cannot tell: its software renderer drops frames a phone would not, so `jank` on an emulator has
+  confidence 0.2. Text sizes come from UiAutomator2's extra rendering info, which some screens leave out; then
+  `text-truncated` has nothing to measure and `font-scale` compares the screen at both scales instead.
+
 ## Safety
 
 The auditor is read-only, enforced in code and tested on both paths:
@@ -162,6 +192,10 @@ The auditor is read-only, enforced in code and tested on both paths:
 - screenshots stay in `ui-audit/out/`, which is git-ignored; `safety.mask` selectors are painted over in them and their
   text is replaced with bullets of the same length in the Snapshot. `safety.aiExcludeScreens` marks screens the AI
   review never sees (a misspelled key is a config error);
+- an Android run needs `targets.android.writeProtection`: the project's own WireMock (with at least one stub that
+  answers POST, PUT, PATCH or DELETE) or mitmproxy, which the app's writes go to. The run checks it is reachable before
+  it touches the device and refuses to start otherwise (fail-closed); ui-audit never installs either. On an emulator
+  the device proxy is set to it (`10.0.2.2`) for the run and removed after;
 - a recording is anonymized and secret-scanned before it is written, and the raw capture (kept outside the project)
   is deleted after success and after every failure. Replay refuses a fixture that `record` did not write or that holds
   a secret.
@@ -179,8 +213,8 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `text-clipped` | text cut off with no tooltip or full-text label; a line clamp is intentional | error |
 | `squeezed` | text in a column narrower than about four characters | error |
 | `first-screen` | the screen's `primary` element is not in the first screen | warning |
-| `small-target` | web < 24×24 CSS px (WCAG 2.5.8; inline links exempt) | error |
-| `small-text` | web < 11 px | error |
+| `small-target` | web < 24×24 CSS px (WCAG 2.5.8; inline links exempt), Android < 48×48 dp | error |
+| `small-text` | web < 11 px, Android < 12 sp | error |
 | `sr-text` | a control without a role, a name or its state | error |
 | `axe/<id>` | axe-core, WCAG 2.0, 2.1 and 2.2 A and AA (contrast included) | error |
 | `raw-key` | a translation key, `undefined`, `null`, `NaN`, `[object Object]` or `{{…}}` on screen | error |
@@ -194,7 +228,7 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `focus-order` | Tab jumps back up the page, or a positive `tabindex` | warning |
 | `focus-trap` | Tab leaves an open dialog, or focus does not return to the opener after Escape | error |
 | `hover-only` | content or an action revealed only by `:hover` (mobile; `@media (hover: hover)` reveals are fine) | error |
-| `font-scale` | at 200% page zoom (the page in half the CSS pixels; widths ≥ 640) text overflows, clips or overlaps | error |
+| `font-scale` | at 200% page zoom (the page in half the CSS pixels; widths ≥ 640), or system font scale 2.0 on Android, text overflows, clips, overlaps or is cut off | error |
 | `dark-parity` | in the dark theme an element disappears or fades into the background, or a surface keeps its light colour | error |
 | `layout-shift` | Cumulative Layout Shift over 0.1 while the screen loads (Chromium reports it) | warning |
 | `color-only` | marks of one component that differ only by colour (no word or shape tells the states apart), or an `aria-invalid` field without a message | warning |
@@ -202,6 +236,11 @@ The auditor is read-only, enforced in code and tested on both paths:
 | `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser | error |
 | `format` | numbers, currency amounts, numeric dates or 12-hour times against the locale's conventions (`Intl`) | warning |
 | `duplicate-content` | an item repeated in a list of distinct items, or a long passage shown twice | warning |
+| `text-truncated` | native text whose size needs more lines or width than its box gives (estimate) | warning |
+| `orientation` | in landscape (Android) text overflows, clips or overlaps; skipped when the app locks rotation | error |
+| `contrast` | native text below 4.5:1 (3:1 at 18 sp and up), colours sampled from the screenshot; disabled controls left out | error |
+| `jank` | over 10% janky frames during a scroll (`dumpsys gfxinfo`; low confidence on an emulator) | warning |
+| `atf/<check>` | Android ATF checks on the element tree: duplicate clickable bounds, a description that repeats the role, an editable field with a description, text sized in dp | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
 twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`), the page with pseudo-localized text
@@ -225,7 +264,9 @@ object, or `"off"`). Each screen also gets an inventory of the font sizes, weigh
 
 ## Development
 
-Every rule has a bad and a good Snapshot fixture in `skills/setup/fixtures/rules/<rule>/` that `npm test` runs without
+The Android driver is tested in `npm test` without a device: a fake WebDriver server answers from page sources captured
+on an emulator, and canned adb outputs (devices, density, gfxinfo, logcat) stand in for the device; the restore after a
+crash and the write-protection refusal are tested on both paths. Every rule has a bad and a good Snapshot fixture in `skills/setup/fixtures/rules/<rule>/` that `npm test` runs without
 a browser, and a bad and a good HTML fixture that the `ui-audit-fixtures` workflow runs in real browsers (Chromium,
 WebKit, Firefox and an emulated iPhone 15) with a pinned Playwright installed in a scratch directory
 (`skills/setup/scripts/browser-fixtures.mjs`), together with an iOS-Safari-only bug that must be found on WebKit and

@@ -13,8 +13,8 @@ never overwrites a file the project owns. Run `/core:init` first.
 ## 1. Dry run
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
-and `skip` line and the notes, and ask them to confirm. A project with no web framework gets nothing: ui-audit 0.4 audits
-web apps (mobile web and native apps come in later releases).
+and `skip` line and the notes, and ask them to confirm. A project with neither a web framework nor an Android app
+(an `AndroidManifest.xml`, or React Native or Expo) gets nothing. iOS apps come in a later release.
 
 ## 2. Apply
 
@@ -46,7 +46,7 @@ A matrix with WebKit, Firefox or `matrix["mobile-web"]` needs those browsers too
 Without axe the audit refuses to run unless `rules.override.axe` is `"off"`, so accessibility is never skipped
 silently.
 
-## 4. Configure and check readiness
+## 4. Configure and check readiness (web)
 
 1. Run `node .github/scripts/ui-audit/cli.mjs init`. It writes `ui-audit/ui-audit.schema.json` for editors and keeps
    the existing config.
@@ -62,6 +62,23 @@ silently.
    build, list read-only POST endpoints (search, GraphQL queries) in `safety.readOnlyPosts`, then have the user run
    `node .github/scripts/ui-audit/cli.mjs record` against a running local build and review the fixture diff before
    committing `ui-audit/fixtures/app.har`. If screens need a signed-in user, the user runs `cli.mjs login` once first.
+
+## 5. Android apps
+
+1. Run `node .github/scripts/ui-audit/cli.mjs doctor android`. It checks Appium (2 or newer), the UiAutomator2
+   driver, a JDK, the Android SDK, adb, the emulator and an AVD, and prints the fix for each one that is missing. Ask
+   the user before installing anything; ui-audit installs nothing itself.
+2. Fill `targets.android` in `ui-audit/config.json`: `package` (required), `activity` or a built `app` (.apk),
+   `device` (`{ "kind": "emulator", "avd": "<name>" }` or a serial) and `writeProtection`. Screens take a `deepLink`,
+   an `intent` (`{ "action", "uri" }`) or `steps` (`tap`, `back`, `waitMs`) instead of a route; `matrix.android` lists
+   devices, themes, `fontScale` and `orientation`.
+3. Write protection is required and fail-closed: `writeProtection` names the project's own WireMock (`kind:
+   "wiremock"`, with at least one stub for POST, PUT, PATCH or DELETE) or mitmproxy (`kind: "mitmproxy"`) that the app
+   talks to. A run refuses to start, before touching the device, when it is not reachable. ui-audit never installs
+   either; help the user point the debug build at it.
+4. A run: `node .github/scripts/ui-audit/cli.mjs run --platform android [--boot]` (`--boot` starts the AVD when no
+   device is attached). It sets theme, font scale, rotation and animation scales through adb and always puts them
+   back; after a crash, `cli.mjs restore android` restores them.
 
 Then suggest a first audit (`/ui-audit:audit`, or ask "audit the UI").
 

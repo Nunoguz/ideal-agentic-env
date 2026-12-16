@@ -1,0 +1,102 @@
+// Colours sampled from a screenshot (ideal-agentic-env/ui-audit): native platforms have no computed styles, so a text
+// element's foreground and background are read from the pixels inside its box (plan §4.4, native contrast). Also image
+// masking for native screenshots. Pure functions over a decoded RGBA image ({ w, h, data }, core/png.mjs).
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** The integer pixel rectangle of `r` inside the image, or null when nothing is left. */
+export function pixelRect(img, r) {
+  const x = clamp(Math.floor(r.x), 0, img.w);
+  const y = clamp(Math.floor(r.y), 0, img.h);
+  const w = clamp(Math.ceil(r.x + r.w), 0, img.w) - x;
+  const h = clamp(Math.ceil(r.y + r.h), 0, img.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+const lum = (c) => {
+  const ch = (x) => {
+    const s = x / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+};
+const ratio = (a, b) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+const css = (c) => `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
+
+/**
+ * The background (the most common colour) and the text colour (the colour that differs most from the background
+ * among those covering at least `minShare` of the box) of a text element's box. Colours are bucketed to 5 bits per
+ * channel and averaged inside the bucket, so anti-aliased edges do not count as the text colour. Null when the box is
+ * too small or flat (no second colour).
+ */
+export function sampleTextColors(img, rect, { minShare = 0.015, minPixels = 6, minArea = 24 } = {}) {
+  const r = pixelRect(img, rect);
+  if (!r || r.w * r.h < minArea) return null;
+  const buckets = new Map();
+  for (let y = r.y; y < r.y + r.h; y++) {
+    for (let x = r.x; x < r.x + r.w; x++) {
+      const i = (y * img.w + x) * 4;
+      const [R, G, B] = [img.data[i], img.data[i + 1], img.data[i + 2]];
+      const k = ((R >> 3) << 10) | ((G >> 3) << 5) | (B >> 3);
+      const b = buckets.get(k);
+      if (b) {
+        b.n++;
+        b.r += R;
+        b.g += G;
+        b.b += B;
+      } else buckets.set(k, { n: 1, r: R, g: G, b: B });
+    }
+  }
+  const total = r.w * r.h;
+  const list = [...buckets.values()].map((b) => ({ n: b.n, r: b.r / b.n, g: b.g / b.n, b: b.b / b.n })).sort((a, b) => b.n - a.n);
+  const bg = list[0];
+  let fg = null;
+  let best = 1.1;
+  for (const c of list.slice(1)) {
+    if (c.n < minPixels || c.n / total < minShare) continue;
+    const cr = ratio(c, bg);
+    if (cr > best) {
+      best = cr;
+      fg = c;
+    }
+  }
+  if (!fg) return null;
+  return { color: css(fg), background: css(bg), contrast: Math.round(best * 100) / 100, bgShare: Math.round((bg.n / total) * 100) / 100 };
+}
+
+/** The most common colour in a box (a surface's background), or null for an empty box. */
+export function dominantColor(img, rect) {
+  const r = pixelRect(img, rect);
+  if (!r) return null;
+  const counts = new Map();
+  const step = Math.max(1, Math.floor(Math.sqrt((r.w * r.h) / 20000)));
+  let top = null;
+  for (let y = r.y; y < r.y + r.h; y += step) {
+    for (let x = r.x; x < r.x + r.w; x += step) {
+      const i = (y * img.w + x) * 4;
+      const k = ((img.data[i] >> 3) << 10) | ((img.data[i + 1] >> 3) << 5) | (img.data[i + 2] >> 3);
+      const c = counts.get(k) ?? { n: 0, r: 0, g: 0, b: 0 };
+      c.n++;
+      c.r += img.data[i];
+      c.g += img.data[i + 1];
+      c.b += img.data[i + 2];
+      counts.set(k, c);
+      if (!top || c.n > top.n) top = c;
+    }
+  }
+  return top ? css({ r: top.r / top.n, g: top.g / top.n, b: top.b / top.n }) : null;
+}
+
+/** Paint the rectangles (image pixels) black in place: safety.mask on native screenshots. */
+export function paintRects(img, rects) {
+  for (const rect of rects) {
+    const r = pixelRect(img, rect);
+    if (!r) continue;
+    for (let y = r.y; y < r.y + r.h; y++) img.data.fill(0, (y * img.w + r.x) * 4, (y * img.w + r.x + r.w) * 4);
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) img.data[(y * img.w + x) * 4 + 3] = 255;
+  }
+  return img;
+}

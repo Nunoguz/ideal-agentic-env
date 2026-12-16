@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // ui-audit (ideal-agentic-env/ui-audit): a read-only UI and UX audit of a running web app, in desktop browsers
-// (Chromium, WebKit, Firefox) and emulated mobile browsers (matrix["mobile-web"]). Zero dependencies of its
-// own (Node >= 20); Playwright and @axe-core/playwright come from the project's devDependencies.
+// (Chromium, WebKit, Firefox) and emulated mobile browsers (matrix["mobile-web"]), and of a native Android app on a
+// local emulator. Zero dependencies of its own (Node >= 20); Playwright and @axe-core/playwright come from the
+// project's devDependencies, Appium and the Android SDK from the machine.
 //
 //   node .github/scripts/ui-audit/cli.mjs init               write ui-audit/ui-audit.schema.json and a config draft
 //   node .github/scripts/ui-audit/cli.mjs run [--screens a,b] [--config <file>] [--json]
@@ -11,6 +12,12 @@
 //                  api-error, slow, or a name from data.edgeCases (default: matrix.edgeCases)
 //       --start    build and start the app (targets.web.build, targets.web.start) and stop it afterwards
 //       --summary  append the gate result as Markdown to a file (the CI job summary)
+//   node .github/scripts/ui-audit/cli.mjs run --platform android [--boot] [--screens a,b]
+//                 a native Android app on a local emulator through Appium and UiAutomator2 (targets.android);
+//                 refuses unless targets.android.writeProtection (WireMock or mitmproxy) answers. --boot starts
+//                 targets.android.device's AVD when it is not running, and shuts it down afterwards.
+//   node .github/scripts/ui-audit/cli.mjs doctor android     what a native Android audit needs here, and what is missing
+//   node .github/scripts/ui-audit/cli.mjs restore android    put back device settings a crashed run left changed
 //   node .github/scripts/ui-audit/cli.mjs record [--screens a,b]   record, anonymize and secret-scan the fixture
 //   node .github/scripts/ui-audit/cli.mjs login              sign in once in a visible browser; keeps the session
 //   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
@@ -57,11 +64,15 @@ import { CapError, EXIT_CAP, collectReview, mergeReviewFiles, prepareReview } fr
 import { buildReport } from "./core/decision-report.mjs";
 import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } from "./core/decisions.mjs";
 import { fillPbi, planItem, workSource, writePlan } from "./core/plan.mjs";
+import { createAndroidDriver } from "./drivers/android.mjs";
+import { createAdb, execRunner, restoreStore, sdkRoot, sdkTools } from "./drivers/adb.mjs";
+import { androidDoctor, doctorText } from "./core/doctor.mjs";
 
 const SPEC = {
   "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
   "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
   "--source": "string", "--existing": "string", "--evidence-url": "string", "--date": "string",
+  "--platform": "string", "--boot": "boolean",
 };
 
 /** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
@@ -124,7 +135,7 @@ export function init(root) {
   return { schema: `${dirname(CONFIG_PATH)}/ui-audit.schema.json`, config: created ? `${CONFIG_PATH} (created)` : `${CONFIG_PATH} (kept)` };
 }
 
-export async function main(argv, { driverFactory = createWebDriver, out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
+export async function main(argv, { driverFactory = createWebDriver, androidDriverFactory = createAndroidDriver, run: runCmd = execRunner(), out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
   let opts;
   try {
     opts = parse(argv);
@@ -151,8 +162,45 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         out(`ui-audit readiness\n${readinessText(readiness(root))}`);
         return EXIT.ok;
       }
+      case "doctor": {
+        if (opts.args[0] !== "android") throw new ConfigError("usage: cli.mjs doctor android");
+        const items = await androidDoctor({ run: runCmd, env });
+        out(`ui-audit doctor android\n${doctorText(items)}`);
+        if (items.some((i) => !i.ok)) out("Install nothing without asking: each fix downloads software. ui-audit never installs Appium, the SDK or an AVD.");
+        return items.every((i) => i.ok) ? EXIT.ok : EXIT.error;
+      }
+      case "restore": {
+        if (opts.args[0] !== "android") throw new ConfigError("usage: cli.mjs restore android");
+        const { config } = loadConfig(configFile, env);
+        const store = restoreStore(resolve(root, config.output.dir, "android-restore.json"));
+        const left = store.read();
+        if (!left) {
+          out("nothing to restore");
+          return EXIT.ok;
+        }
+        await createAdb({ adb: sdkTools(sdkRoot(env)).adb, serial: left.serial, run: runCmd }).applyState(left.saved);
+        store.clear();
+        out(`restored the settings of ${left.serial}`);
+        return EXIT.ok;
+      }
       case "run": {
         const { config, missing } = loadConfig(configFile, env);
+        const platform = opts.platform ?? "web";
+        if (!["web", "android"].includes(platform)) throw new ConfigError(`--platform must be web or android, not ${platform}`);
+        if (platform === "android") {
+          if (opts.replay || opts.edge || opts.start) throw new ConfigError("--replay, --edge and --start are web only");
+          const driver = androidDriverFactory({ root, config, boot: Boolean(opts.boot), env, log: (m) => err(`  android ${m}`) });
+          const { results, exitCode } = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), platform });
+          if (opts.summary) appendFileSync(opts.summary, summaryMarkdown(results));
+          if (opts.json) out(JSON.stringify(results.summary, null, 2));
+          else {
+            out(`ui-audit (android): ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
+            out(`  ${config.output.dir}/findings.md and results.json`);
+            for (const e of results.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
+          }
+          return exitCode;
+        }
+        if (opts.boot) throw new ConfigError("--boot is for --platform android");
         const mode = opts.replay ? "replay" : "live";
         const edges = opts.edge ?? (opts.replay ? config.matrix.edgeCases ?? [] : []);
         if (edges.length && !opts.replay) throw new ConfigError("--edge needs --replay: edge cases are injected into the recorded answers");
@@ -314,7 +362,7 @@ export async function main(argv, { driverFactory = createWebDriver, out = consol
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
+        throw new ConfigError("usage: cli.mjs init | run [--platform web|android] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android | restore android | record | login | diff | baseline update | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

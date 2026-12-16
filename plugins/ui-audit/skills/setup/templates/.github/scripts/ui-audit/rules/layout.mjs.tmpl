@@ -205,3 +205,85 @@ export const firstScreen = {
     return [{ path: p.selector, bounds: p.bounds, measured: { bottom: Math.round(bottom), viewport: snap.viewport.h }, observation: `The primary element ends at ${Math.round(bottom)} px; the first screen is ${snap.viewport.h} px tall.` }];
   },
 };
+
+// Native text has no scroll metrics, so a cut-off text is estimated from the text's length, its size and its box: an
+// average glyph is about half an em wide. A box that touches the edge of its scroller or of the screen is skipped (it
+// is only partly scrolled into view). A heuristic: confidence 0.4.
+const AVG_GLYPH = 0.48;
+const NATIVE = ["android", "ios"];
+
+export const textTruncated = {
+  id: "text-truncated",
+  class: "bug",
+  platforms: NATIVE,
+  gate: "warning",
+  severity: "medium",
+  title: "Text likely cut off (estimated)",
+  recommendation: "Let the text wrap (no maxLines or fixed height), or truncate on purpose with a way to read the full text (a detail view or an accessibility label with the full text).",
+  references: ["WCAG 1.4.4"],
+  defaults: { margin: 1.25, minChars: 6 },
+  check(snap, t) {
+    if (!NATIVE.includes(snap.combo.platform)) return [];
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const vp = snap.viewport;
+    const atEdge = (n) => {
+      const b = n.bounds;
+      if (b.y <= 0.5 || b.y + b.h >= vp.h - 0.5) return true;
+      for (let p = byId.get(n.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) {
+        if (!p.native?.scrollable) continue;
+        return b.y <= p.bounds.y + 1 || b.y + b.h >= p.bounds.y + p.bounds.h - 1;
+      }
+      return false;
+    };
+    return snap.nodes
+      .filter((n) => textual(n) && inScope(snap)(n) && n.native?.renderedSize > 0 && n.text.length >= t.minChars && n.role !== "textbox" && !n.hasTooltip && !atEdge(n))
+      .flatMap((n) => {
+        const em = n.native.renderedSize;
+        const line = n.style.lineHeight || em * 1.17;
+        const lines = Math.max(1, Math.round(n.bounds.h / line));
+        const need = n.text.length * em * AVG_GLYPH;
+        if (need <= n.bounds.w * lines * t.margin) return [];
+        return [{ node: n, confidence: 0.4, measured: { estimatedWidth: Math.round(need), width: Math.round(n.bounds.w), lines, fontSize: n.style.fontSize }, observation: `"${n.text.slice(0, 50)}" needs about ${Math.round(need)} dp at ${n.style.fontSize} sp but has ${lines} line(s) of ${Math.round(n.bounds.w)} dp (estimated).` }];
+      });
+  },
+};
+
+/**
+ * Native text cut off at a larger font scale, from the same element measured at both scales (no text sizes needed).
+ * A single-line text that did not reach its column's right edge (the wall: the rightmost edge of texts starting at
+ * the same x) before grows by its style's scale ratio (the median height ratio of texts of the same height, or the
+ * rendered sizes when the server reports them). When it now stops at the wall, still on one line, and its predicted
+ * width is wider than its box, the end of the text is cut (an ellipsis). Rows at the screen's edge are skipped.
+ */
+export function grownTextBreaks(snap, variant, { tolerance = 2 } = {}) {
+  const texts = (nodes, vh) => nodes.filter((n) => textual(n) && n.bounds.y > 0.5 && n.bounds.y + n.bounds.h < vh - 0.5);
+  const before = texts(snap.nodes, snap.viewport.h);
+  const after = new Map(texts(variant.nodes, variant.viewport.h).map((n) => [n.path, n]));
+  const wall = (nodes, n) => Math.max(...nodes.filter((o) => textual(o) && Math.abs(o.bounds.x - n.bounds.x) < 1).map((o) => o.bounds.x + o.bounds.w));
+  const ratios = new Map();
+  for (const a of before) {
+    const b = after.get(a.path);
+    if (!b || a.bounds.h <= 0) continue;
+    const k = Math.round(a.bounds.h);
+    ratios.set(k, [...(ratios.get(k) ?? []), b.bounds.h / a.bounds.h]);
+  }
+  const median = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)];
+  const out = [];
+  for (const a of before) {
+    const b = after.get(a.path);
+    if (!b) continue;
+    const sized = a.native?.renderedSize > 0 && b.native?.renderedSize > 0;
+    const r = sized ? b.native.renderedSize / a.native.renderedSize : median(ratios.get(Math.round(a.bounds.h)) ?? [1]);
+    if (!(r > 1.05)) continue;
+    const lines = Math.round(b.bounds.h / (a.bounds.h * r));
+    if (lines !== 1) continue;
+    const wallBefore = wall(snap.nodes, a);
+    const wallAfter = wall(variant.nodes, b);
+    if (a.bounds.x + a.bounds.w >= wallBefore - 1) continue; // it filled its column already: not wrap-content
+    if (b.bounds.x + b.bounds.w < wallAfter - 1) continue; // it stopped before the wall: the text fits
+    const predicted = a.bounds.w * r;
+    if (predicted <= b.bounds.w + tolerance) continue;
+    out.push({ node: b, confidence: 0.6, measured: { predictedWidth: Math.round(predicted), width: Math.round(b.bounds.w), scale: Math.round(r * 100) / 100 }, observation: `"${b.text.slice(0, 50)}" stays on one line and needs about ${Math.round(predicted)} dp, but its box stops at ${Math.round(b.bounds.w)} dp: the end is cut off.` });
+  }
+  return out;
+}
