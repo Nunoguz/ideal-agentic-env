@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65) and U5 (#67) merged; U6 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67) and U6 (#69) merged; U7 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -717,6 +717,62 @@ What the phase found:
   can trigger them. The validator asks eval cases only of model-invocable skills, and `audit`'s cases did not change.
   The four existing cases were not rerun.
 
+### U6 (2026-12-16, #69)
+
+- **§8 re-checked on 2026-12-16:**
+  - Appium 4.0.2 (2026-11-27) and the UiAutomator2 driver 10.4.1 (2026-11-27) were the newest releases past the 14-day
+    cooldown. UiAutomator2 9 and later supports Appium 4 only. Endpoints sit at the server root (`GET /status`, no
+    `/wd/hub`).
+  - The `mobile:` commands used are `deepLink`, `startActivity` (action, uri, wait), `activateApp`, `terminateApp` and
+    `scrollGesture`. Logs come from `/se/log` (`logcat`); contexts from `/contexts`; `includeExtraRenderingInfo`
+    from `/appium/settings`.
+  - adb on Android 15 (API 35), emulator 37.2.13, adb 37.0.1:
+    - `cmd uimode night yes|no`;
+    - `settings put system font_scale`, `user_rotation` and `accelerometer_rotation`;
+    - the three animation scales and `global http_proxy` (clearing it takes `:0` and then a delete);
+    - `wm density`, `wm size`, `emu avd name`, `getprop sys.boot_completed`, `pidof`, `logcat -d -v threadtime --pid`,
+      `cmd statusbar collapse` and `dumpsys gfxinfo <pkg> [reset]`. All behave as §3.2 expects.
+  - **ATF:** Accessibility Test Framework for Android 4.1.1 is an AAR that needs the app's Views or
+    AccessibilityNodeInfo on the device.
+    - A host-side run on the UiAutomator hierarchy is not supported.
+    - An on-device run needs an instrumentation APK built against the app, which ui-audit may not add.
+    - Neither Appium driver exposes ATF, and Accessibility Scanner has no adb interface.
+    - Decision: the checks the element tree can answer become `atf/*` rules at low confidence: duplicate clickable
+      bounds, redundant description, editable content description and text sized in dp. Target size and contrast are
+      `small-target` and `contrast`.
+  - Android 14+ scales large text non-linearly. The size estimate follows AOSP's table for 2.0.
+  - Appium's Chrome-in-emulator session was not checked: mobile web stays on Playwright (U3).
+- **UiAutomator2's page source has gaps:**
+  - `text-size` and `text-unit` appear only with `includeExtraRenderingInfo`, and not on every screen (Settings' App
+    info had none).
+  - Bounds are physical pixels, already clipped to the visible area.
+  - `<hierarchy width height>` leaves out the system bars, so the viewport comes from the root nodes' bounds.
+- **Text cut at the largest font scale is found by comparing two scales.** With no text sizes, a single-line text is
+  reported when it reaches its column's right edge only at 2.0 and its width at 1.0, times the measured scale ratio,
+  no longer fits. This is `font-scale`'s `grown-text` check, confidence 0.6. `text-truncated` estimates from the text
+  size when the size is there.
+- **Rows cut by a scrolling list's edge are not small targets.** The tree clips them to the visible part, so they are
+  marked `edgeClipped` and left out of `small-target` and `target-spacing`.
+- **The jank scroll must stay away from the screen edges.** A gesture from the top edge pulled down the notification
+  shade and covered the next screen. The gesture is inset by 20%, and navigation collapses the status bar first.
+- **An emulator's renderer drops frames.** Settings showed 70-96% janky frames on the emulator, so `jank` there has
+  confidence 0.2 (0.5 on a device).
+- **Only changed settings are restored.** Restoring every read value wrote `:0` into an unset `http_proxy`. The
+  restore file now holds only the keys the run changes, and a null value is deleted.
+- **Acceptance (2026-12-16):**
+  - Setup: AVD on Android 15 (arm64), Appium 4.0.2 and UiAutomator2 10.4.1. The trial app was the built-in Settings
+    app (home, Display & touch, App info), with a small stand-in for WireMock's admin API (health and one POST stub).
+    No WireMock or mitmproxy was installed.
+  - Result: `run --platform android` failed the gate on one `font-scale` finding. App info's "1.13 MB used in internal
+    storage" stays on one line at 2.0, needs about 376 dp and its box ends at 371 dp. This is overflow at the largest
+    font scale, so acceptance is met.
+  - Other findings: `atf/text-size-unit` on the screen title, `console-error` warnings from logcat and `jank` at 0.2.
+  - Every changed setting was back after the run.
+- **Not exercised on a device:** WebView context switching (Settings has no WebView), `mobile: deepLink`, mitmproxy,
+  `--boot`, apk install and the clock extra. The fake-server tests cover each one.
+- **No eval case changed.** `audit`'s description is unchanged and `setup` is user-only. Only skill bodies changed, so
+  the existing cases were not rerun.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
@@ -724,7 +780,7 @@ What the phase found:
 - [x] U3 mobile web and keyboard (0.3.0) (#63)
 - [x] U4 AI pass, merging and the decision report (0.4.0) (#65)
 - [x] U5 content rules, plans and work items (0.5.0) (#67)
-- [ ] U6 Android (0.6.0)
+- [x] U6 Android (0.6.0) (#69)
 - [ ] U7 iOS and hybrid (0.7.0)
 - [ ] U8 regression, tokens, custom rules (0.8.0)
 - [ ] U9 trial and maturity (owner)
