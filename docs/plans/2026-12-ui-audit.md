@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63) and U4 (#65) merged; U5 is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65) and U5 (#67) merged; U6 is next (§10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -661,13 +661,69 @@ What the phase found:
 - **The design eye judges taste; the verifier keeps it honest.** The only rejection came from the design eye, which is
   why high-severity AI findings are verified and the design eye never runs in gate-like runs.
 
+### U5 (2026-12-16, #67)
+
+- **§8 re-checked on 2026-12-16:**
+  - `work-github` 1.2.1 has no issue API of its own. `write-issue` creates an issue with
+    `gh issue create --title … --body-file … --label "type:<type>" --label "status:needs-triage"`. The body uses the
+    schema's `### <Section>` headings: Type, Context, Acceptance criteria, Out of scope, Risks, Test plan, Compliance
+    impact. A local PBI comes from `pbi.mjs new --title --type --priority`, which writes `docs/pbi/PBI-NNNN-<slug>.md`
+    with a header list and `## <Section>` headings. The work source is `work.source` in
+    `.claude/ideal-agentic-env.json`. ui-audit builds those same requests and never copies `pbi.mjs`.
+  - `gh` 2.97.0: `issue create` has `--title`, `--body-file`, `--label` (repeatable), `--type`, `--parent`,
+    `--project`, `--milestone`, `--blocked-by` and `--blocking`. `issue list` takes `--state all`, `--search` and
+    `--json number,url,title,body,state`.
+    - `--type` names GitHub's issue types, which are separate from work-github's `type:` labels. ui-audit keeps the
+      labels.
+    - The CLI cannot attach an image to an issue. The evidence is therefore a file next to the plan, embedded by URL
+      (`--evidence-url`) once the plan is committed.
+  - `Intl` on Node 24.19 (ICU 78.3) and Node 22 (CI) ships full ICU.
+    - tr-TR: group ".", decimal ",", dates d.m.y with ".", 24-hour clock.
+    - en-US: m/d/y with "/", 12-hour clock.
+    - de-DE puts "€" after the amount; fr-FR groups with U+202F (narrow no-break space).
+    - The rules run in Node, so browser `Intl` does not matter. A runtime without data for the locale makes `format`
+      silent instead of wrong.
+- **Pseudo-loc runs in the browser and is put back.** The probe accents every text node, lengthens it by 35% (in
+  five-character words, so it wraps like text), measures again and restores the text before the keyboard walk.
+  - Element paths carry accessible names, so the lengthened page would get new paths. The probe therefore measures
+    the real page right before and gives each element its real path back when the element counts and tags agree
+    (`aligned`). Otherwise a start-point match keeps an existing overflow from being reported a second time.
+  - It runs on light combinations only: the dark twin has the same layout.
+- **Colour-only marks needed a new Snapshot field.** A status dot has no text, so the collector never kept it. `cues`
+  holds small marks with no text and no control (background, border or SVG fill, at most 300), with the text of their
+  parent. A mark family is reported when no word in that text, and no shape, tells its colours apart. Digits do not
+  count, so "Order 1042" vs "Order 1043" is not a difference.
+- **`mixed-language` stays a heuristic.** It looks at the script, then at function words per language, where letters
+  only one language uses count double. Shared words such as "de", "en" and "is" appear in several lists, so a margin
+  of 2 is needed. Text marked with its own `lang` (below `<html>`), code and short labels are left out. Confidence is
+  0.4 (0.6 for a script mismatch).
+- **`format` stays narrow on purpose.**
+  - Numbers are reported only when they have both a group and a decimal separator. "1,234" alone is ambiguous across
+    locales.
+  - Currency checks the symbol side only for symbols: "1.234,56 TL" is normal Turkish though Intl writes "₺1.234,56".
+  - ISO dates are accepted everywhere.
+  - A 12-hour time in a 24-hour locale has low confidence: en-GB is h23 in CLDR, yet its apps often show AM/PM.
+- **`duplicate-content` groups by component, not path.** A path made from role and name contains the text itself. A
+  group is a tag, role, type and colour. A repeat is reported only when the rest of the list is mostly distinct, so
+  repeated buttons ("Add to cart") stay quiet.
+- **The plan builds requests, never sends them.** `cli.mjs plan` writes the plan, the evidence crops (Node cropper,
+  checked against the screenshot), the bodies and `items.json` with the exact `gh` or `pbi.mjs` call. The skill shows
+  the list and creates nothing before a yes.
+  - Duplicates are matched on the line `ui-audit fingerprint: <fp>` in issue bodies (from `gh issue list --search`) or
+    in `docs/pbi/`.
+  - A plan file without the generated mark is never overwritten.
+- **Screens kept from the AI keep their images local in work items too:** an issue would publish the image.
+- **No eval case for `review`, `report` or `plan`.** All three are user-only (`disable-model-invocation`), so nothing
+  can trigger them. The validator asks eval cases only of model-invocable skills, and `audit`'s cases did not change.
+  The four existing cases were not rerun.
+
 ## 10. Status
 
 - [x] U1 foundation and the web core (0.1.0) (#60)
 - [x] U2 fixtures, privacy and the CI gate (0.2.0) (#62)
 - [x] U3 mobile web and keyboard (0.3.0) (#63)
 - [x] U4 AI pass, merging and the decision report (0.4.0) (#65)
-- [ ] U5 content rules, plans and work items (0.5.0)
+- [x] U5 content rules, plans and work items (0.5.0) (#67)
 - [ ] U6 Android (0.6.0)
 - [ ] U7 iOS and hybrid (0.7.0)
 - [ ] U8 regression, tokens, custom rules (0.8.0)
