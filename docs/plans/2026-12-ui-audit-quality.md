@@ -211,11 +211,26 @@ Snapshot fields are optional and the rules that need them stay silent without th
   kept for Q4 on: every new rule's bad HTML fixture runs in a browser before its PR, not only in CI.
 - **The clean corpus stayed silent** on all eight rules in every engine and theme.
 
+### Q4 (2026-12-21)
+
+- **Running every new bad fixture in a browser before the PR (the Q3 lesson) caught two bugs** that unit fixtures
+  could not see:
+  - `text-over-image` read the text colour after hiding the text: computed style is live, so it read "transparent"
+    and measured nothing.
+  - `reduced-motion` sized a spinner by its drawn box, which grows from 38 to 52 px as it rotates, past the size
+    exemption. It now uses the layout size.
+- **The best-practice option found real gaps in the corpus, not false positives.** With `rules.axeBestPractice`, two
+  clean pages lacked landmarks: an article page had no `<main>`, and an admin bar was a `<div>`. The pages were fixed;
+  the corpus now runs with the option on as well.
+- **Measuring without guessing:** `text-over-image` takes its background from pixels with the text hidden, so glyph
+  edges and anti-aliasing never count. It stays "to confirm" because a background can move (a slideshow, a video).
+- **`form-error` was dropped** as a duplicate of `color-only`.
+
 ## 9. Status
 
 - [x] Q1 precision first (0.9.0, #76)
 - [x] Q2 measure what is already collected (0.10.0, #77)
-- [x] Q3 measure the design eye (0.11.0)
-- [ ] Q4 interaction and accessibility depth (0.12.0)
+- [x] Q3 measure the design eye (0.11.0, #78)
+- [x] Q4 interaction and accessibility depth (0.12.0)
 - [ ] Q5 findings that explain themselves, and cheaper AI (0.13.0)
 - [ ] Q6 native parity (0.14.0)

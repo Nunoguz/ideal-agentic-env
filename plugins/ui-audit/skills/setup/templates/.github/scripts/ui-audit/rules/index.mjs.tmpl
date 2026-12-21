@@ -10,6 +10,7 @@ import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 import { colorOnly, duplicateContent, format, mixedLanguage, placeholderText, pseudoLoc } from "./content.mjs";
 import { brokenImage, failedRequest, imageBlurry, imageDistortion, missingFont, stuckLoading } from "./assets.mjs";
 import { inputPurpose, inputZoom } from "./forms.mjs";
+import { nestedScroll, reducedMotion, textOverImage } from "./depth.mjs";
 import { capsLength, caseConsistency, genericLinkText, headingStructure, nearAlignment, primaryActionCount, spacingRhythm, typeScale } from "./eye.mjs";
 import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
 import { componentDrift, offToken, visualDiff } from "./design.mjs";
@@ -24,6 +25,7 @@ export const RULES = [
   rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl, placeholderText,
   failedRequest, brokenImage, imageDistortion, imageBlurry, missingFont, stuckLoading,
   offToken, componentDrift, visualDiff,
+  reducedMotion, textOverImage, nestedScroll,
   headingStructure, nearAlignment, spacingRhythm, typeScale, primaryActionCount, caseConsistency, genericLinkText, capsLength,
   consoleError, layoutShift, slowFirstContent, longTask, jank,
 ];
@@ -90,7 +92,7 @@ export function runRules(snap, config = { rules: {} }, rules = RULES, { onError 
         rule: hit.rule ?? rule.id,
         class: rule.class,
         source: rule.source ?? "rule",
-        gate: rule.gate,
+        gate: hit.gate ?? rule.gate,
         severity: hit.severity ?? rule.severity,
         confidence: hit.confidence ?? 1,
         platform,

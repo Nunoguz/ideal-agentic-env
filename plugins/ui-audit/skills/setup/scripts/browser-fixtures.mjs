@@ -4,7 +4,7 @@
 // passed in with --playwright-root. Checks:
 //   - the clean corpus (Q1): fixtures/clean/*.html are correct pages built from common real-world patterns; every rule
 //     stays silent there on desktop in all three engines, in the dark theme, and in an emulated iPhone on Chromium and
-//     WebKit (--only-clean runs just this part);
+//     WebKit (--only-clean runs just this part; --rules a,b runs it and those rules' fixtures);
 //   - every rule's bad*.html produces that rule's finding and its good*.html does not. A fixture's
 //     <meta name="ui-audit-run"> picks its combination: none is web 1280x800 light on Chromium, "dark" the same in the
 //     dark theme, "mobile-web" an emulated iPhone 15 on Chromium and WebKit (<meta name="ui-audit-engines"> narrows
@@ -140,6 +140,8 @@ async function main() {
       const runs = [
         ["web chromium", ltr, {}, WEB()], ["web chromium dark", ltr, {}, WEB("chromium", "dark")], ["web webkit", ltr, {}, WEB("webkit")],
         ["web firefox", ltr, {}, WEB("firefox")], ["mobile-web chromium", ltr, {}, IPHONE("chromium")], ["mobile-web webkit", ltr, {}, IPHONE("webkit")],
+        // axe's best practices opted in (rules.axeBestPractice): the corpus meets them too.
+        ["web chromium best practice", ltr, { rules: { axeBestPractice: true } }, WEB()],
         ["web chromium rtl", rtlPage, { app: { locale: "ar", rtl: true } }, WEB()], ["mobile-web webkit rtl", rtlPage, { app: { locale: "ar", rtl: true } }, IPHONE("webkit")],
       ];
       for (const [group, screens, extra, matrix] of runs) {
@@ -151,6 +153,14 @@ async function main() {
         }
       }
     }
+    // rules.axeBestPractice reports axe's best practices as warnings, and only when asked (Q4).
+    {
+      const page = [{ key: "bp", route: "/rules/heading-structure/bad.html" }];
+      const on = (await audit(page, { rules: { axeBestPractice: true } })).results.findings.filter((f) => ["axe/heading-order", "axe/page-has-heading-one"].includes(f.rule));
+      const off = (await audit(page)).results.findings.filter((f) => ["axe/heading-order", "axe/page-has-heading-one"].includes(f.rule));
+      check(on.length > 0 && on.every((f) => f.gate === "warning"), `rules.axeBestPractice: a page without an h1 that skips a level gets axe best-practice warnings (${on.map((f) => `${f.rule} ${f.gate}`).join(", ") || "none"})`);
+      check(off.length === 0, "without rules.axeBestPractice, axe's best practices are not run");
+    }
     if (process.argv.includes("--only-clean")) {
       console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nthe clean corpus passed");
       process.exitCode = failures.length ? 1 : 0;
@@ -161,7 +171,13 @@ async function main() {
     const groups = new Map();
     const add = (group, screen) => (groups.get(group) ?? groups.set(group, []).get(group)).push(screen);
     const u1u2 = [];
+    // --rules a,b: only these rules' fixtures (after the clean corpus), then stop; for working on a few rules.
+    const onlyRules = (() => {
+      const i = process.argv.indexOf("--rules");
+      return i > 0 && process.argv[i + 1] ? new Set(process.argv[i + 1].split(",")) : null;
+    })();
     for (const rule of readdirSync(join(FIXTURES, "rules")).sort()) {
+      if (onlyRules && !onlyRules.has(rule)) continue;
       for (const f of readdirSync(join(FIXTURES, "rules", rule)).filter((x) => x.endsWith(".html")).sort()) {
         const html = readFileSync(join(FIXTURES, "rules", rule, f), "utf8");
         const meta = (name) => new RegExp(`<meta name="${name}" content="([^"]+)">`).exec(html)?.[1]; // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name is a constant of this file
@@ -208,6 +224,11 @@ async function main() {
         if (name.startsWith("bad")) check(hits.length > 0, `${group}: ${rule}/${name}.html is reported by ${rule}`);
         else check(hits.length === 0, `${group}: ${rule}/${name}.html is not reported by ${rule}${hits.length ? `: ${hits.map((h) => h.observation).join("; ")}` : ""}`);
       }
+    }
+    if (onlyRules) {
+      console.log(failures.length ? `\n${failures.length} check(s) failed` : `\nthe clean corpus and the fixtures of ${[...onlyRules].join(", ")} passed`);
+      process.exitCode = failures.length ? 1 : 0;
+      return;
     }
 
     // ---------- U8: visual regression against a baseline image (pixels decoded and compared in Node) ----------

@@ -1,5 +1,25 @@
 # Changelog: ui-audit
 
+## 0.12.0
+
+Interaction and accessibility depth (Q4 of [the ui-audit quality
+plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/ui-audit:setup --refresh`.
+
+- **New rules:**
+  - `reduced-motion` (warning): with `prefers-reduced-motion: reduce` emulated, an animation still moves an element
+    over 48 px without end or for over 200 ms. Spinners and fades stay.
+  - `text-over-image` (error, to confirm): text axe could not judge (a background image, a gradient, an overlapping
+    element) is measured on its own background. The text is made transparent for a moment, its line boxes are
+    captured, and each pixel's contrast against the text colour is computed. The darkest tenth decides.
+  - `nested-scroll` (warning, mobile web): a scroll container inside another on the same axis.
+- **`rules.axeBestPractice: true`:** axe's best-practice rules (heading order, landmarks, region,
+  `page-has-heading-one`) run too, as warnings. The clean corpus meets them.
+- **Rule hits may carry their own gate,** which is how one rule (`axe`) reports WCAG errors and best-practice warnings.
+- **`browser-fixtures.mjs --rules a,b`** runs the clean corpus and only those rules' fixtures, for working on a few
+  rules.
+- **Snapshot (optional fields, schema 1):** `motion`, `textOverImage`, `nested`; an axe violation's `bestPractice`.
+- **Not added:** `form-error` from the plan. `color-only` already reports an `aria-invalid` field without a message.
+
 ## 0.11.0
 
 The design eye (Q3 of [the ui-audit quality plan](../../docs/plans/2026-12-ui-audit-quality.md)): eight rules for slips

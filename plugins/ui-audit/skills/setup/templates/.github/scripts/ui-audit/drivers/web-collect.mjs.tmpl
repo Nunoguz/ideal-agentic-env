@@ -184,6 +184,42 @@ export function collect(opts) {
   }
   if (opts.mode === "busy") return busyMarkers();
 
+  // Animations still running with prefers-reduced-motion: reduce emulated (reduced-motion, Q4): what moves (transform,
+  // position, scroll), on which element, for how long. Opacity and colour changes are not motion. At most 30.
+  if (opts.mode === "motion") {
+    const MOVES = /^(transform|translate|rotate|scale|left|right|top|bottom|inset|margin|offset|background-position|motion|width|height)/;
+    const out = [];
+    const seen = new Set();
+    for (const a of document.getAnimations ? document.getAnimations() : []) {
+      if (out.length >= 30 || a.playState !== "running" || !a.effect) continue;
+      const el = a.effect.target;
+      if (!el || seen.has(el) || !el.isConnected) continue;
+      const timing = a.effect.getComputedTiming ? a.effect.getComputedTiming() : {};
+      const props = new Set();
+      for (const k of a.effect.getKeyframes ? a.effect.getKeyframes() : []) for (const p of Object.keys(k)) if (!["offset", "easing", "composite", "computedOffset"].includes(p)) props.add(p.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`));
+      if (a.transitionProperty) props.add(a.transitionProperty);
+      const moving = [...props].filter((p) => MOVES.test(p));
+      if (!moving.length) continue;
+      const r = el.getBoundingClientRect();
+      const c = getComputedStyle(el);
+      if (r.width <= 0 || r.height <= 0 || c.visibility === "hidden" || Number(c.opacity) === 0 || el.closest("details:not([open])")) continue;
+      seen.add(el);
+      const tid = el.getAttribute("data-testid");
+      // The layout size: a rotating spinner's drawn box grows with the rotation.
+      const w = el.offsetWidth || r.width;
+      const h = el.offsetHeight || r.height;
+      out.push({
+        path: tid ? `[data-testid="${tid}"]` : structural(el),
+        bounds: { x: r.left + sx, y: r.top + sy, w, h },
+        name: a.animationName || a.transitionProperty || a.id || "animation",
+        duration: typeof timing.duration === "number" ? Math.round(timing.duration) : 0,
+        infinite: timing.iterations === Infinity,
+        properties: moving.slice(0, 5),
+      });
+    }
+    return out;
+  }
+
   // An early look at a page whose answers are still pending (the slow edge case): is anything telling the person to
   // wait? (states/loading)
   if (opts.mode === "loading-sample") {
@@ -703,8 +739,41 @@ export function collect(opts) {
       fontSize: px(c.fontSize),
     });
   }
+  // A scroll container inside another on the same axis (nested-scroll, Q4). The page's own scroller (the document, or
+  // an app shell's main area that fills the viewport) does not count as the outer one; form fields are left out.
+  const nested = [];
+  {
+    const scrolls = new Map();
+    const vw0 = document.documentElement.clientWidth;
+    const vh0 = document.documentElement.clientHeight;
+    let seen = 0;
+    for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+      if (++seen > 6000) break;
+      if (e.matches("textarea, select, input, iframe")) continue;
+      const c = getComputedStyle(e);
+      const y = /auto|scroll/.test(c.overflowY) && e.scrollHeight > e.clientHeight + 1;
+      const x = /auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth + 1;
+      if (!x && !y) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || c.visibility === "hidden") continue;
+      const page = r.width >= vw0 * 0.9 && r.height >= vh0 * 0.9;
+      scrolls.set(e, { x, y, page, r });
+    }
+    for (const [e, s] of scrolls) {
+      if (nested.length >= 20 || s.page) continue;
+      for (let p = e.parentElement; p; p = p.parentElement) {
+        const o = scrolls.get(p);
+        if (!o || o.page) continue;
+        const axis = s.y && o.y ? "y" : s.x && o.x ? "x" : null;
+        if (!axis) continue;
+        nested.push({ path: structural(e), outer: structural(p), axis, bounds: { x: s.r.left + sx, y: s.r.top + sy, w: s.r.width, h: s.r.height } });
+        break;
+      }
+    }
+  }
   const doc = document.documentElement;
   return {
+    nested,
     headings,
     images,
     fonts,

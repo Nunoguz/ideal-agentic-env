@@ -1,0 +1,82 @@
+// Interaction and accessibility depth (ideal-agentic-env/ui-audit, quality plan Q4): reduced-motion, text-over-image
+// and nested-scroll. Pure functions over one Snapshot; the web driver measures motion with reduced motion emulated,
+// the background under text axe could not judge, and scroll containers nested on one axis.
+
+const WEB = ["web", "mobile-web"];
+const round2 = (v) => Math.round(v * 100) / 100;
+
+export const reducedMotion = {
+  id: "reduced-motion",
+  class: "a11y",
+  platforms: WEB,
+  gate: "warning",
+  severity: "medium",
+  title: "Motion keeps running when the person asked for less",
+  recommendation: "Stop or replace the animation under @media (prefers-reduced-motion: reduce) (a fade or no animation); loading indicators may stay.",
+  references: ["https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html", "https://developer.mozilla.org/docs/Web/CSS/@media/prefers-reduced-motion"],
+  // minSize: a spinner or a small indicator is essential motion and stays.
+  defaults: { minDuration: 200, minSize: 48 },
+  check(snap, t) {
+    if (!Array.isArray(snap.motion)) return [];
+    return snap.motion
+      .filter((m) => (m.infinite || m.duration > t.minDuration) && Math.max(m.bounds.w, m.bounds.h) > t.minSize)
+      .map((m) => ({
+        path: m.path,
+        bounds: m.bounds,
+        confidence: 0.8,
+        measured: { animation: m.name, duration: m.infinite ? "infinite" : m.duration, properties: m.properties.join(" ") },
+        observation: `With prefers-reduced-motion: reduce, "${m.name}" still moves ${m.properties.join(", ")} on a ${Math.round(m.bounds.w)}×${Math.round(m.bounds.h)} element${m.infinite ? " without end" : ` for ${m.duration} ms`}.`,
+      }));
+  },
+};
+
+export const textOverImage = {
+  id: "text-over-image",
+  class: "a11y",
+  platforms: WEB,
+  gate: "error",
+  severity: "high",
+  title: "Text over an image or gradient is hard to read",
+  recommendation: "Put a solid or semi-opaque layer behind the text, darken or lighten the image under it, or move the text off the image.",
+  references: ["https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"],
+  // share: the darkest (or lightest) tenth of the background under the text decides; a few stray pixels do not.
+  defaults: {},
+  check(snap) {
+    if (!Array.isArray(snap.textOverImage)) return [];
+    return snap.textOverImage.flatMap((m) => {
+      const large = m.fontSize >= 24 || (m.fontSize >= 18.66 && m.fontWeight >= 700);
+      const min = large ? 3 : 4.5;
+      if (m.worst >= min) return [];
+      return [{
+        path: m.target,
+        bounds: m.bounds,
+        // Sampled from pixels with the text hidden: a measurement, but of a background that may move (a slideshow).
+        confidence: 0.7,
+        measured: { contrast: round2(m.worst), median: round2(m.median), minimum: min, color: m.color, background: m.reason },
+        observation: `Over its ${m.reason === "bgGradient" ? "gradient" : m.reason === "bgOverlap" ? "overlapping element" : "background image"}, the text in ${m.color} reaches only ${round2(m.worst)}:1 on a tenth of its area (median ${round2(m.median)}:1); ${min}:1 is needed.`,
+      }];
+    });
+  },
+};
+
+export const nestedScroll = {
+  id: "nested-scroll",
+  class: "bug",
+  platforms: ["mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "A scrolling area inside another on the same axis",
+  recommendation: "Let one container scroll on each axis: give the inner one its full height (or width), or make it a separate screen.",
+  references: [],
+  defaults: {},
+  check(snap) {
+    if (!Array.isArray(snap.nested)) return [];
+    return snap.nested.map((s) => ({
+      path: s.path,
+      bounds: s.bounds,
+      confidence: 0.7,
+      measured: { axis: s.axis, outer: s.outer },
+      observation: `${s.path} scrolls ${s.axis === "y" ? "vertically" : "horizontally"} inside ${s.outer}, which scrolls the same way: a swipe moves one or the other depending on where the finger lands.`,
+    }));
+  },
+};

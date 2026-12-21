@@ -102,6 +102,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           const snap = normalizeSnapshot({ ...(await driver.snapshot()), screen: screen.key, combo });
           snap.aiExcluded = aiExcluded(screen, config);
           snap.a11yViolations = await driver.runA11yEngine();
+          snap.textOverImage = driver.textOverImage?.() ?? null;
           // Last, because they change the page: the theme counterpart, 200% zoom, the keyboard walk.
           const { perfProbe, ...probed } = (await driver.probe?.()) ?? {};
           Object.assign(snap, normalizeProbe(probed));
