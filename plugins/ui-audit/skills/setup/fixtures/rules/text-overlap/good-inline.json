@@ -1,0 +1,71 @@
+{
+ "rule": "text-overlap",
+ "description": "Two links in one paragraph: the first wraps over two lines, so its box spans the line the second starts on",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "main>p",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "text": "Read more in our",
+    "bounds": {
+     "x": 16,
+     "y": 100,
+     "w": 360,
+     "h": 72
+    }
+   },
+   {
+    "path": "role=link[name=\"pour-over guide\"]",
+    "id": 2,
+    "parent": 1,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "inline": true,
+    "text": "pour-over guide",
+    "bounds": {
+     "x": 16,
+     "y": 100,
+     "w": 360,
+     "h": 48
+    },
+    "style": {
+     "display": "inline"
+    }
+   },
+   {
+    "path": "role=link[name=\"questions\"]",
+    "id": 3,
+    "parent": 1,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "inline": true,
+    "text": "questions customers ask most",
+    "bounds": {
+     "x": 120,
+     "y": 124,
+     "w": 240,
+     "h": 24
+    },
+    "style": {
+     "display": "inline"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,115 @@
+{
+ "rule": "component-drift",
+ "description": "The same component (class btn) is 36 px high here and 44 px on every other screen",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Pay now\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Pay now",
+    "classes": "btn",
+    "bounds": {
+     "x": 16,
+     "y": 40,
+     "w": 140,
+     "h": 36
+    },
+    "style": {
+     "background": "rgb(0, 85, 255)",
+     "fontSize": 16,
+     "fontWeight": 600,
+     "radius": "8px",
+     "lineHeight": 20
+    }
+   }
+  ],
+  "peers": [
+   {
+    "screen": "home",
+    "controls": [
+     {
+      "path": "role=button[name=\"home\"]",
+      "kind": "button|button|.btn",
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     },
+     {
+      "path": "role=button[name=\"home\"]",
+      "kind": "button|button|.btn",
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     }
+    ]
+   },
+   {
+    "screen": "cart",
+    "controls": [
+     {
+      "path": "role=button[name=\"cart\"]",
+      "kind": "button|button|.btn",
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     },
+     {
+      "path": "role=button[name=\"cart\"]",
+      "kind": "button|button|.btn",
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     }
+    ]
+   }
+  ]
+ }
+}

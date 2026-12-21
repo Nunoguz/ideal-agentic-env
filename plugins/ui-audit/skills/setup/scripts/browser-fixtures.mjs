@@ -2,6 +2,9 @@
 // Runs ui-audit's HTML fixtures in real browsers (the ui-audit-fixtures workflow): Chromium, WebKit and Firefox. The
 // repository has no dependencies, so Playwright and @axe-core/playwright are installed into a scratch directory and
 // passed in with --playwright-root. Checks:
+//   - the clean corpus (Q1): fixtures/clean/*.html are correct pages built from common real-world patterns; every rule
+//     stays silent there on desktop in all three engines, in the dark theme, and in an emulated iPhone on Chromium and
+//     WebKit (--only-clean runs just this part);
 //   - every rule's bad*.html produces that rule's finding and its good*.html does not. A fixture's
 //     <meta name="ui-audit-run"> picks its combination: none is web 1280x800 light on Chromium, "dark" the same in the
 //     dark theme, "mobile-web" an emulated iPhone 15 on Chromium and WebKit (<meta name="ui-audit-engines"> narrows
@@ -118,6 +121,35 @@ async function main() {
   };
   const ENGINES = ["chromium", "webkit", "firefox"];
   try {
+    // ---------- Q1: the clean corpus, where every rule stays silent ----------
+    // fixtures/clean/*.html are correct pages built from common real-world patterns (carousels, drawers, dialogs,
+    // sr-only text, truncated cells with a title, scrolling chip rows, right-to-left). Any finding there is a false
+    // positive: on desktop in every engine, in the dark theme, and in an emulated iPhone on Chromium and WebKit.
+    {
+      const pages = readdirSync(join(FIXTURES, "clean")).filter((f) => f.endsWith(".html")).sort();
+      const ltr = pages.filter((f) => f !== "rtl.html").map((f) => ({ key: `clean--${f.replace(/\.html$/, "")}`, route: `/clean/${f}` }));
+      const rtlPage = [{ key: "clean--rtl", route: "/clean/rtl.html" }];
+      const IPHONE = (e) => ({ web: [], "mobile-web": [{ device: "iPhone 15", engine: [e], theme: ["light"] }] });
+      const runs = [
+        ["web chromium", ltr, {}, WEB()], ["web chromium dark", ltr, {}, WEB("chromium", "dark")], ["web webkit", ltr, {}, WEB("webkit")],
+        ["web firefox", ltr, {}, WEB("firefox")], ["mobile-web chromium", ltr, {}, IPHONE("chromium")], ["mobile-web webkit", ltr, {}, IPHONE("webkit")],
+        ["web chromium rtl", rtlPage, { app: { locale: "ar", rtl: true } }, WEB()], ["mobile-web webkit rtl", rtlPage, { app: { locale: "ar", rtl: true } }, IPHONE("webkit")],
+      ];
+      for (const [group, screens, extra, matrix] of runs) {
+        const run = await audit(screens, extra, matrix);
+        check(run.results.errors.length === 0, `clean corpus, ${group}: ran without audit errors ${JSON.stringify(run.results.errors)}`);
+        for (const sc of screens) {
+          const hits = run.results.findings.filter((f) => f.screens.includes(sc.key));
+          check(hits.length === 0, `clean corpus, ${group}: ${sc.route} has no finding${hits.length ? `: ${hits.map((h) => `${h.rule} ${h.instances[0]?.path ?? ""}: ${h.observation}`).join(" | ")}` : ""}`);
+        }
+      }
+    }
+    if (process.argv.includes("--only-clean")) {
+      console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nthe clean corpus passed");
+      process.exitCode = failures.length ? 1 : 0;
+      return;
+    }
+
     // ---------- rules ----------
     const groups = new Map();
     const add = (group, screen) => (groups.get(group) ?? groups.set(group, []).get(group)).push(screen);

@@ -1,0 +1,69 @@
+{
+ "rule": "covered",
+ "description": "A button under a fixed cookie bar at scroll 0 that the person can scroll above the bar",
+ "snapshot": {
+  "scroll": {
+   "pageHeight": 2400
+  },
+  "pinned": [
+   {
+    "path": "#cookie",
+    "edge": "bottom",
+    "position": "fixed",
+    "bounds": {
+     "x": 16,
+     "y": 720,
+     "w": 560,
+     "h": 64
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Next review\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "name": "Next review",
+    "interactive": true,
+    "bounds": {
+     "x": 300,
+     "y": 730,
+     "w": 44,
+     "h": 44
+    },
+    "centerHit": "role=button[name=\"OK\"]"
+   },
+   {
+    "path": "role=button[name=\"OK\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "name": "OK",
+    "interactive": true,
+    "text": "OK",
+    "bounds": {
+     "x": 280,
+     "y": 730,
+     "w": 80,
+     "h": 44
+    },
+    "pinned": "fixed"
+   }
+  ]
+ }
+}

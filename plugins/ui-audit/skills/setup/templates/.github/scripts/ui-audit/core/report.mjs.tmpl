@@ -7,7 +7,7 @@ const box = (b) => (b ? `${b.x},${b.y} ${b.w}×${b.h}` : "");
 function table(findings) {
   if (!findings.length) return ["None.", ""];
   const rows = ["| Id | Severity | Gate | Rule | Screens | Title | Element |", "| --- | --- | --- | --- | --- | --- | --- |"];
-  for (const f of findings) rows.push(`| ${f.id} | ${f.severity} | ${f.gate} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
+  for (const f of findings) rows.push(`| ${f.id} | ${f.severity} | ${f.gate}${f.toConfirm ? " (to confirm)" : ""} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
   return [...rows, ""];
 }
 
@@ -76,10 +76,11 @@ export function summaryMarkdown(results) {
   if (errors.length) out.push("### Audit errors", "", ...errors.slice(0, 30).map((e) => `- ${esc(e.kind)} ${esc(e.screen ?? "")} ${esc(e.combo ?? "")}: ${esc(e.message)}`), "");
   if (fresh.length) {
     out.push("### New findings", "", "| Id | Gate | Rule | Screens | Title | Element |", "| --- | --- | --- | --- | --- | --- |");
-    for (const f of fresh.slice(0, 50)) out.push(`| ${f.id} | ${f.gate}${f.suppression?.expired ? " (suppression expired)" : ""} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
+    for (const f of fresh.slice(0, 50)) out.push(`| ${f.id} | ${f.gate}${f.toConfirm ? " (to confirm)" : ""}${f.suppression?.expired ? " (suppression expired)" : ""} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
     if (fresh.length > 50) out.push(`| … | | | | ${fresh.length - 50} more in findings.md | |`);
     out.push("");
   }
+  if (summary.toConfirm?.length) out.push(`${summary.toConfirm.length} error finding(s) measured below confidence ${summary.minConfidence} are to confirm and do not fail the gate: ${summary.toConfirm.join(", ")}.`, "");
   if (resolved.length) out.push("### Resolved", "", ...resolved.slice(0, 30).map((r) => `- \`${esc(r.rule)}\` on ${esc(r.screen)}: ${esc(r.title)}`), "");
   if (!fresh.length && !resolved.length && !errors.length) out.push("No new or resolved findings.", "");
   return `${out.join("\n").trimEnd()}\n`;

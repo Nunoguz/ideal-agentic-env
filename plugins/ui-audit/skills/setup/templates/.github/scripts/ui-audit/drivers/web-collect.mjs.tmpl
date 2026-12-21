@@ -111,6 +111,10 @@ export function collect(opts) {
   };
   const onScreen = (r) => r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
   if (opts.mode === "focus-prep") {
+    // Resting looks are taken with nothing focused: an autofocused control (a dialog's first button) would otherwise
+    // be recorded in its focused look and seem to show no ring. Focus goes back where it was afterwards.
+    const wasActive = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    if (wasActive) wasActive.blur();
     const rest = new Map();
     const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=true], [contenteditable='']";
     for (const e of document.querySelectorAll(FOCUSABLE)) {
@@ -125,7 +129,7 @@ export function collect(opts) {
       first = pathOf(e, roleOf(e), masked(e) ? hide(nameOf(e)) : nameOf(e));
       break;
     }
-    if (!findModal() && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    if (wasActive && findModal()) wasActive.focus({ preventScroll: true });
     return { focusable: rest.size, first };
   }
   if (opts.mode === "focus-step") {
@@ -189,7 +193,7 @@ export function collect(opts) {
   const stateLook = (e) => {
     const c = getComputedStyle(e);
     const r = e.getBoundingClientRect();
-    return { look: [look(e), c.opacity, c.transform, c.filter].join("|"), color: c.color, backdrop: backdropOf(e), fontSize: px(c.fontSize), fontWeight: Number(c.fontWeight) || 400, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } };
+    return { look: [look(e), c.opacity, c.transform, c.filter].join("|"), cursor: c.cursor, color: c.color, backdrop: backdropOf(e), fontSize: px(c.fontSize), fontWeight: Number(c.fontWeight) || 400, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } };
   };
   if (opts.mode === "states-mark") {
     const out = [];
@@ -382,7 +386,10 @@ export function collect(opts) {
       }
       vis = next;
     }
-    const hidden = cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || Number(cs.opacity) === 0 || r.width === 0 || r.height === 0;
+    // The content of a closed <details> is not rendered (Firefox keeps its old geometry after a resize).
+    const closedDetails = el.closest("details:not([open])");
+    const inClosedDetails = Boolean(closedDetails) && !(el.closest("summary") && el.closest("summary").parentElement === closedDetails);
+    const hidden = inClosedDetails || cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || Number(cs.opacity) === 0 || r.width === 0 || r.height === 0;
     const srOnly = !hidden && ((r.width <= 1 && r.height <= 1) || /rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(cs.clip) || cs.clipPath === "inset(50%)");
     let centerHit = "outside";
     const cx = r.left + r.width / 2;
@@ -418,6 +425,21 @@ export function collect(opts) {
     const code = Boolean(el.closest("code, pre, kbd, samp"));
     const described = ["aria-describedby", "aria-errormessage"].some((a) => (el.getAttribute(a) || "").split(/\s+/).some((id) => id && clean((document.getElementById(id) || {}).textContent)));
     const lineClamp = cs.getPropertyValue("-webkit-line-clamp") || cs.getPropertyValue("line-clamp") || "none";
+    // Q1: decorative or inactive content (aria-hidden, inert: a marquee's loop copy, a carousel's other slides), and a
+    // checkbox's or radio's whole hit area, its labels included (a click on the label toggles it; WCAG 2.5.8).
+    const ariaHidden = Boolean(el.closest('[aria-hidden="true"], [inert]'));
+    // A control's component identity for component-drift: its class names without state classes, sorted.
+    const classes = [...el.classList].filter((c) => !/^(is-|has-)|^(active|current|selected|open|disabled|focus|focused|hover|checked|pressed|expanded)$/i.test(c)).sort().join(" ").slice(0, 160);
+    let hitBounds = null;
+    if (el.labels && el.labels.length && el.matches("input[type=checkbox], input[type=radio]")) {
+      let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom];
+      for (const l of el.labels) {
+        const lr = l.getBoundingClientRect();
+        if (lr.width <= 0 || lr.height <= 0) continue;
+        [x0, y0, x1, y1] = [Math.min(x0, lr.left), Math.min(y0, lr.top), Math.max(x1, lr.right), Math.max(y1, lr.bottom)];
+      }
+      if (x1 - x0 > r.width + 0.5 || y1 - y0 > r.height + 0.5) hitBounds = { x: x0 + sx, y: y0 + sy, w: x1 - x0, h: y1 - y0 };
+    }
     return {
       id,
       parent,
@@ -445,6 +467,9 @@ export function collect(opts) {
       ...(lang ? { lang } : {}),
       ...(code ? { code: true } : {}),
       ...(described ? { described: true } : {}),
+      ...(ariaHidden ? { ariaHidden: true } : {}),
+      ...(hitBounds ? { hitBounds } : {}),
+      ...(interactive && classes ? { classes } : {}),
       hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
       style: {
         fontSize: px(cs.fontSize),

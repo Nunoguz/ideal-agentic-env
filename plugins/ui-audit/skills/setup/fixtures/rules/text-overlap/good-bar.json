@@ -1,0 +1,65 @@
+{
+ "rule": "text-overlap",
+ "description": "A fixed cookie bar over a heading at scroll 0; the page scrolls the heading out from under it",
+ "snapshot": {
+  "scroll": {
+   "pageHeight": 2400
+  },
+  "pinned": [
+   {
+    "path": "#cookie",
+    "edge": "bottom",
+    "position": "fixed",
+    "bounds": {
+     "x": 16,
+     "y": 720,
+     "w": 560,
+     "h": 64
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "main>h2",
+    "id": 1,
+    "parent": 0,
+    "tag": "h2",
+    "role": "heading",
+    "name": "This week",
+    "text": "This week’s roasts",
+    "bounds": {
+     "x": 16,
+     "y": 730,
+     "w": 400,
+     "h": 32
+    }
+   },
+   {
+    "path": "#cookie>p",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "text": "We use one cookie to remember your basket.",
+    "bounds": {
+     "x": 32,
+     "y": 740,
+     "w": 400,
+     "h": 24
+    },
+    "pinned": "fixed"
+   }
+  ]
+ }
+}

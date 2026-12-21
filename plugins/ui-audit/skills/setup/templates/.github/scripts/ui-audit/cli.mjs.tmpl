@@ -32,6 +32,8 @@
 //                 images of visual regression (output.baselineImages). The first baseline keeps the audit as
 //                 output.firstAudit for `compare`.
 //   node .github/scripts/ui-audit/cli.mjs rules test|list   run the custom rules' fixtures (rules.custom), or list them
+//   node .github/scripts/ui-audit/cli.mjs rules stats        per rule: decisions and the false-positive rate (won't:
+//                                                            false positive) from ui-audit/decisions.json
 //   node .github/scripts/ui-audit/cli.mjs compare [--first <file>]   the first audit against the last run (compare.md)
 //   node .github/scripts/ui-audit/cli.mjs sarif [--out <file>] [--all]   results.json as SARIF 2.1.0 (results.sarif)
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
@@ -74,7 +76,7 @@ import { nodeCropper } from "./core/crop.mjs";
 import { encodePng } from "./core/png.mjs";
 import { CapError, EXIT_CAP, collectReview, mergeReviewFiles, prepareReview } from "./core/review.mjs";
 import { buildReport } from "./core/decision-report.mjs";
-import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } from "./core/decisions.mjs";
+import { loadDecisions, mergeDecisions, normalizeDecisions, ruleStats, writeDecisions } from "./core/decisions.mjs";
 import { fillPbi, planItem, workSource, writePlan } from "./core/plan.mjs";
 import { createAndroidDriver } from "./drivers/android.mjs";
 import { createAdb, execRunner, restoreStore, sdkRoot, sdkTools } from "./drivers/adb.mjs";
@@ -296,8 +298,20 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
       }
       case "rules": {
         const sub = opts.args[0];
-        if (sub !== "test" && sub !== "list") throw new ConfigError("usage: cli.mjs rules test|list");
+        if (sub !== "test" && sub !== "list" && sub !== "stats") throw new ConfigError("usage: cli.mjs rules test|list|stats");
         const { config } = loadConfig(configFile, env);
+        if (sub === "stats") {
+          const decisions = loadDecisions(resolve(root, config.output.decisions));
+          const known = [...(readJson(resolve(root, config.output.dir, "results.json"))?.findings ?? []), ...(readJson(resolve(root, config.output.baseline))?.findings ?? [])];
+          const stats = ruleStats(decisions, known);
+          if (!stats.length) {
+            out(`no decisions in ${config.output.decisions} yet`);
+            return EXIT.ok;
+          }
+          out("rule\tdecided\tdo\tlater\twont\tfalse-positive\trate");
+          for (const s of stats) out(`${s.rule}\t${s.decided}\t${s.do}\t${s.later}\t${s.wont}\t${s.falsePositive}\t${s.falsePositiveRate}`);
+          return EXIT.ok;
+        }
         const rules = await loadCustomRules(root, config);
         if (!rules.length) {
           out(config.rules?.custom ? `no custom rule in ${config.rules.custom}` : "rules.custom is not set: no custom rules");
@@ -446,7 +460,7 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
         return EXIT.ok;
       }
       default:
-        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update [--images] | rules test|list | compare | sarif | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
+        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update [--images] | rules test|list|stats | compare | sarif | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
     }
   } catch (e) {
     err(`ui-audit: ${e.message}`);

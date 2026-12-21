@@ -1,0 +1,132 @@
+{
+ "rule": "duplicate-content",
+ "description": "A marquee's loop copy is aria-hidden: repeating the logos is how it scrolls",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "#logos>span:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "tag": "span",
+    "text": "Daily Grind",
+    "bounds": {
+     "x": 16,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(2)",
+    "id": 2,
+    "parent": 0,
+    "tag": "span",
+    "text": "Morning Post",
+    "bounds": {
+     "x": 136,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(3)",
+    "id": 3,
+    "parent": 0,
+    "tag": "span",
+    "text": "Café Review",
+    "bounds": {
+     "x": 256,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(4)",
+    "id": 4,
+    "parent": 0,
+    "tag": "span",
+    "text": "The Roaster",
+    "bounds": {
+     "x": 376,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(5)",
+    "id": 5,
+    "parent": 0,
+    "tag": "span",
+    "text": "Daily Grind",
+    "bounds": {
+     "x": 496,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(6)",
+    "id": 6,
+    "parent": 0,
+    "tag": "span",
+    "text": "Morning Post",
+    "bounds": {
+     "x": 616,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(7)",
+    "id": 7,
+    "parent": 0,
+    "tag": "span",
+    "text": "Café Review",
+    "bounds": {
+     "x": 736,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   },
+   {
+    "path": "#logos>span:nth-of-type(8)",
+    "id": 8,
+    "parent": 0,
+    "tag": "span",
+    "text": "The Roaster",
+    "bounds": {
+     "x": 856,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "ariaHidden": true
+   }
+  ]
+ }
+}

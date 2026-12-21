@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders · Northwind Admin</title>
+<!-- Clean corpus (ui-audit Q1): a correct dashboard. Patterns: a closed off-canvas drawer, a closed dialog,
+     details/summary, icon buttons with names, a table whose long cells are truncated with a title, a horizontally
+     scrolling chip row, a status shown with colour and text, a desktop tooltip that repeats a visible name. -->
+<style>
+:root { color-scheme: light dark; --fg: #1a1a1a; --muted: #4d4d4d; --bg: #fff; --surface: #f4f5f7; --line: #d0d4da; --accent: #0b57d0; --on-accent: #fff; --ok: #146c2e; --warn: #8a4b00; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f1f1f1; --muted: #c4c4c4; --bg: #121417; --surface: #1d2025; --line: #3a3f47; --accent: #8ab4f8; --on-accent: #0b1a33; --ok: #7ed49a; --warn: #f5b971; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+button { font: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.top { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.icon-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.icon-btn svg { width: 20px; height: 20px; }
+.title { font-size: 18px; font-weight: 600; margin: 0 auto 0 4px; }
+.drawer { position: fixed; inset: 0 auto 0 0; width: 280px; background: var(--surface); transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; padding: 16px; z-index: 30; }
+.drawer.open { transform: none; visibility: visible; }
+.drawer a { display: block; padding: 12px 8px; color: var(--fg); }
+main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+h1 { font-size: 24px; margin: 8px 0 16px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 16px; }
+.chip { flex: none; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; background: var(--surface); }
+.cut { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.ok { color: var(--ok); } .ok .dot { background: var(--ok); }
+.warn { color: var(--warn); } .warn .dot { background: var(--warn); }
+details { margin-top: 24px; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
+details p { margin: 0 0 12px; }
+.tip { position: relative; }
+.tip .bubble { position: absolute; top: calc(100% + 6px); right: 0; background: var(--fg); color: var(--bg); padding: 4px 8px; border-radius: 4px; font-size: 13px; white-space: nowrap; opacity: 0; pointer-events: none; }
+.tip:hover .bubble { opacity: 1; }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; max-width: 420px; background: var(--bg); color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="icon-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2"/></svg></button>
+  <p class="title">Northwind Admin</p>
+  <span class="tip"><button class="icon-btn" type="button" aria-label="Notifications"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a5 5 0 0 0-5 5v3l-2 3h14l-2-3V8a5 5 0 0 0-5-5z" fill="currentColor"/></svg></button><span class="bubble" aria-hidden="true">Notifications</span></span>
+  <button class="icon-btn" type="button" aria-label="Export orders" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 17h12" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+</div>
+<nav id="drawer" class="drawer" aria-label="Sections"><a href="#orders">Orders</a><a href="#customers">Customers</a><a href="#settings">Settings</a></nav>
+<main>
+  <h1>Orders</h1>
+  <div class="chips" role="group" aria-label="Filter by status">
+    <button class="chip" type="button" aria-pressed="true">All</button>
+    <button class="chip" type="button" aria-pressed="false">Paid</button>
+    <button class="chip" type="button" aria-pressed="false">Waiting for payment</button>
+    <button class="chip" type="button" aria-pressed="false">Shipped</button>
+    <button class="chip" type="button" aria-pressed="false">Delivered</button>
+    <button class="chip" type="button" aria-pressed="false">Returned</button>
+    <button class="chip" type="button" aria-pressed="false">Cancelled by customer</button>
+    <button class="chip" type="button" aria-pressed="false">Cancelled by store</button>
+  </div>
+  <div class="table-wrap" role="region" aria-label="Orders" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Items</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
+      <tbody>
+        <tr><td>#1042</td><td>Jordan Lee</td><td class="cut" title="Yirgacheffe 250 g, Huila 1 kg, pour-over filter papers (100), ceramic dripper">Yirgacheffe 250 g, Huila 1 kg, pour-over filter papers (100), ceramic dripper</td><td><span class="status ok"><span class="dot" aria-hidden="true"></span>Paid</span></td><td>$58.40</td></tr>
+        <tr><td>#1041</td><td>Sam Rivera</td><td class="cut" title="Antigua 500 g">Antigua 500 g</td><td><span class="status warn"><span class="dot" aria-hidden="true"></span>Waiting</span></td><td>$17.90</td></tr>
+        <tr><td>#1040</td><td>Alex Morgan</td><td class="cut" title="Huila 250 g, gift card">Huila 250 g, gift card</td><td><span class="status ok"><span class="dot" aria-hidden="true"></span>Paid</span></td><td>$31.00</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <details>
+    <summary>How are totals calculated?</summary>
+    <p>Totals include tax and shipping. Refunds appear as a separate line once they are processed.</p>
+  </details>
+</main>
+<dialog id="export" aria-labelledby="export-title">
+  <h2 id="export-title">Export orders</h2>
+  <p>Download the orders shown as a CSV file.</p>
+  <button type="button">Close</button>
+</dialog>
+</body>
+</html>

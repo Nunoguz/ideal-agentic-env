@@ -52,9 +52,10 @@ test("thresholds: rules.override changes a limit per platform, a bare number or 
   assert.equal(thresholdsFor(small, { rules: { override: { "small-target": 44 } } }, "web").web, 44);
   assert.equal(thresholdsFor(small, { rules: { override: { "small-target": { web: 32 } } } }, "web").web, 32);
   assert.equal(thresholdsFor(small, { rules: { override: { "small-target": "off" } } }, "web"), null);
-  const snap = normalizeSnapshot({ nodes: [{ path: "x", interactive: true, role: "button", name: "x", bounds: { x: 0, y: 0, w: 30, h: 30 } }] });
+  // Two 30 px buttons side by side: under 44 a target-sized circle around one meets the other (WCAG 2.5.8 spacing).
+  const snap = normalizeSnapshot({ nodes: [{ path: "x", interactive: true, role: "button", name: "x", bounds: { x: 0, y: 0, w: 30, h: 30 } }, { path: "y", interactive: true, role: "button", name: "y", bounds: { x: 32, y: 0, w: 30, h: 30 } }] });
   assert.equal(runRules(snap, { rules: { override: {} } }).filter((i) => i.rule === "small-target").length, 0);
-  assert.equal(runRules(snap, { rules: { override: { "small-target": 44 } } }).filter((i) => i.rule === "small-target").length, 1);
+  assert.equal(runRules(snap, { rules: { override: { "small-target": 44 } } }).filter((i) => i.rule === "small-target").length, 2);
   assert.equal(runRules(snap, { rules: { override: { "small-target": "off" } } }).filter((i) => i.rule === "small-target").length, 0);
 });
 

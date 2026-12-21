@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirm · Northwind Admin</title>
+<!-- Clean corpus (ui-audit Q1): a correct open modal dialog over a busy page. Only the dialog is checked
+     (the background is inert behind the backdrop). -->
+<style>
+:root { color-scheme: light dark; --fg: #1a1a1a; --muted: #4d4d4d; --bg: #fff; --surface: #f4f5f7; --line: #d0d4da; --accent: #b3261e; --on-accent: #fff; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f1f1f1; --muted: #c4c4c4; --bg: #121417; --surface: #1d2025; --line: #3a3f47; --accent: #f2b8b5; --on-accent: #3a0a08; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+main { padding: 16px; max-width: 900px; margin: 0 auto; }
+h1 { font-size: 24px; }
+.list { display: grid; gap: 8px; }
+.item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--surface); border-radius: 8px; }
+.item button, dialog button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+dialog { border: 0; border-radius: 12px; padding: 24px; width: min(420px, calc(100vw - 32px)); background: var(--bg); color: var(--fg); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h2 { margin: 0 0 8px; font-size: 20px; }
+dialog p { margin: 0 0 20px; color: var(--muted); }
+.actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+dialog .danger { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Saved addresses</h1>
+  <div class="list">
+    <div class="item"><span>Home, 12 Harbour Street</span><button type="button">Remove</button></div>
+    <div class="item"><span>Office, 3 Canal Road</span><button type="button">Remove</button></div>
+    <div class="item"><span>Parents, 88 Mill Lane</span><button type="button">Remove</button></div>
+  </div>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title">Remove this address?</h2>
+  <p id="confirm-text">Home, 12 Harbour Street will no longer be offered at checkout.</p>
+  <div class="actions"><button type="button" autofocus>Keep it</button><button type="button" class="danger">Remove</button></div>
+</dialog>
+<script>document.getElementById("confirm").showModal();</script>
+</body>
+</html>

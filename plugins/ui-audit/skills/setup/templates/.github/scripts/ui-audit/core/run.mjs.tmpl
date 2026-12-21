@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ConfigError, androidCombos, androidScreens, iosCombos, iosScreens, mobileWebCombos, webCombos, webScreens } from "./config.mjs";
-import { baselineOf, buildFindings, clusters, gateFailures, resolvedFindings } from "./findings.mjs";
+import { baselineOf, buildFindings, clusters, gateFailures, minConfidence, resolvedFindings, toConfirm } from "./findings.mjs";
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
 import { mergePerf, normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
@@ -177,7 +177,9 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   const findings = buildFindings(issues, { baseline, now });
   const supp = applySuppressions(findings, suppressions, now);
   const resolved = resolvedFindings(findings, baseline, [...audited]);
-  const failing = gateFailures(findings);
+  const failing = gateFailures(findings, minConfidence(config));
+  const unsure = toConfirm(findings, minConfidence(config));
+  for (const f of unsure) f.toConfirm = true;
   const blocked = dedupe(driver.blocked?.() ?? []);
   const results = {
     schemaVersion: "1",
@@ -195,6 +197,8 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
       resolved: resolved.length,
       gate: failing.length ? "fail" : "pass",
       gateFailures: failing.map((f) => f.id),
+      toConfirm: unsure.map((f) => f.id),
+      minConfidence: minConfidence(config),
       baseline: baseline ? config.output.baseline : null,
       mode,
       ...(mode === "replay" ? { fixture: config.data.replay } : {}),

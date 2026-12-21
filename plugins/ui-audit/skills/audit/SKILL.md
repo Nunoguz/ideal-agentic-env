@@ -65,6 +65,8 @@ Report, briefly:
 - content findings: `mixed-language` is a low-confidence heuristic (script and frequent words), so read the text
   before calling it a bug; `pseudo-loc` is an overflow that appears once every text is 35% longer, which translations
   will cause even if today's text fits;
+- findings marked "to confirm" (`summary.toConfirm`): error findings measured below `gate.minConfidence`, which do not
+  fail the gate; check them before calling them bugs;
 - the engines and devices that ran (`results.json` `engines.browsers`, the combination ids), and confidence below 1:
   `safe-area` and `keyboard-cover` are estimates under emulation (no on-screen keyboard; safe-area insets only on
   Chromium), so say they need a check on a simulator or device;

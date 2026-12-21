@@ -299,7 +299,9 @@ export const duplicateContent = {
   // repeated item; repeated labels such as "Add to cart" make the list mostly identical and are not reported. A long
   // passage (a paragraph, a description) shown twice anywhere on the screen is reported too.
   check(snap, t) {
-    const nodes = snap.nodes.filter((n) => shown(n) && !n.masked && inScope(snap)(n) && n.text.trim().length >= 2 && /\p{L}/u.test(n.text));
+    // Content hidden from assistive technology (aria-hidden, inert) is decorative or not current: a marquee's loop
+    // copy, an infinite carousel's cloned slides. Repeating it is how those work.
+    const nodes = snap.nodes.filter((n) => shown(n) && !n.masked && !n.ariaHidden && inScope(snap)(n) && n.text.trim().length >= 2 && /\p{L}/u.test(n.text));
     const out = [];
     const reported = new Set();
     const groups = new Map();

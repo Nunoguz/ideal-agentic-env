@@ -63,6 +63,27 @@ export function loadDecisions(path) {
   }
 }
 
+/**
+ * Measured precision per rule (Q1): how the team decided the rule's findings. A decision names its rule, or the rule
+ * comes from a finding with the same fingerprint (`findings`: the last run's results and the baseline). The
+ * false-positive rate is won't (false positive) over all decided findings; a rule with a high rate is a candidate to
+ * demote to warning or to override.
+ */
+export function ruleStats(decisions, findings = []) {
+  const ruleOf = new Map(findings.map((f) => [f.fingerprint, f.rule]));
+  const by = new Map();
+  for (const [fp, d] of Object.entries(decisions)) {
+    const rule = d.rule ?? ruleOf.get(fp) ?? "(unknown rule)";
+    const s = by.get(rule) ?? by.set(rule, { rule, decided: 0, do: 0, later: 0, wont: 0, falsePositive: 0 }).get(rule);
+    s.decided++;
+    s[d.value]++;
+    if (d.value === "wont" && d.reason === "false-positive") s.falsePositive++;
+  }
+  return [...by.values()]
+    .map((s) => ({ ...s, falsePositiveRate: s.decided ? Math.round((s.falsePositive / s.decided) * 100) / 100 : 0 }))
+    .sort((a, b) => b.falsePositiveRate - a.falsePositiveRate || b.falsePositive - a.falsePositive || a.rule.localeCompare(b.rule));
+}
+
 /** Merge incoming decisions into the known ones: per fingerprint, the later `at` wins. */
 export function mergeDecisions(known, incoming) {
   const out = { ...known };

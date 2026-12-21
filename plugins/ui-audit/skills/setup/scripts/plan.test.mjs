@@ -24,6 +24,7 @@ const SNAP = {
     { path: "body", id: 0, parent: -1, tag: "body", bounds: { x: 0, y: 0, w: 400, h: 300 } },
     { path: '[data-testid="price-note"]', id: 1, parent: 0, text: "Prices include VAT", bounds: { x: 20, y: 20, w: 120, h: 20 }, metrics: { scrollW: 120, clientW: 120, scrollH: 60, clientH: 20 } },
     { path: 'role=button[name="Go"]', id: 2, parent: 0, tag: "button", role: "button", name: "Go", text: "Go", interactive: true, bounds: { x: 20, y: 80, w: 16, h: 16 } },
+    { path: 'role=button[name="Cancel"]', id: 3, parent: 0, tag: "button", role: "button", name: "Cancel", text: "Cancel", interactive: true, bounds: { x: 38, y: 74, w: 100, h: 28 } },
   ],
 };
 const img = (w, h) => {

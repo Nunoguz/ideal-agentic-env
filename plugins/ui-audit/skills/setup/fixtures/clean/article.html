@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brewing at altitude · Northwind Journal</title>
+<!-- Clean corpus (ui-audit Q1): a correct long-form article. Patterns: a readable measure, a long compound word
+     with hyphenation, emoji, a quotation in another language marked with lang, a code block that scrolls, a figure
+     with a caption, a sticky table of contents on wide screens, inline links in a paragraph, numbers and dates
+     written for the locale. -->
+<style>
+:root { color-scheme: light dark; --fg: #1c1c1c; --muted: #4f4f4f; --bg: #fffdf9; --surface: #f2eee6; --line: #d8d2c6; --link: #8a3b0f; }
+@media (prefers-color-scheme: dark) { :root { --fg: #efefef; --muted: #c6c6c6; --bg: #151413; --surface: #24221f; --line: #45413b; --link: #f2b48a; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 18px/1.65 Georgia, serif; color: var(--fg); background: var(--bg); }
+a { color: var(--link); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.layout { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+@media (min-width: 1000px) { .layout { grid-template-columns: 220px minmax(0, 1fr); } .toc { position: sticky; top: 24px; align-self: start; } }
+.toc { font: 15px/1.5 system-ui, sans-serif; }
+.toc h2 { font-size: 15px; margin: 0 0 8px; }
+.toc ol { margin: 0; padding-left: 18px; }
+.toc a { display: inline-block; padding: 6px 0; }
+article { max-width: 68ch; }
+h1 { font-size: 36px; line-height: 1.2; margin: 0 0 8px; }
+.meta { font: 15px/1.5 system-ui, sans-serif; color: var(--muted); margin: 0 0 24px; }
+h2 { font-size: 26px; margin: 40px 0 12px; }
+p { margin: 0 0 18px; hyphens: auto; overflow-wrap: break-word; }
+blockquote { margin: 24px 0; padding: 4px 20px; border-left: 4px solid var(--line); color: var(--muted); }
+pre { background: var(--surface); padding: 16px; border-radius: 8px; overflow-x: auto; font: 14px/1.5 ui-monospace, monospace; }
+figure { margin: 24px 0; }
+figure img { width: 100%; height: auto; border-radius: 8px; display: block; }
+figcaption { font: 14px/1.5 system-ui, sans-serif; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ol><li><a href="#boiling">Why water boils sooner</a></li><li><a href="#grind">Grind and time</a></li><li><a href="#recipe">A recipe</a></li></ol>
+  </nav>
+  <article>
+    <h1>Brewing at altitude</h1>
+    <p class="meta">By the Northwind roasting team · March 4, 2026 · 6 minute read</p>
+    <p>Coffee brewed in the mountains often tastes thin, and the reason is simple physics. The higher you go, the lower the air pressure, and the cooler the temperature at which water boils. ☕️ At 2,400 metres it boils at about 92 °C, which is already at the bottom of the range most roasters recommend.</p>
+    <h2 id="boiling">Why water boils sooner</h2>
+    <p>Our German partners call the problem the <span lang="de">Siedepunkt­erniedrigungs­effekt</span>, a word long enough to need its own paragraph break. Whatever you call it, it means less heat reaches the grounds, and fewer of the flavours you paid for end up in the cup. As one of our farmers in Huila puts it:</p>
+    <blockquote lang="es"><p>“El café de montaña necesita paciencia.”</p></blockquote>
+    <h2 id="grind">Grind and time</h2>
+    <p>You cannot make water hotter than its boiling point in an open kettle, but you can give it more time and more surface. Grind one step finer than at sea level and let the bloom run for 45 seconds instead of 30. Read more in our <a href="#guide">pour-over guide</a> or the <a href="#faq">questions customers ask most</a>.</p>
+    <figure>
+      <img alt="A pour-over brewer on a scale at a mountain cabin" width="900" height="500" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='500'%3E%3Crect width='900' height='500' fill='%235f7a8a'/%3E%3C/svg%3E">
+      <figcaption>Our test kitchen at 2,400 metres: 18 g of coffee, 300 g of water, 3 minutes 30 seconds.</figcaption>
+    </figure>
+    <h2 id="recipe">A recipe</h2>
+    <p>If you log your brews, this is the line our scale app exports for the recipe above:</p>
+    <pre tabindex="0" role="region" aria-label="Recipe export"><code>{"dose_g": 18, "water_g": 300, "bloom_s": 45, "total_s": 210, "grind": "medium-fine", "altitude_m": 2400, "water_c": 92}</code></pre>
+    <p>Total cost per cup at today’s prices is about $1.35, including the filter.</p>
+  </article>
+</div>
+</body>
+</html>

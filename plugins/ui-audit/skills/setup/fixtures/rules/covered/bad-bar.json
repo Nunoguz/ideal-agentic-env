@@ -1,0 +1,70 @@
+{
+ "rule": "covered",
+ "description": "A button at the end of the page that a fixed bar covers at every scroll position",
+ "snapshot": {
+  "scroll": {
+   "pageHeight": 800
+  },
+  "pinned": [
+   {
+    "path": "#cookie",
+    "edge": "bottom",
+    "position": "fixed",
+    "bounds": {
+     "x": 16,
+     "y": 720,
+     "w": 560,
+     "h": 64
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Load more\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "name": "Load more",
+    "interactive": true,
+    "text": "Load more",
+    "bounds": {
+     "x": 300,
+     "y": 730,
+     "w": 120,
+     "h": 44
+    },
+    "centerHit": "role=button[name=\"OK\"]"
+   },
+   {
+    "path": "role=button[name=\"OK\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "name": "OK",
+    "interactive": true,
+    "text": "OK",
+    "bounds": {
+     "x": 280,
+     "y": 730,
+     "w": 180,
+     "h": 44
+    },
+    "pinned": "fixed"
+   }
+  ]
+ }
+}

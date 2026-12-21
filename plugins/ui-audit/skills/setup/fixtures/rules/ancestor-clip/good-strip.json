@@ -1,0 +1,55 @@
+{
+ "rule": "ancestor-clip",
+ "description": "A marquee strip: one logo cut at the strip's edge while the next ones are hidden entirely",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "#logos>span:nth-of-type(8)",
+    "id": 1,
+    "parent": 0,
+    "tag": "span",
+    "text": "Morning Post",
+    "bounds": {
+     "x": 1150,
+     "y": 500,
+     "w": 110,
+     "h": 24
+    },
+    "visibleBounds": {
+     "x": 1150,
+     "y": 500,
+     "w": 40,
+     "h": 24
+    },
+    "clippedBy": "#logos"
+   },
+   {
+    "path": "#logos>span:nth-of-type(9)",
+    "id": 2,
+    "parent": 0,
+    "tag": "span",
+    "text": "Café Review",
+    "bounds": {
+     "x": 1300,
+     "y": 500,
+     "w": 100,
+     "h": 24
+    },
+    "visibleBounds": null,
+    "clippedBy": "#logos"
+   }
+  ]
+ }
+}

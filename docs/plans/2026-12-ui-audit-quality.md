@@ -151,7 +151,31 @@ Snapshot fields are optional and the rules that need them stay silent without th
 
 ## 8. Findings
 
-(Filled in by each phase.)
+### Q1 (2026-12-21)
+
+- **The corpus paid off at once.** Six correct pages (a marketing page, a dashboard, a checkout form, a long article,
+  an open dialog, a right-to-left page) gave findings from 15 rules on the first run; every one traced to a pattern a
+  real app uses. Two findings were real bugs in the corpus itself and stayed: a `1fr` grid track that a long `<pre>`
+  widened (`minmax(0, 1fr)` fixes it; `offscreen-x`, `page-overflow-x` and `font-scale` were right) and a scrolling
+  `<pre>` with no keyboard access (`axe/scrollable-region-focusable`, and `sr-text` once it was focusable without a
+  role).
+- **The false positives fell into five kinds:**
+  - geometry without the clip: rules read an element's box where a container hides it (carousel slides, marquees);
+  - geometry without scrolling: a fixed bar over content at scroll 0 that the page scrolls out from under;
+  - WCAG not applied as written: 2.5.8's label and spacing exceptions;
+  - identity too coarse: `component-drift` grouping every `<button>` together, `duplicate-content` counting aria-hidden
+    loop copies;
+  - probe artefacts: an autofocused control's "resting" look taken while focused, a natively right-to-left page turned
+    right to left again, Firefox keeping a closed `<details>`'s old geometry after a resize.
+- **`page-length` is a judgement rule.** Four screens on mobile flagged an ordinary landing page; the default is now 10.
+  Q3 keeps design-judgement rules at `warning` and confidence at most 0.8 for this reason.
+- **Kept bugs:** each exemption has a good fixture, and the exemptions that could hide a real defect have a bad one
+  next to them (a bar over the end of a page that cannot scroll further, for `covered` and `text-overlap`; a component
+  with the same class names drawn differently, for `component-drift`).
+- **The gate's confidence floor** affects estimates only, for example `keyboard-cover` on WebKit (0.2) and under an
+  overlay (0.7), `safe-area` without real insets (0.5), iOS `small-text` estimated from height (0.5), native contrast
+  sampled from a screenshot (0.3 to 0.6) and a minor `orientation` break (0.5): they no longer fail CI and are listed as
+  "to confirm". Measurements (confidence 1, or 0.8 and up) gate as before.
 
 ## 9. Status
 
