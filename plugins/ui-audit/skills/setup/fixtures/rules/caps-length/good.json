@@ -1,0 +1,104 @@
+{
+ "rule": "caps-length",
+ "description": "Short caps labels, acronyms in prose, a caps button, a list of carriers",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "path": "span",
+    "id": 1,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 200,
+     "h": 20
+    },
+    "text": "NEW ARRIVALS",
+    "name": "NEW ARRIVALS",
+    "style": {
+     "textTransform": "uppercase"
+    }
+   },
+   {
+    "path": "p",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 800,
+     "h": 40
+    },
+    "text": "We ship to the EU, the UK and the USA with DHL and UPS, tracked.",
+    "name": "We ship to the EU, the UK and the USA with DHL and UPS, tracked."
+   },
+   {
+    "path": "button",
+    "id": 3,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 140,
+     "w": 300,
+     "h": 44
+    },
+    "text": "ADD TO CART AND CONTINUE SHOPPING NOW",
+    "name": "ADD TO CART AND CONTINUE SHOPPING NOW",
+    "interactive": true
+   },
+   {
+    "path": "code",
+    "id": 4,
+    "parent": 0,
+    "tag": "code",
+    "role": "code",
+    "bounds": {
+     "x": 24,
+     "y": 200,
+     "w": 600,
+     "h": 20
+    },
+    "text": "SELECT NAME, PRICE FROM PRODUCTS WHERE STOCK > 0",
+    "name": "SELECT NAME, PRICE FROM PRODUCTS WHERE STOCK > 0",
+    "code": true
+   },
+   {
+    "path": "p.carriers",
+    "id": 5,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 260,
+     "w": 800,
+     "h": 20
+    },
+    "text": "We ship with DHL, UPS, DPD, GLS, TNT, FEDEX AND USPS."
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

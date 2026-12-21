@@ -194,11 +194,28 @@ Snapshot fields are optional and the rules that need them stay silent without th
 - **Not done:** CSS background images are judged only by their request (`broken-image`, to confirm), not by what is
   drawn; `missing-font` cannot see a font that downloads but fails to decode. Both are left out for precision.
 
+### Q3 (2026-12-21)
+
+- **Narrower than the plan's table, for precision.** Each rule measures a slip, not a style choice:
+  - `heading-structure` reports a missing `h1` and skipped levels, not "more than one h1" (HTML allows it) or a
+    lower heading drawn larger (footer headings are small on purpose).
+  - `primary-action-count` reports two buttons filled alike in one row, not two primary actions on one screen (a
+    header's "Sign up" and a hero's "Get started" are a common, correct pair).
+  - `case-consistency` compares labels of one component kind only, and a single capitalised word after the first
+    ("Sign in with Google") does not make a label Title Case.
+  - `type-scale` counts sizes, weights and colours (limits 10, 4 and 10) but not radii.
+  - `empty-state` was dropped (see the changelog).
+- **The browser run found one real bug the unit fixtures hid.** A node's `backdrop` starts with its own background, so
+  `primary-action-count` compared each button with itself and never fired in a browser. The JSON fixtures had been
+  written with the value the rule expected, not the one the collector records; they now match the collector. Lesson,
+  kept for Q4 on: every new rule's bad HTML fixture runs in a browser before its PR, not only in CI.
+- **The clean corpus stayed silent** on all eight rules in every engine and theme.
+
 ## 9. Status
 
 - [x] Q1 precision first (0.9.0, #76)
-- [x] Q2 measure what is already collected (0.10.0)
-- [ ] Q3 measure the design eye (0.11.0)
+- [x] Q2 measure what is already collected (0.10.0, #77)
+- [x] Q3 measure the design eye (0.11.0)
 - [ ] Q4 interaction and accessibility depth (0.12.0)
 - [ ] Q5 findings that explain themselves, and cheaper AI (0.13.0)
 - [ ] Q6 native parity (0.14.0)

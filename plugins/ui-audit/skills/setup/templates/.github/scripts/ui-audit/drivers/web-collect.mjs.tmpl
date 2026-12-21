@@ -321,6 +321,7 @@ export function collect(opts) {
 
   const all = [];
   const index = new Map();
+  const parentIds = new Map();
   const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
   for (let el = walker.currentNode; el && all.length < MAX; el = walker.nextNode()) {
     if (SKIP.has(el.tagName)) continue;
@@ -516,6 +517,8 @@ export function collect(opts) {
       ...(hitBounds ? { hitBounds } : {}),
       ...(interactive && classes ? { classes } : {}),
       ...(field ? { field } : {}),
+      // The DOM parent as a number (Q3): siblings of one parent form a stack (near-alignment, spacing-rhythm).
+      pid: parentIds.get(el.parentElement) ?? parentIds.set(el.parentElement, parentIds.size).get(el.parentElement),
       ...(textLines > 1 ? { textLines } : {}),
       hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
       style: {
@@ -525,6 +528,7 @@ export function collect(opts) {
         lineClamp: lineClamp === "" ? "none" : lineClamp,
         color: cs.color,
         background: cs.backgroundColor,
+        textTransform: cs.textTransform,
         overflowX: cs.overflowX,
         overflowY: cs.overflowY,
         textOverflow: cs.textOverflow,
@@ -678,8 +682,30 @@ export function collect(opts) {
       }
     }
   }
+  // Headings in document order (heading-structure, Q3), with their text even when it sits in a child element.
+  const headings = [];
+  for (const el of document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading]")) {
+    if (headings.length >= 200) break;
+    const level = /^H[1-6]$/.test(el.tagName) && !el.hasAttribute("aria-level") ? Number(el.tagName[1]) : Number(el.getAttribute("aria-level")) || 2;
+    const r = el.getBoundingClientRect();
+    const c = getComputedStyle(el);
+    const text = clean(el.textContent);
+    const dialog = el.closest("dialog, [role=dialog], [role=alertdialog]");
+    headings.push({
+      path: pathOf(el, "heading", masked(el) ? hide(text) : text),
+      level,
+      text: masked(el) ? hide(text).slice(0, 80) : text.slice(0, 80),
+      bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height },
+      // A visually hidden (sr-only) heading still outlines the page for a screen reader; one nobody gets is left out.
+      hidden: el.getClientRects().length === 0 || c.visibility === "hidden" || Boolean(el.closest('[aria-hidden="true"], [inert], details:not([open])')),
+      inDialog: Boolean(dialog),
+      inModal: Boolean(modal && modal.contains(el)),
+      fontSize: px(c.fontSize),
+    });
+  }
   const doc = document.documentElement;
   return {
+    headings,
     images,
     fonts,
     busy: busyMarkers(),

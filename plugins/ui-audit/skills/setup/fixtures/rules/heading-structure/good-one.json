@@ -1,0 +1,41 @@
+{
+ "rule": "heading-structure",
+ "description": "A screen with a single heading is not judged",
+ "snapshot": {
+  "headings": [
+   {
+    "path": "role=heading[name=\"Settings\"]",
+    "level": 3,
+    "text": "Settings",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 600,
+     "h": 32
+    },
+    "hidden": false,
+    "inDialog": false,
+    "inModal": false
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

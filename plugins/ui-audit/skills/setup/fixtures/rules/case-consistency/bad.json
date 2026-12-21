@@ -1,0 +1,110 @@
+{
+ "rule": "case-consistency",
+ "description": "Two buttons in Title Case among three in sentence case",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Save for later\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Save for later",
+    "name": "Save for later",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Show all reviews\"]",
+    "id": 3,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 220,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Show all reviews",
+    "name": "Show all reviews",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"View Order Details\"]",
+    "id": 4,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 280,
+     "w": 140,
+     "h": 44
+    },
+    "text": "View Order Details",
+    "name": "View Order Details",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Track Your Parcel\"]",
+    "id": 5,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 340,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Track Your Parcel",
+    "name": "Track Your Parcel",
+    "interactive": true,
+    "classes": "btn"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

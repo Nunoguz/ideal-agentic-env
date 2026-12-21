@@ -1,0 +1,123 @@
+{
+ "rule": "generic-link-text",
+ "description": "Named links, one Read more, Read more with a description and with a longer aria-label",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "path": "a:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Read the delivery terms",
+    "name": "Read the delivery terms",
+    "interactive": true
+   },
+   {
+    "path": "a:nth-of-type(2)",
+    "id": 2,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Read more",
+    "name": "Read more",
+    "interactive": true
+   },
+   {
+    "path": "a:nth-of-type(3)",
+    "id": 3,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Learn more",
+    "name": "Learn more",
+    "interactive": true,
+    "described": true
+   },
+   {
+    "path": "a:nth-of-type(4)",
+    "id": 4,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 220,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Learn more",
+    "name": "Learn more",
+    "interactive": true,
+    "described": true
+   },
+   {
+    "path": "a:nth-of-type(5)",
+    "id": 5,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 280,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Details",
+    "name": "Details of the Guji beans",
+    "interactive": true
+   },
+   {
+    "path": "a:nth-of-type(6)",
+    "id": 6,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 340,
+     "w": 200,
+     "h": 24
+    },
+    "text": "Details",
+    "name": "Details of the Huila beans",
+    "interactive": true
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}
