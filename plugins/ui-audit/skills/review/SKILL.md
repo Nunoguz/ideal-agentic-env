@@ -25,10 +25,13 @@ command here calls a model, and the CI gate never runs this pass.
 ## 2. Prepare
 
 ```bash
-node .github/scripts/ui-audit/cli.mjs review prepare [--gate-like] [--eyes bugs,design] [--screens a,b] [--combos a,b] [--design-agent design:design-critic]
+node .github/scripts/ui-audit/cli.mjs review prepare [--gate-like] [--changed] [--eyes bugs,design] [--screens a,b] [--combos a,b] [--design-agent design:design-critic]
 ```
 
 - `--gate-like` (the user said `--bugs-only`, or wants a gate-like check): the bug eye alone.
+- `--changed` (the user wants only what changed, or the project keeps baseline images and a review ran before):
+  screens that look the same as their baseline image are left out, which saves the jobs. A screen with no baseline
+  image is still reviewed.
 - `--design-agent design:design-critic`: when the `design` plugin is installed (its `design-critic` agent is among
   your agents). Otherwise the design eye is `ui-audit:visual-reviewer`. ui-audit never copies design's critic.
 - **Exit 4: over the cap.** The message gives the jobs (screens × combinations × eyes) and the cap

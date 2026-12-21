@@ -231,11 +231,22 @@ Snapshot fields are optional and the rules that need them stay silent without th
   20-minute limit, so it now runs as three parallel jobs. The determinism check then named a second, older case: `stuck-loading`
   (Q2) measured a rotating spinner at the angle of the moment. Both probes now share a steady layout box.
 
+### Q5 (2026-12-21)
+
+- **Causes come from the Snapshot alone.** No new collection was needed; computed style, metrics, `centerHit`,
+  `pinned` and `clippedBy` were enough for ten layout rules. In browsers the bad fixtures read, for example, "white-space:
+  nowrap keeps the text on one line in a 140 px wide box". When the clipping container is not in the Snapshot (a
+  generic box without text), the cause says only that it clips.
+- **`--changed` is narrower than planned:** it uses the visual comparison only, not "no new finding". A new finding
+  on an unchanged screen is already a rule result, and the AI review never sees rule results.
+- **The README table is tested, not generated.** It already matched the registry. Generating it would have lost the
+  hand-written "Measures" column, so a test now fails when a rule has no row, a row has no rule, or a gate differs.
+
 ## 9. Status
 
 - [x] Q1 precision first (0.9.0, #76)
 - [x] Q2 measure what is already collected (0.10.0, #77)
 - [x] Q3 measure the design eye (0.11.0, #78)
-- [x] Q4 interaction and accessibility depth (0.12.0)
-- [ ] Q5 findings that explain themselves, and cheaper AI (0.13.0)
+- [x] Q4 interaction and accessibility depth (0.12.0, #80)
+- [x] Q5 findings that explain themselves, and cheaper AI (0.13.0)
 - [ ] Q6 native parity (0.14.0)
