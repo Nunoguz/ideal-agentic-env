@@ -1,0 +1,124 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0028). Applied add-only by /ui-audit:setup. The engine ships as managed files under .github/scripts/ui-audit/ (ADR-0008); ui-audit/config.json and ui-audit/.gitignore are project files.",
+  "profiles": {
+    "web": {
+      "scope": "repo",
+      "detect": {
+        "dependencies": [
+          "react",
+          "next",
+          "vue",
+          "nuxt",
+          "svelte",
+          "@sveltejs/kit",
+          "solid-js",
+          "@angular/core",
+          "vite",
+          "astro"
+        ]
+      },
+      "paths": [
+        "ui-audit/**"
+      ],
+      "rules": [
+        "ui-audit.md"
+      ]
+    },
+    "android": {
+      "scope": "repo",
+      "detect": [
+        {
+          "dependencies": [
+            "react-native",
+            "expo"
+          ]
+        },
+        {
+          "files": [
+            "**/AndroidManifest.xml"
+          ]
+        }
+      ],
+      "paths": [
+        "ui-audit/**"
+      ],
+      "rules": [
+        "ui-audit.md"
+      ]
+    },
+    "ios": {
+      "scope": "repo",
+      "detect": [
+        {
+          "dependencies": [
+            "react-native",
+            "expo"
+          ]
+        },
+        {
+          "files": [
+            "**/*.xcodeproj/project.pbxproj"
+          ]
+        }
+      ],
+      "paths": [
+        "ui-audit/**"
+      ],
+      "rules": [
+        "ui-audit.md"
+      ]
+    }
+  },
+  "templates": true,
+  "hints": [
+    {
+      "when": {
+        "notDependencies": [
+          "@playwright/test",
+          "playwright"
+        ]
+      },
+      "note": "ui-audit drives the app with the project's Playwright, which is missing. Ask before adding it: npm install -D @playwright/test --before {{COOLDOWN_DATE}}, then npx playwright install chromium (a matrix with WebKit, Firefox or mobile-web needs more: npx playwright install $(node .github/scripts/ui-audit/cli.mjs browsers))"
+    },
+    {
+      "when": {
+        "notDependencies": [
+          "@axe-core/playwright"
+        ]
+      },
+      "note": "ui-audit's accessibility engine is the project's @axe-core/playwright, which is missing. Ask before adding it: npm install -D @axe-core/playwright --before {{COOLDOWN_DATE}} (or set rules.override.axe to \"off\")"
+    },
+    {
+      "when": {
+        "files": [
+          "**/AndroidManifest.xml"
+        ]
+      },
+      "note": "Android screens are audited through Appium 2+ with the UiAutomator2 driver, a JDK, the Android SDK (adb, emulator) and an AVD. Run node .github/scripts/ui-audit/cli.mjs doctor android and ask before installing anything it reports missing (npm install -g appium --before {{COOLDOWN_DATE}}, then appium driver install uiautomator2). A live Android run also needs targets.android.writeProtection: the project's own WireMock or mitmproxy"
+    },
+    {
+      "when": {
+        "files": [
+          "**/*.xcodeproj/project.pbxproj"
+        ]
+      },
+      "note": "iOS screens are audited on a simulator through Appium 2+ with the XCUITest driver, Xcode and an iOS runtime (macOS only). Run node .github/scripts/ui-audit/cli.mjs doctor ios and ask before installing anything it reports missing (npm install -g appium --before {{COOLDOWN_DATE}}, then appium driver install xcuitest). A live iOS run also needs targets.ios.writeProtection: the project's own WireMock or mitmproxy"
+    },
+    {
+      "when": {
+        "notFiles": [
+          "ui-audit/ui-audit.schema.json"
+        ]
+      },
+      "note": "Next: node .github/scripts/ui-audit/cli.mjs init (writes ui-audit/ui-audit.schema.json), then node .github/scripts/ui-audit/cli.mjs readiness, then list the screens in ui-audit/config.json"
+    },
+    {
+      "when": {
+        "notFiles": [
+          "ui-audit/fixtures/app.har"
+        ]
+      },
+      "note": "The ui-audit-gate workflow skips itself until there is a fixture: set targets.web.start (and build) in ui-audit/config.json, run the app locally, then node .github/scripts/ui-audit/cli.mjs record and review the fixture diff before committing it"
+    }
+  ]
+}

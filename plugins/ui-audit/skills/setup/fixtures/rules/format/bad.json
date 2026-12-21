@@ -1,0 +1,66 @@
+{
+ "rule": "format",
+ "description": "US-style amount, date and 12-hour time in a Turkish interface",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light",
+   "platform": "web",
+   "locale": "tr-TR",
+   "cls": "web:expanded",
+   "theme": "light"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"total\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Toplam: 1,234.56 TL",
+    "fullText": "Toplam: 1,234.56 TL",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"date\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Teslimat: 12/16/2026",
+    "fullText": "Teslimat: 12/16/2026",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"time\"]",
+    "id": 3,
+    "parent": 0,
+    "text": "Kargo 3:45 PM saatinde çıktı",
+    "fullText": "Kargo 3:45 PM saatinde çıktı",
+    "bounds": {
+     "x": 20,
+     "y": 140,
+     "w": 600,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

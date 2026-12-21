@@ -1,0 +1,56 @@
+// One Driver over several engines (ideal-agentic-env/ui-audit, U7): a web run whose matrix["mobile-web"] asks for a
+// real device browser sends those combinations to the device-browser driver of their engine (ios-simulator,
+// android-emulator) and every other combination to the Playwright web driver. Drivers are created when their first
+// combination opens, so a run without Playwright can still audit real device browsers, and the other way round.
+import { DEVICE_ENGINES } from "../core/config.mjs";
+
+export function createEngineRouter({ web, device }) {
+  const made = new Map();
+  let current = null;
+  const get = (key) => {
+    if (!made.has(key)) made.set(key, key === "web" ? web() : device(key));
+    return made.get(key);
+  };
+  const keyOf = (combo) => (DEVICE_ENGINES.includes(combo.engine) ? combo.engine : "web");
+  const cur = () => {
+    if (!current) throw new Error("no combination is open");
+    return current;
+  };
+  return {
+    async open(t, combo) {
+      current = get(keyOf(combo));
+      await current.open(t, combo);
+    },
+    discover(screen) {
+      if (!current?.discover) throw new Error(`discover needs the Playwright web driver; ${screen.key} cannot be discovered in a real device browser`);
+      return current.discover(screen);
+    },
+    navigate: (s) => cur().navigate(s),
+    settle: () => cur().settle(),
+    applyState: (s) => cur().applyState(s),
+    snapshot: () => cur().snapshot(),
+    runA11yEngine: () => cur().runA11yEngine(),
+    probe: () => cur().probe?.() ?? {},
+    takeMissing: () => current?.takeMissing?.() ?? [],
+    devices() {
+      try {
+        return get("web").devices?.() ?? null;
+      } catch {
+        return null;
+      }
+    },
+    blocked: () => [...made.values()].flatMap((d) => d.blocked?.() ?? []),
+    engines: () => Object.assign({}, ...[...made.values()].map((d) => d.engines?.() ?? {})),
+    async close() {
+      const errors = [];
+      for (const d of made.values()) {
+        try {
+          await d.close();
+        } catch (err) {
+          errors.push(err.message);
+        }
+      }
+      if (errors.length) throw new Error(errors.join("; "));
+    },
+  };
+}

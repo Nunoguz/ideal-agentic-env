@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ui-audit-run" content="mobile-web">
+<meta name="ui-audit-primary" content="[data-testid=pay-now]">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+main { padding: 16px; } button { min-height: 44px; }
+</style>
+</head>
+<body>
+<main><h1>Checkout</h1><div id="actions"></div></main>
+<script>
+// Renders the primary action when the browser is idle. Safari has no requestIdleCallback: on iOS this throws a
+// ReferenceError and the button never appears. Chromium and Firefox render it.
+requestIdleCallback(() => {
+  const b = document.createElement("button");
+  b.dataset.testid = "pay-now";
+  b.textContent = "Continue to payment";
+  document.getElementById("actions").appendChild(b);
+});
+</script>
+</body>
+</html>

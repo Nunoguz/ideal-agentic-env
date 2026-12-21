@@ -1,0 +1,21 @@
+// URL globs (ideal-agentic-env/ui-audit) for data.replayUrls, safety.readOnlyPosts and edge-case scopes.
+
+/** A URL glob as a RegExp: `**` any characters, `*` any characters except `/`; everything else is literal. */
+export function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        re += ".*";
+        i++;
+      } else re += "[^/]*";
+    } else re += c.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- every metacharacter but * is escaped above; the globs come from the project's own config
+}
+
+export const urlMatches = (url, globs = []) => (globs ?? []).some((g) => globToRegExp(g).test(url));
+
+/** A glob that would match nearly every URL ("**", "**\/*"): refused where it would widen a safety exception. */
+export const tooBroad = (glob) => String(glob).replace(/[*/?]/g, "").replace(/^https?:/, "").length < 3;

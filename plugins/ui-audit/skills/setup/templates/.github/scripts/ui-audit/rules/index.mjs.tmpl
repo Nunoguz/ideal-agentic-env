@@ -1,0 +1,110 @@
+// The rule registry and runner (ideal-agentic-env/ui-audit). A rule is { id, class, platforms, gate, severity, title,
+// recommendation, references, defaults, check(snapshot, thresholds) } and check returns raw issues.
+import { threshold } from "../core/config.mjs";
+import { round } from "../core/snapshot.mjs";
+import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
+import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
+import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
+import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
+import { darkParity, fontScale, layoutShift } from "./theme.mjs";
+import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
+import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
+import { componentDrift, offToken, visualDiff } from "./design.mjs";
+import { forcedColors, lineLength, longTask, rtl, slowFirstContent, states } from "./quality.mjs";
+
+export const RULES = [
+  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen,
+  safeArea, keyboardCover, stickyStack, pageLength, orientation,
+  smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly, states,
+  smallText, fontScale, lineLength, darkParity, nativeContrast, colorOnly, forcedColors, srText, a11yEngine, atf, xcuiAudit,
+  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl,
+  offToken, componentDrift, visualDiff,
+  consoleError, layoutShift, slowFirstContent, longTask, jank,
+];
+
+/** The ids of the built-in rules and the prefixes of their sub-rules (axe/…, atf/…), which custom rules may not use. */
+export const BUILT_IN_IDS = new Set(RULES.map((r) => r.id));
+
+/** Thresholds for one rule: its defaults with rules.override applied ("off" disables the rule). */
+export function thresholdsFor(rule, config, platform) {
+  const t = { ...rule.defaults };
+  const o = threshold(config, rule.id, platform, undefined);
+  if (o === "off") return null;
+  if (typeof o === "number") {
+    const keys = Object.keys(t);
+    // A bare number overrides the rule's single threshold, or the platform's when thresholds are per platform.
+    if (platform in t) t[platform] = o;
+    else if (keys.length === 1) t[keys[0]] = o;
+  } else if (o && typeof o === "object") Object.assign(t, config.rules.override[rule.id]);
+  return t;
+}
+
+/**
+ * Run every rule that applies to the snapshot's platform. Returns flat issues, one per rule and element. A built-in
+ * rule that throws fails the screen; a custom rule (rule.custom) that throws or returns something other than a list
+ * is passed to `onError` (an audit error in the run) and never silently ignored.
+ */
+export function runRules(snap, config = { rules: {} }, rules = RULES, { onError = null } = {}) {
+  const platform = snap.combo.platform;
+  const issues = [];
+  for (const rule of rules) {
+    if (!rule.platforms.includes(platform)) continue;
+    const t = thresholdsFor(rule, config, platform);
+    if (!t) continue;
+    let hits;
+    try {
+      hits = rule.check(snap, t);
+      if (!Array.isArray(hits)) throw new Error(`check() returned ${hits === null ? "null" : typeof hits}, not a list of issues`);
+      if (rule.custom) {
+        for (const h of hits) {
+          if (!h || typeof h.observation !== "string" || !h.observation) throw new Error("every issue needs an observation (a string)");
+          if (h.rule !== undefined && h.rule !== rule.id && !String(h.rule).startsWith(`${rule.id}/`)) throw new Error(`an issue's rule must be ${rule.id} or ${rule.id}/<sub-rule>, not ${h.rule}`);
+        }
+      }
+    } catch (err) {
+      if (!rule.custom || !onError) throw err;
+      onError({ rule: rule.id, message: `custom rule ${rule.id} (${rule.file ?? "?"}) failed: ${err?.message ?? err}` });
+      continue;
+    }
+    for (const hit of hits) {
+      const node = hit.node;
+      const bounds = round(hit.bounds ?? node?.visibleBounds ?? node?.bounds ?? null);
+      issues.push({
+        rule: hit.rule ?? rule.id,
+        class: rule.class,
+        source: rule.source ?? "rule",
+        gate: rule.gate,
+        severity: hit.severity ?? rule.severity,
+        confidence: hit.confidence ?? 1,
+        platform,
+        screen: snap.screen,
+        combo: snap.combo.id,
+        comboClass: snap.combo.cls,
+        path: hit.path ?? node?.path ?? "document",
+        signature: node?.signature ?? hit.path ?? "document",
+        bounds,
+        measured: hit.measured ?? {},
+        title: hit.title ?? rule.title,
+        observation: hit.observation,
+        recommendation: hit.recommendation ?? rule.recommendation,
+        references: hit.references ?? rule.references,
+        evidence: { image: hit.evidence ?? snap.screenshot.full, box: bounds },
+      });
+    }
+  }
+  return issues;
+}
+
+/** Design-system inventory per snapshot (plan §4.7): the distinct values a screen uses. Information, not findings. */
+export function inventory(snap) {
+  const shown = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0);
+  const distinct = (pick) => [...new Set(shown.map(pick).filter((v) => v !== undefined && v !== "" && v !== "0px" && v !== "rgba(0, 0, 0, 0)"))].sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }));
+  return {
+    fontSizes: distinct((n) => (n.text.trim() ? n.style.fontSize : undefined)),
+    fontWeights: distinct((n) => (n.text.trim() ? n.style.fontWeight : undefined)),
+    colors: distinct((n) => (n.text.trim() ? n.style.color : undefined)),
+    backgrounds: distinct((n) => n.style.background),
+    radii: distinct((n) => n.style.radius),
+    paddings: distinct((n) => n.style.padding),
+  };
+}

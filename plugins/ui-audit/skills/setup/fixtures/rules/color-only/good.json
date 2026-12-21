@@ -1,0 +1,113 @@
+{
+ "rule": "color-only",
+ "description": "Status dots with a status word next to them, and an invalid field with its message",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=textbox[name=\"Email\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 300,
+     "h": 36
+    },
+    "interactive": true,
+    "role": "textbox",
+    "tag": "input",
+    "states": {
+     "invalid": "true"
+    },
+    "described": true
+   },
+   {
+    "path": "role=textbox[name=\"Phone\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 20,
+     "y": 140,
+     "w": 300,
+     "h": 36
+    },
+    "interactive": true,
+    "role": "textbox",
+    "tag": "input",
+    "states": {
+     "invalid": "true"
+    }
+   },
+   {
+    "path": "[data-testid=\"phone-error\"]",
+    "id": 3,
+    "parent": 0,
+    "text": "Enter a phone number",
+    "fullText": "Enter a phone number",
+    "bounds": {
+     "x": 20,
+     "y": 180,
+     "w": 300,
+     "h": 20
+    }
+   }
+  ],
+  "cues": [
+   {
+    "path": "li:nth-of-type(1)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 300,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(26, 127, 55)",
+    "name": "",
+    "context": "Order 1042 Delivered"
+   },
+   {
+    "path": "li:nth-of-type(2)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 340,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(207, 34, 46)",
+    "name": "",
+    "context": "Order 1043 Cancelled"
+   },
+   {
+    "path": "li:nth-of-type(3)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 380,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(26, 127, 55)",
+    "name": "",
+    "context": "Order 1044 Delivered"
+   }
+  ]
+ }
+}

@@ -1,0 +1,126 @@
+// `cli.mjs doctor android|ios` (ideal-agentic-env/ui-audit, plan §5 U6, U7): what a native audit needs on this
+// machine, and what is missing. It only reads (versions, lists); it never installs, downloads or creates anything.
+import { sdkRoot, sdkTools } from "../drivers/adb.mjs";
+import { parseSimDevices } from "../drivers/simctl.mjs";
+
+const tryRunWith = (run) => async (file, args) => {
+  try {
+    return { ok: true, out: String(await run(file, args)).trim() };
+  } catch (err) {
+    return { ok: false, out: err.message };
+  }
+};
+const firstLine = (s) => s.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+
+/** Appium and one of its drivers (`appium driver list --installed --json`): [appium item, driver item]. */
+async function appiumItems(tryRun, platform, driverKey, driverName, fix) {
+  const appium = platform === "win32" ? "appium.cmd" : "appium";
+  const ap = await tryRun(appium, ["-v"]);
+  const apVersion = ap.ok ? firstLine(ap.out) : null;
+  const items = [{ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: "npm install -g appium@<a version past the 14-day cooldown> (Appium 2 or later; ask first)" }];
+  let driver = null;
+  if (ap.ok) {
+    const list = await tryRun(appium, ["driver", "list", "--installed", "--json"]);
+    try {
+      const json = JSON.parse(list.out.slice(list.out.indexOf("{")));
+      if (json[driverKey]) driver = json[driverKey].version ?? "installed";
+    } catch {
+      /* not JSON: an old Appium */
+    }
+  }
+  items.push({ key: driverKey, ok: Boolean(driver), detail: driver ? `${driverName} driver ${driver}` : "not installed", fix });
+  return items;
+}
+
+/**
+ * The iOS checklist (macOS only): Xcode and its command-line tools, `xcrun simctl`, an available iOS runtime and
+ * simulator, Appium and its XCUITest driver. [{ key, ok, detail, fix }].
+ */
+export async function iosDoctor({ run, platform = process.platform } = {}) {
+  const tryRun = tryRunWith(run);
+  if (platform !== "darwin") return [{ key: "macos", ok: false, detail: `${platform}: the iOS Simulator runs only on macOS`, fix: "run iOS audits on a Mac with Xcode" }];
+  const items = [];
+  const sel = await tryRun("xcode-select", ["-p"]);
+  const xb = await tryRun("xcrun", ["xcodebuild", "-version"]);
+  items.push({ key: "xcode", ok: sel.ok && xb.ok && /Xcode \d+/.test(xb.out), detail: xb.ok ? `${firstLine(xb.out)} (${sel.out})` : sel.ok ? `${sel.out}: no Xcode (Command Line Tools only?)` : "not found", fix: "install Xcode from the App Store, then sudo xcode-select -s /Applications/Xcode.app/Contents/Developer (15 or later for performAccessibilityAudit)" });
+  const sc = await tryRun("xcrun", ["simctl", "help"]);
+  items.push({ key: "simctl", ok: sc.ok, detail: sc.ok ? "xcrun simctl" : "not found", fix: "install Xcode (simctl comes with it) and open it once to install its components" });
+  let runtimes = [];
+  if (sc.ok) {
+    const r = await tryRun("xcrun", ["simctl", "list", "runtimes", "-j"]);
+    try {
+      runtimes = (JSON.parse(r.out).runtimes ?? []).filter((x) => x.isAvailable !== false && /iOS/.test(x.name ?? x.identifier ?? ""));
+    } catch {
+      /* not JSON */
+    }
+  }
+  items.push({ key: "ios-runtime", ok: runtimes.length > 0, detail: runtimes.length ? runtimes.map((x) => x.name ?? x.version).join(", ") : "none", fix: "download an iOS runtime: xcodebuild -downloadPlatform iOS (several GB; ask first)" });
+  let sims = [];
+  if (sc.ok) {
+    const d = await tryRun("xcrun", ["simctl", "list", "devices", "available", "-j"]);
+    try {
+      sims = parseSimDevices(d.out);
+    } catch {
+      /* not JSON */
+    }
+  }
+  const iphones = sims.filter((x) => /iPhone/.test(x.name));
+  items.push({ key: "simulator", ok: sims.length > 0, detail: sims.length ? `${sims.length} available${iphones.length ? `, for example ${iphones.slice(0, 3).map((x) => `${x.name} (${x.runtime})`).join(", ")}` : ""}${sims.some((x) => x.state === "Booted") ? `; booted: ${sims.filter((x) => x.state === "Booted").map((x) => x.name).join(", ")}` : ""}` : "none", fix: "create one in Xcode (Window > Devices and Simulators); ui-audit never creates one" });
+  items.push(...(await appiumItems(tryRun, platform, "xcuitest", "XCUITest", "appium driver install xcuitest@<a version past the 14-day cooldown> (ask first; WebDriverAgent is built on the first session)")));
+  return items;
+}
+
+/**
+ * The checklist: [{ key, ok, detail, fix }]. `run(file, args)` returns a command's output (stdout, or stderr when
+ * stdout is empty, as `java -version` writes) and throws when the command is missing or fails.
+ */
+export async function androidDoctor({ run, env = process.env, platform = process.platform, exists } = {}) {
+  const sdk = exists ? sdkRoot(env, platform, undefined, exists) : sdkRoot(env, platform);
+  const tools = exists ? sdkTools(sdk, platform, exists) : sdkTools(sdk, platform);
+  const appium = platform === "win32" ? "appium.cmd" : "appium";
+  const tryRun = async (file, args) => {
+    try {
+      return { ok: true, out: String(await run(file, args)).trim() };
+    } catch (err) {
+      return { ok: false, out: err.message };
+    }
+  };
+  const first = (s) => s.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+  const items = [];
+
+  const ap = await tryRun(appium, ["-v"]);
+  const apVersion = ap.ok ? first(ap.out) : null;
+  items.push({ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: "npm install -g appium@<a version past the 14-day cooldown> (Appium 2 or later; ask first)" });
+
+  let driver = null;
+  if (ap.ok) {
+    const list = await tryRun(appium, ["driver", "list", "--installed", "--json"]);
+    try {
+      const json = JSON.parse(list.out.slice(list.out.indexOf("{")));
+      if (json.uiautomator2) driver = json.uiautomator2.version ?? "installed";
+    } catch {
+      /* not JSON: an old Appium */
+    }
+  }
+  items.push({ key: "uiautomator2", ok: Boolean(driver), detail: driver ? `UiAutomator2 driver ${driver}` : "not installed", fix: "appium driver install uiautomator2 (ask first)" });
+
+  const java = await tryRun("java", ["-version"]);
+  const javaVersion = java.ok ? /version "([^"]+)"/.exec(java.out)?.[1] ?? first(java.out) : null;
+  items.push({ key: "java", ok: java.ok, detail: java.ok ? `Java ${javaVersion}` : "not found", fix: "install a JDK 17 or later and put java on PATH (or set JAVA_HOME)" });
+
+  items.push({ key: "android-sdk", ok: Boolean(sdk), detail: sdk ?? "not found (ANDROID_HOME, ANDROID_SDK_ROOT, the default location)", fix: "install Android Studio or the command-line tools, then set ANDROID_HOME to the SDK" });
+
+  const adb = await tryRun(tools.adb, ["version"]);
+  items.push({ key: "adb", ok: adb.ok, detail: adb.ok ? first(adb.out) : "not found", fix: "install the SDK's platform-tools (sdkmanager \"platform-tools\")" });
+
+  const emu = await tryRun(tools.emulator, ["-version"]);
+  items.push({ key: "emulator", ok: emu.ok, detail: emu.ok ? first(emu.out) : "not found", fix: "install the SDK's emulator (sdkmanager \"emulator\")" });
+
+  const avds = emu.ok ? (await tryRun(tools.emulator, ["-list-avds"])).out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^(INFO|WARNING|ERROR)\b/.test(l)) : [];
+  items.push({ key: "avd", ok: avds.length > 0, detail: avds.length ? avds.join(", ") : "none", fix: "create an AVD in Android Studio's Device Manager (ui-audit never creates one)" });
+  return items;
+}
+
+export function doctorText(items) {
+  return items.map((i) => `  ${i.ok ? "ok     " : "missing"} ${i.key.padEnd(13)} ${i.detail}${i.ok ? "" : `\n          fix: ${i.fix}`}`).join("\n");
+}

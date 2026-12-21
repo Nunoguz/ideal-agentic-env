@@ -1,0 +1,91 @@
+// Web content measured through Appium (ideal-agentic-env/ui-audit, plan §3.1, U7): a WebView context of a native app
+// (the hybrid driver) or a real mobile browser (Safari in the iOS Simulator, Chrome in the Android emulator). The web
+// collector runs in the page through WebDriver's execute; the screenshot is the device's, cropped to the web content's
+// rectangle. axe-core runs when the project has it (injected from node_modules/axe-core). Shared helpers only.
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { collect, settleInPage } from "./web-collect.mjs";
+import { cropRgba, decodePng, encodePng } from "../core/png.mjs";
+
+export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** axe-core's browser build from the project (`axe-core/axe.min.js`), or null when the project has none. */
+export function axeSource(root) {
+  try {
+    const req = createRequire(join(root, "package.json"));
+    const file = req.resolve("axe-core/axe.min.js");
+    return existsSync(file) ? readFileSync(file, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+/** An in-page function called through WebDriver: execute/sync for plain ones, execute/async for a Promise. */
+export const callSync = (fn) => `return (${fn.toString()})(arguments[0]);`;
+export const callAsync = (fn) => `const done = arguments[arguments.length - 1]; Promise.resolve((${fn.toString()})(arguments[0])).then(done, (e) => done({ error: String(e && e.message || e) }));`;
+
+/** Measure the current web context: settle, collect, the real safe-area insets, and the page's size. */
+export async function measureWeb(appium, { mask = [], primary = null, maxNodes = 4000, settle = true } = {}) {
+  if (settle) await appium.executeAsync(callAsync(settleInPage), [{ timeout: 8000 }]).catch(() => null);
+  const data = await appium.execute(callSync(collect), [{ primary, maxNodes, mask }]);
+  const insets = await appium.execute(callSync(realInsets), [{}]).catch(() => null);
+  return { data, insets };
+}
+
+/** env(safe-area-inset-*) as the browser resolves it (a real device's own values; 0 where the page is not under them). */
+export function realInsets() {
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+  document.documentElement.appendChild(d);
+  const c = getComputedStyle(d);
+  const r = { top: parseFloat(c.paddingTop) || 0, right: parseFloat(c.paddingRight) || 0, bottom: parseFloat(c.paddingBottom) || 0, left: parseFloat(c.paddingLeft) || 0 };
+  d.remove();
+  return { ...r, innerWidth: window.innerWidth, innerHeight: window.innerHeight, vv: window.visualViewport ? { w: window.visualViewport.width, h: window.visualViewport.height, top: window.visualViewport.offsetTop } : null };
+}
+
+/** The focused element's box and the visual viewport after a tap (keyboard measurement in the page). */
+export function focusState() {
+  const el = document.activeElement;
+  const r = el && el !== document.body ? el.getBoundingClientRect() : null;
+  const vv = window.visualViewport;
+  return { focused: Boolean(r), rect: r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null, innerHeight: window.innerHeight, vv: vv ? { h: vv.height, top: vv.offsetTop } : null };
+}
+
+/** Blur the focused element, so the keyboard closes. */
+export function blurActive() {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  return true;
+}
+
+/** Run axe-core in the current web context (injected when missing). Violations in the web driver's shape. */
+export async function runAxe(appium, source) {
+  if (!source) return null;
+  const has = await appium.execute("return typeof window.axe === 'object';", []).catch(() => false);
+  if (!has) await appium.execute(`${source};return true;`, []);
+  const res = await appium.executeAsync("const done = arguments[arguments.length - 1]; window.axe.run(document, { runOnly: { type: 'tag', values: arguments[0] }, resultTypes: ['violations'] }).then((r) => done(r.violations.map((v) => ({ id: v.id, impact: v.impact, tags: v.tags, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes.slice(0, 25).map((n) => { const t = Array.isArray(n.target) ? n.target.map(String).join(' >>> ') : String(n.target); let b = null; try { const e = document.querySelector(t); if (e) { const q = e.getBoundingClientRect(); b = { x: q.left + scrollX, y: q.top + scrollY, w: q.width, h: q.height }; } } catch (e) {} return b ? { target: t, bounds: b } : { target: t }; }) }))), (e) => done({ error: String(e) }));", [AXE_TAGS]);
+  if (!Array.isArray(res)) return null;
+  return res.map((v) => ({ ...v, impact: v.impact ?? "minor" })).sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Crop a device screenshot (PNG) to a rectangle in screenshot pixels. Returns the PNG and the crop's size, or the whole
+ * screenshot when the rectangle is unknown or empty.
+ */
+export function cropShot(png, rectPx) {
+  const img = decodePng(png);
+  if (!rectPx) return { png, w: img.w, h: img.h, cropped: false };
+  const x = Math.max(0, Math.round(rectPx.x));
+  const y = Math.max(0, Math.round(rectPx.y));
+  const w = Math.min(img.w - x, Math.round(rectPx.w));
+  const h = Math.min(img.h - y, Math.round(rectPx.h));
+  if (w <= 0 || h <= 0) return { png, w: img.w, h: img.h, cropped: false };
+  return { png: encodePng(cropRgba(img, { x, y, w, h })), w, h, cropped: true };
+}
+
+/** A web Snapshot's parts from a measured context: viewport (CSS px), the real insets when the page is under them. */
+export function webSnapshotParts({ data, insets }, { dpr = 1, real = true } = {}) {
+  const viewport = { ...data.viewport, dpr };
+  if (insets && real) viewport.safeArea = { top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left, emulated: false, real: true };
+  return { ...data, viewport };
+}

@@ -1,0 +1,82 @@
+{
+ "rule": "component-drift",
+ "description": "Primary buttons match across screens",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "role=button[name=\"Action 1\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Action 1",
+    "bounds": {
+     "x": 16,
+     "y": 40,
+     "w": 120,
+     "h": 44
+    },
+    "style": {
+     "background": "rgb(0, 85, 255)",
+     "fontSize": 16,
+     "fontWeight": 600,
+     "radius": "8px",
+     "lineHeight": 20
+    }
+   }
+  ],
+  "peers": [
+   {
+    "screen": "home",
+    "controls": [
+     {
+      "path": "role=button[name=\"Save\"]",
+      "kind": "button|button|filled",
+      "bounds": {
+       "x": 0,
+       "y": 0,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     },
+     {
+      "path": "role=button[name=\"Next\"]",
+      "kind": "button|button|filled",
+      "bounds": {
+       "x": 0,
+       "y": 60,
+       "w": 120,
+       "h": 44
+      },
+      "singleLine": true,
+      "h": 44,
+      "fontSize": 16,
+      "fontWeight": 600,
+      "radius": "8px"
+     }
+    ]
+   }
+  ]
+ }
+}

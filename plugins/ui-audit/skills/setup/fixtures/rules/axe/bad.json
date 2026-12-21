@@ -1,0 +1,48 @@
+{
+ "rule": "axe",
+ "description": "axe reports low contrast",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ],
+  "a11yViolations": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "tags": [
+     "wcag2aa",
+     "wcag143"
+    ],
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast",
+    "nodes": [
+     {
+      "target": ".hint",
+      "bounds": {
+       "x": 20,
+       "y": 20,
+       "w": 200,
+       "h": 16
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

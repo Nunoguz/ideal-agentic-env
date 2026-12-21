@@ -1,0 +1,86 @@
+// findings.md (ideal-agentic-env/ui-audit): the plain-text report next to results.json. Diff-first: new findings
+// come first, then resolved ones, then the open ones the baseline already knows.
+
+const esc = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+const box = (b) => (b ? `${b.x},${b.y} ${b.w}×${b.h}` : "");
+
+function table(findings) {
+  if (!findings.length) return ["None.", ""];
+  const rows = ["| Id | Severity | Gate | Rule | Screens | Title | Element |", "| --- | --- | --- | --- | --- | --- | --- |"];
+  for (const f of findings) rows.push(`| ${f.id} | ${f.severity} | ${f.gate} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
+  return [...rows, ""];
+}
+
+function details(f) {
+  const lines = [`### ${f.id} ${esc(f.title)}`, "", `- **Rule:** \`${f.rule}\` (${f.class}, ${f.severity}, gate ${f.gate}, source ${f.source}, confidence ${f.confidence})`, `- **Seen in:** ${f.combos.join(", ")}`, `- **Observation:** ${esc(f.observation)}`];
+  if (f.source === "ai") lines.push(`- **Unverified AI finding** (${f.eye} eye${f.verifier ? `, verifier: ${f.verifier}` : ""})`);
+  for (const a of f.ai ?? []) lines.push(`- **The AI saw it too** (${a.eye} eye): ${esc(a.title)}`);
+  if (f.recommendation) lines.push(`- **Recommendation:** ${esc(f.recommendation)}`);
+  if (f.references?.length) lines.push(`- **References:** ${f.references.join(", ")}`);
+  for (const i of f.instances.slice(0, 5)) lines.push(`- \`${esc(i.path)}\` in ${i.combo} ${box(i.bounds)} ${i.measured && Object.keys(i.measured).length ? JSON.stringify(i.measured) : ""}`.trimEnd());
+  if (f.instances.length > 5) lines.push(`- … and ${f.instances.length - 5} more`);
+  const img = f.evidence.find((e) => e.image);
+  if (img) lines.push(`- **Evidence:** \`${img.crop ?? img.image}\` ${box(img.box)}`.trimEnd());
+  if (f.suppression?.expired) lines.push(`- **Suppression expired** on ${f.suppression.expires} (owner ${esc(f.suppression.owner)}: ${esc(f.suppression.reason)}); fix it or renew the suppression`);
+  lines.push(`- **Fingerprint:** \`${f.fingerprint}\``, "");
+  return lines;
+}
+
+export function findingsMarkdown(results) {
+  const { findings, resolved, summary, blocked, errors, clusters } = results;
+  const ai = findings.filter((f) => f.source === "ai");
+  const fresh = findings.filter((f) => f.status === "new" && f.source !== "ai");
+  const open = findings.filter((f) => f.status === "open" && f.source !== "ai");
+  const out = [
+    "# UI audit findings",
+    "",
+    `Screens: ${summary.screens} · combinations: ${summary.combos} · findings: ${findings.length} (new ${fresh.length}, open ${open.length}, resolved ${resolved.length}) · gate: ${summary.gate}`,
+    "",
+  ];
+  if (errors.length) out.push("## Audit errors", "", ...errors.map((e) => `- ${esc(e.screen ?? "")} ${esc(e.combo ?? "")}: ${esc(e.message)}`), "");
+  out.push("## New", "", ...table(fresh), "## Resolved", "");
+  out.push(...(resolved.length ? resolved.map((r) => `- \`${r.rule}\` on ${r.screen}: ${esc(r.title)} (\`${r.fingerprint}\`)`) : ["None."]), "");
+  out.push("## Open (known from the baseline)", "", ...table(open));
+  const suppressed = findings.filter((f) => f.status === "suppressed");
+  if (suppressed.length) out.push("## Suppressed", "", ...suppressed.map((f) => `- ${f.id} \`${f.rule}\` on ${esc(f.screens.join(", "))}: ${esc(f.title)} (owner ${esc(f.suppression.owner)}, until ${f.suppression.expires}: ${esc(f.suppression.reason)})`), "");
+  if (clusters.length) out.push("## Clusters (one component, several findings)", "", ...clusters.map((c) => `- \`${c.rule}\` on \`${esc(c.signature)}\`: ${c.findings.join(", ")} (${c.screens.join(", ")})`), "");
+  if (results.aiExcludedScreens?.length) out.push("## Kept from the AI pass (safety.aiExcludeScreens)", "", ...results.aiExcludedScreens.map((k) => `- ${esc(k)}`), "");
+  if (blocked.length) out.push("## Requests blocked by the auditor", "", ...blocked.slice(0, 50).map((b) => `- ${b.method} ${esc(b.url)}`), "");
+  if (results.ai) {
+    const v = results.ai.verifier;
+    out.push(
+      "## AI review",
+      "",
+      `Model ${results.ai.model ?? "unknown"} · eyes ${results.ai.eyes.join(", ")} · ${results.ai.findings} AI finding(s), ${results.ai.merged.length} merged into rule findings (rule+ai), ${results.ai.rejected.length} rejected by the verifier, ${results.ai.dropped.length} dropped` +
+        (v.checked ? ` · verifier: ${v.confirmed} of ${v.checked} high-severity confirmed` : ""),
+      "",
+      "AI findings are unverified unless a rule saw the same place (rule+ai); they never fail the gate.",
+      "",
+      ...table(ai),
+    );
+  }
+  out.push("## Details", "", ...[...fresh, ...open, ...ai].flatMap(details));
+  return `${out.join("\n").trimEnd()}\n`;
+}
+
+/** The CI job summary: the gate result, new and resolved findings and audit errors, short enough for a PR check. */
+export function summaryMarkdown(results) {
+  const { summary, findings, resolved, errors } = results;
+  const fresh = findings.filter((f) => f.status === "new");
+  const out = [
+    `## ui-audit gate: ${summary.gate === "pass" && !errors.length ? "pass" : "fail"}`,
+    "",
+    `Mode ${summary.mode ?? "live"}${summary.fixture ? ` (${summary.fixture})` : ""}${summary.edgeCases?.length ? `, edge cases ${summary.edgeCases.join(", ")}` : ""} · screens ${summary.screens} · combinations ${summary.combos} · new ${summary.new} · resolved ${summary.resolved} · open ${summary.open} · suppressed ${summary.suppressed ?? 0}`,
+    "",
+  ];
+  if (errors.length) out.push("### Audit errors", "", ...errors.slice(0, 30).map((e) => `- ${esc(e.kind)} ${esc(e.screen ?? "")} ${esc(e.combo ?? "")}: ${esc(e.message)}`), "");
+  if (fresh.length) {
+    out.push("### New findings", "", "| Id | Gate | Rule | Screens | Title | Element |", "| --- | --- | --- | --- | --- | --- |");
+    for (const f of fresh.slice(0, 50)) out.push(`| ${f.id} | ${f.gate}${f.suppression?.expired ? " (suppression expired)" : ""} | \`${esc(f.rule)}\` | ${esc(f.screens.join(", "))} | ${esc(f.title)} | \`${esc(f.instances[0]?.path)}\` |`);
+    if (fresh.length > 50) out.push(`| … | | | | ${fresh.length - 50} more in findings.md | |`);
+    out.push("");
+  }
+  if (resolved.length) out.push("### Resolved", "", ...resolved.slice(0, 30).map((r) => `- \`${esc(r.rule)}\` on ${esc(r.screen)}: ${esc(r.title)}`), "");
+  if (!fresh.length && !resolved.length && !errors.length) out.push("No new or resolved findings.", "");
+  return `${out.join("\n").trimEnd()}\n`;
+}

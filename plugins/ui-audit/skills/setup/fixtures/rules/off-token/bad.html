@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+:root { --color-text: #1a1a1a; --color-accent: #0055ff; --color-surface: #ffffff; --space-2: 8px; --space-4: 16px; --radius-md: 6px; }
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: var(--color-text); }
+main { padding: var(--space-4); }
+.card { background: var(--color-surface); padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); }
+.promo { color: #ff00aa; padding: 13px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<main><div class="card">Order summary</div><div class="promo" data-testid="promo">Sale ends today</div></main>
+</body>
+</html>

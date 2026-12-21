@@ -1,0 +1,62 @@
+{
+ "rule": "atf",
+ "description": "A content description that repeats the role (RedundantDescriptionCheck)",
+ "snapshot": {
+  "combo": {
+   "id": "android-pixel-8-light",
+   "platform": "android",
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625,
+   "theme": "light",
+   "locale": "en-US",
+   "cls": "android:compact"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914,
+   "dpr": 2.625
+  },
+  "native": {
+   "density": 420,
+   "fontScale": 1,
+   "api": 35,
+   "package": "com.example.shop"
+  },
+  "nodes": [
+   {
+    "id": 0,
+    "parent": -1,
+    "path": "FrameLayout[0]",
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 411,
+     "h": 914
+    }
+   },
+   {
+    "id": 1,
+    "parent": 0,
+    "path": "id:save",
+    "tag": "Button",
+    "role": "button",
+    "name": "Save button",
+    "text": "",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 200,
+     "w": 120,
+     "h": 48
+    },
+    "native": {
+     "className": "android.widget.Button",
+     "clickable": true,
+     "desc": "Save button"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wishlist (ui-audit review trial)</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; }
+  main { padding: 24px; }
+  .actions { display: flex; gap: 8px; }
+  .actions button { padding: 8px 14px; border: 1px solid #999; background: #f4f4f4; border-radius: 6px; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wishlist</h1>
+  <!-- Known design issue: an empty state that gives no way forward, and three equal buttons with no primary. -->
+  <p data-testid="empty">0 items.</p>
+  <div class="actions"><button>Share</button><button>Clear list</button><button>Export</button></div>
+</main>
+</body>
+</html>

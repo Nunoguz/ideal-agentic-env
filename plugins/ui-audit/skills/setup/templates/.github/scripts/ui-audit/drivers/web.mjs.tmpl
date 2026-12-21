@@ -1,0 +1,633 @@
+// The web and mobile-web driver (ideal-agentic-env/ui-audit): Playwright Chromium, WebKit and Firefox, and Playwright's
+// device emulation for mobile-web combinations. Playwright and @axe-core/playwright are the project's devDependencies,
+// resolved from the project root with createRequire, so this script needs no node_modules of its own and works from
+// .github/scripts/.
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { DEFAULT_STORAGE_STATE, authOptions } from "../core/auth.mjs";
+import { urlMatches } from "../core/glob.mjs";
+import { KEYBOARD_SHARE, safeAreaFor } from "../core/devices.mjs";
+import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
+import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
+import { alignPaths } from "../core/snapshot.mjs";
+import { isRtlLocale } from "../rules/quality.mjs";
+import { collect, pseudoLocalize, restorePseudo, settleInPage } from "./web-collect.mjs";
+
+// axe-core 4.14 tags for WCAG 2.0, 2.1 and 2.2, levels A and AA (WCAG 2.2 added only AA criteria, so there is no wcag22a).
+export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const PLAYWRIGHT_PACKAGES = ["playwright", "@playwright/test", "playwright-core"];
+
+/** A package's version, also when its exports hide package.json: walk up from its entry point. */
+function versionOf(req, name) {
+  try {
+    return req(`${name}/package.json`).version;
+  } catch {
+    try {
+      for (let dir = dirname(req.resolve(name)), i = 0; i < 6; dir = dirname(dir), i++) {
+        const pkg = join(dir, "package.json");
+        if (existsSync(pkg)) {
+          const json = JSON.parse(readFileSync(pkg, "utf8"));
+          if (json.name === name) return json.version;
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+    return "unknown";
+  }
+}
+
+/** The project's Playwright: { name, version, chromium, webkit, firefox, devices }. Throws with what to install when there is none. */
+export function resolvePlaywright(root) {
+  const req = createRequire(join(resolve(root), "package.json"));
+  for (const name of PLAYWRIGHT_PACKAGES) {
+    let mod;
+    try {
+      mod = req(name);
+    } catch {
+      continue;
+    }
+    if (mod?.chromium) return { name, version: versionOf(req, name), chromium: mod.chromium, webkit: mod.webkit, firefox: mod.firefox, devices: mod.devices };
+  }
+  throw new Error("Playwright is not installed in this project. Add @playwright/test as a devDependency (ask first; pick a version past the 14-day cooldown), then run npx playwright install chromium.");
+}
+
+/** The project's AxeBuilder and its version, or null. */
+export function resolveAxe(root) {
+  const req = createRequire(join(resolve(root), "package.json"));
+  try {
+    const mod = req("@axe-core/playwright");
+    const AxeBuilder = mod.AxeBuilder ?? mod.default;
+    return typeof AxeBuilder === "function" ? { AxeBuilder, version: versionOf(req, "@axe-core/playwright") } : null;
+  } catch {
+    return null;
+  }
+}
+
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+
+/** A launch failure caused by a browser binary that was never downloaded, as an instruction. */
+export function browserMissing(engine, err) {
+  const text = String(err?.message ?? err);
+  if (!/Executable doesn't exist|playwright install|browserType\.launch.*(not found|ENOENT)/i.test(text)) return null;
+  return new Error(`Playwright's ${engine} browser is not installed. Run npx playwright install ${engine} (in CI: npx playwright install --with-deps ${engine}).`);
+}
+
+// Chromium only: env(safe-area-inset-*) through the DevTools protocol. Returns whether the values were applied.
+async function emulateSafeArea(context, page, insets) {
+  if (typeof context.newCDPSession !== "function") return false;
+  try {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: insets.top, topMax: insets.top, right: insets.right, rightMax: insets.right, bottom: insets.bottom, bottomMax: insets.bottom, left: insets.left, leftMax: insets.left } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Cumulative Layout Shift as the largest session window (gaps under 1 s, windows up to 5 s), where the engine reports
+// layout-shift entries (Chromium). Elsewhere window.__uiAuditCls stays undefined and the Snapshot says null.
+function observeLayoutShift() {
+  try {
+    if (!(PerformanceObserver.supportedEntryTypes || []).includes("layout-shift")) return;
+    let cls = 0;
+    let win = 0;
+    let first = 0;
+    let last = 0;
+    window.__uiAuditCls = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.hadRecentInput) continue;
+        if (win && e.startTime - last < 1000 && e.startTime - first < 5000) win += e.value;
+        else {
+          win = e.value;
+          first = e.startTime;
+        }
+        last = e.startTime;
+        if (win > cls) {
+          cls = win;
+          const src = (e.sources || []).map((s) => s.currentRect).find((r) => r && r.width && r.height);
+          if (src) window.__uiAuditClsBox = { x: src.x + window.scrollX, y: src.y + window.scrollY, w: src.width, h: src.height };
+        }
+      }
+      window.__uiAuditCls = cls;
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch {
+    /* no layout-shift support */
+  }
+}
+
+// Largest Contentful Paint (every engine that reports it: Chromium, WebKit 27.2 and Firefox 159), Event Timing entries
+// of interactions (all three) and long main-thread tasks (Chromium only), for slow-first-content and long-task (U8).
+function observePerf() {
+  const describe = (el) => {
+    if (!el || !el.tagName) return "";
+    const tid = el.getAttribute && (el.getAttribute("data-testid") || el.getAttribute("data-test-id"));
+    return tid ? `[data-testid="${tid}"]` : `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}`;
+  };
+  const types = (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes) || [];
+  window.__uiAuditEvents = [];
+  window.__uiAuditLong = [];
+  try {
+    if (types.includes("largest-contentful-paint")) {
+      new PerformanceObserver((list) => {
+        const e = list.getEntries().at(-1);
+        if (!e) return;
+        const r = e.element && e.element.getBoundingClientRect ? e.element.getBoundingClientRect() : null;
+        window.__uiAuditLcp = { time: Math.round(e.renderTime || e.loadTime || e.startTime), element: describe(e.element), box: r && r.width ? { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height } : null };
+      }).observe({ type: "largest-contentful-paint", buffered: true });
+    }
+    if (types.includes("event")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (e.interactionId > 0 || ["click", "keydown", "pointerdown"].includes(e.name)) window.__uiAuditEvents.push({ name: e.name, start: e.startTime, duration: e.duration, target: describe(e.target) });
+      }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+    }
+    if (types.includes("longtask")) {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__uiAuditLong.push({ start: e.startTime, duration: e.duration });
+      }).observe({ type: "longtask", buffered: true });
+    }
+  } catch {
+    /* an engine without these entry types */
+  }
+}
+
+/** Interactions and long tasks since `since` (performance.now() of the driver's first interaction), or null. */
+async function perfSince(page, since) {
+  if (since === null || since === undefined) return { interactions: [], longTasks: [] };
+  return page
+    .evaluate((t) => ({
+      interactions: (window.__uiAuditEvents || []).filter((e) => e.start >= t).map((e) => ({ name: e.name, duration: Math.round(e.duration), target: e.target })),
+      longTasks: (window.__uiAuditLong || []).filter((e) => e.start >= t).map((e) => ({ start: Math.round(e.start), duration: Math.round(e.duration) })),
+    }), since)
+    .catch(() => ({ interactions: [], longTasks: [] }));
+}
+
+/** The throttle slow-first-content uses on Chromium: Lighthouse's mobile "slow 4G" and a 4× slower CPU. */
+export const THROTTLE = { name: "slow-4g", latency: 150, downloadThroughput: Math.round((1.6 * 1024 * 1024) / 8 * 0.9), uploadThroughput: Math.round((750 * 1024) / 8 * 0.9), cpu: 4 };
+
+const MAX_TABS = 40;
+const STATE_ITEMS = 12;
+/** pseudo-loc lengthens every text by 35% (plan §4.6). */
+export const PSEUDO_FACTOR = 1.35;
+
+/**
+ * Create the web driver. `options.playwright` and `options.axe` replace module resolution (tests).
+ * `mode` is "live" (the running app), "replay" (data.replayUrls answered from `fixture`, a loaded HAR; `edgeCases` are
+ * the data.edgeCases entries) or "record" (a HAR per combination written into `recordHarDir`).
+ * @returns {import('../core/types.mjs').Driver & { discover(screen: object): Promise<string[]>, blocked(): object[], engines(): object }}
+ */
+export function createWebDriver({ root = ".", config, playwright = null, axe = undefined, mode = "live", fixture = null, edgeCases = [], recordHarDir = null, authCheck = undefined }) {
+  if (mode === "replay" && !fixture) throw new Error("replay mode needs a fixture");
+  if (mode === "record" && !recordHarDir) throw new Error("record mode needs recordHarDir");
+  const outDir = resolve(root, config.output.dir);
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const axeOff = config.rules?.override?.axe === "off";
+  let pw = playwright;
+  let axeMod = axe;
+  const browsers = new Map();
+  let context = null;
+  let page = null;
+  let combo = null;
+  let screen = null;
+  let consoleLog = [];
+  let network = [];
+  let screenBlocked = [];
+  let screenMissing = [];
+  let opener = null;
+  let safeArea = null;
+  let edgeUse = null;
+  let interactAt = null;
+  let loadingSample = null;
+  const ruleOn = (id) => config.rules?.override?.[id] !== "off";
+  const locales = [config.app?.locale, ...(config.matrix?.locale ?? [])];
+  const rtlOn = ruleOn("rtl") && (config.app?.rtl === true || locales.some(isRtlLocale));
+  const blocked = [];
+  const used = new Map();
+
+  const urlFor = (route) => new URL(route, config.targets.web.baseUrl).href;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Registered after the shield, so it runs first for data.replayUrls (Playwright runs the last registered route
+  // first). It never falls through to the network: a write is blocked as it is live, a read is answered from the
+  // fixture, or it is aborted and reported as missing. Any error aborts (fail closed).
+  async function installReplay(ctx, c) {
+    const router = createReplayRouter(fixture, { edge: c.edge ? resolveEdge(c.edge, edgeCases) : null });
+    const globs = config.data.replayUrls;
+    await ctx.route((u) => urlMatches(u.href, globs), async (route) => {
+      const request = route.request();
+      let d;
+      try {
+        const req = { method: request.method(), url: request.url(), postData: request.postData() };
+        // A write is blocked here as it is live (only GET, HEAD and safety.readOnlyPosts are answered), not missing.
+        const verdict = requestVerdict(req, config.safety);
+        d = verdict.action === "abort" ? { action: "blocked", reason: verdict.reason } : router.decide(req);
+      } catch (err) {
+        d = { action: "missing", why: err.message };
+      }
+      if (d.action === "blocked") {
+        const b = { method: safe(() => request.method()), url: safe(() => request.url()), blocked: d.reason };
+        blocked.push(b);
+        screenBlocked.push(b);
+        await route.abort("blockedbyclient").catch(() => {});
+        return;
+      }
+      if (d.action === "fulfill") {
+        if (d.answer.delayMs) await sleep(d.answer.delayMs);
+        await route.fulfill({ status: d.answer.status, headers: d.answer.headers, body: d.answer.body, contentType: d.answer.contentType || undefined }).catch(() => {});
+        return;
+      }
+      const m = { method: safe(() => request.method()), url: safe(() => request.url()) };
+      screenMissing.push(m);
+      await route.abort("blockedbyclient").catch(() => {});
+    });
+  }
+  const safe = (fn) => {
+    try {
+      return fn();
+    } catch {
+      return "?";
+    }
+  };
+  const c0 = (c) => c && c.platform === "mobile-web";
+
+  // Tab through the page (at most MAX_TABS presses) and record each focused element. Only Tab and, with a modal open,
+  // Escape are pressed: neither submits or clicks anything.
+  async function keyboardWalk() {
+    const mask = config.safety.mask ?? [];
+    const prep = await page.evaluate(collect, { mode: "focus-prep", mask });
+    const modalOpen = await page.evaluate(collect, { mode: "focus-step", mask }).then((s) => s?.inModal ?? null).catch(() => null);
+    const hasModal = await page.locator("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]").count().catch(() => 0);
+    const steps = [];
+    const seen = new Set();
+    let outside = 0;
+    let left = false;
+    for (let i = 0; i < MAX_TABS + 2 && steps.length < MAX_TABS; i++) {
+      await page.keyboard.press("Tab");
+      const s = await page.evaluate(collect, { mode: "focus-step", mask }).catch(() => null);
+      if (!s) {
+        if (++outside > 1) break; // focus left the page twice: the order has been walked
+        left = true;
+        continue;
+      }
+      // An element reached before (same path and place) means the order wrapped around, wherever the walk started.
+      const id = `${s.path}@${Math.round(s.bounds.x)},${Math.round(s.bounds.y)}`;
+      if (seen.has(id)) break;
+      seen.add(id);
+      // A step after focus left the page, or onto the first element in the document, starts the order again.
+      const wrap = left || (steps.length > 0 && s.path === prep.first);
+      left = false;
+      steps.push({ ...s, ...(wrap ? { wrap: true } : {}), bounds: { x: Math.round(s.bounds.x), y: Math.round(s.bounds.y), w: Math.round(s.bounds.w), h: Math.round(s.bounds.h) } });
+    }
+    const out = { focusable: prep.focusable, steps, complete: steps.length < MAX_TABS, startedInModal: modalOpen };
+    if (hasModal) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      const still = await page.locator("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]").count().catch(() => 0);
+      const returned = still || !opener ? null : await opener.evaluate((el) => {
+        let a = document.activeElement;
+        while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+        return el === a || el.contains(a);
+      }).catch(() => null);
+      out.modal = { closedOnEscape: !still, returned, opener: Boolean(opener) };
+    }
+    return out;
+  }
+
+  // Hover, then focus, each marked control of the first screen; how it looks and whether anything moved.
+  async function statesProbe() {
+    const mark = await page.evaluate(collect, { mode: "states-mark", max: STATE_ITEMS, mask: config.safety.mask ?? [] }).catch(() => null);
+    if (!mark || !mark.items.length) return mark ? { pointer: mark.pointer, items: [] } : null;
+    const items = [];
+    try {
+      const restBoxes = (await page.evaluate(collect, { mode: "states-read", index: -1, mask: config.safety.mask ?? [] })).boxes;
+      const moved = (boxes, i) => boxes.filter((b) => b.i !== i).filter((b) => {
+        const r = restBoxes.find((x) => x.i === b.i);
+        return r && (Math.abs(r.x - b.x) > 1 || Math.abs(r.y - b.y) > 1);
+      }).length;
+      for (const it of mark.items) {
+        const entry = { path: it.path, role: it.role, bounds: it.rest.bounds, rest: it.rest, hover: null, focus: null };
+        if (mark.pointer) {
+          const b = it.rest.bounds;
+          await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2);
+          await page.waitForTimeout(120);
+          const r = await page.evaluate(collect, { mode: "states-read", index: it.i, mask: [] });
+          if (r.now) entry.hover = { ...r.now, moved: moved(r.boxes, it.i) };
+          await page.mouse.move(0, 0);
+          await page.waitForTimeout(60);
+        }
+        await page.locator(`[data-ui-audit-state="${it.i}"]`).evaluate((e) => e.focus({ preventScroll: true })).catch(() => {});
+        await page.waitForTimeout(60);
+        const f = await page.evaluate(collect, { mode: "states-read", index: it.i, mask: [] });
+        if (f.now) entry.focus = { ...f.now, moved: moved(f.boxes, it.i) };
+        await page.evaluate(() => document.activeElement && document.activeElement.blur()).catch(() => {});
+        items.push(entry);
+      }
+    } finally {
+      await page.evaluate(collect, { mode: "states-clear", mask: [] }).catch(() => {});
+      await page.mouse.move(0, 0).catch(() => {});
+    }
+    return { pointer: mark.pointer, items };
+  }
+
+  // Reload the screen with a throttled network and CPU and read LCP. The shield and the replay stay installed; a
+  // redirect is checked like a navigation.
+  async function throttledLcp() {
+    const cdp = await context.newCDPSession(page);
+    try {
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: THROTTLE.latency, downloadThroughput: THROTTLE.downloadThroughput, uploadThroughput: THROTTLE.uploadThroughput });
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE.cpu });
+      await page.reload({ waitUntil: "load", timeout: 60000 });
+      assertHostAllowed(page.url(), config.safety);
+      await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
+      const lcp = await page.evaluate(() => window.__uiAuditLcp || null);
+      return lcp ? { lcp: lcp.time, lcpBox: lcp.box, lcpElement: lcp.element || null, throttle: THROTTLE.name } : null;
+    } finally {
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 }).catch(() => {});
+      await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
+      await cdp.detach().catch(() => {});
+    }
+  }
+
+  return {
+    async open(target, c) {
+      if (!pw) pw = resolvePlaywright(root);
+      if (axeMod === undefined) axeMod = axeOff ? null : resolveAxe(root);
+      if (!axeMod && !axeOff) throw new Error('@axe-core/playwright is not installed in this project. Add it as a devDependency (ask first; 14-day cooldown), or set rules.override.axe to "off".');
+      // Replay needs no sign-in (the API answers come from the fixture): a storage state is used when one exists, and a
+      // missing one or a profile is not an error there (the CI gate has neither).
+      const check = authCheck ? { gitCheck: authCheck } : {};
+      const replayState = mode === "replay" && target.auth?.mode === "storage-state" && existsSync(resolve(root, target.auth.storageState ?? DEFAULT_STORAGE_STATE));
+      const auth = mode !== "replay" || replayState ? authOptions(root, target.auth, check) : { mode: "none" };
+      if (context) await context.close();
+      combo = c;
+      const engine = c.engine ?? "chromium";
+      const type = pw[engine];
+      if (!type) throw new Error(`${pw.name} ${pw.version} has no ${engine} browser type`);
+      let device = {};
+      if (c.platform === "mobile-web") {
+        const d = pw.devices?.[c.device];
+        if (!d) throw new Error(`Playwright has no device "${c.device}"`);
+        device = { viewport: d.viewport, screen: d.screen, deviceScaleFactor: d.deviceScaleFactor, isMobile: d.isMobile, hasTouch: d.hasTouch, userAgent: d.userAgent };
+      }
+      const options = {
+        viewport: { width: c.w, height: c.h },
+        deviceScaleFactor: c.dpr,
+        ...device,
+        colorScheme: c.theme,
+        reducedMotion: "reduce",
+        locale: c.locale,
+        serviceWorkers: "block",
+        ...(auth.storageState ? { storageState: auth.storageState } : {}),
+        ...(mode === "record" ? { recordHar: { path: join(recordHarDir, `${fileSafe(c.id)}.har`), content: "embed", mode: "minimal" } } : {}),
+      };
+      try {
+        if (auth.mode === "profile") context = await type.launchPersistentContext(auth.profileDir, { headless: true, ...options });
+        else {
+          if (!browsers.has(engine)) browsers.set(engine, await type.launch({ headless: true }));
+          context = await browsers.get(engine).newContext(options);
+        }
+      } catch (err) {
+        throw browserMissing(engine, err) ?? err;
+      }
+      if (!used.has(engine)) used.set(engine, safe(() => (browsers.get(engine) ?? context.browser?.())?.version?.()) ?? "?");
+      // Fail closed: when the shield cannot be installed, nothing is opened.
+      await installShield(context, config.safety, (b) => {
+        blocked.push(b);
+        screenBlocked.push(b);
+      });
+      if (mode === "replay") await installReplay(context, c);
+      if (typeof context.addInitScript === "function") {
+        await context.addInitScript(observeLayoutShift);
+        await context.addInitScript(observePerf);
+      }
+      try {
+        edgeUse = c.edge ? (resolveEdge(c.edge, edgeCases)?.use ?? null) : null;
+      } catch {
+        edgeUse = null;
+      }
+      page = context.pages?.()[0] ?? (await context.newPage());
+      safeArea = null;
+      if (c.platform === "mobile-web") {
+        const insets = safeAreaFor(c.device, c.safeArea ?? null);
+        const any = insets.top || insets.right || insets.bottom || insets.left;
+        // WebKit and Firefox cannot emulate env(safe-area-inset-*): their values stay 0, so the rule does not judge them.
+        safeArea = { ...insets, emulated: Boolean(any) && engine === "chromium" && (await emulateSafeArea(context, page, insets)) };
+      }
+      page.on("console", (m) => consoleLog.push({ type: m.type(), text: m.text() }));
+      page.on("pageerror", (e) => consoleLog.push({ type: "pageerror", text: String(e?.message ?? e) }));
+      page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), failure: r.failure()?.errorText ?? "failed" }));
+      page.on("response", (r) => {
+        if (r.status() >= 400) network.push({ method: r.request().method(), url: r.url(), status: r.status() });
+      });
+      if (config.data?.freezeTime) await page.clock.setFixedTime(new Date(config.data.freezeTime));
+    },
+
+    async discover(s) {
+      const from = urlFor(s.discover.from);
+      assertHostAllowed(from, config.safety);
+      await page.goto(from, { waitUntil: "load", timeout: 30000 });
+      const hrefs = await page.$$eval(s.discover.link, (as) => as.map((a) => a.getAttribute("href")).filter(Boolean));
+      const base = new URL(config.targets.web.baseUrl);
+      const routes = [];
+      for (const h of hrefs) {
+        const u = new URL(h, from);
+        if (u.host !== base.host) continue;
+        const r = `${u.pathname}${u.search}`;
+        if (!routes.includes(r)) routes.push(r);
+      }
+      return routes.slice(0, s.discover.take ?? 1);
+    },
+
+    async navigate(s) {
+      screen = s;
+      opener = null;
+      consoleLog = [];
+      network = [];
+      screenBlocked = [];
+      screenMissing = [];
+      interactAt = null;
+      loadingSample = null;
+      const url = urlFor(s.route);
+      assertHostAllowed(url, config.safety);
+      const res = await page.goto(url, { waitUntil: "load", timeout: 30000 });
+      // A server-side redirect is not seen by the route handler: check where the page ended up.
+      assertHostAllowed(page.url(), config.safety);
+      if (res && res.status() >= 400) throw new Error(`${url} answered ${res.status()}`);
+      // The slow edge case: look at the page while its answers are still pending (states/loading).
+      if (edgeUse === "slow") {
+        await page.waitForTimeout(300);
+        const sample = await page.evaluate(collect, { mode: "loading-sample" }).catch(() => null);
+        loadingSample = sample ? { busy: sample.busy, at: 300 } : null;
+      }
+    },
+
+    async settle() {
+      await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+      await page.evaluate(settleInPage, { timeout: 8000 });
+    },
+
+    async applyState(state) {
+      if (!state.click) return;
+      const loc = page.locator(state.click).first();
+      if (!(await loc.count())) throw new Error(`state.click ${state.click} matched nothing`);
+      opener = loc;
+      interactAt = await page.evaluate(() => performance.now()).catch(() => null);
+      await guardedClick(loc, config.safety, (l) => l.evaluate((el) => [el.innerText, el.getAttribute("aria-label"), el.value, el.getAttribute("title")].filter((v) => typeof v === "string" && v.trim()).join(" "), undefined, { timeout: 5000 }));
+    },
+
+    async snapshot() {
+      // safety.mask hides the element in both screenshots and its text in the Snapshot (same length, so rules still
+      // measure it). An invalid selector fails the screen rather than writing an unmasked image.
+      const data = await page.evaluate(collect, { primary: screen.primary ?? null, maxNodes: 4000, mask: config.safety.mask ?? [], tokens: ruleOn("off-token") });
+      const dir = join(outDir, "shots");
+      mkdirSync(dir, { recursive: true });
+      const base = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}`);
+      const mask = (config.safety.mask ?? []).map((m) => page.locator(m));
+      await page.screenshot({ path: `${base}-full.png`, fullPage: true, animations: "disabled", mask });
+      await page.screenshot({ path: `${base}-first.png`, animations: "disabled", mask });
+      const cls = await page.evaluate(() => ({ cls: typeof window.__uiAuditCls === "number" ? Math.round(window.__uiAuditCls * 1000) / 1000 : null, box: window.__uiAuditClsBox || null })).catch(() => ({ cls: null, box: null }));
+      const viewport = { ...data.viewport, ...(safeArea ? { safeArea } : {}) };
+      const keyboard = c0(combo) ? { share: combo.keyboard ?? KEYBOARD_SHARE, emulated: false } : undefined;
+      const lcp = await page.evaluate(() => window.__uiAuditLcp || null).catch(() => null);
+      const since = await perfSince(page, interactAt);
+      const perf = { cls: typeof cls?.cls === "number" ? cls.cls : null, clsBox: cls?.box ?? null, lcp: lcp?.time ?? null, lcpBox: lcp?.box ?? null, lcpElement: lcp?.element || null, throttle: null, ...since };
+      return { ...data, viewport, ...(keyboard ? { keyboard } : {}), ...(loadingSample ? { loadingSample } : {}), perf, console: [...consoleLog], network: [...network, ...screenBlocked], screenshot: { full: rel(`${base}-full.png`), firstScreen: rel(`${base}-first.png`) } };
+    },
+
+    /**
+     * Measurements that change the page, taken after the snapshot and the a11y engine: the light-theme counterpart of a
+     * dark combination (dark-parity), the page at 200% zoom (font-scale, web) and the keyboard walk (focus-*, web on
+     * Chromium and Firefox; WebKit moves Tab only between form fields, as Safari does by default), and the page with its
+     * text pseudo-localized (pseudo-loc, light combinations; the text is put back before the keyboard walk).
+     */
+    async probe() {
+      const out = {};
+      const opts = { primary: null, maxNodes: 4000, mask: config.safety.mask ?? [] };
+      const rest = () => page.evaluate(settleInPage, { timeout: 3000 }).catch(() => {});
+      if (combo.theme === "dark") {
+        await page.emulateMedia({ colorScheme: "light" });
+        await rest();
+        const light = await page.evaluate(collect, opts);
+        out.counterpart = { theme: "light", nodes: light.nodes.map((n) => ({ path: n.path, role: n.role, tag: n.tag, text: n.text, hidden: n.hidden, srOnly: n.srOnly, bounds: n.bounds, style: { color: n.style.color, background: n.style.background, backdrop: n.style.backdrop } })) };
+        await page.emulateMedia({ colorScheme: "dark" });
+        await rest();
+      }
+      const light = combo.theme !== "dark" && !combo.edge;
+      const engine = combo.engine ?? "chromium";
+      // Hover and focus over the first screen's controls (states): the pointer only moves, focus() is called; nothing
+      // is clicked. Desktop web, light theme.
+      if (light && combo.platform === "web" && ruleOn("states")) out.interaction = await statesProbe();
+      // Forced colours (high contrast): Chromium forces the palette; WebKit only matches the media query.
+      if (light && combo.platform === "web" && engine === "chromium" && ruleOn("forced-colors")) {
+        await page.emulateMedia({ forcedColors: "active" });
+        try {
+          await rest();
+          const f = await page.evaluate(collect, opts);
+          out.forcedColors = { nodes: f.nodes.map((n) => ({ path: n.path, hidden: n.hidden, text: n.text, color: n.style.color, background: n.style.background, backdrop: n.style.backdrop, borderWidth: n.style.borderWidth })), cues: f.cues.map((c) => ({ path: c.path, color: c.color, backdrop: c.backdrop })) };
+        } finally {
+          await page.emulateMedia({ forcedColors: "none" });
+          await rest();
+        }
+      }
+      // Right to left, when the app ships a right-to-left locale (or app.rtl).
+      if (light && rtlOn && (combo.platform === "web" || combo.platform === "mobile-web")) {
+        const base = await page.evaluate(collect, opts);
+        const before = await page.evaluate(() => {
+          const d = document.documentElement.getAttribute("dir");
+          document.documentElement.setAttribute("dir", "rtl");
+          return d;
+        });
+        try {
+          await rest();
+          const r = await page.evaluate(collect, opts);
+          out.rtl = { ...alignPaths(base.nodes, r.nodes), viewport: r.viewport, scroll: r.scroll, modalOpen: r.modalOpen };
+        } finally {
+          await page.evaluate((d) => (d === null ? document.documentElement.removeAttribute("dir") : document.documentElement.setAttribute("dir", d)), before).catch(() => {});
+          await rest();
+        }
+      }
+      if (combo.platform === "web" && combo.w / 2 >= 320) {
+        // 200% page zoom lays the page out in half the CSS pixels, as a browser does (WCAG 1.4.4 and 1.4.10).
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: Math.round(combo.w / 2), height: Math.round(combo.h / 2) });
+        await rest();
+        const z = await page.evaluate(collect, opts);
+        out.fontScale = { factor: 2, method: "page-zoom", viewport: z.viewport, nodes: z.nodes, scroll: z.scroll, modalOpen: z.modalOpen };
+        await page.setViewportSize(size);
+        await rest();
+      }
+      if (combo.theme !== "dark" && config.rules?.override?.["pseudo-loc"] !== "off") {
+        // The same page measured right before, so the longer text keeps each element's own path (paths carry names).
+        const base = await page.evaluate(collect, opts);
+        const changed = await page.evaluate(pseudoLocalize, { factor: PSEUDO_FACTOR, mask: opts.mask });
+        try {
+          await rest();
+          const p = await page.evaluate(collect, opts);
+          out.pseudoLoc = { factor: PSEUDO_FACTOR, changed, ...alignPaths(base.nodes, p.nodes), viewport: p.viewport, scroll: p.scroll, modalOpen: p.modalOpen };
+        } finally {
+          await page.evaluate(restorePseudo).catch(() => {});
+          await rest();
+        }
+      }
+      if (combo.platform === "web" && (combo.engine ?? "chromium") !== "webkit") {
+        const walkAt = await page.evaluate(() => performance.now()).catch(() => null);
+        out.focus = await keyboardWalk();
+        const p = await perfSince(page, walkAt);
+        if (p.interactions.length || p.longTasks.length) out.perfProbe = p;
+      }
+      // Last, because it reloads the page: LCP on a throttled network and CPU (Chromium; slow-first-content).
+      if (light && engine === "chromium" && ruleOn("slow-first-content") && typeof context.newCDPSession === "function") {
+        const t = await throttledLcp().catch(() => null);
+        if (t) out.perfProbe = { ...(out.perfProbe ?? {}), ...t };
+      }
+      return out;
+    },
+
+    async runA11yEngine() {
+      if (!axeMod) return [];
+      const res = await new axeMod.AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      const out = [];
+      for (const v of res.violations) {
+        const nodes = [];
+        for (const n of v.nodes) {
+          const target = (Array.isArray(n.target) ? n.target : [n.target]).map((t) => (Array.isArray(t) ? t.join(" >>> ") : String(t))).join(" >>> ");
+          let bounds;
+          if (nodes.length < 25 && !target.includes(">>>")) {
+            const box = await page.locator(target).first().boundingBox({ timeout: 1000 }).catch(() => null);
+            if (box) bounds = { x: box.x, y: box.y, w: box.width, h: box.height };
+          }
+          nodes.push({ target, ...(bounds ? { bounds } : {}) });
+        }
+        out.push({ id: v.id, impact: v.impact ?? "minor", tags: v.tags, help: v.help, helpUrl: v.helpUrl, nodes });
+      }
+      return out.sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    /** Playwright's device descriptors (mobile-web combinations), from the project's Playwright. */
+    devices() {
+      if (!pw) pw = resolvePlaywright(root);
+      return pw.devices ?? null;
+    },
+    blocked: () => [...blocked],
+    /** Requests of the last screen that matched data.replayUrls but are not in the fixture; clears the list. */
+    takeMissing() {
+      const out = screenMissing;
+      screenMissing = [];
+      return out;
+    },
+    engines: () => ({ playwright: pw ? `${pw.name} ${pw.version}` : null, axe: axeMod ? `@axe-core/playwright ${axeMod.version ?? "unknown"}` : "off", ...(used.size ? { browsers: Object.fromEntries(used) } : {}) }),
+
+    async close() {
+      // Awaited before the browser closes, so a recording's HAR is flushed to disk.
+      await context?.close().catch(() => {});
+      for (const b of browsers.values()) await b.close().catch(() => {});
+      context = null;
+      browsers.clear();
+    },
+  };
+}
+
+export { SafetyError };

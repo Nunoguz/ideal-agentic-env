@@ -1,0 +1,464 @@
+#!/usr/bin/env node
+// ui-audit (ideal-agentic-env/ui-audit): a read-only UI and UX audit of a running web app, in desktop browsers
+// (Chromium, WebKit, Firefox), emulated mobile browsers and real ones (matrix["mobile-web"]: Safari in the iOS
+// Simulator, Chrome in the Android emulator), and of a native Android or iOS app on a local emulator or simulator.
+// Zero dependencies of its own (Node >= 20); Playwright and @axe-core/playwright come from the project's
+// devDependencies, Appium, the Android SDK and Xcode from the machine.
+//
+//   node .github/scripts/ui-audit/cli.mjs init               write ui-audit/ui-audit.schema.json and a config draft
+//   node .github/scripts/ui-audit/cli.mjs run [--screens a,b] [--config <file>] [--json]
+//                 [--replay] [--edge a,b] [--start] [--summary <file>]
+//       --replay   answer data.replayUrls from the recorded fixture (the CI gate); nothing reaches the app's API
+//       --edge     add edge-case combinations to a replay: long-text, long-id, empty-list, long-list, big-numbers,
+//                  api-error, slow, or a name from data.edgeCases (default: matrix.edgeCases)
+//       --start    build and start the app (targets.web.build, targets.web.start) and stop it afterwards
+//       --summary  append the gate result as Markdown to a file (the CI job summary)
+//   node .github/scripts/ui-audit/cli.mjs run --platform android [--boot] [--screens a,b]
+//                 a native Android app on a local emulator through Appium and UiAutomator2 (targets.android);
+//                 refuses unless targets.android.writeProtection (WireMock or mitmproxy) answers. --boot starts
+//                 targets.android.device's AVD when it is not running, and shuts it down afterwards.
+//   node .github/scripts/ui-audit/cli.mjs run --platform ios [--boot] [--screens a,b]
+//                 a native iOS app on a local iOS Simulator through Appium and XCUITest (targets.ios); refuses
+//                 unless targets.ios.writeProtection answers. With targets.ios.hybrid (or targets.android.hybrid)
+//                 each WebView context is audited as a web page with the web rules (the hybrid driver).
+//   node .github/scripts/ui-audit/cli.mjs doctor android|ios what a native audit needs here, and what is missing
+//   node .github/scripts/ui-audit/cli.mjs restore android|ios|ios-simulator|android-emulator
+//                                                            put back settings a crashed run left changed
+//   node .github/scripts/ui-audit/cli.mjs record [--screens a,b]   record, anonymize and secret-scan the fixture
+//   node .github/scripts/ui-audit/cli.mjs login              sign in once in a visible browser; keeps the session
+//   node .github/scripts/ui-audit/cli.mjs diff               new and resolved findings of the last run
+//   node .github/scripts/ui-audit/cli.mjs baseline update [--images]
+//                 accept the last run's findings as the baseline; --images also keeps its screenshots as the baseline
+//                 images of visual regression (output.baselineImages). The first baseline keeps the audit as
+//                 output.firstAudit for `compare`.
+//   node .github/scripts/ui-audit/cli.mjs rules test|list   run the custom rules' fixtures (rules.custom), or list them
+//   node .github/scripts/ui-audit/cli.mjs compare [--first <file>]   the first audit against the last run (compare.md)
+//   node .github/scripts/ui-audit/cli.mjs sarif [--out <file>] [--all]   results.json as SARIF 2.1.0 (results.sarif)
+//   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
+//   node .github/scripts/ui-audit/cli.mjs browsers           the Playwright browsers the matrix needs, for
+//                                                            npx playwright install $(… browsers)
+//   node .github/scripts/ui-audit/cli.mjs review prepare [--eyes bugs,design] [--gate-like] [--screens a,b]
+//                 [--combos a,b] [--allow <n>] [--design-agent <agent>]
+//                                                            the AI review's jobs (images, prompts) for /ui-audit:review
+//   node .github/scripts/ui-audit/cli.mjs review collect [--model <id>]   check, cap and crop the subagents' answers
+//   node .github/scripts/ui-audit/cli.mjs review merge [--model <id>]     merge AI findings into results.json
+//   node .github/scripts/ui-audit/cli.mjs report [--type html|artifact] [--remember]   the decision report
+//   node .github/scripts/ui-audit/cli.mjs decisions import <file>          merge decisions (do, later, won't)
+//   node .github/scripts/ui-audit/cli.mjs plan [--source github|pbi] [--existing <file>] [--evidence-url <url>]
+//                 [--date YYYY-MM-DD]       the phased fix plan in docs/plans/ and the work items for /ui-audit:plan;
+//                                           --existing is `gh issue list --json number,url,title,body,state` output
+//   node .github/scripts/ui-audit/cli.mjs plan fill-pbi <PBI file> <fingerprint>   fill a PBI work-github created
+//   common flags: --root <project root> (default: the current directory)
+//
+// Exit codes: 0 pass, 1 the gate failed (a new finding whose rule is an error), 2 an audit or config error,
+// 3 the mutation shield refused something (a host, a control), 4 the review is over its cap (ask the user, then
+// --allow). Writes are always blocked. No command calls a model, and none calls GitHub: `plan` only builds the requests.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { realpathSync } from "node:fs";
+import { CONFIG_DRAFT, CONFIG_PATH, ConfigError, browsersFor, loadConfig } from "./core/config.mjs";
+import { readiness, readinessText } from "./core/readiness.mjs";
+import { CONFIG_SCHEMA } from "./core/schema.mjs";
+import { startApp } from "./core/app.mjs";
+import { login } from "./core/auth.mjs";
+import { recordFixture } from "./core/record.mjs";
+import { loadEdgeCases, loadFixture, resolveEdge } from "./core/replay.mjs";
+import { summaryMarkdown } from "./core/report.mjs";
+import { EXIT, diffText, readJson, runAudit, updateBaseline } from "./core/run.mjs";
+import { SafetyError, assertHostAllowed } from "./core/safety.mjs";
+import { createWebDriver, resolvePlaywright } from "./drivers/web.mjs";
+import { defaultCropper } from "./drivers/web-crop.mjs";
+import { nodeCropper } from "./core/crop.mjs";
+import { encodePng } from "./core/png.mjs";
+import { CapError, EXIT_CAP, collectReview, mergeReviewFiles, prepareReview } from "./core/review.mjs";
+import { buildReport } from "./core/decision-report.mjs";
+import { loadDecisions, mergeDecisions, normalizeDecisions, writeDecisions } from "./core/decisions.mjs";
+import { fillPbi, planItem, workSource, writePlan } from "./core/plan.mjs";
+import { createAndroidDriver } from "./drivers/android.mjs";
+import { createAdb, execRunner, restoreStore, sdkRoot, sdkTools } from "./drivers/adb.mjs";
+import { androidDoctor, doctorText, iosDoctor } from "./core/doctor.mjs";
+import { createIosDriver } from "./drivers/ios.mjs";
+import { createSimctl } from "./drivers/simctl.mjs";
+import { createDeviceBrowserDriver } from "./drivers/device-browser.mjs";
+import { createEngineRouter } from "./drivers/engines.mjs";
+import { usesDeviceEngines } from "./core/config.mjs";
+import { loadCustomRules, testCustomRules } from "./core/custom-rules.mjs";
+import { auditRecord, compareAudits, compareMarkdown, readFirstAudit } from "./core/compare.mjs";
+import { checkSarif, configText, toSarif } from "./core/sarif.mjs";
+
+/** ui-audit's version, from this file's managed mark (written by /ui-audit:setup). */
+export function engineVersion() {
+  try {
+    return /Managed by ui-audit (\S+)/.exec(readFileSync(fileURLToPath(import.meta.url), "utf8"))?.[1] ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+const SPEC = {
+  "--root": "string", "--config": "string", "--screens": "list", "--json": "boolean", "--replay": "boolean", "--edge": "list", "--start": "boolean", "--summary": "string",
+  "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
+  "--source": "string", "--existing": "string", "--evidence-url": "string", "--date": "string",
+  "--platform": "string", "--boot": "boolean",
+  "--images": "boolean", "--first": "string", "--out": "string", "--all": "boolean",
+};
+
+/** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
+export const decisionsPath = (root, config) => resolve(root, config.output.report?.type === "artifact" ? `${config.output.dir}/decisions.json` : config.output.decisions);
+
+/** Record the report type in ui-audit/config.json (the project's file; only output.report.type changes). */
+export function rememberReportType(configFile, type) {
+  const raw = JSON.parse(readFileSync(configFile, "utf8"));
+  raw.output = { ...raw.output, report: { ...raw.output?.report, type } };
+  writeFileSync(configFile, `${JSON.stringify(raw, null, 2)}\n`);
+}
+
+/** The browser cropper when a browser starts, else the Node one (the note says so). */
+async function cropperFor(root, playwright) {
+  const probe = encodePng({ w: 2, h: 2, data: Buffer.alloc(16, 255) });
+  return defaultCropper({ root, playwright, fallback: { cropper: nodeCropper(), probe } });
+}
+
+/** Wait until the person presses Enter in the terminal. */
+function enterPressed(prompt) {
+  return new Promise((ok) => {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    rl.question(prompt, () => {
+      rl.close();
+      ok();
+    });
+  });
+}
+
+export function parse(argv) {
+  const [cmd, ...rest] = argv;
+  const opts = { cmd, args: [] };
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (!a.startsWith("--")) {
+      opts.args.push(a);
+      continue;
+    }
+    const kind = SPEC[a];
+    if (!kind) throw new ConfigError(`unknown argument: ${a}`);
+    const key = a.slice(2);
+    if (kind === "boolean") opts[key] = true;
+    else {
+      const v = rest[++i];
+      if (v === undefined || v.startsWith("--")) throw new ConfigError(`${a} needs a value`);
+      opts[key] = kind === "list" ? v.split(",").map((s) => s.trim()).filter(Boolean) : v;
+    }
+  }
+  return opts;
+}
+
+/** `init`: the schema is generated and always rewritten; the config draft is written only when missing. */
+export function init(root) {
+  const dir = resolve(root, dirname(CONFIG_PATH));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, "ui-audit.schema.json"), `${JSON.stringify({ $comment: "Generated by ui-audit (cli.mjs init); do not edit.", ...CONFIG_SCHEMA }, null, 2)}\n`);
+  const cfg = resolve(root, CONFIG_PATH);
+  const created = !existsSync(cfg);
+  if (created) writeFileSync(cfg, `${JSON.stringify(CONFIG_DRAFT, null, 2)}\n`);
+  return { schema: `${dirname(CONFIG_PATH)}/ui-audit.schema.json`, config: created ? `${CONFIG_PATH} (created)` : `${CONFIG_PATH} (kept)` };
+}
+
+export async function main(argv, { driverFactory = createWebDriver, androidDriverFactory = createAndroidDriver, iosDriverFactory = createIosDriver, deviceBrowserFactory = createDeviceBrowserDriver, hostPlatform = process.platform, run: runCmd = execRunner(), out = console.log, err = console.error, env = process.env, start = startApp, playwright = null, cropper = null, waitForPerson = () => enterPressed("Sign in in the browser window, then press Enter here to keep the session. ") } = {}) {
+  let opts;
+  try {
+    opts = parse(argv);
+    const root = resolve(opts.root ?? ".");
+    const configFile = resolve(root, opts.config ?? CONFIG_PATH);
+    switch (opts.cmd) {
+      case "init": {
+        const r = init(root);
+        out(`wrote ${r.schema}\n${r.config}`);
+        return EXIT.ok;
+      }
+      case "browsers": {
+        const { config } = loadConfig(configFile, env);
+        let devices = null;
+        try {
+          devices = (playwright ?? resolvePlaywright(root)).devices ?? null;
+        } catch {
+          /* without Playwright, devices fall back to their names */
+        }
+        out(browsersFor(config, devices).join(" "));
+        return EXIT.ok;
+      }
+      case "readiness": {
+        out(`ui-audit readiness\n${readinessText(readiness(root))}`);
+        return EXIT.ok;
+      }
+      case "doctor": {
+        const what = opts.args[0];
+        if (what !== "android" && what !== "ios") throw new ConfigError("usage: cli.mjs doctor android|ios");
+        const items = what === "ios" ? await iosDoctor({ run: runCmd, platform: hostPlatform }) : await androidDoctor({ run: runCmd, env });
+        out(`ui-audit doctor ${what}\n${doctorText(items)}`);
+        if (items.some((i) => !i.ok)) out(`Install nothing without asking: each fix downloads software. ui-audit never installs Appium, ${what === "ios" ? "Xcode, a runtime or a simulator" : "the SDK or an AVD"}.`);
+        return items.every((i) => i.ok) ? EXIT.ok : EXIT.error;
+      }
+      case "restore": {
+        const what = opts.args[0];
+        if (!["android", "ios", "ios-simulator", "android-emulator"].includes(what)) throw new ConfigError("usage: cli.mjs restore android|ios|ios-simulator|android-emulator");
+        const { config } = loadConfig(configFile, env);
+        const store = restoreStore(resolve(root, config.output.dir, `${what}-restore.json`));
+        const left = store.read();
+        if (!left) {
+          out("nothing to restore");
+          return EXIT.ok;
+        }
+        const id = left.serial ?? left.udid ?? left.id;
+        if (what === "ios" || what === "ios-simulator") await createSimctl({ udid: id, run: runCmd }).applyState(left.saved);
+        else await createAdb({ adb: sdkTools(sdkRoot(env)).adb, serial: id, run: runCmd }).applyState(left.saved);
+        store.clear();
+        out(`restored the settings of ${id}`);
+        return EXIT.ok;
+      }
+      case "run": {
+        const { config, missing } = loadConfig(configFile, env);
+        const platform = opts.platform ?? "web";
+        if (!["web", "android", "ios"].includes(platform)) throw new ConfigError(`--platform must be web, android or ios, not ${platform}`);
+        if (platform === "android" || platform === "ios") {
+          if (opts.replay || opts.edge || opts.start) throw new ConfigError("--replay, --edge and --start are web only");
+          const factory = platform === "ios" ? iosDriverFactory : androidDriverFactory;
+          const driver = factory({ root, config, boot: Boolean(opts.boot), env, log: (m) => err(`  ${platform} ${m}`) });
+          const { results, exitCode } = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), platform });
+          if (opts.summary) appendFileSync(opts.summary, summaryMarkdown(results));
+          if (opts.json) out(JSON.stringify(results.summary, null, 2));
+          else {
+            out(`ui-audit (${platform}): ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
+            out(`  ${config.output.dir}/findings.md and results.json`);
+            for (const e of results.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
+          }
+          return exitCode;
+        }
+        const real = usesDeviceEngines(config);
+        if (opts.boot && !real) throw new ConfigError('--boot is for --platform android or ios, or a matrix["mobile-web"] with engine ios-simulator or android-emulator');
+        const mode = opts.replay ? "replay" : "live";
+        const edges = opts.edge ?? (opts.replay ? config.matrix.edgeCases ?? [] : []);
+        if (edges.length && !opts.replay) throw new ConfigError("--edge needs --replay: edge cases are injected into the recorded answers");
+        const edgeCases = loadEdgeCases(config.data.edgeCases ? resolve(root, config.data.edgeCases) : null);
+        for (const e of edges) resolveEdge(e, edgeCases);
+        const fixture = opts.replay ? loadFixture(resolve(root, config.data.replay)) : null;
+        const app = opts.start ? await start({ root, target: config.targets.web, log: (m) => err(`  app ${m}`) }) : null;
+        let ran;
+        try {
+          const web = () => driverFactory({ root, config, mode, fixture, edgeCases });
+          const driver = real ? createEngineRouter({ web, device: (engine) => deviceBrowserFactory({ root, config, engine, boot: Boolean(opts.boot), env, log: (m) => err(`  ${engine} ${m}`) }) }) : web();
+          ran = await runAudit({ root, config, missing, driver, only: opts.screens ?? null, log: (m) => err(`  audit ${m}`), mode, edges, edgeCases });
+        } finally {
+          app?.stop();
+        }
+        const { results, exitCode } = ran;
+        if (opts.summary) appendFileSync(opts.summary, summaryMarkdown(results));
+        if (opts.json) out(JSON.stringify(results.summary, null, 2));
+        else {
+          out(`ui-audit: ${results.summary.findings} findings (new ${results.summary.new}, open ${results.summary.open}, resolved ${results.summary.resolved}); gate ${results.summary.gate}`);
+          out(`  ${config.output.dir}/findings.md and results.json`);
+          for (const e of results.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
+          if (results.blocked.length) out(`  ${results.blocked.length} request(s) blocked by the auditor (see findings.md)`);
+        }
+        return exitCode;
+      }
+      case "record": {
+        const { config } = loadConfig(configFile, env);
+        const r = await recordFixture({ root, config, driverFactory, only: opts.screens ?? null, log: (m) => err(`  ${m}`) });
+        out(`wrote ${r.path}: ${r.entries} anonymized answer(s); the raw recording was deleted`);
+        for (const e of r.errors) err(`  ${e.kind} ${e.screen ?? ""} ${e.combo ?? ""}: ${e.message}`);
+        if (r.blocked.length) out(`  ${r.blocked.length} write(s) were blocked while recording and are not in the fixture`);
+        out("Review the fixture diff before committing it; never commit ui-audit/auth/.");
+        return r.errors.some((e) => e.kind === "safety") ? EXIT.safety : r.errors.length ? EXIT.error : EXIT.ok;
+      }
+      case "login": {
+        const { config } = loadConfig(configFile, env);
+        const r = await login({ root, config, playwright: playwright ?? resolvePlaywright(root), waitForPerson, assertHost: (u) => assertHostAllowed(u, config.safety) });
+        out(`kept the signed-in session (${r.mode}) in ${r.path}; it is git-ignored. Set targets.web.auth.mode to "${r.mode}" if it is not set.`);
+        return EXIT.ok;
+      }
+      case "diff": {
+        const { config } = loadConfig(configFile, env);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        out(diffText(results));
+        return EXIT.ok;
+      }
+      case "baseline": {
+        if (opts.args[0] !== "update") throw new ConfigError("usage: cli.mjs baseline update [--images]");
+        const { config } = loadConfig(configFile, env);
+        const b = updateBaseline({ root, config, images: Boolean(opts.images) });
+        out(`wrote ${config.output.baseline} with ${b.findings.length} finding(s)`);
+        if (b.images) out(`wrote ${b.images.written} baseline image(s) to ${b.images.dir}/; commit them with the baseline`);
+        if (b.firstAudit) out(`kept this audit as the first audit in ${b.firstAudit} (cli.mjs compare)`);
+        return EXIT.ok;
+      }
+      case "rules": {
+        const sub = opts.args[0];
+        if (sub !== "test" && sub !== "list") throw new ConfigError("usage: cli.mjs rules test|list");
+        const { config } = loadConfig(configFile, env);
+        const rules = await loadCustomRules(root, config);
+        if (!rules.length) {
+          out(config.rules?.custom ? `no custom rule in ${config.rules.custom}` : "rules.custom is not set: no custom rules");
+          return EXIT.ok;
+        }
+        if (sub === "list") {
+          for (const r of rules) out(`${r.id}\t${r.gate}\t${r.platforms.join(",")}\t${r.file}`);
+          return EXIT.ok;
+        }
+        const res = testCustomRules(root, rules);
+        for (const r of res) out(`${r.ok ? "ok  " : "FAIL"} ${r.rule} ${r.kind} ${r.fixture}${r.message ? `: ${r.message}` : ""}`);
+        const failed = res.filter((r) => !r.ok).length;
+        out(`${rules.length} custom rule(s), ${res.length} fixture(s), ${failed} failed`);
+        return failed ? EXIT.error : EXIT.ok;
+      }
+      case "compare": {
+        const { config } = loadConfig(configFile, env);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const first = readFirstAudit(root, config, opts.first ?? null);
+        if (!first) throw new ConfigError(`no first audit in ${opts.first ?? config.output.firstAudit}; the first \`baseline update\` keeps one`);
+        const md = compareMarkdown(compareAudits(first, auditRecord(results)));
+        writeFileSync(resolve(root, config.output.dir, "compare.md"), md);
+        out(md);
+        out(`  ${config.output.dir}/compare.md`);
+        return EXIT.ok;
+      }
+      case "sarif": {
+        const { config } = loadConfig(configFile, env);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const configPath = (opts.config ?? CONFIG_PATH).split("\\").join("/");
+        const log = toSarif(results, { configPath, configText: configText(root, configPath), version: engineVersion(), all: Boolean(opts.all) });
+        const problems = checkSarif(log);
+        if (problems.length) throw new ConfigError(`the SARIF log is not valid: ${problems.slice(0, 5).join("; ")}`);
+        const file = resolve(root, opts.out ?? `${config.output.dir}/results.sarif`);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, `${JSON.stringify(log, null, 2)}\n`);
+        out(`wrote ${file.slice(resolve(root).length + 1).split("\\").join("/")} with ${log.runs[0].results.length} result(s) and ${log.runs[0].tool.driver.rules.length} rule(s)`);
+        return EXIT.ok;
+      }
+      case "review": {
+        const { config } = loadConfig(configFile, env);
+        const sub = opts.args[0];
+        const crop = cropper ? { cropper, note: null } : sub === "merge" ? null : await cropperFor(root, playwright);
+        try {
+          if (sub === "prepare") {
+            const results = readJson(resolve(root, config.output.dir, "results.json"));
+            const allow = opts.allow === undefined ? null : Number(opts.allow);
+            const m = await prepareReview({ root, config, results, cropper: crop.cropper, gateLike: Boolean(opts["gate-like"]), eyes: opts.eyes ?? null, only: opts.screens ?? null, combos: opts.combos ?? null, allow, designAgent: opts["design-agent"] ?? null });
+            out(`review: ${m.jobs.length} job(s) (${m.eyes.join(", ")}) in ${config.output.dir}/review/jobs/, cap ${m.count}/${m.cap}`);
+            for (const j of m.jobs) out(`  ${j.id}\t${j.agent}\t${j.prompt}\t→ ${j.answer}`);
+            if (m.excluded.length) out(`  kept back (safety.aiExcludeScreens): ${m.excluded.join(", ")}`);
+            for (const p of [...m.problems, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+            return EXIT.ok;
+          }
+          if (sub === "collect") {
+            const c = await collectReview({ root, config, cropper: crop.cropper, model: opts.model ?? null });
+            out(`review: ${c.candidates.length} candidate finding(s), ${c.dropped.length} dropped, ${c.missing.length} job(s) without an answer`);
+            for (const d of c.dropped) out(`  dropped ${d.job}${d.title ? ` "${d.title}"` : ""}: ${d.reason}`);
+            if (c.verify.length) out(`  verify ${c.verify.length} high-severity finding(s): ${c.verifyPrompt} → ${c.verifyAnswer}`);
+            for (const p of [...c.problems, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+            return EXIT.ok;
+          }
+          if (sub === "merge") {
+            const r = mergeReviewFiles({ root, config, model: opts.model ?? null });
+            const v = r.ai.verifier;
+            out(`review: ${r.ai.findings} AI finding(s), ${r.ai.merged.length} merged into rule findings (rule+ai), ${r.ai.rejected.length} rejected by the verifier${v.checked ? `; verifier confirmed ${v.confirmed} of ${v.checked} high-severity (${Math.round((v.passRate ?? 0) * 100)}%)` : ""}`);
+            out(`  ${config.output.dir}/findings.md and results.json`);
+            return EXIT.ok;
+          }
+          throw new ConfigError("usage: cli.mjs review prepare | collect | merge");
+        } finally {
+          if (!cropper) await crop?.cropper.close();
+        }
+      }
+      case "report": {
+        const { config } = loadConfig(configFile, env);
+        const type = opts.type ?? config.output.report?.type ?? null;
+        if (!["html", "artifact"].includes(type)) throw new ConfigError(type ? `--type must be html or artifact, not ${type}` : "output.report.type is not set: ask the user (a private Claude artifact, or a static HTML file with ui-audit/decisions.json), then run report --type <html|artifact> --remember");
+        if (opts.remember) {
+          rememberReportType(configFile, type);
+          config.output.report = { ...config.output.report, type };
+        }
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const crop = cropper ? { cropper, note: null } : await cropperFor(root, playwright);
+        try {
+          const r = await buildReport({ root, config, results, decisions: loadDecisions(decisionsPath(root, config)), mode: type, cropper: crop.cropper });
+          out(`report (${type}): ${r.path} with ${r.images} image(s)${opts.remember ? `; output.report.type is now "${type}"` : ""}`);
+          for (const p of [...r.notes, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
+        } finally {
+          if (!cropper) await crop.cropper.close();
+        }
+        return EXIT.ok;
+      }
+      case "decisions": {
+        const { config } = loadConfig(configFile, env);
+        if (opts.args[0] !== "import" || !opts.args[1]) throw new ConfigError("usage: cli.mjs decisions import <file>");
+        let incoming;
+        try {
+          incoming = normalizeDecisions(JSON.parse(readFileSync(resolve(root, opts.args[1]), "utf8")));
+        } catch (e) {
+          throw e instanceof ConfigError ? e : new ConfigError(`${opts.args[1]}: ${e.message}`);
+        }
+        const path = decisionsPath(root, config);
+        const { decisions, changed } = mergeDecisions(loadDecisions(path), incoming);
+        mkdirSync(dirname(path), { recursive: true });
+        writeDecisions(path, decisions);
+        out(`decisions: ${changed} changed, ${Object.keys(decisions).length} in ${path.slice(resolve(root).length + 1).split("\\").join("/")}`);
+        return EXIT.ok;
+      }
+      case "plan": {
+        const { config } = loadConfig(configFile, env);
+        if (opts.args[0] === "fill-pbi") {
+          const [, file, fp] = opts.args;
+          if (!file || !fp) throw new ConfigError("usage: cli.mjs plan fill-pbi <PBI file> <fingerprint>");
+          const item = planItem(root, config, fp);
+          const path = resolve(root, file);
+          writeFileSync(path, fillPbi(readFileSync(path, "utf8"), fp, item.sectionsText));
+          out(`filled ${file} with ${item.id} (${fp})`);
+          return EXIT.ok;
+        }
+        if (opts.args.length) throw new ConfigError("usage: cli.mjs plan [--source github|pbi] [--existing <file>] [--evidence-url <url>] [--date YYYY-MM-DD] | plan fill-pbi <PBI file> <fingerprint>");
+        const source = workSource(root, opts.source ?? null);
+        const results = readJson(resolve(root, config.output.dir, "results.json"));
+        if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
+        const date = opts.date ?? new Date().toISOString().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ConfigError("--date must be YYYY-MM-DD");
+        if (opts["evidence-url"] && !/^https:\/\//.test(opts["evidence-url"])) throw new ConfigError("--evidence-url must be an https URL");
+        let issues = [];
+        if (opts.existing) {
+          try {
+            issues = JSON.parse(readFileSync(resolve(root, opts.existing), "utf8"));
+          } catch (e) {
+            throw new ConfigError(`${opts.existing}: ${e.message}`);
+          }
+          if (!Array.isArray(issues)) throw new ConfigError(`${opts.existing}: expected the JSON list gh issue list --json prints`);
+        } else if (source === "github") err("  no --existing list: open issues cannot be matched, so items may repeat ones already on GitHub");
+        const decisions = loadDecisions(decisionsPath(root, config));
+        const r = await writePlan({ root, config, results, decisions, source, date, issues, evidenceUrl: opts["evidence-url"] ?? null, cropper: cropper ?? nodeCropper() });
+        out(`plan: ${r.path} with ${r.items.length} "do" finding(s); ${r.toCreate} work item(s) to create (${source}), ${r.items.length - r.toCreate} already exist`);
+        for (const i of r.items) out(`  ${i.id}\t${i.fingerprint}\t${i.phase}\t${i.existing ? `exists ${i.existing.ref}` : "create"}\t${i.title}`);
+        if (r.toCreate) out(`  requests: ${config.output.dir}/plan/items.json`);
+        for (const n of r.notes) err(`  ${n}`);
+        return EXIT.ok;
+      }
+      default:
+        throw new ConfigError("usage: cli.mjs init | run [--platform web|android|ios] [--boot] [--screens a,b] [--replay] [--edge a,b] [--start] [--summary <file>] | doctor android|ios | restore android|ios|ios-simulator|android-emulator | record | login | diff | baseline update [--images] | rules test|list | compare | sarif | readiness | browsers | review prepare|collect|merge | report | decisions import <file> | plan [fill-pbi <file> <fp>]");
+    }
+  } catch (e) {
+    err(`ui-audit: ${e.message}`);
+    return e instanceof CapError ? EXIT_CAP : e instanceof SafetyError ? EXIT.safety : EXIT.error;
+  }
+}
+
+const entry = (() => {
+  try {
+    return realpathSync(process.argv[1] ?? "") === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (entry) process.exitCode = await main(process.argv.slice(2));

@@ -55,6 +55,7 @@ ideal-agentic-env/
 │   ├── design/                          # design language, UI quality, accessibility, visual checks
 │   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
+│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web first, native later)
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -222,6 +223,17 @@ texture, model or font over budget, fails CI. Product UI stays with `design:ui-b
 `rn-creative` rule (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) replaces the web
 rules, on top of stack-mobile. Stable since 1.0.0 for the web and since 1.1.0 for React Native
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
+
+### 4.9 `ui-audit` (experimental)
+
+A whole-app UI and UX auditor: every configured screen and theme is turned into a platform-neutral Snapshot and
+measured by deterministic rules (layout, touch, type, contrast through axe-core, content, console errors). Every
+finding has evidence and a fingerprint, and runs are diffed against a baseline. The engine is zero-dependency code that
+setup installs as managed files in `.github/scripts/ui-audit/`; Playwright and axe are the project's devDependencies.
+A mutation shield in code blocks every write, refuses production hosts and never clicks `neverClick` controls. It
+depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Web ships
+first; mobile web, Android and iOS (Appium), the AI review and the decision report follow
+([ADR-0028](adr/0028-ui-audit-plugin.md), [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md)).
 
 ---
 
@@ -548,6 +560,37 @@ A new experimental `creative` plugin for art-directed experiences, in seven phas
   without a GPU), while local runs now use the GPU; stack-web 1.1.3 annotated its run-time regular expressions for
   semgrep, and validate guards every shipped script. The web layer is stable; React Native stays experimental.
 
+### 8.12 ui-audit plugin (2026-12-15)
+
+A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md),
+[ADR-0028](adr/0028-ui-audit-plugin.md).
+- **U1, ui-audit 0.1.0:** setup with the shared setup code (the engine as managed files), the configuration and its
+  schema, the Chromium web driver, the fail-closed mutation shield, the U1 rules with bad and good Snapshot fixtures in
+  `npm test` and HTML fixtures in a real browser (`ui-audit-fixtures` workflow), fingerprints, baseline and diff, the
+  CLI with a gate exit code, and the `audit` skill. core 1.10.0 lists `ui-audit` in `/core:init`, `/core:plugins` and
+  `/core:update`.
+- **U2, ui-audit 0.2.0:** recorded fixtures (`record`: HAR capture, anonymization, a secret scan, the raw capture
+  deleted; `run --replay` answers the API from the fixture, read-only POSTs included), edge-case injection, sign-in
+  with `login` (git-ignored sessions only), masking in screenshots and Snapshots, `aiExcludeScreens`, suppressions with
+  an owner and an expiry, and the `ui-audit-gate` workflow that setup installs as a managed file.
+- **U3, ui-audit 0.3.0:** WebKit and Firefox for web, `matrix["mobile-web"]` under Playwright's device emulation
+  (WebKit and Chromium), a backward-compatible Snapshot extension (pinned bars, safe area, the light twin of a dark
+  combination, the page at 200% zoom, a Tab walk, CLS), twelve rules (`safe-area`, `keyboard-cover`, `sticky-stack`,
+  `page-length`, `target-spacing`, `focus-visible`, `focus-order`, `focus-trap`, `hover-only`, `font-scale`,
+  `dark-parity`, `layout-shift`), the shield, replay and masking checked on every engine, and an iOS-Safari-only bug
+  (no `requestIdleCallback`) found on WebKit and not on Chromium.
+- **U4, ui-audit 0.4.0:** the on-demand visual AI review (`/ui-audit:review`: a bug eye and a design eye as read-only
+  subagents, `design:design-critic` when `design` is installed, a `finding-verifier` for high-severity findings), the
+  engine around it (jobs, the screens × combinations × eyes cap, the output contract, per-screen caps with a category
+  balance, browser canvas crops checked pixel by pixel), the merge into `rule+ai` findings with the rule findings'
+  ids, fingerprints and baseline unchanged, and the decision report (`/ui-audit:report`: a private artifact or a
+  static HTML file, do / later / won't per fingerprint).
+- **U5, ui-audit 0.5.0:** five content rules (`mixed-language`, `pseudo-loc` with text lengthened by 35% in the
+  browser, `format` against the locale through `Intl`, `duplicate-content`, `color-only`) with optional Snapshot
+  fields, and `/ui-audit:plan`: the "do" decisions become a phased plan in the project's `docs/plans/` and one
+  work-github work item each (GitHub issue or local PBI) with the evidence image, acceptance criteria and the
+  fingerprint, shown before anything is created and never opened twice.
+
 ---
 
 ## 9. Open work
@@ -556,4 +599,6 @@ Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): it
 real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
 [plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phase C7 is tracked in
-[plans/2026-12-creative.md](plans/2026-12-creative.md).
+[plans/2026-12-creative.md](plans/2026-12-creative.md). The planned `ui-audit` plugin (a whole-app UI and UX auditor
+with evidence, web and native) is in [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md), decided in
+[ADR-0028](adr/0028-ui-audit-plugin.md).

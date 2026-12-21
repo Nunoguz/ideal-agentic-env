@@ -1,0 +1,89 @@
+// Sign-in (ideal-agentic-env/ui-audit). A person signs in once with `cli.mjs login`; the session is kept as a
+// Playwright storage-state file or a persistent browser profile, and every later run reuses it. Session files hold
+// live credentials, so they must be git-ignored: a path git would track is refused (fail closed).
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { ConfigError } from "./config.mjs";
+import { SafetyError } from "./safety.mjs";
+
+export const DEFAULT_STORAGE_STATE = "ui-audit/auth/state.storage-state.json";
+export const DEFAULT_PROFILE_DIR = "ui-audit/auth/profile";
+// The patterns the shipped ui-audit/.gitignore ignores.
+const IGNORED_SHAPE = (rel) => rel.startsWith("ui-audit/auth/") || /\.storage-state\.json$/.test(rel);
+
+/**
+ * The absolute session path, after checking it cannot be committed: inside the project, shaped like the shipped
+ * ui-audit/.gitignore patterns, and (where git runs) actually ignored by git. Throws SafetyError otherwise.
+ * `gitCheck(abs)` returns true (ignored), false (tracked or not ignored) or null (no git, not a repository).
+ */
+export function sessionPath(root, path, { gitCheck = gitIgnored } = {}) {
+  const abs = resolve(root, path);
+  const rel = relative(resolve(root), abs).split(sep).join("/");
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new SafetyError(`the session path ${path} is outside the project; keep it under ui-audit/auth/`);
+  if (!IGNORED_SHAPE(rel)) throw new SafetyError(`the session path ${rel} is not under ui-audit/auth/ and does not end in .storage-state.json; session files must be git-ignored`);
+  const ignored = gitCheck(abs, root);
+  if (ignored === false) throw new SafetyError(`git does not ignore ${rel}; add ui-audit/auth/ to .gitignore (setup writes ui-audit/.gitignore) before signing in`);
+  return abs;
+}
+
+/** `git check-ignore` (a tracked file counts as not ignored): true when ignored, false when not, null when git is unavailable or this is no repository. */
+export function gitIgnored(abs, root) {
+  const r = spawnSync("git", ["check-ignore", "-q", abs], { cwd: root, encoding: "utf8" });
+  if (r.error) return null;
+  if (r.status === 0) return true;
+  if (r.status === 1) return false;
+  return null;
+}
+
+/** The context options and launch mode for the configured sign-in: { mode, storageState?, profileDir? }. */
+export function authOptions(root, auth, opts = {}) {
+  const mode = auth?.mode ?? "none";
+  if (mode === "storage-state") {
+    const file = sessionPath(root, auth.storageState ?? DEFAULT_STORAGE_STATE, opts);
+    if (!existsSync(file)) throw new ConfigError(`no signed-in session at ${auth.storageState ?? DEFAULT_STORAGE_STATE}; run: node .github/scripts/ui-audit/cli.mjs login`);
+    return { mode, storageState: file };
+  }
+  if (mode === "profile") return { mode, profileDir: sessionPath(root, auth.profileDir ?? DEFAULT_PROFILE_DIR, opts) };
+  return { mode: "none" };
+}
+
+/**
+ * `cli.mjs login`: open a visible browser on the app for a person to sign in, wait for them, then keep the session.
+ * The auditor never types into the sign-in form; the person does. The page is the person's: no write block runs here,
+ * but only an allowed test host is opened. `waitForPerson()` resolves when the person says they are done.
+ */
+export async function login({ root, config, playwright, waitForPerson, assertHost }) {
+  const target = config.targets.web;
+  const auth = target.auth ?? {};
+  const mode = auth.mode === "profile" ? "profile" : "storage-state";
+  const url = new URL(auth.loginRoute ?? "/", target.baseUrl).href;
+  assertHost(url);
+  const opts = { headless: false, viewport: null };
+  if (mode === "profile") {
+    const dir = sessionPath(root, auth.profileDir ?? DEFAULT_PROFILE_DIR);
+    mkdirSync(dir, { recursive: true });
+    const context = await playwright.chromium.launchPersistentContext(dir, opts);
+    try {
+      const page = context.pages()[0] ?? (await context.newPage());
+      await page.goto(url);
+      await waitForPerson();
+    } finally {
+      await context.close();
+    }
+    return { mode, path: relative(resolve(root), dir).split(sep).join("/") };
+  }
+  const file = sessionPath(root, auth.storageState ?? DEFAULT_STORAGE_STATE);
+  mkdirSync(dirname(file), { recursive: true });
+  const browser = await playwright.chromium.launch({ headless: false });
+  try {
+    const context = await browser.newContext({ viewport: null });
+    const page = await context.newPage();
+    await page.goto(url);
+    await waitForPerson();
+    await context.storageState({ path: file });
+  } finally {
+    await browser.close();
+  }
+  return { mode, path: relative(resolve(root), file).split(sep).join("/") };
+}

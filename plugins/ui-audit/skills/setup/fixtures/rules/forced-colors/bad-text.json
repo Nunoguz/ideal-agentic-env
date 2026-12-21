@@ -1,0 +1,52 @@
+{
+ "rule": "forced-colors",
+ "description": "Text drawn with forced-color-adjust: none in a literal colour disappears on the forced canvas",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)",
+     "backdrop": "rgb(255, 255, 255)",
+     "background": "rgb(255, 255, 255)"
+    }
+   },
+   {
+    "path": "[data-testid=\"badge\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "span",
+    "text": "New",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 40,
+     "h": 20
+    },
+    "style": {
+     "color": "rgb(255, 255, 255)",
+     "backdrop": "rgb(200, 0, 0)"
+    }
+   }
+  ],
+  "forcedColors": {
+   "nodes": [
+    {
+     "path": "[data-testid=\"badge\"]",
+     "color": "rgb(255, 255, 255)",
+     "backdrop": "rgb(255, 255, 255)",
+     "borderWidth": 0
+    }
+   ]
+  }
+ }
+}

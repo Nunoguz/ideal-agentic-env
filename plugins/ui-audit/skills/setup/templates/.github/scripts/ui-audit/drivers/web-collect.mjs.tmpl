@@ -1,0 +1,603 @@
+// The in-page collector of the web driver (ideal-agentic-env/ui-audit). `collect` runs inside the browser through
+// page.evaluate, so it must not use anything from this module's scope. It returns the platform part of a Snapshot.
+// `opts.mode` "focus-prep" and "focus-step" serve the keyboard walk instead (drivers/web.mjs probe()). `pseudoLocalize`
+// and `restorePseudo` lengthen and accent the page's text for the pseudo-loc measurement and put it back.
+
+/* eslint-disable no-undef */
+export function collect(opts) {
+  const MAX = opts.maxNodes || 4000;
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const sx = window.scrollX;
+  const sy = window.scrollY;
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "TITLE", "BR", "WBR"]);
+  const INTERACTIVE_ROLES = new Set(["button", "link", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "textbox", "searchbox", "slider", "spinbutton"]);
+  const IMPLICIT = { A: "link", BUTTON: "button", SELECT: "combobox", TEXTAREA: "textbox", SUMMARY: "button", NAV: "navigation", MAIN: "main", HEADER: "banner", FOOTER: "contentinfo", ASIDE: "complementary", IMG: "img", UL: "list", OL: "list", LI: "listitem", TABLE: "table", DIALOG: "dialog", H1: "heading", H2: "heading", H3: "heading", H4: "heading", H5: "heading", H6: "heading", P: "paragraph", LABEL: "label", FORM: "form" };
+  const INPUT_ROLE = { checkbox: "checkbox", radio: "radio", range: "slider", number: "spinbutton", search: "searchbox", button: "button", submit: "button", reset: "button", image: "button" };
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const px = (v) => parseFloat(v) || 0;
+  // safety.mask: the text and name of a masked element (or one inside it) are replaced with bullets of the same length,
+  // so no masked value reaches the Snapshot while text measurements keep their size. An invalid selector throws.
+  const MASK = (opts.mask || []).join(", ");
+  const masked = (el) => Boolean(MASK) && Boolean(el.closest(MASK));
+  const hide = (s) => (s || "").replace(/\S/g, "\u2022");
+  // The rendered text of `el` with every masked descendant's text hidden (a parent must not leak a masked child).
+  function shownText(el) {
+    const raw = el.innerText || el.textContent || "";
+    if (!MASK || !el.querySelector(MASK)) return raw;
+    let out = raw;
+    for (const m of el.querySelectorAll(MASK)) {
+      const t = clean(m.innerText || m.textContent);
+      if (t) out = out.split(t).join(hide(t));
+    }
+    return out;
+  }
+  const cssq = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/["\\]/g, "\\$&"));
+  const styles = new Map();
+  const csOf = (e) => {
+    let c = styles.get(e);
+    if (!c) styles.set(e, (c = getComputedStyle(e)));
+    return c;
+  };
+
+  function roleOf(el) {
+    const explicit = el.getAttribute("role");
+    if (explicit) return explicit.split(" ")[0];
+    if (el.tagName === "A") return el.hasAttribute("href") ? "link" : "generic";
+    if (el.tagName === "INPUT") return INPUT_ROLE[(el.type || "text").toLowerCase()] || "textbox";
+    return IMPLICIT[el.tagName] || "generic";
+  }
+  function isInteractive(el, role) {
+    if (el.matches("a[href], button, select, textarea, summary, input:not([type=hidden])")) return !el.disabled;
+    if (INTERACTIVE_ROLES.has(role)) return true;
+    const ti = el.getAttribute("tabindex");
+    return ti !== null && Number(ti) >= 0;
+  }
+  function nameOf(el) {
+    const by = el.getAttribute("aria-labelledby");
+    if (by) {
+      const t = by.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((n) => n.textContent).join(" ");
+      if (clean(t)) return clean(t);
+    }
+    if (clean(el.getAttribute("aria-label"))) return clean(el.getAttribute("aria-label"));
+    if (el.tagName === "IMG" || (el.tagName === "INPUT" && el.type === "image")) return clean(el.getAttribute("alt"));
+    if (el.labels && el.labels.length) return clean([...el.labels].map((l) => l.textContent).join(" "));
+    if (el.tagName === "INPUT" && ["button", "submit", "reset"].includes(el.type)) return clean(el.value);
+    const txt = clean(shownText(el));
+    if (txt) return txt;
+    const img = el.querySelector("img[alt], svg[aria-label], [aria-label]");
+    if (img) return clean(img.getAttribute("alt") || img.getAttribute("aria-label"));
+    return clean(el.getAttribute("title") || el.getAttribute("placeholder"));
+  }
+  function ownText(el) {
+    let t = "";
+    for (const c of el.childNodes) if (c.nodeType === 3) t += c.nodeValue;
+    return clean(t);
+  }
+  function structural(el) {
+    const parts = [];
+    for (let e = el; e && e.nodeType === 1 && e !== document.documentElement && parts.length < 8; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      if (e.id && !/\d{3,}/.test(e.id)) {
+        parts.unshift(`#${cssq(e.id)}`);
+        break;
+      }
+      const sibs = e.parentElement ? [...e.parentElement.children].filter((s) => s.tagName === e.tagName) : [];
+      parts.unshift(sibs.length > 1 ? `${tag}:nth-of-type(${sibs.indexOf(e) + 1})` : tag);
+    }
+    return parts.join(">");
+  }
+  // Stable element path (plan §3.3): test id, then role and accessible name, then a structural path.
+  function pathOf(el, role, name) {
+    const tid = el.getAttribute("data-testid") || el.getAttribute("data-test-id") || el.getAttribute("data-test");
+    if (tid) return `[data-testid="${tid}"]`;
+    if (role !== "generic" && name && name.length <= 80) return `role=${role}[name="${name.replace(/"/g, '\\"')}"]`;
+    return structural(el);
+  }
+  const signatureOf = (path) => path.replace(/:nth-of-type\(\d+\)/g, "").replace(/\d+/g, "#");
+
+  const findModal = () =>
+    [...document.querySelectorAll("dialog[open], [role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true]")].find((d) => {
+      const r = d.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(d).visibility !== "hidden";
+    });
+  // The keyboard walk: "focus-prep" keeps every focusable element's resting look; "focus-step" describes the focused
+  // element and whether focusing it changed how it (or its parent) looks: an outline, a shadow, a border, a colour,
+  // an underline, or a skip link moving into view.
+  const look = (e) => {
+    const c = getComputedStyle(e);
+    const outline = c.outlineStyle === "none" || px(c.outlineWidth) === 0 ? "none" : `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor} ${c.outlineOffset}`;
+    return [outline, c.boxShadow, c.borderTopColor, c.borderTopWidth, c.borderBottomColor, c.borderBottomWidth, c.backgroundColor, c.color, c.textDecorationLine].join("|");
+  };
+  const onScreen = (r) => r.width > 1 && r.height > 1 && r.right > 0 && r.bottom > 0 && r.left < vw && r.top < vh;
+  if (opts.mode === "focus-prep") {
+    const rest = new Map();
+    const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=true], [contenteditable='']";
+    for (const e of document.querySelectorAll(FOCUSABLE)) {
+      rest.set(e, { look: look(e), seen: onScreen(e.getBoundingClientRect()) });
+      if (e.parentElement && !rest.has(e.parentElement)) rest.set(e.parentElement, { look: look(e.parentElement), seen: true });
+    }
+    window.__uiAuditRest = rest;
+    let first = null;
+    for (const e of document.querySelectorAll(FOCUSABLE)) {
+      const ti = e.getAttribute("tabindex");
+      if ((ti !== null && Number(ti) < 0) || e.disabled || e.getClientRects().length === 0 || getComputedStyle(e).visibility === "hidden") continue;
+      first = pathOf(e, roleOf(e), masked(e) ? hide(nameOf(e)) : nameOf(e));
+      break;
+    }
+    if (!findModal() && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    return { focusable: rest.size, first };
+  }
+  if (opts.mode === "focus-step") {
+    let el = document.activeElement;
+    while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    const rest = window.__uiAuditRest || new Map();
+    const before = rest.get(el);
+    const parentBefore = el.parentElement ? rest.get(el.parentElement) : undefined;
+    const r = el.getBoundingClientRect();
+    const ring = !before || before.look !== look(el) || (parentBefore !== undefined && parentBefore.look !== look(el.parentElement)) || (!before.seen && onScreen(r));
+    const role = roleOf(el);
+    const name = masked(el) ? hide(nameOf(el)) : nameOf(el);
+    const modal = findModal();
+    let pinned = null;
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      const pos = getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "sticky") {
+        pinned = pos;
+        break;
+      }
+    }
+    return { path: pathOf(el, role, name), role, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, ring, inModal: Boolean(modal && modal.contains(el)), pinned, tabindex: Number(el.getAttribute("tabindex") || 0) };
+  }
+
+  // An early look at a page whose answers are still pending (the slow edge case): is anything telling the person to
+  // wait? (states/loading)
+  if (opts.mode === "loading-sample") {
+    const BUSY = '[aria-busy="true"], [role=progressbar], progress, .skeleton, [data-skeleton], [data-loading="true"], [class*="spinner" i], [class*="loader" i], [class*="loading" i], [class*="skeleton" i]';
+    const shownEl = (e) => {
+      const r = e.getBoundingClientRect();
+      const c = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && c.visibility !== "hidden" && c.display !== "none" && Number(c.opacity) > 0;
+    };
+    const busy = [...document.querySelectorAll(BUSY)].some(shownEl) || [...document.querySelectorAll("[role=status], [aria-live]")].some((e) => /\S/.test(e.textContent || "") && shownEl(e));
+    return { busy, text: clean(document.body ? document.body.innerText : "").length };
+  }
+
+  // The effective background behind an element: the first opaque background up the tree, else the canvas.
+  const darkCanvas = window.matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme || "");
+  const CANVAS = darkCanvas ? "rgb(18, 18, 18)" : "rgb(255, 255, 255)";
+  const alphaOf = (c) => {
+    if (!c || c === "transparent") return 0;
+    const m = /^rgba?\(([^)]*)\)$/.exec(c);
+    if (!m) return 1;
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    return parts.length > 3 ? parseFloat(parts[3]) : 1;
+  };
+  function backdropOf(el) {
+    for (let p = el; p; p = p.parentElement) {
+      const c = csOf(p);
+      if (c.backgroundImage && c.backgroundImage !== "none") return "image";
+      if (alphaOf(c.backgroundColor) >= 0.5) return c.backgroundColor;
+    }
+    return CANVAS;
+  }
+
+  // Hover and focus states (states rule, U8): "states-mark" marks the controls of the first screen (at most opts.max)
+  // and returns how each looks at rest; "states-read" returns how one looks now and where every marked control is;
+  // "states-clear" removes the marks. Nothing is clicked: the driver only moves the pointer and calls focus().
+  const stateLook = (e) => {
+    const c = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    return { look: [look(e), c.opacity, c.transform, c.filter].join("|"), color: c.color, backdrop: backdropOf(e), fontSize: px(c.fontSize), fontWeight: Number(c.fontWeight) || 400, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } };
+  };
+  if (opts.mode === "states-mark") {
+    const out = [];
+    const SEL = "a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=button], input[type=submit], summary";
+    const open = findModal();
+    for (const e of document.querySelectorAll(SEL)) {
+      if (out.length >= (opts.max || 24)) break;
+      const r = e.getBoundingClientRect();
+      if (!onScreen(r) || r.bottom > vh) continue;
+      const c = getComputedStyle(e);
+      if (c.visibility === "hidden" || Number(c.opacity) === 0 || e.disabled || e.getAttribute("aria-disabled") === "true" || masked(e)) continue;
+      if (open && !open.contains(e)) continue;
+      if (e.tagName === "A" && c.display === "inline" && clean(e.parentElement ? e.parentElement.innerText : "").length > clean(e.innerText).length + 10) continue;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || !(hit === e || e.contains(hit))) continue;
+      e.setAttribute("data-ui-audit-state", String(out.length));
+      const role = roleOf(e);
+      out.push({ i: out.length, path: pathOf(e, role, nameOf(e)), role, rest: stateLook(e) });
+    }
+    return { pointer: window.matchMedia("(hover: hover)").matches, items: out };
+  }
+  if (opts.mode === "states-read") {
+    const els = [...document.querySelectorAll("[data-ui-audit-state]")];
+    const target = els.find((e) => e.getAttribute("data-ui-audit-state") === String(opts.index));
+    const boxes = els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { i: Number(e.getAttribute("data-ui-audit-state")), x: r.left + sx, y: r.top + sy };
+    });
+    return { now: target ? stateLook(target) : null, boxes };
+  }
+  if (opts.mode === "states-clear") {
+    for (const e of document.querySelectorAll("[data-ui-audit-state]")) e.removeAttribute("data-ui-audit-state");
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    return true;
+  }
+
+  // Design tokens (off-token, U8): every custom property the stylesheets declare, resolved by the browser into a
+  // computed colour or a px length with a hidden probe element. Values that need a percentage base are left out.
+  let pageTokens = null;
+  if (opts.tokens && document.body) {
+    const declared = new Map();
+    const scanVars = (rules, depth) => {
+      if (depth > 8) return;
+      for (const r of rules) {
+        try {
+          if (r.style) {
+            for (let i = 0; i < r.style.length; i++) {
+              const p = r.style[i];
+              if (!p.startsWith("--")) continue;
+              const list = declared.get(p) || [];
+              list.push(r.style.getPropertyValue(p).trim());
+              declared.set(p, list);
+            }
+          }
+          if (r.cssRules) scanVars(r.cssRules, depth + 1);
+        } catch {
+          /* an unreadable rule */
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        scanVars(sheet.cssRules, 0);
+      } catch {
+        /* a cross-origin stylesheet */
+      }
+    }
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;";
+    document.body.appendChild(probe);
+    const rootStyle = getComputedStyle(document.documentElement);
+    const colors = new Set();
+    const lengths = new Set();
+    let n = 0;
+    for (const [name, raw] of declared) {
+      if (n++ > 3000) break;
+      const values = new Set(raw.filter((v) => v && !v.includes("var(")));
+      const computed = rootStyle.getPropertyValue(name).trim();
+      if (computed) values.add(computed);
+      for (const v of values) {
+        if (v.includes("%")) continue;
+        if (CSS.supports("color", v)) {
+          probe.style.color = v;
+          colors.add(getComputedStyle(probe).color);
+        } else if (CSS.supports("width", v)) {
+          probe.style.width = v;
+          const w = px(getComputedStyle(probe).width);
+          if (w > 0) lengths.add(Math.round(w * 100) / 100);
+          probe.style.width = "";
+        }
+      }
+    }
+    probe.remove();
+    pageTokens = { colors: [...colors], lengths: [...lengths], count: declared.size };
+  }
+
+  const all = [];
+  const index = new Map();
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_ELEMENT);
+  for (let el = walker.currentNode; el && all.length < MAX; el = walker.nextNode()) {
+    if (SKIP.has(el.tagName)) continue;
+    const role = roleOf(el);
+    const interactive = isInteractive(el, role);
+    const text = ownText(el);
+    const isPrimary = opts.primary && el.matches(opts.primary);
+    if (!interactive && !text && !isPrimary && el !== document.body) continue;
+    index.set(el, all.length);
+    all.push({ el, role, interactive, text });
+  }
+
+  const modal = findModal();
+
+  // Content a touch screen cannot reach: a :hover rule that reveals an element hidden at rest. Rules inside media
+  // queries count only when the query matches, so @media (hover: hover) reveals do not count on a touch device.
+  const hoverHidden = new Set();
+  const restHidden = (e) => {
+    const c = csOf(e);
+    return c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0;
+  };
+  const reveals = (st) => (st.display && st.display !== "none") || st.visibility === "visible" || (st.opacity !== "" && parseFloat(st.opacity) > 0);
+  function scanRules(rules, depth) {
+    if (depth > 8) return;
+    for (const r of rules) {
+      try {
+        if (r.media && r.cssRules) {
+          if (window.matchMedia(r.media.mediaText).matches) scanRules(r.cssRules, depth + 1);
+          continue;
+        }
+        if (r.conditionText !== undefined && r.cssRules && !r.containerName && r.constructor && /Supports/.test(r.constructor.name)) {
+          if (CSS.supports(r.conditionText)) scanRules(r.cssRules, depth + 1);
+          continue;
+        }
+        if (r.selectorText && r.selectorText.includes(":hover") && r.style && reveals(r.style)) {
+          for (const sel of r.selectorText.split(",")) {
+            if (!sel.includes(":hover")) continue;
+            const target = sel.replace(/:hover/g, "").trim() || "*";
+            for (const e of document.querySelectorAll(target)) if (restHidden(e)) hoverHidden.add(e);
+          }
+        }
+        if (r.cssRules) scanRules(r.cssRules, depth + 1);
+      } catch {
+        /* an unreadable rule or selector */
+      }
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      scanRules(sheet.cssRules, 0);
+    } catch {
+      /* a cross-origin stylesheet cannot be read */
+    }
+  }
+
+  const nodes = all.map(({ el, role, interactive, text }, id) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const bounds = { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height };
+    const isMasked = masked(el);
+    const rawName = interactive || role !== "generic" ? nameOf(el) : "";
+    const name = isMasked ? hide(rawName) : rawName;
+    const path = pathOf(el, role, name);
+    let parent = -1;
+    for (let p = el.parentElement; p; p = p.parentElement) if (index.has(p)) {
+      parent = index.get(p);
+      break;
+    }
+    // Clipping ancestors: the visible part of the element and the first container that cuts it.
+    let vis = { ...bounds };
+    let clippedBy = null;
+    let clipScrolls = false;
+    let inScroller = false;
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const pcs = getComputedStyle(p);
+      const ox = pcs.overflowX;
+      const oy = pcs.overflowY;
+      if (ox === "visible" && oy === "visible") continue;
+      const scrolls = ["auto", "scroll"].includes(ox) || ["auto", "scroll"].includes(oy);
+      if (scrolls && p.scrollWidth > p.clientWidth + 1) inScroller = true;
+      if (p === document.body) continue;
+      const pr = p.getBoundingClientRect();
+      const pb = { x: pr.left + sx, y: pr.top + sy, w: pr.width, h: pr.height };
+      const x = Math.max(vis.x, ox === "visible" ? vis.x : pb.x);
+      const y = Math.max(vis.y, oy === "visible" ? vis.y : pb.y);
+      const right = Math.min(vis.x + vis.w, ox === "visible" ? vis.x + vis.w : pb.x + pb.w);
+      const bottom = Math.min(vis.y + vis.h, oy === "visible" ? vis.y + vis.h : pb.y + pb.h);
+      const next = { x, y, w: Math.max(0, right - x), h: Math.max(0, bottom - y) };
+      if ((next.w < vis.w - 0.5 || next.h < vis.h - 0.5) && !clippedBy) {
+        clippedBy = structural(p);
+        clipScrolls = scrolls;
+      }
+      vis = next;
+    }
+    const hidden = cs.display === "none" || cs.visibility === "hidden" || cs.visibility === "collapse" || Number(cs.opacity) === 0 || r.width === 0 || r.height === 0;
+    const srOnly = !hidden && ((r.width <= 1 && r.height <= 1) || /rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(cs.clip) || cs.clipPath === "inset(50%)");
+    let centerHit = "outside";
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (interactive && !hidden && cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
+      const hit = document.elementFromPoint(cx, cy);
+      if (!hit || hit === el || el.contains(hit)) centerHit = "self";
+      else {
+        let h = hit;
+        while (h && !index.has(h)) h = h.parentElement;
+        centerHit = h ? pathOf(h, roleOf(h), masked(h) ? hide(nameOf(h)) : nameOf(h)) : structural(hit);
+        if (hit.contains(el)) centerHit = "self";
+      }
+    }
+    let pinned = null;
+    let hoverOnly = false;
+    for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
+      if (!pinned) {
+        const pos = csOf(p).position;
+        if (pos === "fixed" || pos === "sticky") pinned = pos;
+      }
+      if (hoverHidden.has(p)) hoverOnly = true;
+    }
+    const full = isMasked ? hide(clean(el.innerText || el.textContent)) : clean(shownText(el));
+    const label = clean(el.getAttribute("aria-label"));
+    const states = {};
+    if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
+    for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled", "aria-invalid"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    if (el.disabled === true) states.disabled = true;
+    // Content rules (U5): the language an element is marked with below <html>, code, and a linked description.
+    const langEl = el.closest("[lang]");
+    const lang = langEl && langEl !== document.documentElement ? langEl.getAttribute("lang") || "" : "";
+    const code = Boolean(el.closest("code, pre, kbd, samp"));
+    const described = ["aria-describedby", "aria-errormessage"].some((a) => (el.getAttribute(a) || "").split(/\s+/).some((id) => id && clean((document.getElementById(id) || {}).textContent)));
+    const lineClamp = cs.getPropertyValue("-webkit-line-clamp") || cs.getPropertyValue("line-clamp") || "none";
+    return {
+      id,
+      parent,
+      path,
+      signature: signatureOf(path),
+      tag: el.tagName.toLowerCase(),
+      role,
+      name,
+      text: isMasked ? hide(text) : text,
+      fullText: full,
+      ...(isMasked ? { masked: true } : {}),
+      interactive,
+      inline: el.tagName === "A" && cs.display === "inline" && clean(el.parentElement ? el.parentElement.innerText : "").length > full.length + 10,
+      hidden,
+      srOnly,
+      bounds,
+      visibleBounds: vis.w > 0 && vis.h > 0 ? vis : null,
+      clippedBy,
+      clipScrolls,
+      inScroller,
+      inModal: Boolean(modal && modal.contains(el)),
+      centerHit,
+      pinned,
+      ...(hoverOnly ? { hoverOnly: true } : {}),
+      ...(lang ? { lang } : {}),
+      ...(code ? { code: true } : {}),
+      ...(described ? { described: true } : {}),
+      hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
+      style: {
+        fontSize: px(cs.fontSize),
+        fontWeight: Number(cs.fontWeight) || 400,
+        lineHeight: cs.lineHeight === "normal" ? px(cs.fontSize) * 1.2 : px(cs.lineHeight),
+        lineClamp: lineClamp === "" ? "none" : lineClamp,
+        color: cs.color,
+        background: cs.backgroundColor,
+        overflowX: cs.overflowX,
+        overflowY: cs.overflowY,
+        textOverflow: cs.textOverflow,
+        whiteSpace: cs.whiteSpace,
+        radius: cs.borderRadius,
+        padding: cs.padding,
+        display: cs.display,
+        position: cs.position,
+        backdrop: backdropOf(el),
+        opacity: Number(cs.opacity),
+        borderWidth: Math.max(...["Top", "Right", "Bottom", "Left"].map((side) => (cs[`border${side}Style`] === "none" ? 0 : px(cs[`border${side}Width`])))),
+      },
+      metrics: { scrollW: el.scrollWidth, clientW: el.clientWidth || Math.round(r.width), scrollH: el.scrollHeight, clientH: el.clientHeight || Math.round(r.height) },
+      states,
+    };
+  });
+
+  // Colour cues (color-only): small marks with no text and no control of their own (a status dot, a square, an SVG
+  // circle), with their colour, any name they carry and the text of their parent.
+  const cues = [];
+  for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+    if (cues.length >= 300) break;
+    if (SKIP.has(e.tagName) || index.has(e) || e.closest("svg") !== null && e.tagName.toLowerCase() !== "svg") continue;
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.width > 32 || r.height > 32) continue;
+    if (clean(e.textContent) || masked(e) || e.closest("a[href], button, [role=button], label") || e.querySelector("img")) continue;
+    const c = csOf(e);
+    if (c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0) continue;
+    let color = "";
+    if (e.tagName.toLowerCase() === "svg") {
+      const shape = e.querySelector("circle, rect, path, ellipse, polygon");
+      const f = shape ? getComputedStyle(shape).fill : "";
+      color = f && f !== "none" ? f : "";
+    } else if (alphaOf(c.backgroundColor) >= 0.5 && c.backgroundImage === "none") color = c.backgroundColor;
+    else if (px(c.borderTopWidth) >= 2 && alphaOf(c.borderTopColor) >= 0.5) color = c.borderTopColor;
+    if (!color) continue;
+    const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
+    const path = tid ? `[data-testid="${tid}"]` : structural(e);
+    const title = e.querySelector("title");
+    const name = clean(e.getAttribute("aria-label") || e.getAttribute("title") || (title && title.textContent) || "");
+    cues.push({ path, signature: signatureOf(path), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, color, backdrop: backdropOf(e.parentElement || e), name, context: e.parentElement ? clean(shownText(e.parentElement)).slice(0, 160) : "", inModal: Boolean(modal && modal.contains(e)) });
+  }
+
+  let primary = null;
+  if (opts.primary) {
+    const p = document.querySelector(opts.primary);
+    const r = p && p.getBoundingClientRect();
+    primary = { selector: opts.primary, found: Boolean(p && r.width > 0 && r.height > 0), bounds: p ? { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } : null };
+  }
+  // Fixed and sticky containers (outermost only), with the edge of the screen they hold on to.
+  const pinnedEls = [];
+  for (const e of document.body ? document.body.querySelectorAll("*") : []) {
+    if (SKIP.has(e.tagName)) continue;
+    const c = csOf(e);
+    if (c.position !== "fixed" && c.position !== "sticky") continue;
+    if (pinnedEls.some((p) => p.contains(e))) continue;
+    pinnedEls.push(e);
+    if (pinnedEls.length >= 50) break;
+  }
+  const pinnedOut = pinnedEls.map((e) => {
+    const c = csOf(e);
+    const r = e.getBoundingClientRect();
+    const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
+    const edge = c.position === "fixed" ? (r.top + r.height / 2 < vh / 2 ? "top" : "bottom") : c.top !== "auto" ? "top" : c.bottom !== "auto" ? "bottom" : "none";
+    const hidden = c.display === "none" || c.visibility === "hidden" || Number(c.opacity) === 0 || r.width === 0 || r.height === 0;
+    return { path: tid ? `[data-testid="${tid}"]` : structural(e), position: c.position, edge, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, hidden, inModal: Boolean(modal && (modal.contains(e) || e.contains(modal))) };
+  });
+  const meta = (document.querySelector('meta[name="viewport"]') || { getAttribute: () => "" }).getAttribute("content") || "";
+  const vp = {};
+  for (const part of meta.split(/[,;]/)) {
+    const [k, v] = part.split("=").map((x) => (x || "").trim().toLowerCase());
+    if (k) vp[k] = v || "";
+  }
+  const doc = document.documentElement;
+  return {
+    viewport: { w: vw, h: vh, dpr: window.devicePixelRatio },
+    nodes,
+    scroll: { pageHeight: Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0), scrollWidth: doc.scrollWidth, overflowX: doc.scrollWidth > doc.clientWidth + 1 },
+    modalOpen: Boolean(modal),
+    ...(pageTokens ? { pageTokens } : {}),
+    primary,
+    pinned: pinnedOut,
+    cues,
+    page: {
+      viewportFit: vp["viewport-fit"] || "auto",
+      interactiveWidget: vp["interactive-widget"] || "resizes-visual",
+      keyboardOverlays: Boolean(navigator.virtualKeyboard && navigator.virtualKeyboard.overlaysContent),
+    },
+  };
+}
+
+/**
+ * Pseudo-localization in place (pseudo-loc, plan §4.6): every visible text node with letters is accented and lengthened
+ * by `opts.factor` (1.35: 35% more characters, in five-character words so it wraps like text). Code, editable text and
+ * masked elements are left alone; input values and placeholders are not text nodes and stay as they are. The original
+ * text is kept for restorePseudo. Returns the number of text nodes changed.
+ */
+export function pseudoLocalize(opts) {
+  const ACCENT = { a: "á", e: "é", i: "í", o: "ó", u: "ú", c: "ç", n: "ñ", y: "ý", s: "š", z: "ž", A: "Á", E: "É", I: "Í", O: "Ó", U: "Ú", C: "Ç", N: "Ñ", Y: "Ý", S: "Š", Z: "Ž" };
+  const MASK = (opts.mask || []).join(", ");
+  const kept = [];
+  if (!document.body) return 0;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const p = t.parentElement;
+    if (!p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TEXTAREA|OPTION)$/.test(p.tagName) || p.closest("code, pre, kbd, samp, [contenteditable=''], [contenteditable=true]")) continue;
+    if (MASK && p.closest(MASK)) continue;
+    const v = t.nodeValue || "";
+    if (!/\p{L}/u.test(v)) continue;
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v);
+    const core = m[2];
+    const extra = Math.ceil(core.length * ((opts.factor || 1.35) - 1));
+    let pad = "";
+    for (let i = 0; i < extra; i++) pad += i % 6 === 5 ? " " : "~";
+    kept.push([t, v]);
+    t.nodeValue = `${m[1]}${core.replace(/[a-zA-Z]/g, (ch) => ACCENT[ch] || ch)}${pad}${m[3]}`;
+  }
+  window.__uiAuditPseudo = kept;
+  return kept.length;
+}
+
+/** Put back the text pseudoLocalize changed. Returns the number of text nodes restored. */
+export function restorePseudo() {
+  const kept = window.__uiAuditPseudo || [];
+  for (const [t, v] of kept) t.nodeValue = v;
+  window.__uiAuditPseudo = null;
+  return kept.length;
+}
+
+/** Waits until the page is at rest: fonts loaded, no skeletons, scroll position stable across two frames, at the top. */
+export async function settleInPage(opts) {
+  const deadline = Date.now() + (opts.timeout || 8000);
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
+  const busy = '[aria-busy="true"], .skeleton, [data-skeleton], [data-loading="true"]';
+  while (Date.now() < deadline && document.querySelector(busy)) await new Promise((r) => setTimeout(r, 100));
+  window.scrollTo(0, 0);
+  let last = -1;
+  for (let i = 0; i < 30 && Date.now() < deadline; i++) {
+    await frame();
+    await frame();
+    const now = `${window.scrollX},${window.scrollY},${document.documentElement.scrollHeight}`;
+    if (now === last) break;
+    last = now;
+    window.scrollTo(0, 0);
+  }
+  return { busyLeft: Boolean(document.querySelector(busy)) };
+}

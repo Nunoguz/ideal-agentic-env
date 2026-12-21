@@ -1,0 +1,61 @@
+{
+ "rule": "color-only",
+ "description": "Order status dots that differ only by colour",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ],
+  "cues": [
+   {
+    "path": "li:nth-of-type(1)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 40,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(26, 127, 55)",
+    "name": "",
+    "context": "Order 1042 12.12.2026"
+   },
+   {
+    "path": "li:nth-of-type(2)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 80,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(207, 34, 46)",
+    "name": "",
+    "context": "Order 1043 13.12.2026"
+   },
+   {
+    "path": "li:nth-of-type(3)>span.dot",
+    "signature": "span.dot",
+    "bounds": {
+     "x": 20,
+     "y": 120,
+     "w": 10,
+     "h": 10
+    },
+    "color": "rgb(26, 127, 55)",
+    "name": "",
+    "context": "Order 1044 14.12.2026"
+   }
+  ]
+ }
+}

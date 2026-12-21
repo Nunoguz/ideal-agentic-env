@@ -1,0 +1,157 @@
+// Snapshot helpers (ideal-agentic-env/ui-audit): geometry and defaults, so rules can rely on every field.
+
+/** @typedef {import('./types.mjs').Rect} Rect */
+
+export const area = (r) => (r ? Math.max(0, r.w) * Math.max(0, r.h) : 0);
+
+/** The intersection of two rectangles, or null when they do not overlap. */
+export function intersect(a, b) {
+  if (!a || !b) return null;
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+export const round = (r) => (r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) } : null);
+
+const NODE_DEFAULTS = {
+  parent: -1, path: "", signature: "", tag: "div", role: "generic", name: "", text: "", fullText: "",
+  interactive: false, inline: false, hidden: false, srOnly: false,
+  clippedBy: null, clipScrolls: false, inScroller: false, inModal: false, centerHit: "self", hasTooltip: false,
+  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false,
+};
+const STYLE_DEFAULTS = {
+  fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",
+  overflowY: "visible", textOverflow: "clip", whiteSpace: "normal", radius: "0px", padding: "0px", display: "block",
+  position: "static", backdrop: "", opacity: 1, borderWidth: 0,
+};
+
+/** Nodes with every field present. */
+export function normalizeNodes(list = []) {
+  return list.map((n, i) => {
+    const bounds = { x: 0, y: 0, w: 0, h: 0, ...n.bounds };
+    const style = { ...STYLE_DEFAULTS, ...n.style };
+    if (!style.lineHeight) style.lineHeight = Math.round(style.fontSize * 1.2 * 100) / 100;
+    return {
+      ...NODE_DEFAULTS,
+      ...n,
+      id: n.id ?? i,
+      path: n.path || `node-${i}`,
+      signature: n.signature || n.path || `node-${i}`,
+      text: n.text ?? "",
+      fullText: n.fullText ?? n.text ?? "",
+      bounds,
+      visibleBounds: n.visibleBounds === undefined ? bounds : n.visibleBounds,
+      style,
+      metrics: { scrollW: bounds.w, clientW: bounds.w, scrollH: bounds.h, clientH: bounds.h, ...n.metrics },
+    };
+  });
+}
+
+/**
+ * A Snapshot with every field present; recorded fixtures may leave out what a rule does not read. Fields added in
+ * 0.3 (pinned, page, perf, keyboard, counterpart, fontScale, focus, node.pinned, node.hoverOnly, style.backdrop) are
+ * optional: a 0.1 or 0.2 Snapshot stays valid, and the rules that need them stay silent without them.
+ */
+export function normalizeSnapshot(s) {
+  const viewport = { w: 1280, h: 800, dpr: 1, ...s.viewport };
+  const nodes = normalizeNodes(s.nodes ?? []);
+  return {
+    schemaVersion: "1",
+    screen: s.screen ?? "screen",
+    combo: { id: "web-1280x800-light", platform: "web", engine: "chromium", w: viewport.w, h: viewport.h, dpr: viewport.dpr, theme: "light", locale: "en-US", cls: "web:expanded", ...s.combo },
+    viewport,
+    screenshot: { full: "", firstScreen: "", ...s.screenshot },
+    nodes,
+    a11yTree: s.a11yTree ?? nodes.filter((n) => n.interactive).map((n) => ({ path: n.path, role: n.role, name: n.name, states: n.states })),
+    console: s.console ?? [],
+    network: s.network ?? [],
+    scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...s.scroll },
+    modalOpen: s.modalOpen ?? nodes.some((n) => n.inModal && !n.hidden),
+    primary: s.primary ?? null,
+    a11yViolations: s.a11yViolations ?? [],
+    pinned: (s.pinned ?? []).map((p) => ({ edge: "none", hidden: false, inModal: false, ...p, bounds: { x: 0, y: 0, w: 0, h: 0, ...p.bounds } })),
+    page: { viewportFit: "auto", interactiveWidget: "resizes-visual", keyboardOverlays: false, ...s.page },
+    perf: { cls: null, clsBox: null, lcp: null, lcpBox: null, lcpElement: null, throttle: null, interactions: [], longTasks: [], ...s.perf },
+    keyboard: s.keyboard ?? null,
+    native: s.native ?? null,
+    jank: s.jank ?? null,
+    cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
+    // Added in 0.8 (U8), all optional: tokens (off-token), peers and controls (component-drift), edge (states),
+    // visual (visual-diff); pageTokens and loadingSample are the driver's raw parts the run turns into them.
+    tokens: s.tokens ?? null,
+    ...(s.peers ? { peers: s.peers } : {}),
+    ...(s.controls ? { controls: s.controls } : {}),
+    edge: s.edge ?? null,
+    visual: s.visual ?? null,
+    ...(s.pageTokens ? { pageTokens: s.pageTokens } : {}),
+    ...(s.loadingSample ? { loadingSample: s.loadingSample } : {}),
+    ...normalizeProbe(s),
+  };
+}
+
+/**
+ * The parts probe() adds: counterpart (dark-parity), fontScale (font-scale), focus (the keyboard walk), pseudoLoc,
+ * keyboard; in 0.8 interaction (states), forcedColors and rtl. perfProbe is merged into perf by mergePerf.
+ */
+export function normalizeProbe(p) {
+  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null, interaction: null, forcedColors: null, rtl: null };
+  if (p.interaction) out.interaction = { pointer: false, ...p.interaction, items: (p.interaction.items ?? []).map((it) => ({ role: "button", hover: null, focus: null, ...it, bounds: { x: 0, y: 0, w: 0, h: 0, ...it.bounds } })) };
+  if (p.forcedColors) out.forcedColors = { nodes: [], cues: [], ...p.forcedColors };
+  if (p.rtl) {
+    const viewport = { w: 1280, h: 800, dpr: 1, ...p.rtl.viewport };
+    out.rtl = { aligned: true, ...p.rtl, viewport, nodes: normalizeNodes(p.rtl.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.rtl.scroll } };
+  }
+  if (p.jank) out.jank = { frames: 0, janky: 0, jankyPercent: 0, ...p.jank };
+  // A real keyboard measured by a device driver (U7) replaces the estimate's share.
+  if (p.keyboard?.real) out.keyboard = { shown: true, measured: [], ...p.keyboard };
+  if (p.orientation) {
+    const viewport = { w: 800, h: 400, dpr: 1, ...p.orientation.viewport };
+    out.orientation = { name: "landscape", locked: false, ...p.orientation, viewport, nodes: normalizeNodes(p.orientation.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.orientation.scroll } };
+  }
+  if (p.counterpart) out.counterpart = { theme: "light", ...p.counterpart, nodes: normalizeNodes(p.counterpart.nodes ?? []) };
+  if (p.fontScale) {
+    const viewport = { w: 640, h: 400, dpr: 1, ...p.fontScale.viewport };
+    out.fontScale = { factor: 2, method: "page-zoom", ...p.fontScale, viewport, nodes: normalizeNodes(p.fontScale.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.fontScale.scroll } };
+  }
+  if (p.pseudoLoc) {
+    const viewport = { w: 1280, h: 800, dpr: 1, ...p.pseudoLoc.viewport };
+    out.pseudoLoc = { factor: 1.35, aligned: true, ...p.pseudoLoc, viewport, nodes: normalizeNodes(p.pseudoLoc.nodes ?? []), scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false, ...p.pseudoLoc.scroll } };
+  }
+  if (p.focus) out.focus = { complete: true, startedInModal: null, modal: null, ...p.focus, steps: (p.focus.steps ?? []).map((st) => ({ ring: true, inModal: false, pinned: null, tabindex: 0, ...st, bounds: { x: 0, y: 0, w: 0, h: 0, ...st.bounds } })) };
+  return out;
+}
+
+/**
+ * The pseudo-localized page's nodes with the paths of the page measured right before. Paths carry accessible names,
+ * which the longer text changes; the walk visits the same elements in the same order, so index i is the same element
+ * when the counts and tags agree. Otherwise the nodes keep their own paths and `aligned` is false.
+ */
+export function alignPaths(base = [], nodes = []) {
+  const aligned = base.length === nodes.length && base.every((b, i) => b.tag === nodes[i].tag);
+  if (!aligned) return { aligned: false, nodes };
+  return { aligned: true, nodes: nodes.map((n, i) => ({ ...n, path: base[i].path, signature: base[i].signature, name: base[i].name })) };
+}
+
+/** The size class of a width, as in Material's window size classes. */
+export const sizeClass = (w) => (w < 600 ? "compact" : w < 840 ? "medium" : "expanded");
+
+/** Whether node `a` is an ancestor of node `b` in the snapshot's parent chain. */
+export function isAncestor(nodes, a, b) {
+  const byId = nodes.byId ?? new Map(nodes.map((n) => [n.id, n]));
+  for (let p = byId.get(b.parent), guard = 0; p && guard < 500; p = byId.get(p.parent), guard++) if (p.id === a.id) return true;
+  return false;
+}
+
+/** The probe's performance measurements merged into a Snapshot's perf: interactions and long tasks added, LCP replaced. */
+export function mergePerf(perf, probe) {
+  if (!probe) return perf;
+  return {
+    ...perf,
+    interactions: [...(perf.interactions ?? []), ...(probe.interactions ?? [])],
+    longTasks: [...(perf.longTasks ?? []), ...(probe.longTasks ?? [])],
+    ...(typeof probe.lcp === "number" ? { lcp: probe.lcp, lcpBox: probe.lcpBox ?? null, lcpElement: probe.lcpElement ?? null, throttle: probe.throttle ?? null } : {}),
+  };
+}

@@ -1,0 +1,73 @@
+// Suppressions (ideal-agentic-env/ui-audit): a team silences a finding on purpose, with a reason, an owner and an
+// expiry date. ui-audit/suppressions.json:
+//
+//   { "suppressions": [
+//       { "fingerprint": "3f9c…", "reason": "third-party widget", "owner": "@web-team", "expires": "2027-03-31" },
+//       { "rule": "small-target", "screen": "checkout", "path": "[data-testid=\"promo\"]", "reason": "…", "owner": "…", "expires": "…" }
+//   ] }
+//
+// A suppression matches by fingerprint, or by rule (with an optional screen and element path). While it is active the
+// finding's status is "suppressed" and it never fails the gate. On the day after `expires` it is a finding again: status
+// "new", so the gate fails on an error rule until someone fixes it or renews the suppression with a new date.
+// An invalid entry is a config error (fail closed): a suppression without a reason, owner or date suppresses nothing.
+import { existsSync, readFileSync } from "node:fs";
+import { ConfigError } from "./config.mjs";
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = (s) => DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+
+/** Check a parsed suppressions file. Returns the list; throws ConfigError with every problem. */
+export function checkSuppressions(raw, file = "ui-audit/suppressions.json") {
+  const list = raw?.suppressions;
+  if (!Array.isArray(list)) throw new ConfigError(`${file}: give { "suppressions": [ … ] }`);
+  const problems = [];
+  list.forEach((s, i) => {
+    const at = `${file} suppressions[${i}]`;
+    if (!s || typeof s !== "object") return problems.push(`${at}: must be an object`);
+    if (!s.fingerprint && !s.rule) problems.push(`${at}: give a fingerprint or a rule`);
+    for (const k of ["fingerprint", "rule", "screen", "path"]) if (s[k] !== undefined && (typeof s[k] !== "string" || !s[k].trim())) problems.push(`${at}: ${k} must be a non-empty string`);
+    for (const k of ["reason", "owner"]) if (typeof s[k] !== "string" || !s[k].trim()) problems.push(`${at}: ${k} is required`);
+    if (typeof s.expires !== "string" || !validDate(s.expires)) problems.push(`${at}: expires is required as YYYY-MM-DD`);
+  });
+  if (problems.length) throw new ConfigError(`suppressions are not valid; none was applied:\n  ${problems.join("\n  ")}`);
+  return list;
+}
+
+/** Load output.suppressions; a missing file is no suppressions. */
+export function loadSuppressions(path, label) {
+  if (!existsSync(path)) return [];
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new ConfigError(`${label ?? path}: ${err.message}`);
+  }
+  return checkSuppressions(raw, label ?? path);
+}
+
+const matches = (s, f) =>
+  s.fingerprint ? s.fingerprint === f.fingerprint : s.rule === f.rule && (!s.screen || f.screens.includes(s.screen)) && (!s.path || f.instances.some((i) => i.path === s.path));
+
+/**
+ * Apply suppressions to findings (in place). `now` is YYYY-MM-DD; a suppression is active through its expiry day.
+ * Returns { suppressed, expired } as lists of finding ids.
+ */
+export function applySuppressions(findings, suppressions, now) {
+  const suppressed = [];
+  const expired = [];
+  for (const f of findings) {
+    const hit = suppressions.find((s) => matches(s, f) && s.expires >= now) ?? suppressions.find((s) => matches(s, f));
+    if (!hit) continue;
+    const note = { reason: hit.reason, owner: hit.owner, expires: hit.expires };
+    if (hit.expires >= now) {
+      f.status = "suppressed";
+      f.suppression = note;
+      suppressed.push(f.id);
+    } else {
+      f.status = "new";
+      f.suppression = { ...note, expired: true };
+      expired.push(f.id);
+    }
+  }
+  return { suppressed, expired };
+}

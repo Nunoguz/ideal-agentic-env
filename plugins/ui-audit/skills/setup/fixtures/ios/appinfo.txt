@@ -1,0 +1,22 @@
+{
+    ApplicationType = User;
+    Bundle = "file:///Users/dev/Library/Developer/CoreSimulator/Devices/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D/data/Containers/Bundle/Application/2B162F23-9FDE-438E-A3F0-2EB28B878EEA/Trial.app/";
+    BundleContainer = "file:///Users/dev/Library/Developer/CoreSimulator/Devices/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D/data/Containers/Bundle/Application/2B162F23-9FDE-438E-A3F0-2EB28B878EEA/";
+    CFBundleDisplayName = Trial;
+    CFBundleExecutable = Trial;
+    CFBundleIdentifier = "dev.uiaudit.trial";
+    CFBundleName = Trial;
+    CFBundleShortVersionString = "1.0";
+    CFBundleVersion = 1;
+    DataContainer = "file:///Users/dev/Library/Developer/CoreSimulator/Devices/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D/data/Containers/Data/Application/8492079A-3EE0-48D0-B2D7-B59D40ACB77A/";
+    GroupContainers =     {
+    };
+    IsAppClip = 0;
+    IsDeveloperApp = 1;
+    IsFirstParty = 0;
+    IsHidden = 0;
+    IsRemovable = 1;
+    Path = "/Users/dev/Library/Developer/CoreSimulator/Devices/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D/data/Containers/Bundle/Application/2B162F23-9FDE-438E-A3F0-2EB28B878EEA/Trial.app";
+    SBAppTags =     (
+    );
+}

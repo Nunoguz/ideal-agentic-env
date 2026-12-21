@@ -1,0 +1,162 @@
+// Touch, typography, accessibility, content and console rules (ideal-agentic-env/ui-audit, plan §4.2–§4.8).
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const UNIT = { ios: "pt", android: "sp" };
+
+export const smallTarget = {
+  id: "small-target",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Touch target too small",
+  recommendation: "Make the control at least the minimum size (padding or min-width/min-height), or space it so a target-sized circle fits around it.",
+  references: ["WCAG 2.5.8", "Apple HIG", "Material Design"],
+  defaults: { web: 24, "mobile-web": 24, ios: 44, android: 48 },
+  check(snap, t) {
+    const min = t[snap.combo.platform] ?? t.web;
+    return snap.nodes
+      .filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped)
+      .filter((n) => (n.visibleBounds ?? n.bounds).w < min - 0.5 || (n.visibleBounds ?? n.bounds).h < min - 0.5)
+      .map((n) => {
+        const b = n.visibleBounds ?? n.bounds;
+        return { node: n, measured: { width: Math.round(b.w), height: Math.round(b.h), minimum: min }, observation: `The target is ${Math.round(b.w)}×${Math.round(b.h)}; the minimum is ${min}×${min}.` };
+      });
+  },
+};
+
+export const smallText = {
+  id: "small-text",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Text too small to read",
+  recommendation: "Use a type-scale token at or above the minimum size.",
+  references: ["Apple HIG", "Material Design"],
+  defaults: { web: 11, "mobile-web": 11, ios: 11, android: 12 },
+  check(snap, t) {
+    const min = t[snap.combo.platform] ?? t.web;
+    return snap.nodes
+      .filter((n) => shown(n) && n.text.trim() && inScope(snap)(n) && n.style.fontSize < min - (n.native?.sizeEstimated ? 0.5 : 0.01))
+      // iOS has no font sizes in its tree: the size is estimated from the text's height (an upper bound), confidence 0.5.
+      .map((n) => ({ node: n, ...(n.native?.sizeEstimated ? { confidence: 0.5 } : {}), measured: { fontSize: n.style.fontSize, minimum: min, ...(n.native?.sizeEstimated ? { estimated: "from height" } : {}) }, observation: `"${n.text.slice(0, 40)}" is set at ${n.style.fontSize} ${UNIT[snap.combo.platform] ?? "px"}${n.native?.sizeEstimated ? " (estimated from its height)" : ""}; the minimum is ${min}.` }));
+  },
+};
+
+const NAMED_STATES = { checkbox: "checked", switch: "checked", radio: "checked", menuitemcheckbox: "checked", tab: "selected", option: "selected" };
+
+export const srText = {
+  id: "sr-text",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Control without a role, a name or a state for screen readers",
+  recommendation: "Use a native control or give it a role, an accessible name (visible text, aria-label, accessibilityLabel) and its state (checked, selected, expanded).",
+  references: ["WCAG 4.1.2"],
+  defaults: {},
+  check(snap) {
+    return snap.a11yTree
+      .map((a) => ({ a, n: snap.nodes.find((x) => x.path === a.path) }))
+      .filter(({ n }) => !n || (shown(n) && inScope(snap)(n)))
+      .flatMap(({ a, n }) => {
+        const missing = [];
+        if (!a.role || a.role === "generic" || a.role === "none" || a.role === "presentation") missing.push("role");
+        if (!String(a.name ?? "").trim()) missing.push("name");
+        const state = NAMED_STATES[a.role];
+        if (state && !(state in (a.states ?? {}))) missing.push(`state (${state})`);
+        if (!missing.length) return [];
+        return [{ node: n, path: a.path, measured: { missing: missing.join(", ") }, observation: `A ${a.role || "control"} has no ${missing.join(", ")}.` }];
+      });
+  },
+};
+
+const IMPACT = { critical: "high", serious: "high", moderate: "medium", minor: "low" };
+
+/** axe-core (web) violations as rule findings: one per rule and element. */
+export const a11yEngine = {
+  id: "axe",
+  class: "a11y",
+  source: "a11y-engine",
+  platforms: ["web", "mobile-web"],
+  gate: "error",
+  severity: "high",
+  title: "Accessibility violation",
+  recommendation: "",
+  references: [],
+  defaults: {},
+  check(snap) {
+    return snap.a11yViolations.flatMap((v) =>
+      v.nodes.map((node) => ({
+        rule: `axe/${v.id}`,
+        path: node.target,
+        bounds: node.bounds ?? null,
+        severity: IMPACT[v.impact] ?? "medium",
+        title: v.help,
+        recommendation: `See ${v.helpUrl}`,
+        references: v.tags.filter((tag) => /^wcag\d{3,}$/.test(tag)).map((tag) => `WCAG ${tag[4]}.${tag[5]}.${tag.slice(6)}`),
+        measured: { impact: v.impact ?? "unknown" },
+        observation: `${v.help} (${v.id}).`,
+      })),
+    );
+  },
+};
+
+// A translation key (three or more dotted segments, no spaces), or a programming value leaking into the UI.
+const KEY = /^[a-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$/;
+const TLD = /\.(com|net|org|io|dev|app|tr|de|uk|co|edu|gov|info|biz)$/i;
+const LEAKS = [/\bundefined\b/, /\bnull\b/, /\bNaN\b/, /\[object Object\]/, /\{\{[^}]*\}\}/, /\$\{[^}]*\}/];
+
+export const rawKey = {
+  id: "raw-key",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Translation key or programming value on screen",
+  recommendation: "Add the missing translation, or render a real value (or a placeholder such as an em dash) instead of undefined, null or NaN.",
+  references: [],
+  defaults: {},
+  check(snap) {
+    return snap.nodes
+      .filter((n) => shown(n) && n.text.trim())
+      .flatMap((n) => {
+        const text = n.text.trim();
+        const key = KEY.test(text) && !TLD.test(text) && !/^\d/.test(text);
+        const leak = LEAKS.find((re) => re.test(text));
+        if (!key && !leak) return [];
+        return [{ node: n, measured: { text: text.slice(0, 80) }, observation: key ? `The key "${text}" is shown instead of its translation.` : `"${text.slice(0, 60)}" shows a programming value.` }];
+      });
+  },
+};
+
+// Errors the auditor itself caused (an aborted write) are not the app's console errors. When the shield blocked a
+// request on this screen, a generic network failure ("Failed to fetch") is attributed to it as well.
+const OWN = /ERR_BLOCKED_BY_CLIENT|blocked by the auditor/;
+const NETWORK_FAILURE = /Failed to fetch|NetworkError when attempting to fetch|Load failed|net::ERR_FAILED/;
+
+export const consoleError = {
+  id: "console-error",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "Error in the console while the screen opens",
+  recommendation: "Fix the error or handle the failing request; errors here often hide broken states.",
+  references: [],
+  defaults: {},
+  check(snap) {
+    const seen = new Set();
+    const shieldActed = snap.network.some((n) => n.blocked);
+    return snap.console
+      .filter((c) => (c.type === "error" || c.type === "pageerror") && !OWN.test(c.text) && !(shieldActed && NETWORK_FAILURE.test(c.text)))
+      .flatMap((c) => {
+        const key = c.text.replace(/\d+/g, "#").slice(0, 160);
+        if (seen.has(key)) return [];
+        seen.add(key);
+        return [{ path: `console:${key}`, measured: { message: c.text.slice(0, 200) }, observation: c.text.slice(0, 300) }];
+      });
+  },
+};

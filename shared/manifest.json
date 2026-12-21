@@ -29,6 +29,7 @@
       "plugins/stack-mobile/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/stack-node/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/stack-web/skills/setup/scripts/scaffold-lib.mjs",
+      "plugins/ui-audit/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/work-github/skills/setup/scripts/scaffold-lib.mjs"
     ],
     "stack-lib.mjs": [
@@ -41,7 +42,8 @@
       "plugins/stack-java-spring/skills/setup/scripts/stack-lib.mjs",
       "plugins/stack-mobile/skills/setup/scripts/stack-lib.mjs",
       "plugins/stack-node/skills/setup/scripts/stack-lib.mjs",
-      "plugins/stack-web/skills/setup/scripts/stack-lib.mjs"
+      "plugins/stack-web/skills/setup/scripts/stack-lib.mjs",
+      "plugins/ui-audit/skills/setup/scripts/stack-lib.mjs"
     ],
     "stack-setup.mjs": [
       "plugins/creative/skills/setup/scripts/setup.mjs",
@@ -53,7 +55,8 @@
       "plugins/stack-java-spring/skills/setup/scripts/setup.mjs",
       "plugins/stack-mobile/skills/setup/scripts/setup.mjs",
       "plugins/stack-node/skills/setup/scripts/setup.mjs",
-      "plugins/stack-web/skills/setup/scripts/setup.mjs"
+      "plugins/stack-web/skills/setup/scripts/setup.mjs",
+      "plugins/ui-audit/skills/setup/scripts/setup.mjs"
     ],
     "npm-cooldown.mjs": [
       "plugins/stack-mobile/skills/upgrade-deps/scripts/npm-cooldown.mjs",
@@ -87,6 +90,10 @@
       "plugins/growth/evals/experiment-trigger/scaffold.sh",
       "plugins/creative/evals/experience-build-trigger/scaffold.sh",
       "plugins/creative/evals/experience-build-trigger-tr/scaffold.sh"
+    ],
+    "evals/scaffold-ui-audit-app.sh": [
+      "plugins/ui-audit/evals/audit-trigger/scaffold.sh",
+      "plugins/ui-audit/evals/audit-trigger-tr/scaffold.sh"
     ]
   }
 }

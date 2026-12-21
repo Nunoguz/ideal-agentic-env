@@ -1,0 +1,21 @@
+{
+  "name": "ui-audit",
+  "version": "0.8.0",
+  "description": "Whole-app UI and UX audit with evidence: every screen and state measured by deterministic rules for layout, touch, type, colour, content and accessibility defects, each finding with a stable identity, diffed against a baseline; an on-demand visual AI review, a do / later / won't decision report, and a phased fix plan with work-github work items; writes are always blocked.",
+  "author": {
+    "name": "Nunoguz"
+  },
+  "repository": "https://github.com/Nunoguz/ideal-agentic-env",
+  "keywords": [
+    "ui",
+    "ux",
+    "accessibility",
+    "audit"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "dependencies": [
+    "core"
+  ]
+}

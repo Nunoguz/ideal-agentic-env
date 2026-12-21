@@ -1,0 +1,53 @@
+{
+ "rule": "mixed-language",
+ "description": "An English sentence in a Turkish interface",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light",
+   "platform": "web",
+   "locale": "tr-TR",
+   "cls": "web:expanded",
+   "theme": "light"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"status\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Siparişiniz yola çıktı ve yarın teslim edilecek.",
+    "fullText": "Siparişiniz yola çıktı ve yarın teslim edilecek.",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"note\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Your order has been shipped and will arrive tomorrow.",
+    "fullText": "Your order has been shipped and will arrive tomorrow.",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

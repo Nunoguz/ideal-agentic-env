@@ -1,0 +1,90 @@
+// Recording (ideal-agentic-env/ui-audit): `cli.mjs record` opens every configured screen of the live app with
+// Playwright's HAR capture, then anonymizes the capture, scans it for secrets and writes the fixture. Fail closed:
+// - the raw capture is written to a new temporary directory outside the project, so it can never be committed;
+// - it is deleted in a `finally`, after success and after any error, and a raw file that survives is an error;
+// - a failure to anonymize, a secret found, or nothing matching data.replayUrls writes nothing.
+// The mutation shield runs while recording: only reads (and safety.readOnlyPosts) reach the app.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { ConfigError, mobileWebCombos, webCombos } from "./config.mjs";
+import { urlMatches } from "./glob.mjs";
+import { anonymizeHar, assertNoSecrets } from "./privacy.mjs";
+import { SafetyError, assertHostAllowed } from "./safety.mjs";
+
+/**
+ * Record the fixture. `driverFactory({ root, config, mode: "record", recordHarDir })` returns a web driver whose
+ * contexts write one HAR per combination into recordHarDir. Returns { path, entries, errors, blocked }.
+ */
+export async function recordFixture({ root = ".", config, driverFactory, only = null, log = () => {}, tmpRoot = tmpdir(), anonymize = anonymizeHar, scan = assertNoSecrets, recordedAt = null }) {
+  if (!config.targets?.web?.baseUrl) throw new ConfigError("targets.web.baseUrl is required to record");
+  assertHostAllowed(config.targets.web.baseUrl, config.safety);
+  const screens0 = config.screens.filter((s) => !only || only.includes(s.key));
+  if (!screens0.length) throw new ConfigError(`no screen matches ${only?.join(", ")}`);
+  const target = resolve(root, config.data.replay);
+  const rawDir = mkdtempSync(join(tmpRoot, "ui-audit-raw-"));
+  const errors = [];
+  let blocked = [];
+  let fixture;
+  try {
+    const driver = driverFactory({ root, config, mode: "record", recordHarDir: rawDir });
+    try {
+      let screens = null;
+      // One engine per size or device is enough: the answers do not depend on the browser.
+      const mobile = config.matrix["mobile-web"] ?? [];
+      const combos = [...webCombos(config, [], { firstEngineOnly: true }), ...mobileWebCombos(config, mobile.length ? driver.devices?.() ?? null : null, { firstEngineOnly: true })];
+      for (const combo of combos) {
+        await driver.open(config.targets.web, combo);
+        if (!screens) screens = await expand(driver, screens0, errors);
+        for (const screen of screens) {
+          log(`record ${screen.key} ${combo.id}`);
+          try {
+            await driver.navigate(screen);
+            await driver.settle();
+            if (screen.state) {
+              await driver.applyState(screen.state);
+              await driver.settle();
+            }
+          } catch (err) {
+            errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+          }
+        }
+      }
+    } finally {
+      await driver.close(); // flushes the HAR files
+      blocked = driver.blocked?.() ?? [];
+    }
+    const files = readdirSync(rawDir).filter((f) => f.endsWith(".har"));
+    if (!files.length) throw new Error("the browser wrote no recording");
+    const entries = files.sort().flatMap((f) => JSON.parse(readFileSync(join(rawDir, f), "utf8"))?.log?.entries ?? []);
+    const { fakeKeys = [], dropKeys = [] } = config.data.anonymize ?? {};
+    fixture = anonymize({ log: { entries } }, { keep: (url) => urlMatches(url, config.data.replayUrls), fakeKeys, dropKeys, recordedAt });
+    if (!fixture.log.entries.length) throw new ConfigError(`no recorded request matched data.replayUrls (${config.data.replayUrls.join(", ")}); nothing was written`);
+    scan(fixture, "the anonymized recording");
+  } finally {
+    rmSync(rawDir, { recursive: true, force: true });
+    if (existsSync(rawDir)) throw new SafetyError(`the raw recording in ${rawDir} could not be deleted; delete it by hand`);
+  }
+  mkdirSync(dirname(target), { recursive: true });
+  const tmp = `${target}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(fixture, null, 1)}\n`);
+  renameSync(tmp, target);
+  return { path: config.data.replay, entries: fixture.log.entries.length, errors, blocked };
+}
+
+async function expand(driver, screens, errors) {
+  const out = [];
+  for (const s of screens) {
+    if (!s.discover) {
+      out.push(s);
+      continue;
+    }
+    try {
+      const routes = await driver.discover(s);
+      routes.forEach((route, i) => out.push({ ...s, key: `${s.key}-${i + 1}`, route, discover: undefined }));
+    } catch (err) {
+      errors.push({ screen: s.key, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+    }
+  }
+  return out;
+}

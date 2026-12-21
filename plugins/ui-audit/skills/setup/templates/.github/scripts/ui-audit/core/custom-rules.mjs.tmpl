@@ -1,0 +1,96 @@
+// Loading and testing custom rules (ideal-agentic-env/ui-audit, U8). rules.custom names a folder (every *.mjs in it)
+// or one module, inside the project root. A module default-exports a rule from defineRule (rules/api.mjs) or a list
+// of them, or exports `rules`. Paths that leave the project (.., an absolute path elsewhere, a symbolic link out) are
+// refused: custom rules are the project's own code.
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { ConfigError } from "./config.mjs";
+import { normalizeSnapshot } from "./snapshot.mjs";
+import { BUILT_IN_IDS, runRules } from "../rules/index.mjs";
+import { RuleError, defineRule, isDefinedRule } from "../rules/api.mjs";
+
+const inside = (root, p) => {
+  const r = relative(root, p);
+  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
+};
+const posix = (p) => p.split(sep).join("/");
+
+/** A path inside the project, resolved through symbolic links; throws ConfigError when it leaves the project. */
+export function projectPath(root, p, what) {
+  const realRoot = realpathSync(resolve(root));
+  const full = resolve(realRoot, p);
+  if (!existsSync(full)) throw new ConfigError(`${what} ${p} not found`);
+  const real = realpathSync(full);
+  if (!inside(realRoot, real)) throw new ConfigError(`${what} ${p} is outside the project; custom rules load only from inside the project root`);
+  return real;
+}
+
+/** Import the custom rules rules.custom names. Returns [] when it is not set. Throws ConfigError on any problem. */
+export async function loadCustomRules(root, config) {
+  const where = config.rules?.custom;
+  if (!where) return [];
+  const realRoot = realpathSync(resolve(root));
+  const base = projectPath(root, where, "rules.custom");
+  const files = statSync(base).isDirectory()
+    ? readdirSync(base).filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs")).sort().map((f) => projectPath(root, join(base, f), "rules.custom file"))
+    : [base];
+  const out = [];
+  const ids = new Set();
+  for (const file of files) {
+    let mod;
+    try {
+      mod = await import(pathToFileURL(file).href);
+    } catch (err) {
+      throw new ConfigError(`custom rule ${posix(relative(realRoot, file))} cannot be loaded: ${err.message}`);
+    }
+    const exported = mod.default ?? mod.rules;
+    const list = Array.isArray(exported) ? exported : exported ? [exported] : [];
+    if (!list.length) throw new ConfigError(`custom rule ${posix(relative(realRoot, file))} exports no rule (export default defineRule({ … }))`);
+    for (const def of list) {
+      let rule;
+      try {
+        rule = defineRule(isDefinedRule(def) ? { ...def } : def, { builtIns: [...BUILT_IN_IDS] });
+      } catch (err) {
+        throw new ConfigError(`${posix(relative(realRoot, file))}: ${err instanceof RuleError ? err.message : err}`);
+      }
+      if (ids.has(rule.id)) throw new ConfigError(`custom rule ${rule.id} is defined twice`);
+      ids.add(rule.id);
+      out.push(Object.freeze({ ...rule, file: posix(relative(realRoot, file)), dir: dirname(file) }));
+    }
+  }
+  return out;
+}
+
+/**
+ * Run each custom rule's fixtures, as the plugin's own are run: a bad fixture must give at least one issue of the rule,
+ * a good one none, and the rule must not throw. Returns one entry per fixture: { rule, fixture, kind, ok, message }.
+ */
+export function testCustomRules(root, rules) {
+  const results = [];
+  for (const rule of rules) {
+    for (const kind of ["bad", "good"]) {
+      for (const fx of rule.fixtures[kind]) {
+        const name = typeof fx === "string" ? fx : fx.description ?? `${kind} (inline)`;
+        let data;
+        try {
+          data = typeof fx === "string" ? JSON.parse(readFileSync(projectPath(root, resolve(rule.dir, fx), `${rule.id} fixture`), "utf8")) : fx;
+          if (!data?.snapshot) throw new Error('a fixture is { "description", "snapshot" }');
+        } catch (err) {
+          results.push({ rule: rule.id, fixture: name, kind, ok: false, message: err.message });
+          continue;
+        }
+        let failure = null;
+        let issues = [];
+        try {
+          issues = runRules(normalizeSnapshot({ screen: "fixture", ...data.snapshot }), { rules: { override: {} } }, [rule], { onError: (e) => (failure = e.message) });
+        } catch (err) {
+          failure = err.message;
+        }
+        const ok = !failure && (kind === "bad" ? issues.length > 0 : issues.length === 0);
+        results.push({ rule: rule.id, fixture: name, kind, ok, issues: issues.length, message: failure ?? (ok ? "" : kind === "bad" ? "the bad fixture gave no issue" : `the good fixture gave ${issues.length} issue(s): ${issues.map((i) => i.observation).join("; ")}`) });
+      }
+    }
+  }
+  return results;
+}

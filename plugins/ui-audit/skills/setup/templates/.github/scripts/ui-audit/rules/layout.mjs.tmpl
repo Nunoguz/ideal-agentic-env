@@ -1,0 +1,289 @@
+// Layout rules (ideal-agentic-env/ui-audit, plan §4.1). Pure functions over a Snapshot.
+import { area, intersect } from "../core/snapshot.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const textual = (n) => shown(n) && n.text.trim().length > 0;
+const scrolls = (v) => v === "auto" || v === "scroll";
+const clips = (v) => v !== "visible";
+// With a modal open only the modal is measured: the page behind it is covered on purpose (plan §4.9).
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+
+/** Keep only the outermost node per ancestor chain, so one broken container is one finding. */
+function outermost(snap, nodes) {
+  const ids = new Set(nodes.map((n) => n.id));
+  const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+  return nodes.filter((n) => {
+    for (let p = byId.get(n.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (ids.has(p.id)) return false;
+    return true;
+  });
+}
+
+export const offscreenX = {
+  id: "offscreen-x",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Element outside the viewport",
+  recommendation: "Constrain the element to the viewport (max-width: 100%, flex-wrap, min-width: 0) or move it into an intentional scroll container.",
+  references: ["WCAG 1.4.10"],
+  defaults: { tolerance: 1 },
+  check(snap, t) {
+    const vw = snap.viewport.w;
+    const hits = snap.nodes.filter((n) => (textual(n) || (shown(n) && n.interactive)) && !n.inScroller && inScope(snap)(n) && (n.bounds.x < -t.tolerance || n.bounds.x + n.bounds.w > vw + t.tolerance));
+    return outermost(snap, hits).map((n) => ({
+      node: n,
+      measured: { left: Math.round(n.bounds.x), right: Math.round(n.bounds.x + n.bounds.w), viewport: vw },
+      observation: `The element spans ${Math.round(n.bounds.x)}–${Math.round(n.bounds.x + n.bounds.w)} px of a ${vw} px viewport.`,
+    }));
+  },
+};
+
+export const pageOverflowX = {
+  id: "page-overflow-x",
+  class: "bug",
+  platforms: ["web", "mobile-web"],
+  gate: "error",
+  severity: "high",
+  title: "The page scrolls horizontally",
+  recommendation: "Find the element wider than the viewport (see offscreen-x) and constrain it; do not hide the overflow on body.",
+  references: ["WCAG 1.4.10"],
+  defaults: { tolerance: 1 },
+  check(snap, t) {
+    if (!snap.scroll.overflowX || snap.scroll.scrollWidth - snap.viewport.w <= t.tolerance) return [];
+    return [{ path: "document", bounds: { x: 0, y: 0, w: snap.scroll.scrollWidth, h: snap.viewport.h }, measured: { scrollWidth: snap.scroll.scrollWidth, viewport: snap.viewport.w }, observation: `The document is ${snap.scroll.scrollWidth} px wide in a ${snap.viewport.w} px viewport.` }];
+  },
+};
+
+export const textSpill = {
+  id: "text-spill",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Text overflows its box",
+  recommendation: "Let the box grow (min-height instead of height), wrap long words (overflow-wrap: anywhere) or truncate on purpose with a way to read the full text.",
+  references: ["WCAG 1.4.12"],
+  defaults: { tolerance: 2 },
+  check(snap, t) {
+    return snap.nodes
+      .filter((n) => textual(n) && inScope(snap)(n))
+      .filter((n) => (!clips(n.style.overflowX) && n.metrics.scrollW - n.metrics.clientW > t.tolerance) || (!clips(n.style.overflowY) && n.metrics.scrollH - n.metrics.clientH > t.tolerance))
+      .map((n) => ({
+        node: n,
+        measured: { scrollW: n.metrics.scrollW, clientW: n.metrics.clientW, scrollH: n.metrics.scrollH, clientH: n.metrics.clientH },
+        observation: `Content is ${n.metrics.scrollW}×${n.metrics.scrollH} px in a ${n.metrics.clientW}×${n.metrics.clientH} px box.`,
+      }));
+  },
+};
+
+export const textOverlap = {
+  id: "text-overlap",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Two texts overlap",
+  recommendation: "Remove the fixed size or absolute position that stacks the texts, or give them room with the spacing tokens.",
+  references: ["WCAG 1.4.12"],
+  defaults: { minOverlap: 0.1 },
+  check(snap, t) {
+    const texts = snap.nodes.filter((n) => textual(n) && n.visibleBounds && inScope(snap)(n));
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const related = (a, b) => {
+      for (let p = byId.get(b.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.id === a.id) return true;
+      for (let p = byId.get(a.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.id === b.id) return true;
+      return false;
+    };
+    const out = [];
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) {
+        const [a, b] = [texts[i], texts[j]];
+        const box = intersect(a.visibleBounds, b.visibleBounds);
+        if (!box || related(a, b)) continue;
+        const ratio = area(box) / Math.min(area(a.visibleBounds), area(b.visibleBounds));
+        if (ratio < t.minOverlap) continue;
+        out.push({ node: a, bounds: box, measured: { overlap: Math.round(ratio * 100) / 100, other: b.path }, observation: `"${a.text.slice(0, 40)}" overlaps "${b.text.slice(0, 40)}" (${Math.round(ratio * 100)}% of the smaller box).` });
+      }
+    }
+    return out;
+  },
+};
+
+export const covered = {
+  id: "covered",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Control covered by another element",
+  recommendation: "Move the covering element (a sticky bar, a cookie banner, a badge) or reserve space for it so the control can be tapped.",
+  references: ["WCAG 2.5.8"],
+  defaults: {},
+  check(snap) {
+    return snap.nodes
+      .filter((n) => shown(n) && n.interactive && inScope(snap)(n) && n.centerHit !== "self" && n.centerHit !== "outside")
+      .map((n) => ({ node: n, measured: { coveredBy: n.centerHit }, observation: `At its centre the control is under ${n.centerHit}.` }));
+  },
+};
+
+export const ancestorClip = {
+  id: "ancestor-clip",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Element cut off by a container",
+  recommendation: "Give the clipping container room for its content, or make it an intentional scroll container (overflow: auto) with a visible affordance.",
+  references: [],
+  defaults: { minVisible: 0.9 },
+  check(snap, t) {
+    const hits = snap.nodes.filter((n) => {
+      if (!(textual(n) || (shown(n) && n.interactive)) || !n.clippedBy || n.clipScrolls || !inScope(snap)(n)) return false;
+      const ratio = area(n.visibleBounds) / area(n.bounds);
+      return ratio > 0 && ratio < t.minVisible; // fully hidden content (an off-screen slide) is intentional
+    });
+    return outermost(snap, hits).map((n) => {
+      const ratio = area(n.visibleBounds) / area(n.bounds);
+      return { node: n, bounds: n.bounds, measured: { visible: Math.round(ratio * 100) / 100, clippedBy: n.clippedBy }, observation: `Only ${Math.round(ratio * 100)}% of the element is visible inside ${n.clippedBy}.` };
+    });
+  },
+};
+
+export const textClipped = {
+  id: "text-clipped",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Text cut off with no way to read it",
+  recommendation: "Show the full text (wrap, or a line clamp with a tooltip or a detail view), or add a title or accessible label with the full text.",
+  references: ["WCAG 1.4.10"],
+  defaults: { tolerance: 1 },
+  check(snap, t) {
+    return snap.nodes
+      .filter((n) => textual(n) && inScope(snap)(n) && n.style.lineClamp === "none" && !n.hasTooltip)
+      .filter((n) => (clips(n.style.overflowX) && !scrolls(n.style.overflowX) && n.metrics.scrollW - n.metrics.clientW > t.tolerance) || (clips(n.style.overflowY) && !scrolls(n.style.overflowY) && n.metrics.scrollH - n.metrics.clientH > t.tolerance))
+      .map((n) => ({ node: n, measured: { scrollW: n.metrics.scrollW, clientW: n.metrics.clientW, scrollH: n.metrics.scrollH, clientH: n.metrics.clientH }, observation: `"${n.fullText.slice(0, 60)}" is cut off and has no tooltip or full-text label.` }));
+  },
+};
+
+export const squeezed = {
+  id: "squeezed",
+  class: "bug",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "medium",
+  title: "Text squeezed into a narrow column",
+  recommendation: "Give the text a min-width or let its row wrap, so words are not broken one per line.",
+  references: [],
+  defaults: { minChars: 4, minLines: 2 },
+  check(snap, t) {
+    return snap.nodes
+      .filter((n) => textual(n) && inScope(snap)(n) && n.text.length >= 2 * t.minChars)
+      .filter((n) => n.bounds.w < t.minChars * n.style.fontSize * 0.55 && n.bounds.h / n.style.lineHeight >= t.minLines)
+      .map((n) => ({ node: n, measured: { width: Math.round(n.bounds.w), lines: Math.round(n.bounds.h / n.style.lineHeight), fontSize: n.style.fontSize }, observation: `"${n.text.slice(0, 40)}" is ${Math.round(n.bounds.w)} px wide and breaks over ${Math.round(n.bounds.h / n.style.lineHeight)} lines.` }));
+  },
+};
+
+export const firstScreen = {
+  id: "first-screen",
+  class: "visual",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "Primary element below the first screen",
+  recommendation: "Move the screen's primary action or content up, or shorten what comes before it.",
+  references: [],
+  defaults: {},
+  check(snap) {
+    const p = snap.primary;
+    if (!p) return [];
+    if (!p.found || !p.bounds) return [{ path: p.selector, observation: `The primary element ${p.selector} was not found on the screen.`, measured: { found: "no" } }];
+    const bottom = p.bounds.y + p.bounds.h;
+    if (bottom <= snap.viewport.h && p.bounds.y >= 0) return [];
+    return [{ path: p.selector, bounds: p.bounds, measured: { bottom: Math.round(bottom), viewport: snap.viewport.h }, observation: `The primary element ends at ${Math.round(bottom)} px; the first screen is ${snap.viewport.h} px tall.` }];
+  },
+};
+
+// Native text has no scroll metrics, so a cut-off text is estimated from the text's length, its size and its box: an
+// average glyph is about half an em wide. A box that touches the edge of its scroller or of the screen is skipped (it
+// is only partly scrolled into view). A heuristic: confidence 0.4.
+const AVG_GLYPH = 0.48;
+const NATIVE = ["android", "ios"];
+
+export const textTruncated = {
+  id: "text-truncated",
+  class: "bug",
+  platforms: NATIVE,
+  gate: "warning",
+  severity: "medium",
+  title: "Text likely cut off (estimated)",
+  recommendation: "Let the text wrap (no maxLines or fixed height), or truncate on purpose with a way to read the full text (a detail view or an accessibility label with the full text).",
+  references: ["WCAG 1.4.4"],
+  defaults: { margin: 1.25, minChars: 6 },
+  check(snap, t) {
+    if (!NATIVE.includes(snap.combo.platform)) return [];
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const vp = snap.viewport;
+    const atEdge = (n) => {
+      const b = n.bounds;
+      if (b.y <= 0.5 || b.y + b.h >= vp.h - 0.5) return true;
+      for (let p = byId.get(n.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) {
+        if (!p.native?.scrollable) continue;
+        return b.y <= p.bounds.y + 1 || b.y + b.h >= p.bounds.y + p.bounds.h - 1;
+      }
+      return false;
+    };
+    return snap.nodes
+      .filter((n) => textual(n) && inScope(snap)(n) && n.native?.renderedSize > 0 && n.text.length >= t.minChars && n.role !== "textbox" && !n.hasTooltip && !atEdge(n))
+      .flatMap((n) => {
+        const em = n.native.renderedSize;
+        const line = n.style.lineHeight || em * 1.17;
+        const lines = Math.max(1, Math.round(n.bounds.h / line));
+        const need = n.text.length * em * AVG_GLYPH;
+        if (need <= n.bounds.w * lines * t.margin) return [];
+        return [{ node: n, confidence: 0.4, measured: { estimatedWidth: Math.round(need), width: Math.round(n.bounds.w), lines, fontSize: n.style.fontSize }, observation: `"${n.text.slice(0, 50)}" needs about ${Math.round(need)} dp at ${n.style.fontSize} sp but has ${lines} line(s) of ${Math.round(n.bounds.w)} dp (estimated).` }];
+      });
+  },
+};
+
+/**
+ * Native text cut off at a larger font scale, from the same element measured at both scales (no text sizes needed).
+ * A single-line text that did not reach its column's right edge (the wall: the rightmost edge of texts starting at
+ * the same x) before grows by its style's scale ratio (the median height ratio of texts of the same height, or the
+ * rendered sizes when the server reports them). When it now stops at the wall, still on one line, and its predicted
+ * width is wider than its box, the end of the text is cut (an ellipsis). Rows at the screen's edge are skipped.
+ */
+export function grownTextBreaks(snap, variant, { tolerance = 2 } = {}) {
+  const texts = (nodes, vh) => nodes.filter((n) => textual(n) && n.bounds.y > 0.5 && n.bounds.y + n.bounds.h < vh - 0.5);
+  const before = texts(snap.nodes, snap.viewport.h);
+  const after = new Map(texts(variant.nodes, variant.viewport.h).map((n) => [n.path, n]));
+  const wall = (nodes, n) => Math.max(...nodes.filter((o) => textual(o) && Math.abs(o.bounds.x - n.bounds.x) < 1).map((o) => o.bounds.x + o.bounds.w));
+  const ratios = new Map();
+  for (const a of before) {
+    const b = after.get(a.path);
+    if (!b || a.bounds.h <= 0) continue;
+    const k = Math.round(a.bounds.h);
+    ratios.set(k, [...(ratios.get(k) ?? []), b.bounds.h / a.bounds.h]);
+  }
+  const median = (xs) => [...xs].sort((p, q) => p - q)[Math.floor(xs.length / 2)];
+  const out = [];
+  for (const a of before) {
+    const b = after.get(a.path);
+    if (!b) continue;
+    const sized = a.native?.renderedSize > 0 && b.native?.renderedSize > 0;
+    const r = sized ? b.native.renderedSize / a.native.renderedSize : median(ratios.get(Math.round(a.bounds.h)) ?? [1]);
+    if (!(r > 1.05)) continue;
+    const lines = Math.round(b.bounds.h / (a.bounds.h * r));
+    if (lines !== 1) continue;
+    const wallBefore = wall(snap.nodes, a);
+    const wallAfter = wall(variant.nodes, b);
+    if (a.bounds.x + a.bounds.w >= wallBefore - 1) continue; // it filled its column already: not wrap-content
+    if (b.bounds.x + b.bounds.w < wallAfter - 1) continue; // it stopped before the wall: the text fits
+    const predicted = a.bounds.w * r;
+    if (predicted <= b.bounds.w + tolerance) continue;
+    out.push({ node: b, confidence: 0.6, measured: { predictedWidth: Math.round(predicted), width: Math.round(b.bounds.w), scale: Math.round(r * 100) / 100 }, observation: `"${b.text.slice(0, 50)}" stays on one line and needs about ${Math.round(predicted)} dp, but its box stops at ${Math.round(b.bounds.w)} dp: the end is cut off.` });
+  }
+  return out;
+}

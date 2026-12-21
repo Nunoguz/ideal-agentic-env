@@ -1,0 +1,39 @@
+{
+ "rule": "offscreen-x",
+ "description": "Cards in an intentional horizontal scroller are not off screen",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"card-5\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Card five",
+    "fullText": "Card five",
+    "bounds": {
+     "x": 1300,
+     "y": 40,
+     "w": 300,
+     "h": 200
+    },
+    "inScroller": true
+   }
+  ]
+ }
+}

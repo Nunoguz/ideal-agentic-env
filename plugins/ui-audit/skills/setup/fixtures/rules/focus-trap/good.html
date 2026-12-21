@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ui-audit-state" content="[data-testid=open]">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+nav, main { padding: 16px; } button { min-height: 44px; }
+</style>
+</head>
+<body>
+<nav><a href="#home">Home</a></nav>
+<main><button data-testid="open" onclick="document.getElementById('d').showModal()">Edit details</button></main>
+<dialog id="d" aria-label="Edit details"><p>Edit the details.</p><button>Save</button> <button onclick="this.closest('dialog').close()">Cancel</button></dialog>
+</body>
+</html>

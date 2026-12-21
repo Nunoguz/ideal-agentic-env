@@ -1,0 +1,42 @@
+{
+ "rule": "line-length",
+ "description": "A paragraph in a 90 px column breaks every few words",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "p",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "text": "Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lo",
+    "fullText": "Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lorem text Lo",
+    "bounds": {
+     "x": 40,
+     "y": 40,
+     "w": 90,
+     "h": 360
+    },
+    "style": {
+     "fontSize": 16,
+     "lineHeight": 24
+    }
+   }
+  ]
+ }
+}

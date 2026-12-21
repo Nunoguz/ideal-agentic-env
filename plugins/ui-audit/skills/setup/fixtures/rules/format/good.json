@@ -1,0 +1,106 @@
+{
+ "rule": "format",
+ "description": "Locale-correct values, ISO dates, versions and code",
+ "snapshot": {
+  "combo": {
+   "id": "web-1280x800-light",
+   "platform": "web",
+   "locale": "tr-TR",
+   "cls": "web:expanded",
+   "theme": "light"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "[data-testid=\"total\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "Toplam: 1.234,56 TL",
+    "fullText": "Toplam: 1.234,56 TL",
+    "bounds": {
+     "x": 20,
+     "y": 60,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"date\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "Teslimat: 16.12.2026",
+    "fullText": "Teslimat: 16.12.2026",
+    "bounds": {
+     "x": 20,
+     "y": 100,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"iso\"]",
+    "id": 3,
+    "parent": 0,
+    "text": "Güncelleme 2026-12-16",
+    "fullText": "Güncelleme 2026-12-16",
+    "bounds": {
+     "x": 20,
+     "y": 140,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"time\"]",
+    "id": 4,
+    "parent": 0,
+    "text": "Kargo 15:45 saatinde çıktı",
+    "fullText": "Kargo 15:45 saatinde çıktı",
+    "bounds": {
+     "x": 20,
+     "y": 180,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"version\"]",
+    "id": 5,
+    "parent": 0,
+    "text": "Sürüm 1.2.3",
+    "fullText": "Sürüm 1.2.3",
+    "bounds": {
+     "x": 20,
+     "y": 220,
+     "w": 600,
+     "h": 24
+    }
+   },
+   {
+    "path": "[data-testid=\"code\"]",
+    "id": 6,
+    "parent": 0,
+    "text": "price = 1,234.56",
+    "fullText": "price = 1,234.56",
+    "bounds": {
+     "x": 20,
+     "y": 260,
+     "w": 600,
+     "h": 24
+    },
+    "code": true
+   }
+  ]
+ }
+}

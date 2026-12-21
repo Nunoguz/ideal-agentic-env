@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ui-audit-run" content="dark">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+:root { color-scheme: light dark; --fg: #222; --surface: #fff; --bg: #fff; } main { padding: 16px; } body { background: var(--bg); color: var(--fg); } .total { color: var(--fg); } .panel { background: var(--surface); width: 400px; height: 200px; } @media (prefers-color-scheme: dark) { :root { --fg: #eee; --surface: #1e1e1e; --bg: #121212; } }
+</style>
+</head>
+<body>
+<main><p class="total" data-testid="total">Total 120 TL</p><section class="panel" data-testid="panel" aria-label="Summary"><p class="in">Two items</p></section></main>
+</body>
+</html>

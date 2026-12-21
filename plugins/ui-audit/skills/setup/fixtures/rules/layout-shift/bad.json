@@ -1,0 +1,29 @@
+{
+ "rule": "layout-shift",
+ "description": "A late banner pushes the content down: CLS 0.31",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 800
+    }
+   }
+  ],
+  "perf": {
+   "cls": 0.31,
+   "clsBox": {
+    "x": 0,
+    "y": 120,
+    "w": 1280,
+    "h": 600
+   }
+  }
+ }
+}

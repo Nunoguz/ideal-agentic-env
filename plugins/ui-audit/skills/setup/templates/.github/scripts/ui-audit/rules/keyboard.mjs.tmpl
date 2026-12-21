@@ -1,0 +1,83 @@
+// Keyboard rules (ideal-agentic-env/ui-audit, plan §4.2, U3) over the Snapshot's `focus` walk: the elements Tab
+// reached, in order, each with whether focusing it changed how it looks. Pure functions; silent without a walk.
+
+const dedupe = (steps) => {
+  const seen = new Set();
+  return steps.filter((s) => (seen.has(s.path) ? false : (seen.add(s.path), true)));
+};
+
+export const focusVisible = {
+  id: "focus-visible",
+  class: "a11y",
+  platforms: ["web"],
+  gate: "error",
+  severity: "high",
+  title: "No visible focus indicator",
+  recommendation: "Do not remove the outline without a replacement: style :focus-visible with an outline, a ring (box-shadow) or a clear change of colour.",
+  references: ["WCAG 2.4.7", "WCAG 2.4.11"],
+  defaults: {},
+  check(snap) {
+    if (!snap.focus) return [];
+    return dedupe(snap.focus.steps)
+      .filter((s) => !s.ring && s.bounds.w > 0 && s.bounds.h > 0)
+      .map((s) => ({ path: s.path, bounds: s.bounds, measured: { role: s.role }, observation: `Tab reaches ${s.path}, but nothing about it changes when it is focused.` }));
+  },
+};
+
+export const focusOrder = {
+  id: "focus-order",
+  class: "a11y",
+  platforms: ["web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "Tab order disagrees with the visual order",
+  recommendation: "Follow the reading order in the DOM, and remove positive tabindex values; reorder with CSS only when the DOM order stays logical.",
+  references: ["WCAG 2.4.3"],
+  defaults: { tolerance: 8 },
+  // A step that jumps back up the page to an element on the left of (or in the same column as) the previous one is
+  // out of reading order. Moving up into a column to the right is the normal next column. Pinned bars are skipped:
+  // a fixed header after the content is a design choice, not a broken order. A step marked `wrap` (after focus left
+  // the page, or onto the document's first focusable element) starts the order again. A positive tabindex is
+  // reported as well.
+  check(snap, t) {
+    if (!snap.focus) return [];
+    const steps = snap.focus.steps;
+    const out = [];
+    for (let i = 1; i < steps.length; i++) {
+      const [a, b] = [steps[i - 1], steps[i]];
+      if (b.wrap || a.pinned || b.pinned || a.inModal !== b.inModal) continue;
+      const up = b.bounds.y + b.bounds.h <= a.bounds.y - t.tolerance;
+      const left = b.bounds.x <= a.bounds.x + t.tolerance;
+      if (up && left) out.push({ path: b.path, bounds: b.bounds, confidence: 0.8, measured: { step: i + 1, from: a.path }, observation: `Tab goes from ${a.path} (y ${a.bounds.y}) back up to ${b.path} (y ${b.bounds.y}).` });
+    }
+    for (const s of dedupe(steps)) if (s.tabindex > 0) out.push({ path: s.path, bounds: s.bounds, measured: { tabindex: s.tabindex }, observation: `${s.path} has tabindex=${s.tabindex}, which moves it ahead of the reading order.` });
+    const seen = new Set();
+    return out.filter((o) => (seen.has(o.path) ? false : (seen.add(o.path), true)));
+  },
+};
+
+export const focusTrap = {
+  id: "focus-trap",
+  class: "a11y",
+  platforms: ["web"],
+  gate: "error",
+  severity: "high",
+  title: "Focus escapes an open dialog, or does not return when it closes",
+  recommendation: "Use <dialog> with showModal(), or keep Tab inside the dialog while it is open and move focus back to the control that opened it when it closes.",
+  references: ["WCAG 2.4.3", "WAI-ARIA APG: Dialog (Modal)"],
+  defaults: {},
+  check(snap) {
+    const f = snap.focus;
+    if (!f || !snap.modalOpen) return [];
+    const out = [];
+    const escaped = f.steps.filter((s) => !s.inModal);
+    if (escaped.length) {
+      const s = escaped[0];
+      out.push({ path: s.path, bounds: s.bounds, measured: { outside: escaped.length, steps: f.steps.length }, observation: `With the dialog open, Tab reaches ${escaped.length} element(s) behind it, first ${s.path}.` });
+    }
+    if (f.modal?.closedOnEscape && f.modal.opener && f.modal.returned === false) {
+      out.push({ path: "focus:return", measured: { returned: "no" }, observation: "After Escape closed the dialog, focus did not return to the control that opened it." });
+    }
+    return out;
+  },
+};

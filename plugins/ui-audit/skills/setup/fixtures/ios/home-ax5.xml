@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AppiumAUT>
+  <XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Trial" label="Trial" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="" processId="53527" bundleId="dev.uiaudit.trial">
+    <XCUIElementTypeWindow type="XCUIElementTypeWindow" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="">
+        <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="">
+          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="">
+            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="0" y="0" width="402" height="874" index="0" traits="">
+              <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Account overview" name="title" label="Account overview" enabled="true" visible="true" accessible="true" x="51" y="4" width="213" height="126" index="0" traits="StaticText"/>
+              <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Your balance is updated every morning at nine" name="summary" label="Your balance is updated every morning at nine" enabled="true" visible="true" accessible="true" x="51" y="120" width="294" height="64" index="1" traits="StaticText"/>
+              <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Terms apply" name="fine-print" label="Terms apply" enabled="true" visible="true" accessible="true" x="51" y="175" width="54" height="12" index="2" traits="StaticText"/>
+              <XCUIElementTypeButton type="XCUIElementTypeButton" name="info" label="i" enabled="true" visible="true" accessible="true" x="59" y="180" width="12" height="64" index="3" traits="Button"/>
+              <XCUIElementTypeButton type="XCUIElementTypeButton" name="continue" label="Continue" enabled="true" visible="true" accessible="true" x="0" y="810" width="402" height="64" index="4" traits="Button"/>
+            </XCUIElementTypeOther>
+          </XCUIElementTypeOther>
+        </XCUIElementTypeOther>
+      </XCUIElementTypeOther>
+    </XCUIElementTypeWindow>
+  </XCUIElementTypeApplication>
+</AppiumAUT>

@@ -1,0 +1,157 @@
+{
+ "rule": "states",
+ "description": "Hover and focus change colour only, the disabled button is dimmed, and the empty list says so",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "h1",
+    "id": 1,
+    "parent": 0,
+    "tag": "h1",
+    "role": "heading",
+    "text": "Orders",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 200,
+     "h": 40
+    }
+   },
+   {
+    "path": "p",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "text": "No orders yet",
+    "bounds": {
+     "x": 16,
+     "y": 60,
+     "w": 200,
+     "h": 20
+    }
+   },
+   {
+    "path": "role=button[name=\"Save\"]",
+    "id": 3,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Save",
+    "bounds": {
+     "x": 16,
+     "y": 100,
+     "w": 120,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(0, 85, 255)",
+     "opacity": 1
+    }
+   },
+   {
+    "path": "role=button[name=\"Send\"]",
+    "id": 4,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "text": "Send",
+    "states": {
+     "disabled": true
+    },
+    "bounds": {
+     "x": 150,
+     "y": 100,
+     "w": 120,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(255, 255, 255)",
+     "background": "rgb(0, 85, 255)",
+     "opacity": 0.5
+    }
+   }
+  ],
+  "interaction": {
+   "pointer": true,
+   "items": [
+    {
+     "path": "role=button[name=\"Save\"]",
+     "role": "button",
+     "bounds": {
+      "x": 16,
+      "y": 100,
+      "w": 120,
+      "h": 40
+     },
+     "rest": {
+      "look": "a",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 85, 255)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      }
+     },
+     "hover": {
+      "look": "b",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 60, 200)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      },
+      "moved": 0
+     },
+     "focus": {
+      "look": "ring",
+      "color": "rgb(255, 255, 255)",
+      "backdrop": "rgb(0, 85, 255)",
+      "fontSize": 16,
+      "fontWeight": 600,
+      "bounds": {
+       "x": 16,
+       "y": 16,
+       "w": 120,
+       "h": 40
+      },
+      "moved": 0
+     }
+    }
+   ]
+  },
+  "edge": {
+   "name": "empty-list",
+   "use": "empty-list",
+   "normalTexts": [
+    "Orders",
+    "Blue shirt"
+   ]
+  }
+ }
+}

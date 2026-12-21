@@ -1,0 +1,91 @@
+// Decisions (ideal-agentic-env/ui-audit): do, later or won't per finding, keyed by the finding's fingerprint so a
+// decision outlives ids and runs. The html report type keeps them in ui-audit/decisions.json (reviewed in pull
+// requests); the artifact type keeps them in the artifact's data, and `decisions import` brings either form here.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { ConfigError } from "./config.mjs";
+import { validate } from "./schema.mjs";
+
+export const DECISION_SCHEMA = {
+  type: "object",
+  required: ["value", "at"],
+  properties: {
+    value: { enum: ["do", "later", "wont"] },
+    reason: { enum: ["false-positive", "by-design", "other"] },
+    note: { type: "string" },
+    by: { type: "string" },
+    at: { type: "string" },
+    title: { type: "string" },
+    rule: { type: "string" },
+    screen: { type: "string" },
+  },
+};
+const FP = /^[0-9a-f]{16}$/;
+
+/** Check one decision; a won't needs a reason. Returns the problems. */
+export function decisionProblems(d, where = "decision") {
+  const p = validate(d, DECISION_SCHEMA, where);
+  if (!p.length && d.value === "wont" && !d.reason) p.push(`${where}: a won't needs a reason (false-positive, by-design, other)`);
+  if (!p.length && Number.isNaN(Date.parse(d.at))) p.push(`${where}.at: not a date`);
+  return p;
+}
+
+/**
+ * Normalize decisions from any of the forms the reports produce: the file ({ schemaVersion, decisions: { fp: d } }),
+ * a bare map ({ fp: d }), or a list of artifact rows ([{ id: fp, data: d }] or [{ fingerprint, ...d }]).
+ */
+export function normalizeDecisions(input) {
+  let entries;
+  if (Array.isArray(input)) entries = input.map((r) => [r.id ?? r.fingerprint, r.data ?? r]);
+  else if (input && typeof input === "object") entries = Object.entries(input.decisions ?? input).filter(([k]) => k !== "schemaVersion");
+  else throw new ConfigError("decisions must be a JSON object or a list");
+  const out = {};
+  const problems = [];
+  for (const [fp, d] of entries) {
+    if (!FP.test(String(fp))) {
+      problems.push(`${fp}: not a finding fingerprint`);
+      continue;
+    }
+    const { fingerprint: _f, id: _i, ...clean } = d ?? {};
+    const p = decisionProblems(clean, fp);
+    if (p.length) problems.push(...p);
+    else out[fp] = clean;
+  }
+  if (problems.length) throw new ConfigError(`decisions are not valid:\n  ${problems.join("\n  ")}`);
+  return out;
+}
+
+export function loadDecisions(path) {
+  if (!existsSync(path)) return {};
+  try {
+    return normalizeDecisions(JSON.parse(readFileSync(path, "utf8")));
+  } catch (err) {
+    throw err instanceof ConfigError ? err : new ConfigError(`${path}: ${err.message}`);
+  }
+}
+
+/** Merge incoming decisions into the known ones: per fingerprint, the later `at` wins. */
+export function mergeDecisions(known, incoming) {
+  const out = { ...known };
+  let changed = 0;
+  for (const [fp, d] of Object.entries(incoming)) {
+    const k = out[fp];
+    if (!k || Date.parse(d.at) > Date.parse(k.at)) {
+      if (JSON.stringify(k) !== JSON.stringify(d)) changed++;
+      out[fp] = d;
+    }
+  }
+  return { decisions: out, changed };
+}
+
+/** The decisions file, sorted by fingerprint so a pull request shows a small diff. */
+export function decisionsFile(decisions) {
+  const sorted = Object.fromEntries(Object.keys(decisions).sort().map((k) => [k, decisions[k]]));
+  return `${JSON.stringify({ schemaVersion: "1", decisions: sorted }, null, 2)}\n`;
+}
+
+export function writeDecisions(path, decisions) {
+  writeFileSync(path, decisionsFile(decisions));
+}
+
+/** Findings with their decision attached (plan §3.4 `decision`). */
+export const withDecisions = (findings, decisions) => findings.map((f) => (decisions[f.fingerprint] ? { ...f, decision: decisions[f.fingerprint] } : f));

@@ -1,0 +1,239 @@
+// adb and emulator for the android driver (ideal-agentic-env/ui-audit, plan §3.2). The command runner is injected,
+// so every parser and every decision is tested with canned outputs and no device. Settings the audit changes on the
+// device (theme, font scale, animation scales, rotation, HTTP proxy) are saved to a restore file before the first
+// change and put back afterwards, also after a crash: the next run restores a restore file it finds first.
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export class DeviceError extends Error {}
+
+/** The Android SDK root: ANDROID_HOME, ANDROID_SDK_ROOT, then the platform's default location; null when none exists. */
+export function sdkRoot(env = process.env, platform = process.platform, home = homedir(), exists = existsSync) {
+  const candidates = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT];
+  if (platform === "darwin") candidates.push(join(home, "Library", "Android", "sdk"));
+  else if (platform === "win32") candidates.push(env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "Android", "Sdk") : null);
+  else candidates.push(join(home, "Android", "Sdk"));
+  return candidates.find((c) => c && exists(c)) ?? null;
+}
+
+/** adb and emulator executables: from the SDK when there is one, else by name from PATH. */
+export function sdkTools(sdk, platform = process.platform, exists = existsSync) {
+  const exe = platform === "win32" ? ".exe" : "";
+  const pick = (dir, name) => {
+    const p = sdk ? join(sdk, dir, `${name}${exe}`) : null;
+    return p && exists(p) ? p : name;
+  };
+  return { adb: pick("platform-tools", "adb"), emulator: pick("emulator", "emulator") };
+}
+
+/** A command runner: (file, args, { timeout }) → stdout. Fails with the command's stderr. */
+export function execRunner() {
+  return (file, args, { timeout = 60000 } = {}) =>
+    new Promise((ok, fail) => {
+      // A .cmd shim (appium on Windows) runs only through the shell; the arguments are the engine's own constants.
+      execFile(file, args, { timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true, shell: /\.cmd$/i.test(file) }, (err, stdout, stderr) => {
+        if (err) fail(new DeviceError(`${file.split(/[\\/]/).pop()} ${args.join(" ")}: ${(stderr || err.message).toString().trim().split("\n")[0]}`));
+        else ok(String(stdout) || String(stderr));
+      });
+    });
+}
+
+// ---- parsers (pure) ----
+
+/** `adb devices` → [{ serial, state }]. */
+export function parseDevices(out) {
+  return String(out)
+    .split(/\r?\n/)
+    .slice(1)
+    .map((l) => l.trim().split(/\s+/))
+    .filter((p) => p.length >= 2 && p[0])
+    .map(([serial, state]) => ({ serial, state }));
+}
+
+/** `wm density` → the effective density (an override wins over the physical value). */
+export function parseDensity(out) {
+  const o = /Override density:\s*(\d+)/.exec(out);
+  const p = /Physical density:\s*(\d+)/.exec(out);
+  const v = Number((o ?? p)?.[1]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/** `wm size` → { w, h } in pixels (an override wins). */
+export function parseSize(out) {
+  const m = /Override size:\s*(\d+)x(\d+)/.exec(out) ?? /Physical size:\s*(\d+)x(\d+)/.exec(out);
+  return m ? { w: Number(m[1]), h: Number(m[2]) } : null;
+}
+
+/**
+ * `dumpsys gfxinfo <package>` → frame statistics (re-checked on Android 15, 2026-12-16): "Total frames rendered: N",
+ * "Janky frames: N (x%)", "NNth percentile: Nms", "Number Missed Vsync: N", "Number Slow UI thread: N",
+ * "Number Frame deadline missed: N". Null when the app rendered nothing.
+ */
+export function parseGfxinfo(out) {
+  const num = (re) => {
+    const m = re.exec(out);
+    return m ? Number(m[1]) : null;
+  };
+  const frames = num(/Total frames rendered:\s*(\d+)/);
+  if (frames === null) return null;
+  return {
+    frames,
+    janky: num(/^\s*Janky frames:\s*(\d+)/m) ?? 0,
+    jankyPercent: num(/^\s*Janky frames:\s*\d+\s*\(([\d.]+)%\)/m) ?? 0,
+    p50: num(/^\s*50th percentile:\s*(\d+)ms/m),
+    p90: num(/^\s*90th percentile:\s*(\d+)ms/m),
+    p95: num(/^\s*95th percentile:\s*(\d+)ms/m),
+    p99: num(/^\s*99th percentile:\s*(\d+)ms/m),
+    missedVsync: num(/Number Missed Vsync:\s*(\d+)/),
+    slowUiThread: num(/Number Slow UI thread:\s*(\d+)/),
+    deadlineMissed: num(/Number Frame deadline missed:\s*(\d+)/),
+  };
+}
+
+const LEVELS = { E: "error", F: "error", W: "warning" };
+// Errors the Android runtime logs in every release app's process, whatever the app does.
+const RUNTIME_NOISE = [/Not starting debugger since process cannot load the jdwp agent/];
+/**
+ * `logcat -v threadtime` lines → console entries: errors (E, F) and warnings (W). The line is
+ * "MM-DD HH:MM:SS.mmm  PID  TID L TAG: message"; the timestamp and ids are dropped so a message keeps one identity.
+ */
+export function parseLogcat(out, { levels = ["E", "F"] } = {}) {
+  const entries = [];
+  for (const line of String(out).split(/\r?\n/)) {
+    const m = /^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s+(.*?)\s*:\s?(.*)$/.exec(line);
+    if (!m || !levels.includes(m[1])) continue;
+    if (RUNTIME_NOISE.some((re) => re.test(m[3]))) continue;
+    entries.push({ type: LEVELS[m[1]], text: `${m[2]}: ${m[3]}`.slice(0, 500) });
+  }
+  return entries;
+}
+
+// ---- device settings ----
+
+const ANIMATIONS = ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"];
+const unset = (v) => {
+  const s = String(v ?? "").trim();
+  return s === "" || s === "null" ? null : s;
+};
+
+/** The settings the audit may change, read from the device. */
+export async function readDeviceState(shell) {
+  const night = /Night mode:\s*(\w+)/.exec(await shell(["cmd", "uimode", "night"]))?.[1] ?? null;
+  const get = async (ns, key) => unset(await shell(["settings", "get", ns, key]));
+  const state = { night, fontScale: await get("system", "font_scale"), animations: {}, accelerometerRotation: await get("system", "accelerometer_rotation"), userRotation: await get("system", "user_rotation"), httpProxy: await get("global", "http_proxy") };
+  for (const k of ANIMATIONS) state.animations[k] = await get("global", k);
+  return state;
+}
+
+/** Apply part of a device state ({ night, fontScale, animations, accelerometerRotation, userRotation, httpProxy }). */
+export async function applyDeviceState(shell, s) {
+  if (s.night !== undefined && s.night !== null) await shell(["cmd", "uimode", "night", s.night]);
+  if (s.fontScale !== undefined) await shell(s.fontScale === null ? ["settings", "delete", "system", "font_scale"] : ["settings", "put", "system", "font_scale", String(s.fontScale)]);
+  for (const [k, v] of Object.entries(s.animations ?? {})) await shell(v === null ? ["settings", "delete", "global", k] : ["settings", "put", "global", k, String(v)]);
+  if (s.accelerometerRotation !== undefined) await shell(s.accelerometerRotation === null ? ["settings", "delete", "system", "accelerometer_rotation"] : ["settings", "put", "system", "accelerometer_rotation", String(s.accelerometerRotation)]);
+  if (s.userRotation !== undefined) await shell(s.userRotation === null ? ["settings", "delete", "system", "user_rotation"] : ["settings", "put", "system", "user_rotation", String(s.userRotation)]);
+  // Deleting the key does not stop a proxy in use: ":0" stops it, then an unset value is deleted again.
+  if (s.httpProxy !== undefined) {
+    await shell(["settings", "put", "global", "http_proxy", s.httpProxy ?? ":0"]);
+    if (s.httpProxy === null) await shell(["settings", "delete", "global", "http_proxy"]);
+  }
+}
+
+export const ANIMATIONS_OFF = Object.fromEntries(ANIMATIONS.map((k) => [k, "0"]));
+
+/**
+ * The restore file: written before the first change, removed after a full restore. A run that finds one restores it
+ * before it changes anything.
+ */
+export function restoreStore(file) {
+  return {
+    file,
+    read() {
+      try {
+        return JSON.parse(readFileSync(file, "utf8"));
+      } catch {
+        return null;
+      }
+    },
+    write(data) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
+    },
+    clear() {
+      rmSync(file, { force: true });
+    },
+  };
+}
+
+// ---- adb on one device ----
+
+/** adb bound to one serial: shell, install, logcat, gfxinfo, emulator console. */
+export function createAdb({ adb = "adb", serial, run = execRunner() }) {
+  const a = (args, opts) => run(adb, ["-s", serial, ...args], opts);
+  const shell = (args, opts) => a(["shell", ...args], opts).then((o) => o.replace(/\r\n/g, "\n").trim());
+  return {
+    serial,
+    shell,
+    install: (apk) => a(["install", "-r", "-g", apk], { timeout: 300000 }),
+    density: async () => parseDensity(await shell(["wm", "density"])),
+    size: async () => parseSize(await shell(["wm", "size"])),
+    pid: async (pkg) => (await shell(["pidof", pkg]).catch(() => "")).split(/\s+/)[0] || null,
+    clearLogcat: () => a(["logcat", "-c"]).catch(() => ""),
+    logcat: async (pid) => parseLogcat(await a(["logcat", "-d", "-v", "threadtime", ...(pid ? [`--pid=${pid}`] : [])])),
+    resetGfx: (pkg) => shell(["dumpsys", "gfxinfo", pkg, "reset"]),
+    gfxinfo: async (pkg) => parseGfxinfo(await shell(["dumpsys", "gfxinfo", pkg])),
+    avdName: async () => (await a(["emu", "avd", "name"]).catch(() => "")).split(/\r?\n/)[0].trim() || null,
+    bootCompleted: async () => (await shell(["getprop", "sys.boot_completed"]).catch(() => "")) === "1",
+    apiLevel: async () => Number(await shell(["getprop", "ro.build.version.sdk"]).catch(() => "0")) || null,
+    kill: () => a(["emu", "kill"]).catch(() => ""),
+    readState: () => readDeviceState(shell),
+    applyState: (s) => applyDeviceState(shell, s),
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Find the device to audit (plan §3.2). `device` is targets.android.device: { kind: "emulator", avd } or { serial }.
+ * Without one, the only running device is used; none or several is an error with what to do. A named AVD that is not
+ * running is booted only with `boot` (--boot), and reported as `booted` so close() shuts down only what it started.
+ * It never creates or deletes an AVD.
+ */
+export async function findDevice({ device = null, boot = false, tools, run = execRunner(), spawnEmulator = defaultSpawn, wait = sleep, bootTimeoutMs = 240000, log = () => {} }) {
+  const online = async () => parseDevices(await run(tools.adb, ["devices"])).filter((d) => d.state === "device").map((d) => d.serial);
+  const avdOf = (serial) => createAdb({ adb: tools.adb, serial, run }).avdName();
+  const serials = await online();
+  if (device?.serial) {
+    if (!serials.includes(device.serial)) throw new DeviceError(`device ${device.serial} is not connected (adb devices: ${serials.join(", ") || "none"})`);
+    return { serial: device.serial, booted: false };
+  }
+  if (device?.avd) {
+    for (const s of serials.filter((x) => x.startsWith("emulator-"))) if ((await avdOf(s)) === device.avd) return { serial: s, booted: false };
+    if (!boot) throw new DeviceError(`the AVD ${device.avd} is not running; start it (emulator -avd ${device.avd}) or run with --boot`);
+    const avds = (await run(tools.emulator, ["-list-avds"]).catch(() => "")).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!avds.includes(device.avd)) throw new DeviceError(`no AVD named ${device.avd} (emulator -list-avds: ${avds.join(", ") || "none"}); ui-audit never creates one`);
+    log(`booting ${device.avd}`);
+    spawnEmulator(tools.emulator, ["-avd", device.avd, "-no-snapshot-save", "-no-boot-anim"]);
+    const deadline = Date.now() + bootTimeoutMs;
+    while (Date.now() < deadline) {
+      for (const s of (await online()).filter((x) => x.startsWith("emulator-") && !serials.includes(x))) {
+        if ((await avdOf(s)) === device.avd && (await createAdb({ adb: tools.adb, serial: s, run }).bootCompleted())) return { serial: s, booted: true };
+      }
+      await wait(2000);
+    }
+    throw new DeviceError(`${device.avd} did not finish booting within ${Math.round(bootTimeoutMs / 1000)} s`);
+  }
+  if (serials.length === 1) return { serial: serials[0], booted: false };
+  if (!serials.length) {
+    const avds = (await run(tools.emulator, ["-list-avds"]).catch(() => "")).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    throw new DeviceError(`no Android device is running; start an emulator${avds.length ? ` (${avds.join(", ")})` : ""} or set targets.android.device to { "kind": "emulator", "avd": "<name>" } and run with --boot`);
+  }
+  throw new DeviceError(`${serials.length} Android devices are running (${serials.join(", ")}); name one in targets.android.device`);
+}
+
+function defaultSpawn(file, args) {
+  const child = spawn(file, args, { detached: true, stdio: "ignore", windowsHide: true });
+  child.unref();
+}

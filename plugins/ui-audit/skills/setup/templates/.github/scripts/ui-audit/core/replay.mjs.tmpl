@@ -1,0 +1,227 @@
+// Replay (ideal-agentic-env/ui-audit): answer the app's API requests from a recorded, anonymized HAR fixture, with
+// optional edge cases injected into the answers. Matching follows Playwright's routeFromHAR (URL and method strictly,
+// a POST body strictly); our own router is used instead of routeFromHAR because edge cases rewrite the answers.
+// Nothing that matches data.replayUrls ever reaches the network: an answer comes from the fixture, or the request is
+// aborted and reported as missing ("refresh the fixture").
+import { readFileSync } from "node:fs";
+import { ConfigError } from "./config.mjs";
+import { globToRegExp, urlMatches } from "./glob.mjs";
+import { ANONYMIZED_MARK, assertNoSecrets } from "./privacy.mjs";
+
+export { globToRegExp, urlMatches };
+
+/** Load and check a fixture. Fails closed: a fixture that record did not write, or that holds a secret, is refused. */
+export function loadFixture(file) {
+  let har;
+  try {
+    har = JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    throw new ConfigError(err.code === "ENOENT" ? `no fixture at ${file}; record one with: node .github/scripts/ui-audit/cli.mjs record` : `${file} is not a HAR file (${err.message}); refresh the fixture`);
+  }
+  if (!Array.isArray(har?.log?.entries)) throw new ConfigError(`${file} has no log.entries; refresh the fixture`);
+  if (har.log.comment !== ANONYMIZED_MARK) throw new ConfigError(`${file} was not written by cli.mjs record (no anonymization mark); replay uses only anonymized fixtures. Record it again`);
+  assertNoSecrets(har, file);
+  return har;
+}
+
+const bodyKey = (text) => {
+  if (!text) return "";
+  try {
+    return JSON.stringify(sortKeys(JSON.parse(text)));
+  } catch {
+    return text;
+  }
+};
+function sortKeys(v) {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
+  return v;
+}
+const canonUrl = (u) => {
+  try {
+    const p = new URL(u);
+    p.hash = "";
+    return p.href;
+  } catch {
+    return u;
+  }
+};
+
+/** Index a fixture by method and URL. */
+export function indexFixture(har) {
+  const index = new Map();
+  for (const e of har.log.entries) {
+    const k = `${String(e.request.method).toUpperCase()} ${canonUrl(e.request.url)}`;
+    index.set(k, [...(index.get(k) ?? []), e]);
+  }
+  return index;
+}
+
+/** The recorded entry for a request, or null. A request with a body must match one recorded body exactly. */
+export function findEntry(index, { method, url, postData = null }) {
+  const list = index.get(`${String(method).toUpperCase()} ${canonUrl(url)}`);
+  if (!list) return null;
+  if (!postData) return list.find((e) => !e.request.postData?.text) ?? (String(method).toUpperCase() === "GET" || String(method).toUpperCase() === "HEAD" ? list[0] : null);
+  const want = bodyKey(postData);
+  return list.find((e) => e.request.postData?.text === postData) ?? list.find((e) => bodyKey(e.request.postData?.text) === want) ?? null;
+}
+
+/** A recorded answer as { status, headers, body (Buffer), contentType }. */
+export function answerOf(entry) {
+  const c = entry.response.content ?? {};
+  const body = typeof c.text === "string" ? Buffer.from(c.text, c.encoding === "base64" ? "base64" : "utf8") : Buffer.alloc(0);
+  const headers = {};
+  for (const h of entry.response.headers ?? []) headers[h.name] = h.value;
+  if (entry.response.redirectURL) headers.location = entry.response.redirectURL;
+  return { status: entry.response.status, headers, body, contentType: c.mimeType || headers["content-type"] || "" };
+}
+
+// ---------- edge cases ----------
+
+export const EDGE_CASES = ["long-text", "long-id", "empty-list", "long-list", "big-numbers", "api-error", "slow"];
+const ID_KEY = /^(id|uuid|guid|_id)$|(_id|Id|ID|_uuid|Uuid|UUID)$/;
+const CODE_KEY = /(code|number|no|sku|ref|reference|slug|handle)$/i;
+const LOREM = " Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.";
+const LONG_LIST = 120;
+const DEFAULT_DELAY = 4000;
+
+const texty = (key, s) => !ID_KEY.test(key) && /\p{L}/u.test(s) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !/^\d{4}-\d{2}-\d{2}/.test(s) && !/^#?[0-9a-f]{3,8}$/i.test(s) && !/^[a-z0-9_.-]+\/[a-z0-9_.+-]+$/i.test(s);
+
+/**
+ * The edge-case state of one run: `reverse` maps a mutated id back to its recorded value, so a request built from a
+ * mutated id (a detail page under long-id or long-list) still finds its recorded answer.
+ */
+export function createEdgeState() {
+  return { reverse: new Map() };
+}
+
+/** `url` with every mutated id replaced by the recorded one. */
+export function unmutateUrl(url, state) {
+  if (!state?.reverse.size) return url;
+  let out = url;
+  for (const [mutated, original] of [...state.reverse].sort((a, b) => b[0].length - a[0].length)) {
+    if (out.includes(mutated)) out = out.split(mutated).join(original);
+    const enc = encodeURIComponent(mutated);
+    if (enc !== mutated && out.includes(enc)) out = out.split(enc).join(encodeURIComponent(original));
+  }
+  return out;
+}
+
+function mutateJson(value, use, state, key = "") {
+  const rec = (v, k) => mutateJson(v, use, state, k);
+  if (Array.isArray(value)) {
+    const objects = value.length > 0 && value.every((v) => v && typeof v === "object" && !Array.isArray(v));
+    if (objects && use === "empty-list") return [];
+    if (objects && use === "long-list") {
+      const out = [];
+      for (let i = 0; i < LONG_LIST; i++) {
+        const item = rec(value[i % value.length], key);
+        out.push(i < value.length ? item : suffixIds(item, i, state));
+      }
+      return out;
+    }
+    return value.map((v) => rec(v, key));
+  }
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rec(v, k)]));
+  if (typeof value === "string") {
+    if (use === "long-text" && texty(key, value)) {
+      let s = value;
+      while (s.length < 240) s += LOREM;
+      return s.slice(0, 240);
+    }
+    if (use === "long-id" && (ID_KEY.test(key) || CODE_KEY.test(key)) && value && !/\s/.test(value)) {
+      const long = `${value}${"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".repeat(3)}`.slice(0, Math.max(64, value.length));
+      if (ID_KEY.test(key)) state.reverse.set(long, value);
+      return long;
+    }
+    return value;
+  }
+  if (typeof value === "number" && use === "big-numbers" && !ID_KEY.test(key)) return Number.isInteger(value) ? Math.sign(value || 1) * 9876543210123 : Math.sign(value || 1) * 98765432.19;
+  return value;
+}
+
+/** Make the ids of a repeated list item unique (and reversible). */
+function suffixIds(item, i, state) {
+  if (!item || typeof item !== "object") return item;
+  const out = Array.isArray(item) ? [...item] : { ...item };
+  for (const [k, v] of Object.entries(out)) {
+    if (!ID_KEY.test(k)) continue;
+    if (typeof v === "string" && v) {
+      const m = `${v}-${i}`;
+      state.reverse.set(m, v);
+      out[k] = m;
+    } else if (typeof v === "number" && Number.isInteger(v)) {
+      const m = v + i * 1000003;
+      state.reverse.set(String(m), String(v));
+      out[k] = m;
+    }
+  }
+  return out;
+}
+
+/** Load data.edgeCases ({ cases: [{ name, use, urls?, delayMs? }] }), or [] when the file is not set. */
+export function loadEdgeCases(file) {
+  if (!file) return [];
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    throw new ConfigError(`data.edgeCases ${file}: ${err.code === "ENOENT" ? "not found" : err.message}`);
+  }
+  const cases = Array.isArray(raw?.cases) ? raw.cases : null;
+  if (!cases) throw new ConfigError(`data.edgeCases ${file}: give { "cases": [{ "name", "use", "urls" }] }`);
+  for (const c of cases) {
+    if (typeof c?.name !== "string" || !/^[a-z0-9-]+$/.test(c.name)) throw new ConfigError(`data.edgeCases: a case needs a kebab-case name (${JSON.stringify(c?.name)})`);
+    if (!EDGE_CASES.includes(c.use)) throw new ConfigError(`data.edgeCases ${c.name}: use must be one of ${EDGE_CASES.join(", ")}`);
+    if (c.urls !== undefined && !(Array.isArray(c.urls) && c.urls.every((u) => typeof u === "string"))) throw new ConfigError(`data.edgeCases ${c.name}: urls must be a list of URL globs`);
+  }
+  return cases;
+}
+
+/** The edge case for a name: a built-in name, or a case from data.edgeCases. Throws when unknown. */
+export function resolveEdge(name, custom = []) {
+  const c = custom.find((x) => x.name === name);
+  if (c) return { name, use: c.use, urls: c.urls ?? null, delayMs: c.delayMs ?? DEFAULT_DELAY };
+  if (EDGE_CASES.includes(name)) return { name, use: name, urls: null, delayMs: DEFAULT_DELAY };
+  throw new ConfigError(`unknown edge case ${name}; use one of ${EDGE_CASES.join(", ")} or a name from data.edgeCases`);
+}
+
+/**
+ * An answer with an edge case applied: { status, headers, body, contentType, delayMs }. Only answers whose URL the
+ * case covers change; non-JSON bodies change only for api-error and slow.
+ */
+export function applyEdge(answer, edge, url, state) {
+  if (!edge || (edge.urls && !urlMatches(url, edge.urls))) return { ...answer, delayMs: 0 };
+  if (edge.use === "slow") return { ...answer, delayMs: edge.delayMs ?? DEFAULT_DELAY };
+  if (edge.use === "api-error") {
+    return { status: 500, headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify({ error: { message: "ui-audit edge case: the API failed" } })), contentType: "application/json", delayMs: 0 };
+  }
+  if (!/json/i.test(answer.contentType) || answer.status >= 300) return { ...answer, delayMs: 0 };
+  let parsed;
+  try {
+    parsed = JSON.parse(answer.body.toString("utf8"));
+  } catch {
+    return { ...answer, delayMs: 0 };
+  }
+  const body = Buffer.from(JSON.stringify(mutateJson(parsed, edge.use, state)));
+  return { ...answer, body, delayMs: 0 };
+}
+
+/**
+ * The replay router for one browser context: decide(request) → { action: "fulfill", answer } or
+ * { action: "missing" }. `request` is { method, url, postData }.
+ */
+export function createReplayRouter(har, { edge = null } = {}) {
+  const index = indexFixture(har);
+  const state = createEdgeState();
+  return {
+    state,
+    decide(req) {
+      const url = unmutateUrl(req.url, state);
+      const postData = req.postData ? unmutateUrl(req.postData, state) : null;
+      const entry = findEntry(index, { method: req.method, url, postData });
+      if (!entry) return { action: "missing" };
+      return { action: "fulfill", answer: applyEdge(answerOf(entry), edge, url, state) };
+    },
+  };
+}

@@ -1,0 +1,106 @@
+// Findings (ideal-agentic-env/ui-audit): fingerprints, grouping, short ids, clusters, baseline and diff.
+import { createHash } from "node:crypto";
+
+const SEVERITY = { high: 0, medium: 1, low: 2 };
+const PREFIX = { bug: "B", a11y: "A", visual: "V", content: "C", perf: "P" };
+
+/** Stable identity across runs: rule + screen + stable element path + combination class (plan §5 U1). */
+export const fingerprint = (i) => createHash("sha256").update([i.rule, i.screen, i.path, i.comboClass].join("\n")).digest("hex").slice(0, 16);
+
+const sortKey = (f) => [SEVERITY[f.severity] ?? 3, f.rule, f.screens[0], f.instances[0]?.path ?? ""];
+const compare = (a, b) => {
+  const [x, y] = [sortKey(a), sortKey(b)];
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+};
+
+/**
+ * Group raw issues into findings by fingerprint, mark them new or open against the baseline, and give each a
+ * short id (B1, A2, V3: class letter and rank). `now` is an ISO date (YYYY-MM-DD).
+ */
+export function buildFindings(issues, { baseline = null, now }) {
+  const known = new Map((baseline?.findings ?? []).map((b) => [b.fingerprint, b]));
+  const groups = new Map();
+  for (const i of issues) {
+    const fp = fingerprint(i);
+    const g = groups.get(fp);
+    const instance = { screen: i.screen, combo: i.combo, path: i.path, bounds: i.bounds, measured: i.measured };
+    if (g) {
+      if (!g.combos.includes(i.combo)) g.combos.push(i.combo);
+      g.instances.push(instance);
+      g.evidence.push(i.evidence);
+      continue;
+    }
+    const prior = known.get(fp);
+    groups.set(fp, {
+      schemaVersion: "1",
+      id: "",
+      fingerprint: fp,
+      class: i.class,
+      source: i.source,
+      rule: i.rule,
+      severity: i.severity,
+      gate: i.gate,
+      confidence: i.confidence,
+      platforms: [i.platform],
+      screens: [i.screen],
+      combos: [i.combo],
+      signature: i.signature,
+      instances: [instance],
+      title: i.title,
+      observation: i.observation,
+      recommendation: i.recommendation,
+      references: i.references ?? [],
+      evidence: [i.evidence],
+      firstSeen: prior?.firstSeen ?? now,
+      lastSeen: now,
+      status: prior ? "open" : "new",
+    });
+  }
+  const findings = [...groups.values()].sort(compare);
+  const counters = {};
+  for (const f of findings) {
+    const p = PREFIX[f.class] ?? "F";
+    counters[p] = (counters[p] ?? 0) + 1;
+    f.id = `${p}${counters[p]}`;
+    f.combos.sort();
+  }
+  return findings;
+}
+
+/** Baseline entries that this run audited (same screen) but no longer found. */
+export function resolvedFindings(findings, baseline, auditedScreens) {
+  const current = new Set(findings.map((f) => f.fingerprint));
+  const screens = new Set(auditedScreens);
+  return (baseline?.findings ?? []).filter((b) => !current.has(b.fingerprint) && screens.has(b.screen)).map((b) => ({ ...b, status: "resolved" }));
+}
+
+/** Findings of the same rule on the same component (signature), across screens: one fix often closes all of them. */
+export function clusters(findings) {
+  const map = new Map();
+  for (const f of findings) {
+    const key = `${f.rule}\n${f.signature}`;
+    const c = map.get(key) ?? { rule: f.rule, signature: f.signature, findings: [], screens: [] };
+    c.findings.push(f.id);
+    for (const s of f.screens) if (!c.screens.includes(s)) c.screens.push(s);
+    map.set(key, c);
+  }
+  return [...map.values()].filter((c) => c.findings.length > 1).sort((a, b) => b.findings.length - a.findings.length || a.rule.localeCompare(b.rule));
+}
+
+/** The baseline file for a set of findings. */
+export function baselineOf(findings, now) {
+  return {
+    schemaVersion: "1",
+    updated: now,
+    findings: findings
+      // A suppressed finding stays out of the baseline, so it fails the gate again when its suppression expires. AI
+      // findings stay out too: the CI gate never runs the AI pass, so it would report them all as resolved.
+      .filter((f) => f.status !== "resolved" && f.status !== "suppressed" && f.source !== "ai")
+      .map((f) => ({ fingerprint: f.fingerprint, rule: f.rule, screen: f.screens[0], path: f.instances[0]?.path ?? "", title: f.title, firstSeen: f.firstSeen }))
+      .sort((a, b) => a.fingerprint.localeCompare(b.fingerprint)),
+  };
+}
+
+/** The gate: new findings whose rule is an error. */
+export const gateFailures = (findings) => findings.filter((f) => f.status === "new" && f.gate === "error" && f.source !== "ai");

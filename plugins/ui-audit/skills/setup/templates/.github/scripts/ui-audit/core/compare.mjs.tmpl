@@ -1,0 +1,114 @@
+// The closing comparison (ideal-agentic-env/ui-audit, U8): the first audit against now. `baseline update` keeps the
+// first accepted audit as output.firstAudit (ui-audit/first-audit.json, committed with the baseline); `cli.mjs compare`
+// sets the last results.json beside it: finding counts by class, severity and rule, and the measurable goals per
+// screen (page height in screens, the primary element in the first screen, the number of distinct type sizes,
+// colours, radii and spacings from the inventory).
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const INVENTORY_KEYS = ["fontSizes", "fontWeights", "colors", "backgrounds", "radii", "paddings"];
+
+/** The compact record of one audit that the comparison needs. */
+export function auditRecord(results) {
+  const live = results.findings.filter((f) => f.status !== "suppressed" && f.status !== "resolved" && f.source !== "ai");
+  const by = (pick) => {
+    const o = {};
+    for (const f of live) o[pick(f)] = (o[pick(f)] ?? 0) + 1;
+    return Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  };
+  const screens = {};
+  for (const [screen, combos] of Object.entries(results.metrics ?? {})) {
+    const ms = Object.values(combos);
+    const inv = Object.values(results.inventory?.[screen] ?? {});
+    screens[screen] = {
+      pageScreens: ms.length ? Math.max(...ms.map((m) => m.pageScreens ?? 0)) : null,
+      primaryInFirstScreen: ms.some((m) => m.primaryInFirstScreen === false) ? false : ms.some((m) => m.primaryInFirstScreen === true) ? true : null,
+      inventory: Object.fromEntries(INVENTORY_KEYS.map((k) => [k, inv.length ? Math.max(...inv.map((i) => (i[k] ?? []).length)) : null])),
+      findings: live.filter((f) => f.screens.includes(screen)).length,
+    };
+  }
+  return {
+    schemaVersion: "1",
+    generatedAt: results.generatedAt,
+    platform: results.platform ?? "web",
+    combos: results.combos,
+    findings: { total: live.length, errors: live.filter((f) => f.gate === "error").length, byClass: by((f) => f.class), bySeverity: by((f) => f.severity), byRule: by((f) => f.rule) },
+    fingerprints: live.map((f) => f.fingerprint).sort(),
+    screens,
+  };
+}
+
+/** Write output.firstAudit from results when it does not exist yet. Returns the path when written, else null. */
+export function keepFirstAudit({ root, config, results }) {
+  const path = resolve(root, config.output.firstAudit ?? "ui-audit/first-audit.json");
+  if (existsSync(path)) return null;
+  writeFileSync(path, `${JSON.stringify(auditRecord(results), null, 2)}\n`);
+  return path;
+}
+
+const delta = (a, b) => (typeof a === "number" && typeof b === "number" ? b - a : null);
+const sign = (d) => (d === null ? "" : d > 0 ? `+${d}` : `${d}`);
+const cell = (v) => (v === null || v === undefined ? "–" : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
+
+/** The comparison of two audit records: { findings, rules, screens, fixed, added }. */
+export function compareAudits(first, now) {
+  const rules = [...new Set([...Object.keys(first.findings.byRule), ...Object.keys(now.findings.byRule)])].sort();
+  const screens = [...new Set([...Object.keys(first.screens), ...Object.keys(now.screens)])].sort();
+  const before = new Set(first.fingerprints);
+  const after = new Set(now.fingerprints);
+  return {
+    first: first.generatedAt,
+    now: now.generatedAt,
+    findings: { first: first.findings.total, now: now.findings.total, errorsFirst: first.findings.errors, errorsNow: now.findings.errors },
+    fixed: [...before].filter((f) => !after.has(f)).length,
+    added: [...after].filter((f) => !before.has(f)).length,
+    classes: [...new Set([...Object.keys(first.findings.byClass), ...Object.keys(now.findings.byClass)])].sort().map((c) => ({ class: c, first: first.findings.byClass[c] ?? 0, now: now.findings.byClass[c] ?? 0 })),
+    rules: rules.map((r) => ({ rule: r, first: first.findings.byRule[r] ?? 0, now: now.findings.byRule[r] ?? 0 })),
+    screens: screens.map((s) => ({ screen: s, first: first.screens[s] ?? null, now: now.screens[s] ?? null })),
+  };
+}
+
+/** The comparison as Markdown (output.dir/compare.md). */
+export function compareMarkdown(c) {
+  const out = [
+    "# UI audit: first audit against now",
+    "",
+    `First audit ${c.first ?? "?"} · now ${c.now ?? "?"}`,
+    "",
+    `Findings: ${c.findings.first} → ${c.findings.now} (${sign(delta(c.findings.first, c.findings.now))}); gate errors ${c.findings.errorsFirst} → ${c.findings.errorsNow}. Fixed since the first audit: ${c.fixed}; new since: ${c.added}.`,
+    "",
+    "## By class",
+    "",
+    "| Class | First | Now | Change |",
+    "| --- | --- | --- | --- |",
+    ...c.classes.map((r) => `| ${r.class} | ${r.first} | ${r.now} | ${sign(r.now - r.first)} |`),
+    "",
+    "## By rule",
+    "",
+    "| Rule | First | Now | Change |",
+    "| --- | --- | --- | --- |",
+    ...c.rules.map((r) => `| \`${r.rule}\` | ${r.first} | ${r.now} | ${sign(r.now - r.first)} |`),
+    "",
+    "## Measurable goals per screen",
+    "",
+    "Page height in screens (lower is better), the primary element in the first screen, and distinct values from the inventory (fewer means a tighter design system).",
+    "",
+    "| Screen | Page height | Primary in first screen | Type sizes | Colours | Radii | Spacings | Findings |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const s of c.screens) {
+    const pair = (pick) => `${cell(s.first ? pick(s.first) : null)} → ${cell(s.now ? pick(s.now) : null)}`;
+    out.push(`| ${s.screen} | ${pair((x) => x.pageScreens)} | ${pair((x) => x.primaryInFirstScreen)} | ${pair((x) => x.inventory.fontSizes)} | ${pair((x) => x.inventory.colors)} | ${pair((x) => x.inventory.radii)} | ${pair((x) => x.inventory.paddings)} | ${pair((x) => x.findings)} |`);
+  }
+  return `${out.join("\n")}\n`;
+}
+
+/** Read output.firstAudit, or null. */
+export function readFirstAudit(root, config, file = null) {
+  const path = resolve(root, file ?? config.output.firstAudit ?? "ui-audit/first-audit.json");
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}

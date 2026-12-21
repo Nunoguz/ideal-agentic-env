@@ -1,0 +1,71 @@
+{
+ "rule": "sticky-stack",
+ "description": "A sticky header, a promo bar and a fixed bottom bar take 62% of the first screen",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-chromium-light",
+   "platform": "mobile-web",
+   "engine": "chromium",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web:compact"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3
+  },
+  "pinned": [
+   {
+    "path": "header",
+    "position": "sticky",
+    "edge": "top",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 150
+    }
+   },
+   {
+    "path": "[data-testid=\"promo\"]",
+    "position": "fixed",
+    "edge": "top",
+    "bounds": {
+     "x": 0,
+     "y": 150,
+     "w": 393,
+     "h": 120
+    }
+   },
+   {
+    "path": "nav",
+    "position": "fixed",
+    "edge": "bottom",
+    "bounds": {
+     "x": 0,
+     "y": 529,
+     "w": 393,
+     "h": 130
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 393,
+     "h": 659
+    }
+   }
+  ]
+ }
+}

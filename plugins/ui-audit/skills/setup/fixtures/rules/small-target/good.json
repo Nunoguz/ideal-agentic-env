@@ -1,0 +1,41 @@
+{
+ "rule": "small-target",
+ "description": "A 24 px icon button",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Close\"]",
+    "id": 1,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 20,
+     "y": 20,
+     "w": 24,
+     "h": 24
+    },
+    "role": "button",
+    "name": "Close",
+    "interactive": true
+   }
+  ]
+ }
+}

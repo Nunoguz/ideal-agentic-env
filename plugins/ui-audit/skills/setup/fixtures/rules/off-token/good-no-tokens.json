@@ -1,0 +1,40 @@
+{
+ "rule": "off-token",
+ "description": "A project without tokens is not judged",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "[data-testid=\"promo\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "div",
+    "text": "Sale",
+    "bounds": {
+     "x": 16,
+     "y": 16,
+     "w": 200,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(255, 0, 170)",
+     "padding": "13px"
+    }
+   }
+  ]
+ }
+}

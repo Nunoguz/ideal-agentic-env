@@ -1,0 +1,392 @@
+// The android driver (ideal-agentic-env/ui-audit, plan §3.1, §3.2, U6): a native app on a local Android emulator,
+// measured through Appium 2+ and UiAutomator2 over W3C WebDriver HTTP. Zero dependencies: the project runs Appium; adb
+// and the emulator come from the Android SDK. The driver never builds the app, never creates an AVD, and restores every
+// device setting it changes (theme, font scale, animation scales, rotation, HTTP proxy), also after a crash.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { DEFAULT_APPIUM_URL, createAppiumClient } from "./appium.mjs";
+import { ANIMATIONS_OFF, DeviceError, createAdb, execRunner, findDevice, restoreStore, sdkRoot, sdkTools } from "./adb.mjs";
+import { a11yTreeOf, hierarchyInfo, toNodes } from "./android-tree.mjs";
+import { collect } from "./web-collect.mjs";
+import { assertWriteProtection } from "../core/native-guard.mjs";
+import { decodePng, encodePng } from "../core/png.mjs";
+import { dominantColor, paintRects, sampleTextColors } from "../core/sample.mjs";
+import { SafetyError, assertHostAllowed, neverClickMatch } from "../core/safety.mjs";
+import { sizeClass } from "../core/snapshot.mjs";
+
+export const FONT_SCALE_MAX = 2; // Android's largest font size setting (Android 14+)
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** A step's tap target ("id:<resource-id>", "text:<text>", "desc:<content-desc>") as a WebDriver locator. */
+export function locatorOf(target, pkg) {
+  const m = /^(id|text|textContains|desc):(.+)$/.exec(String(target ?? ""));
+  if (!m) throw new Error(`a native tap target is "id:<resource-id>", "text:<text>", "textContains:<text>" or "desc:<content-desc>", not ${target}`);
+  const v = m[2];
+  if (m[1] === "id") return { using: "id", value: v.includes(":id/") ? v : `${pkg}:id/${v}` };
+  if (m[1] === "desc") return { using: "accessibility id", value: v };
+  if (m[1] === "textContains") return { using: "-android uiautomator", value: `new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().textContains(${JSON.stringify(v)}))` };
+  // A text target may be below the fold: scroll the first scrollable view until it shows (or fail when it never does).
+  return { using: "-android uiautomator", value: `new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text(${JSON.stringify(v)}))` };
+}
+
+/** The node a native selector names (for screens[].primary), or null. */
+export function findNode(nodes, selector) {
+  const m = /^(id|text|desc):(.+)$/.exec(String(selector ?? ""));
+  if (!m) return null;
+  return nodes.find((n) => !n.hidden && (m[1] === "id" ? n.native?.resourceId === m[2] || n.native?.resourceId?.endsWith(`:id/${m[2]}`) : m[1] === "desc" ? n.native?.desc === m[2] : n.text === m[2])) ?? null;
+}
+
+/**
+ * Create the driver. Everything that touches the outside is injectable: `client` (an Appium client, default over
+ * fetch), `run` (the adb and emulator command runner), `guard` (the write-protection check), `sleep`.
+ * `boot`: boot targets.android.device's AVD when it is not running (--boot), and shut it down afterwards.
+ */
+export function createAndroidDriver({ root = ".", config, client = null, run = execRunner(), tools = null, env = process.env, boot = false, guard = assertWriteProtection, sleep = sleepReal, log = () => {}, spawnEmulator } = {}) {
+  const target = config.targets?.android;
+  if (!target?.package) throw new Error("targets.android.package is required for an android audit");
+  const outDir = resolve(root, config.output.dir);
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const store = restoreStore(join(outDir, "android-restore.json"));
+  const appium = client ?? createAppiumClient({ url: target.appium?.url ?? DEFAULT_APPIUM_URL });
+  const sdk = tools ?? sdkTools(sdkRoot(env));
+  const settleMs = target.settleMs ?? 500;
+  const mask = config.safety?.mask ?? [];
+  let adb = null;
+  let device = null;
+  let density = 160;
+  let sizePx = null;
+  let saved = null;
+  let protection = null;
+  let started = false;
+  let combo = null;
+  let screen = null;
+  let source = null;
+  let api = null;
+  let appiumVersion = null;
+  const notes = [];
+
+  async function restoreLeftover() {
+    const left = store.read();
+    if (!left?.serial || !left.saved) return;
+    log(`restoring device settings left by an earlier run on ${left.serial}`);
+    try {
+      await createAdb({ adb: sdk.adb, serial: left.serial, run }).applyState(left.saved);
+      store.clear();
+    } catch (err) {
+      throw new DeviceError(`an earlier run left changed settings on ${left.serial} (${store.file}) and they could not be restored: ${err.message}`);
+    }
+  }
+
+  async function start() {
+    // Fail closed before the device is touched: no live run without working write protection.
+    protection = await guard(target.writeProtection ?? null, config.safety);
+    await restoreLeftover();
+    device = await findDevice({ device: target.device ?? null, boot, tools: sdk, run, log, ...(spawnEmulator ? { spawnEmulator, wait: sleep } : {}) });
+    adb = createAdb({ adb: sdk.adb, serial: device.serial, run });
+    const before = await adb.readState();
+    // Only what the run changes is restored, so a setting that was unset stays unset.
+    saved = { night: before.night, fontScale: before.fontScale, animations: before.animations, accelerometerRotation: before.accelerometerRotation, userRotation: before.userRotation, ...(protection.deviceProxy ? { httpProxy: before.httpProxy } : {}) };
+    store.write({ serial: device.serial, saved, booted: device.booted });
+    await adb.applyState({ animations: ANIMATIONS_OFF, accelerometerRotation: "0", ...(protection.deviceProxy ? { httpProxy: protection.deviceProxy } : {}) });
+    if (target.app) {
+      log(`installing ${target.app}`);
+      await adb.install(resolve(root, target.app));
+    }
+    density = (await adb.density()) ?? 160;
+    sizePx = await adb.size();
+    api = await adb.apiLevel();
+    appiumVersion = (await appium.status().catch(() => null))?.build?.version ?? null;
+    const caps = {
+      platformName: "Android",
+      "appium:automationName": "UiAutomator2",
+      "appium:udid": device.serial,
+      "appium:noReset": true,
+      "appium:newCommandTimeout": 600,
+    };
+    if (target.activity) {
+      caps["appium:appPackage"] = target.package;
+      caps["appium:appActivity"] = target.activity;
+      if (target.clockExtra && config.data?.freezeTime) caps["appium:optionalIntentArguments"] = `--es ${target.clockExtra} ${config.data.freezeTime}`;
+    } else if (target.clockExtra) throw new Error("targets.android.clockExtra needs targets.android.activity (the extra goes with the launch intent)");
+    await appium.createSession(caps);
+    if (!target.activity) await appium.mobile("activateApp", { appId: target.package });
+    await appium.updateSettings({ includeExtraRenderingInfo: true });
+    started = true;
+  }
+
+  const scale = () => density / 160;
+
+  async function readSource() {
+    return appium.source();
+  }
+
+  /** The page source once two reads in a row agree (at most `tries`), so animations and loading have ended. */
+  async function stableSource(tries = 5) {
+    let last = await readSource();
+    for (let i = 0; i < tries; i++) {
+      await sleep(250);
+      const next = await readSource();
+      if (next === last) return next;
+      last = next;
+    }
+    return last;
+  }
+
+  function viewportOf(xml, fontScale) {
+    const info = hierarchyInfo(xml);
+    const s = scale();
+    let w = info.width ?? sizePx?.w ?? 0;
+    let h = info.height ?? sizePx?.h ?? 0;
+    const landscape = info.rotation === 1 || info.rotation === 3;
+    if (!info.width && sizePx && landscape) [w, h] = [h, w];
+    return { viewport: { w: Math.round(w / s), h: Math.round(h / s), dpr: s }, rotation: info.rotation, native: { density, fontScale, api, package: target.package, emulator: Boolean(device?.serial?.startsWith("emulator-")) } };
+  }
+
+  async function setTheme(theme) {
+    await adb.applyState({ night: theme === "dark" ? "yes" : "no" });
+  }
+
+  async function settleAfterChange() {
+    await sleep(Math.max(settleMs, 800));
+    source = await stableSource();
+  }
+
+  async function tap(step) {
+    const loc = locatorOf(step.tap, target.package);
+    const id = await appium.findElement(loc.using, loc.value).catch(() => null);
+    if (!id) throw new Error(`step tap ${step.tap} matched nothing`);
+    const label = [await appium.text(id).catch(() => ""), await appium.attribute(id, "content-desc").catch(() => "")].filter((v) => typeof v === "string" && v.trim()).join(" ");
+    if (!label.trim()) throw new SafetyError(`the control ${step.tap} has no readable label; not tapping (safety.neverClick cannot be checked)`);
+    const hit = neverClickMatch(label, config.safety?.neverClick);
+    if (hit) throw new SafetyError(`"${label.trim().slice(0, 60)}" matches safety.neverClick "${hit}"; not tapping`);
+    await appium.click(id);
+  }
+
+  async function runSteps(steps = []) {
+    for (const st of steps) {
+      if (st.tap) await tap(st);
+      if (st.back) await appium.back();
+      if (st.waitMs) await sleep(st.waitMs);
+    }
+  }
+
+  /** Nodes of a source with colours sampled from the screenshot (for contrast and dark-parity), masked text kept masked. */
+  function nodesOf(xml, fontScale, img) {
+    const nodes = toNodes(xml, { density, fontScale, mask });
+    if (!img) return nodes;
+    const s = scale();
+    const px = (b) => ({ x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s });
+    for (const n of nodes) {
+      if (n.parent === -1) {
+        const bg = dominantColor(img, px(n.bounds));
+        if (bg) n.style = { ...n.style, backdrop: bg, background: bg };
+        continue;
+      }
+      if (n.hidden || n.masked || !n.text.trim() || n.bounds.w * n.bounds.h < 16) continue;
+      const c = sampleTextColors(img, px(n.bounds));
+      if (c) n.style = { ...n.style, color: c.color, backdrop: c.background, sampled: { bgShare: c.bgShare } };
+    }
+    return nodes;
+  }
+
+  async function screenshotImage() {
+    const png = await appium.screenshot();
+    const img = decodePng(png);
+    const s = scale();
+    const rects = toNodes(source, { density, fontScale: combo.fontScale, mask }).filter((n) => n.masked && !n.hidden).map((n) => ({ x: n.bounds.x * s, y: n.bounds.y * s, w: n.bounds.w * s, h: n.bounds.h * s }));
+    if (rects.length) paintRects(img, rects);
+    return { img, png: rects.length ? encodePng(img) : png };
+  }
+
+  /** WebView contexts measured with the web collector, placed inside their WebView's box (CSS px taken as dp). */
+  async function webviews(nodes) {
+    if (!target.webview) return { nodes: [], notes: [] };
+    const out = [];
+    const problems = [];
+    const contexts = (await appium.contexts().catch(() => [])).filter((c) => /^WEBVIEW/.test(c));
+    const hosts = nodes.filter((n) => n.role === "webview" && !n.hidden);
+    for (const [i, ctx] of contexts.entries()) {
+      const host = hosts[i] ?? hosts[0];
+      try {
+        await appium.setContext(ctx);
+        const data = await appium.execute(`return (${collect.toString()})(arguments[0]);`, [{ maxNodes: 2000, mask: mask.filter((m) => !/^(id|desc):/.test(m)) }]);
+        const base = nodes.length + out.length;
+        const ox = host?.bounds.x ?? 0;
+        const oy = host?.bounds.y ?? 0;
+        for (const n of data?.nodes ?? []) {
+          const mv = (b) => (b ? { ...b, x: b.x + ox, y: b.y + oy } : b);
+          out.push({ ...n, id: base + n.id, parent: n.parent === -1 || n.parent === undefined ? host?.id ?? -1 : base + n.parent, path: `webview:${n.path}`, signature: `webview:${n.signature ?? n.path}`, bounds: mv(n.bounds), visibleBounds: mv(n.visibleBounds), inWebview: ctx });
+        }
+      } catch (err) {
+        problems.push({ type: "warning", text: `ui-audit: the ${ctx} context could not be measured: ${err.message}` });
+      } finally {
+        await appium.setContext("NATIVE_APP").catch(() => {});
+      }
+    }
+    return { nodes: out, notes: problems };
+  }
+
+  return {
+    platform: "android",
+
+    async open(_t, c) {
+      if (!started) await start();
+      combo = c;
+      await setTheme(c.theme);
+      await adb.applyState({ fontScale: String(c.fontScale ?? 1), userRotation: c.orientation === "landscape" ? "1" : "0" });
+      await sleep(Math.max(settleMs, 800));
+      const xml = await readSource();
+      const { viewport } = viewportOf(xml, c.fontScale ?? 1);
+      Object.assign(c, { w: viewport.w, h: viewport.h, dpr: viewport.dpr, cls: `android:${sizeClass(viewport.w)}${c.clsExtra ?? ""}` });
+    },
+
+    async navigate(s) {
+      screen = s;
+      // A notification shade or dialog left open by the system would cover the app; close it first.
+      await adb.shell(["cmd", "statusbar", "collapse"]).catch(() => "");
+      await adb.clearLogcat();
+      const link = s.deepLink ?? target.deepLinks?.[s.key] ?? null;
+      if (s.intent) {
+        if (/^https?:/i.test(s.intent.uri ?? "")) assertHostAllowed(s.intent.uri, config.safety);
+        await appium.mobile("startActivity", { action: s.intent.action, ...(s.intent.uri ? { uri: s.intent.uri } : {}), wait: true });
+      } else if (link) {
+        if (/^https?:/i.test(link)) assertHostAllowed(link, config.safety);
+        await appium.mobile("deepLink", { url: link, package: target.package });
+      } else {
+        await appium.mobile("terminateApp", { appId: target.package }).catch(() => {});
+        await appium.mobile("activateApp", { appId: target.package });
+      }
+      await runSteps(s.steps);
+    },
+
+    async settle() {
+      await sleep(settleMs);
+      source = await stableSource();
+    },
+
+    async applyState(state) {
+      if (state.click) await tap({ tap: state.click });
+    },
+
+    async snapshot() {
+      const fontScale = combo.fontScale ?? 1;
+      const { viewport, native } = viewportOf(source, fontScale);
+      const { img, png } = await screenshotImage();
+      const nodes = nodesOf(source, fontScale, img);
+      const web = await webviews(nodes);
+      const dir = join(outDir, "shots");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}-first.png`);
+      writeFileSync(file, png);
+      const pid = await adb.pid(target.package);
+      const logs = pid ? await adb.logcat(pid).catch(() => []) : [];
+      const all = [...nodes, ...web.nodes];
+      const p = screen.primary ? findNode(all, screen.primary) : null;
+      return {
+        viewport,
+        native,
+        nodes: all,
+        a11yTree: a11yTreeOf(all),
+        console: [...logs, ...web.notes],
+        network: [],
+        scroll: { pageHeight: viewport.h, scrollWidth: viewport.w, overflowX: false },
+        modalOpen: false,
+        primary: screen.primary ? { selector: screen.primary, found: Boolean(p), bounds: p?.bounds ?? null } : null,
+        // The native screenshot is the first screen; there is no full-page capture.
+        screenshot: { full: rel(file), firstScreen: rel(file) },
+      };
+    },
+
+    async runA11yEngine() {
+      // ATF runs inside an app's own instrumentation, which ui-audit does not add; the atf rule checks the tree instead.
+      return [];
+    },
+
+    /**
+     * Variants that change the device, measured after the Snapshot: the light-theme twin of a dark combination
+     * (dark-parity), the screen at font scale 2.0 (font-scale), in landscape (orientation) and scrolled (jank). Only
+     * for the base combination (font scale 1, portrait); each setting is put back before returning.
+     */
+    async probe() {
+      const out = {};
+      const off = (id) => config.rules?.override?.[id] === "off";
+      const base = (combo.fontScale ?? 1) === 1 && combo.orientation !== "landscape";
+      if (!base) return out;
+      try {
+        if (combo.theme === "dark" && !off("dark-parity")) {
+          await setTheme("light");
+          await settleAfterChange();
+          const { img } = await screenshotImage();
+          out.counterpart = { theme: "light", nodes: nodesOf(source, 1, img) };
+          await setTheme("dark");
+          await settleAfterChange();
+        }
+        if (combo.theme !== "light") return out;
+        if (!off("font-scale")) {
+          await adb.applyState({ fontScale: String(FONT_SCALE_MAX) });
+          await settleAfterChange();
+          const v = viewportOf(source, FONT_SCALE_MAX);
+          out.fontScale = { factor: FONT_SCALE_MAX, method: "system-font-scale", viewport: v.viewport, native: v.native, nodes: toNodes(source, { density, fontScale: FONT_SCALE_MAX, mask }), scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+          await adb.applyState({ fontScale: "1" });
+          await settleAfterChange();
+        }
+        if (!off("orientation")) {
+          await adb.applyState({ userRotation: "1" });
+          await settleAfterChange();
+          const v = viewportOf(source, 1);
+          // An app that keeps portrait (a locked activity) is not judged: rotation stays 0.
+          const locked = !(v.rotation === 1 || v.rotation === 3);
+          out.orientation = { name: "landscape", locked, viewport: v.viewport, native: v.native, nodes: locked ? [] : toNodes(source, { density, fontScale: 1, mask }), scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+          await adb.applyState({ userRotation: "0" });
+          await settleAfterChange();
+        }
+        if (!off("jank")) out.jank = await measureJank();
+      } catch (err) {
+        notes.push(`probe ${screen.key} ${combo.id}: ${err.message}`);
+      }
+      return out;
+    },
+
+    async close() {
+      const errors = [];
+      try {
+        await appium.deleteSession();
+      } catch (err) {
+        errors.push(err.message);
+      }
+      if (adb && saved) {
+        try {
+          await adb.applyState(saved);
+          store.clear();
+        } catch (err) {
+          errors.push(`device settings were not restored (kept in ${rel(store.file)}; the next run restores them): ${err.message}`);
+        }
+      }
+      if (device?.booted) await adb.kill();
+      if (errors.length) throw new DeviceError(errors.join("; "));
+    },
+
+    blocked: () => [],
+    engines: () => ({ appium: appiumVersion, automation: "UiAutomator2", device: device?.serial ?? null, api, density, writeProtection: protection ? `${protection.kind} ${protection.url}` : null, notes }),
+    devices: () => null,
+  };
+
+  /** Reset gfxinfo, scroll the largest scrollable view down and back up, and read the frame statistics. */
+  async function measureJank() {
+    const s = scale();
+    const scrollers = toNodes(source, { density, fontScale: 1 }).filter((n) => n.native?.scrollable && !n.hidden).sort((a, b) => b.bounds.w * b.bounds.h - a.bounds.w * a.bounds.h);
+    const sc = scrollers[0];
+    if (!sc) return null;
+    // Inset by a fifth of the height: a swipe that starts at the screen's top edge pulls down the notification shade.
+    const inset = sc.bounds.h * 0.2;
+    const area = { left: Math.round(sc.bounds.x * s), top: Math.round((sc.bounds.y + inset) * s), width: Math.round(sc.bounds.w * s), height: Math.round((sc.bounds.h - 2 * inset) * s) };
+    if (area.height < 100) return null;
+    await adb.resetGfx(target.package);
+    for (const direction of ["down", "down", "up", "up"]) await appium.mobile("scrollGesture", { ...area, direction, percent: 0.9 }).catch(() => false);
+    await sleep(300);
+    const g = await adb.gfxinfo(target.package);
+    source = await stableSource();
+    return g;
+  }
+}

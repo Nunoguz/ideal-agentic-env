@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; padding: 16px; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+.orders { list-style: none; padding: 0; }
+.orders li { padding: 8px 0; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.ok { background: #1a7f37; }
+.bad { background: #cf222e; }
+input { display: block; width: 280px; padding: 8px; border: 2px solid #cf222e; }
+.error { color: #a40e26; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Orders</h1>
+<ul class="orders">
+<li><span class="dot ok"></span>Order 1042</li>
+<li><span class="dot bad"></span>Order 1043</li>
+<li><span class="dot ok"></span>Order 1044</li>
+</ul>
+</main>
+</body>
+</html>

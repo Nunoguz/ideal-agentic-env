@@ -1,0 +1,179 @@
+// Cross-combination and performance rules (ideal-agentic-env/ui-audit, plan §4.3, §4.4, §4.8, U3): font-scale over the
+// Snapshot's 200% zoom variant, dark-parity over a dark Snapshot's light counterpart, layout-shift over perf.cls.
+import { ancestorClip, grownTextBreaks, offscreenX, pageOverflowX, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+
+export const OVERFLOW_RULES = [textSpill, textClipped, offscreenX, textOverlap, ancestorClip, pageOverflowX, textTruncated];
+const keyOf = (rule, hit) => `${rule.id} ${hit.path ?? hit.node?.path ?? "document"}`;
+
+export const fontScale = {
+  id: "font-scale",
+  class: "a11y",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Layout breaks at the largest text size",
+  recommendation: "Let boxes grow with their text (no fixed heights, min-width: 0, wrapping), and reflow into one column instead of overflowing.",
+  references: ["WCAG 1.4.4", "WCAG 1.4.10"],
+  defaults: {},
+  // The overflow rules run again on the enlarged variant; only what breaks there and not at 100% is reported.
+  check(snap) {
+    const fs = snap.fontScale;
+    if (!fs) return [];
+    const out = variantBreaks(snap, fs, (rule, hit) => ({
+      measured: { factor: fs.factor, method: fs.method, check: rule.id },
+      observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}) ${rule.id} breaks: ${hit.observation}`,
+    }));
+    // iOS (U7): the Xcode accessibility audit's clipped text at AX5, when the same text was not clipped at the default size.
+    if (snap.combo.platform === "ios" && fs.clipped?.length) {
+      const before = new Set(snap.a11yViolations.filter((v) => v.engine === "xcui" && v.id === "text-clipped").flatMap((v) => v.nodes.map((x) => x.target)));
+      const seen = new Set(out.map((o) => o.path));
+      for (const c of fs.clipped) {
+        if (before.has(c.target) || seen.has(c.target)) continue;
+        seen.add(c.target);
+        out.push({ path: c.target, bounds: c.bounds ?? null, confidence: 0.8, measured: { factor: fs.factor, method: fs.method, check: "xcui text-clipped" }, observation: `At ${fs.method} the Xcode accessibility audit finds ${c.target} clipped (${c.note ?? "text clipped"}); it was not clipped at the default size.` });
+      }
+    }
+    // Native text has no scroll metrics: compare each text with itself at both scales.
+    if (snap.combo.platform === "android" || snap.combo.platform === "ios") {
+      const seen = new Set(out.map((o) => o.path));
+      for (const hit of grownTextBreaks(snap, fs)) {
+        if (seen.has(hit.node.path)) continue;
+        out.push({ path: hit.node.path, bounds: hit.node.bounds, confidence: hit.confidence, measured: { factor: fs.factor, method: fs.method, check: "grown-text", ...hit.measured }, observation: `At ${Math.round(fs.factor * 100)}% (${fs.method}): ${hit.observation}` });
+      }
+    }
+    return out;
+  },
+};
+
+/**
+ * The overflow rules on a variant of the screen (a larger text size, another orientation): what breaks there and did
+ * not break in the Snapshot itself, once per element. A heuristic rule's confidence carries over. `native` in the
+ * variant replaces the Snapshot's (the font scale it was measured at).
+ */
+export function variantBreaks(snap, variant, describe) {
+  const other = { ...snap, viewport: variant.viewport, nodes: variant.nodes, scroll: variant.scroll, modalOpen: variant.modalOpen ?? snap.modalOpen, primary: null, native: variant.native ?? snap.native };
+  const applies = (rule) => rule.platforms.includes(snap.combo.platform);
+  const before = new Set();
+  for (const rule of OVERFLOW_RULES.filter(applies)) for (const hit of rule.check(snap, { ...rule.defaults })) before.add(keyOf(rule, hit));
+  const out = [];
+  const seen = new Set();
+  for (const rule of OVERFLOW_RULES.filter(applies)) {
+    for (const hit of rule.check(other, { ...rule.defaults })) {
+      const k = keyOf(rule, hit);
+      const path = hit.path ?? hit.node?.path ?? "document";
+      if (before.has(k) || seen.has(path)) continue;
+      seen.add(path);
+      out.push({
+        path,
+        // The variant's coordinates are its own (zoomed CSS pixels, or the rotated screen); the box marks where it broke.
+        bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
+        ...(hit.confidence !== undefined ? { confidence: hit.confidence } : {}),
+        ...describe(rule, hit),
+      });
+    }
+  }
+  return out;
+}
+
+/** An sRGB colour from a computed value ("rgb(…)", "rgba(…)", "color(srgb …)"), or null. */
+export function parseColor(value) {
+  const v = String(value ?? "").trim();
+  let m = /^rgba?\(([^)]*)\)$/.exec(v);
+  if (m) {
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat);
+    if (p.length < 3 || p.slice(0, 3).some(Number.isNaN)) return null;
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  m = /^color\(srgb ([^)]*)\)$/.exec(v);
+  if (m) {
+    const p = m[1].split(/[\s/]+/).filter(Boolean).map(parseFloat);
+    return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 };
+  }
+  return null;
+}
+
+export function luminance(c) {
+  const ch = (x) => {
+    const s = x / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+}
+
+export function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+const pairContrast = (n) => {
+  const fg = parseColor(n.style.color);
+  const bg = parseColor(n.style.backdrop);
+  return fg && bg && fg.a > 0 ? contrast(fg, bg) : null;
+};
+
+export const darkParity = {
+  id: "dark-parity",
+  class: "visual",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Dark mode loses an element or keeps a light-theme colour",
+  recommendation: "Give the element a dark-theme value through the same token (CSS variable, theme colour) instead of a fixed colour, and keep it visible in both themes.",
+  references: ["WCAG 1.4.3", "Apple HIG: Dark Mode", "Material Design: Dark theme"],
+  defaults: { lostContrast: 1.5, keptContrast: 3, lightSurface: 0.7, darkPage: 0.2, minArea: 400 },
+  // Runs on a dark Snapshot that carries its light counterpart (the same screen, size and state). A page with no dark
+  // theme at all is not judged here: its dark Snapshot looks light, and nothing differs.
+  check(snap, t) {
+    const light = snap.counterpart;
+    if (snap.combo.theme !== "dark" || !light) return [];
+    // The page: <body> on the web, the root view on native (its sampled background).
+    const root = snap.nodes.find((n) => n.tag === "body") ?? snap.nodes.find((n) => n.parent === -1 && n.style.backdrop);
+    const page = parseColor(root?.style.backdrop ?? "");
+    if (!page || luminance(page) > t.darkPage) return [];
+    const dark = new Map(snap.nodes.map((n) => [n.path, n]));
+    const out = [];
+    for (const l of light.nodes.filter((n) => shown(n) && (n.text.trim() || n.role !== "generic"))) {
+      let d = dark.get(l.path);
+      if (!d) d = snap.nodes.find((n) => n.tag === l.tag && n.role === l.role && Math.abs(n.bounds.x - l.bounds.x) < 4 && Math.abs(n.bounds.y - l.bounds.y) < 4);
+      if (!d || !shown(d)) {
+        out.push({ path: l.path, bounds: l.bounds, measured: { inDark: d ? "hidden" : "missing" }, observation: `"${(l.text || l.path).slice(0, 40)}" is shown in the light theme and ${d ? "hidden" : "missing"} in the dark theme.` });
+        continue;
+      }
+      if (!d.text.trim()) continue;
+      const before = pairContrast(l);
+      const after = pairContrast(d);
+      if (before !== null && after !== null && before >= t.keptContrast && after < t.lostContrast) {
+        out.push({ node: d, measured: { lightContrast: Math.round(before * 100) / 100, darkContrast: Math.round(after * 100) / 100, color: d.style.color, background: d.style.backdrop }, observation: `"${d.text.slice(0, 40)}" fades into the dark background (contrast ${after.toFixed(2)}, ${before.toFixed(2)} in light): ${d.style.color} on ${d.style.backdrop}.` });
+      }
+    }
+    // A surface that kept its light-theme background on a dark page.
+    const lightBg = new Map(light.nodes.map((n) => [n.path, n.style.background]));
+    for (const d of snap.nodes.filter((n) => shown(n) && n !== root && n.bounds.w * n.bounds.h >= t.minArea)) {
+      const bg = parseColor(d.style.background);
+      if (!bg || bg.a < 0.5 || luminance(bg) < t.lightSurface || lightBg.get(d.path) !== d.style.background) continue;
+      if (out.some((o) => o.path === d.path || o.node === d)) continue;
+      out.push({ node: d, measured: { background: d.style.background }, observation: `${d.path} keeps its light-theme background ${d.style.background} on the dark page.` });
+    }
+    return out;
+  },
+};
+
+export const layoutShift = {
+  id: "layout-shift",
+  class: "perf",
+  platforms: ["web"],
+  gate: "warning",
+  severity: "medium",
+  title: "Content jumps while the screen loads",
+  recommendation: "Reserve space for images, ads and late content (width and height, aspect-ratio, min-height), and do not insert content above what is already shown.",
+  references: ["Core Web Vitals: CLS"],
+  defaults: { max: 0.1 },
+  // Chromium reports layout-shift entries; WebKit and Firefox do not, and their Snapshots carry cls null.
+  check(snap, t) {
+    const cls = snap.perf?.cls;
+    if (typeof cls !== "number" || cls <= t.max) return [];
+    return [{ path: "document:layout-shift", bounds: snap.perf.clsBox ?? null, measured: { cls, maximum: t.max }, observation: `Cumulative Layout Shift is ${cls} (good: at most ${t.max}).` }];
+  },
+};

@@ -1,0 +1,148 @@
+// Design token values for off-token (ideal-agentic-env/ui-audit, plan §4.7, U8). Two sources, merged:
+//   - the page: the custom properties its stylesheets define, resolved by the browser (drivers/web-collect.mjs);
+//   - token files: rules.tokens (globs in the project), else design.tokenFiles from .claude/ideal-agentic-env.json when
+//     the design plugin set it up, else the design plugin's default globs. CSS and SCSS variables, Tailwind @theme
+//     blocks, W3C Design Tokens JSON ($value), and colour and length literals in TS or JS token modules.
+// Colours become "r,g,b,a" keys (hex and rgb() in files; hsl(), oklch() and others only through the page) and lengths
+// px numbers (rem and em at 16 px). Read-only; nothing here writes.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+
+// The design plugin's defaults (design.tokenFiles), used when the project has no settings of its own.
+export const DESIGN_TOKEN_GLOBS = ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "**/theme.{ts,js}", "DESIGN.md"];
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "out", "coverage", ".turbo", ".cache", "ui-audit"]);
+const MAX_FILES = 20000;
+
+function expand(glob) {
+  const m = /\{([^{}]*)\}/.exec(glob);
+  return m ? m[1].split(",").flatMap((alt) => expand(glob.slice(0, m.index) + alt + glob.slice(m.index + m[0].length))) : [glob];
+}
+function globRe(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        const slash = glob[i + 2] === "/";
+        re += slash ? "(?:.*/)?" : ".*";
+        i += slash ? 2 : 1;
+      } else re += "[^/]*";
+    } else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the project's own config, metacharacters escaped
+}
+
+/** Project files matching the globs (posix paths relative to root), skipping dependencies and build output. */
+export function findFiles(root, globs) {
+  const res = globs.flatMap(expand).map(globRe);
+  const out = [];
+  let count = 0;
+  const walk = (dir, depth) => {
+    if (depth > 10 || count > MAX_FILES) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      count++;
+      const full = join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name) && !e.name.startsWith(".")) walk(full, depth + 1);
+      } else if (e.isFile()) {
+        const rel = relative(root, full).split(sep).join("/");
+        if (res.some((re) => re.test(rel))) out.push(rel);
+      }
+    }
+  };
+  walk(resolve(root), 0);
+  return out;
+}
+
+const HEX = /#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi;
+const RGB = /rgba?\(\s*(\d{1,3}(?:\.\d+)?)[\s,]+(\d{1,3}(?:\.\d+)?)[\s,]+(\d{1,3}(?:\.\d+)?)(?:[\s,/]+(\d*\.?\d+)(%?))?\s*\)/gi;
+const LENGTH = /(?<![\w.-])(\d*\.?\d+)(px|rem|em)\b/gi;
+
+/** A hex colour as "r,g,b,a". */
+export function hexKey(hex) {
+  let h = hex.replace(/^#/, "");
+  if (h.length <= 4) h = [...h].map((c) => c + c).join("");
+  const n = (i) => parseInt(h.slice(i, i + 2), 16);
+  return `${n(0)},${n(2)},${n(4)},${h.length === 8 ? Math.round((n(6) / 255) * 100) : 100}`;
+}
+
+/** Colour and length literals of a token file's text. */
+export function tokenValues(text) {
+  const colors = new Set();
+  const lengths = new Set();
+  for (const m of text.matchAll(HEX)) colors.add(hexKey(m[0]));
+  for (const m of text.matchAll(RGB)) {
+    const a = m[4] === undefined ? 1 : m[5] ? Number(m[4]) / 100 : Number(m[4]);
+    colors.add(`${Math.round(Number(m[1]))},${Math.round(Number(m[2]))},${Math.round(Number(m[3]))},${Math.round(a * 100)}`);
+  }
+  for (const m of text.matchAll(LENGTH)) {
+    const v = Number(m[1]) * (m[2].toLowerCase() === "px" ? 1 : 16);
+    if (v > 0) lengths.add(Math.round(v * 100) / 100);
+  }
+  // W3C Design Tokens: { "$value": { "value": 16, "unit": "px" } } and { "$type": "dimension", "$value": 4 }.
+  if (/"\$value"/.test(text)) {
+    try {
+      const walk = (o) => {
+        if (!o || typeof o !== "object") return;
+        const v = o.$value;
+        if (v && typeof v === "object" && typeof v.value === "number") lengths.add(v.value * (v.unit === "rem" ? 16 : 1));
+        else if (typeof v === "number" && o.$type === "dimension") lengths.add(v);
+        for (const k of Object.keys(o)) if (k !== "$value") walk(o[k]);
+      };
+      walk(JSON.parse(text));
+    } catch {
+      /* not JSON: the literals above are enough */
+    }
+  }
+  return { colors: [...colors], lengths: [...lengths] };
+}
+
+/** Which globs name the token files: rules.tokens, else design.tokenFiles, else the design plugin's defaults. */
+export function tokenGlobs(root, config) {
+  if (Array.isArray(config.rules?.tokens)) return { globs: config.rules.tokens, from: "rules.tokens" };
+  try {
+    const s = JSON.parse(readFileSync(join(resolve(root), ".claude", "ideal-agentic-env.json"), "utf8"));
+    if (Array.isArray(s.design?.tokenFiles) && s.design.tokenFiles.length) return { globs: s.design.tokenFiles, from: "design.tokenFiles" };
+  } catch {
+    /* no settings: the defaults */
+  }
+  return { globs: DESIGN_TOKEN_GLOBS, from: "design defaults" };
+}
+
+/** The token values of the project's token files: { colors, lengths, files }. */
+export function loadFileTokens(root, config) {
+  const { globs, from } = tokenGlobs(root, config);
+  const files = findFiles(root, globs).filter((f) => {
+    try {
+      return statSync(join(resolve(root), f)).size < 2_000_000;
+    } catch {
+      return false;
+    }
+  });
+  const colors = new Set();
+  const lengths = new Set();
+  for (const f of files) {
+    const v = tokenValues(readFileSync(join(resolve(root), f), "utf8"));
+    v.colors.forEach((c) => colors.add(c));
+    v.lengths.forEach((l) => lengths.add(l));
+  }
+  return { colors: [...colors].sort(), lengths: [...lengths].sort((a, b) => a - b), files, from };
+}
+
+/** The page's tokens and the files' merged into snap.tokens, or null when neither has any. */
+export function mergeTokens(page, files) {
+  const colors = new Set([...(page?.colors ?? []), ...(files?.colors ?? [])]);
+  const lengths = new Set([...(page?.lengths ?? []), ...(files?.lengths ?? [])]);
+  if (!colors.size && !lengths.size) return null;
+  const sources = [];
+  if (page?.count) sources.push(`${page.count} page custom properties`);
+  if (files?.files?.length) sources.push(...files.files);
+  return { colors: [...colors].sort(), lengths: [...lengths].sort((a, b) => a - b), sources };
+}

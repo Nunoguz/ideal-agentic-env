@@ -1,0 +1,53 @@
+{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-0": [
+      {
+        "dataPath": "/Users/dev/Library/Developer/CoreSimulator/Devices/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D/data",
+        "dataPathSize": 0,
+        "logPath": "/Users/dev/Library/Logs/CoreSimulator/B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D",
+        "udid": "B700E57E-611C-4BBF-BBAA-1A9DA8DABC2D",
+        "lastUsedAt": "2026-12-16T20:50:49Z",
+        "isAvailable": true,
+        "logPathSize": 380928,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+        "state": "Booted",
+        "name": "iPhone 17"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-17-5": [
+      {
+        "dataPath": "/Users/dev/Library/Developer/CoreSimulator/Devices/61B9FBFE-A364-4151-8B7E-658FF5ACC107/data",
+        "dataPathSize": 0,
+        "logPath": "/Users/dev/Library/Logs/CoreSimulator/61B9FBFE-A364-4151-8B7E-658FF5ACC107",
+        "udid": "61B9FBFE-A364-4151-8B7E-658FF5ACC107",
+        "lastUsedAt": "2026-12-16T20:50:53Z",
+        "isAvailable": true,
+        "logPathSize": 331776,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro",
+        "state": "Booted",
+        "name": "iPhone 15 Pro"
+      },
+      {
+        "dataPath": "/Users/dev/Library/Developer/CoreSimulator/Devices/1FE45A8A-ACCA-46FC-A433-E4F5369AAC7A/data",
+        "dataPathSize": 0,
+        "logPath": "/Users/dev/Library/Logs/CoreSimulator/1FE45A8A-ACCA-46FC-A433-E4F5369AAC7A",
+        "udid": "1FE45A8A-ACCA-46FC-A433-E4F5369AAC7A",
+        "lastUsedAt": "2026-11-23T19:51:37Z",
+        "isAvailable": true,
+        "logPathSize": 270336,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-15",
+        "state": "Shutdown",
+        "name": "iPhone 15"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.watchOS-11-0": [
+      {
+        "udid": "00000000-0000-0000-0000-00000000WATCH",
+        "isAvailable": true,
+        "state": "Shutdown",
+        "name": "Apple Watch Series 10 (46mm)",
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-10-46mm"
+      }
+    ]
+  }
+}

@@ -1,0 +1,205 @@
+// Design-system conformance and visual regression (ideal-agentic-env/ui-audit, plan §4.7, U8): off-token,
+// component-drift and visual-diff. Pure functions over a Snapshot: the driver and the run put the page's tokens
+// (snap.tokens), the other screens' controls (snap.peers) and the comparison with the baseline image (snap.visual)
+// into it; the rules only read them.
+import { parseColor } from "./theme.mjs";
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+
+// ---------- tokens ----------
+
+/** A colour as a comparable key "r,g,b,a" (channels rounded, alpha in hundredths), or null (transparent, unknown). */
+export function colorKey(value) {
+  const c = typeof value === "string" ? parseColor(value) : value;
+  if (!c || c.a <= 0.01) return null;
+  return `${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * 100)}`;
+}
+
+/** The px lengths of a computed value list ("12px 16px", "8px"); percentages and keywords are left out. */
+export function pxList(value) {
+  return String(value ?? "")
+    .split(/\s+|\//)
+    .map((v) => /^(-?\d*\.?\d+)px$/.exec(v))
+    .filter(Boolean)
+    .map((m) => Number(m[1]));
+}
+
+const nearColor = (key, keys) => {
+  const [r, g, b, a] = key.split(",").map(Number);
+  return keys.some((k) => {
+    const [r2, g2, b2, a2] = k.split(",").map(Number);
+    return Math.abs(r - r2) <= 2 && Math.abs(g - g2) <= 2 && Math.abs(b - b2) <= 2 && Math.abs(a - a2) <= 2;
+  });
+};
+const nearLength = (v, list, tol) => list.some((l) => Math.abs(l - v) <= tol);
+
+export const offToken = {
+  id: "off-token",
+  class: "visual",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "low",
+  title: "A colour, spacing or radius outside the design tokens",
+  recommendation: "Take the value from a design token (a CSS variable, a Tailwind theme value, a design-tokens entry), or add it to the tokens if the design really needs it.",
+  references: ["Design system: tokens"],
+  defaults: { lengthTolerance: 0.5, maxPerScreen: 20 },
+  // snap.tokens holds the token values the page defines (its custom properties, resolved by the browser) and those of
+  // the token files (rules.tokens or design.tokenFiles). Without tokens the rule is silent. One finding per property
+  // and value on a screen, placed on the first element that sets it; a colour inherited from the parent is not counted
+  // again.
+  check(snap, t) {
+    const tokens = snap.tokens;
+    if (!tokens) return [];
+    const colors = tokens.colors ?? [];
+    const lengths = tokens.lengths ?? [];
+    if (!colors.length && !lengths.length) return [];
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const seen = new Map();
+    const note = (prop, value, n) => {
+      const k = `${prop}:${value}`;
+      const e = seen.get(k);
+      if (e) e.count++;
+      else seen.set(k, { prop, value, node: n, count: 1 });
+    };
+    for (const n of snap.nodes.filter((x) => shown(x) && inScope(snap)(x) && !x.masked)) {
+      const parent = byId.get(n.parent);
+      if (colors.length) {
+        const ck = n.text.trim() ? colorKey(n.style.color) : null;
+        if (ck && !(parent && parent.style.color === n.style.color) && !nearColor(ck, colors)) note("color", n.style.color, n);
+        const bk = colorKey(n.style.background);
+        if (bk && !nearColor(bk, colors)) note("background", n.style.background, n);
+      }
+      if (lengths.length) {
+        for (const v of pxList(n.style.radius)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
+        for (const v of pxList(n.style.padding)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
+      }
+    }
+    return [...seen.values()].slice(0, t.maxPerScreen).map((e) => ({
+      path: `off-token:${e.prop}:${e.value}`,
+      bounds: e.node.visibleBounds ?? e.node.bounds,
+      confidence: 0.7,
+      measured: { property: e.prop, value: e.value, elements: e.count, example: e.node.path, tokens: (tokens.sources ?? []).join(", ") },
+      observation: `${e.prop} ${e.value} is not a design token value; ${e.count} element(s) use it, first ${e.node.path}.`,
+    }));
+  },
+};
+
+// ---------- component-drift ----------
+
+const padY = (n) => {
+  const p = pxList(n.style.padding);
+  return p.length === 1 ? 2 * p[0] : p.length >= 3 ? p[0] + p[2] : p.length === 2 ? 2 * p[0] : 0;
+};
+
+/** The controls of a Snapshot that component-drift compares: visible, interactive, not inline links, with text. */
+export function controlsOf(snap) {
+  return snap.nodes
+    .filter((n) => shown(n) && n.interactive && !n.inline && n.text.trim() && !n.masked)
+    .map((n) => {
+      const bg = parseColor(n.style.background);
+      return {
+        path: n.path,
+        kind: `${n.tag}|${n.role}|${bg && bg.a >= 0.5 ? "filled" : "plain"}`,
+        bounds: n.bounds,
+        // Heights are compared only for labels that cannot have wrapped: short ones, or a box under two lines tall.
+        singleLine: n.text.trim().length <= 24 || n.bounds.h - padY(n) < 1.8 * n.style.lineHeight,
+        h: Math.round(n.bounds.h),
+        fontSize: n.style.fontSize,
+        fontWeight: n.style.fontWeight,
+        radius: n.style.radius,
+      };
+    });
+}
+
+const MEASURES = [
+  ["h", (a, b) => Math.abs(a - b) > 2, (c) => c.singleLine, "px high"],
+  ["fontSize", (a, b) => Math.abs(a - b) > 0.5, () => true, "px text"],
+  ["fontWeight", (a, b) => a !== b, () => true, "weight"],
+  ["radius", (a, b) => a !== b, () => true, "radius"],
+];
+
+export const componentDrift = {
+  id: "component-drift",
+  class: "visual",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "low",
+  title: "The same component looks different here",
+  recommendation: "Use the shared component (or its tokens) for this control, so its height, type and radius match the rest of the app.",
+  references: ["Design system: component consistency"],
+  defaults: { minFamily: 3, majority: 0.6 },
+  // Controls of one kind (tag, role, filled or plain) on this screen and the other screens of the same combination
+  // (snap.peers, filled in by the run after every screen was measured). A measurement that differs from the clear
+  // majority of the family is reported on the screen where the odd control is.
+  crossScreen: true,
+  check(snap, t) {
+    const own = (snap.controls ?? controlsOf(snap)).map((c) => ({ ...c, screen: snap.screen }));
+    const all = [...own, ...(snap.peers ?? []).flatMap((p) => p.controls.map((c) => ({ ...c, screen: p.screen })))];
+    const out = [];
+    const reported = new Set();
+    for (const kind of new Set(own.map((c) => c.kind))) {
+      const family = all.filter((c) => c.kind === kind);
+      if (family.length < t.minFamily) continue;
+      for (const [key, differs, applies, unit] of MEASURES) {
+        const members = family.filter(applies);
+        if (members.length < t.minFamily) continue;
+        const counts = new Map();
+        for (const m of members) counts.set(m[key], (counts.get(m[key]) ?? 0) + 1);
+        const [mode, n] = [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0];
+        if (n / members.length < t.majority) continue;
+        for (const c of members.filter((m) => m.screen === snap.screen && differs(m[key], mode))) {
+          if (reported.has(c.path)) continue;
+          reported.add(c.path);
+          out.push({
+            path: c.path,
+            bounds: c.bounds,
+            confidence: 0.5,
+            measured: { kind, measure: key, value: c[key], usual: mode, family: members.length, screens: new Set(members.map((m) => m.screen)).size },
+            observation: `${c.path} is ${c[key]} ${unit} where ${n} of ${members.length} ${kind.split("|").slice(0, 2).join(" ")} controls across ${new Set(members.map((m) => m.screen)).size} screen(s) are ${mode}.`,
+          });
+        }
+      }
+    }
+    return out;
+  },
+};
+
+// ---------- visual-diff ----------
+
+const where = (b, vw, ph) => {
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  const v = cy < Math.min(ph, 3 * vw) / 3 ? "top" : cy < (2 * ph) / 3 ? "middle" : "bottom";
+  const h = cx < vw / 3 ? "left" : cx < (2 * vw) / 3 ? "centre" : "right";
+  return `${v} ${h}`;
+};
+
+export const visualDiff = {
+  id: "visual-diff",
+  class: "visual",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "warning",
+  severity: "medium",
+  title: "The screen changed since the baseline image",
+  recommendation: "Check the diff image. An intended change is accepted with `baseline update --images`; an unintended one is a regression to fix.",
+  references: ["Visual regression"],
+  defaults: {},
+  // snap.visual is the run's comparison of this screenshot with the baseline image (core/visual.mjs): changed regions
+  // in CSS pixels, the elements inside them and a diff image. One finding per screen and combination class; each
+  // region is an instance.
+  check(snap) {
+    const v = snap.visual;
+    if (!v || (!v.regions?.length && !v.sizeChanged)) return [];
+    const ph = snap.scroll.pageHeight || snap.viewport.h;
+    const out = (v.regions ?? []).map((r) => ({
+      path: `visual:${snap.screen}`,
+      bounds: r.box,
+      measured: { pixels: r.pixels, changed: v.ratio, elements: (r.nodes ?? []).join(" ") },
+      observation: `${v.regions.length} region(s) changed (${(v.ratio * 100).toFixed(2)}% of the pixels); this one at the ${where(r.box, snap.viewport.w, ph)}, ${r.box.w}×${r.box.h} px${r.nodes?.length ? `, around ${r.nodes.slice(0, 3).join(", ")}` : ""}.${v.sizeChanged ? ` The image was ${v.before.w}×${v.before.h} and is ${v.after.w}×${v.after.h}.` : ""}`,
+    }));
+    if (!out.length) out.push({ path: `visual:${snap.screen}`, bounds: null, measured: { before: `${v.before.w}x${v.before.h}`, after: `${v.after.w}x${v.after.h}` }, observation: `The screen's size changed from ${v.before.w}×${v.before.h} to ${v.after.w}×${v.after.h} image pixels; the shared part is unchanged.` });
+    for (const o of out) o.evidence = v.diff;
+    return out;
+  },
+};

@@ -1,0 +1,327 @@
+// The JSON Schema of ui-audit/config.json (ideal-agentic-env/ui-audit) and a small validator for the subset it uses:
+// type, properties, required, additionalProperties, items, enum, const, minimum. Zero dependencies.
+// `cli.mjs init` writes this schema to ui-audit/ui-audit.schema.json for editors.
+
+const str = { type: "string" };
+const strings = { type: "array", items: str };
+const open = { type: "object" }; // reserved for later phases; accepted as written
+const writeProtection = (where) => ({
+  type: "object",
+  additionalProperties: false,
+  required: ["kind", "url"],
+  description: `The mock server or proxy that answers ${where}'s writes with a fake success; a live run refuses without it`,
+  properties: {
+    kind: { enum: ["wiremock", "mitmproxy"] },
+    url: { type: "string", description: "Where it listens on the host, for example http://127.0.0.1:8080" },
+    deviceProxy: { type: "boolean", description: "Android: set the emulator's HTTP proxy to it during the run (default: true for mitmproxy, false for WireMock). iOS: must be false for mitmproxy (the app points at it in reverse mode; the Simulator uses the Mac's network)" },
+  },
+});
+const appium = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    url: { type: "string", description: "The Appium server (default http://127.0.0.1:4723)" },
+    chromedriverAutodownload: { type: "boolean", description: "Chrome in the Android emulator: let Appium download a Chromedriver that matches the emulator's Chrome. The Appium server must run with --allow-insecure '*:chromedriver_autodownload'. Off by default: ask the owner first" },
+  },
+};
+const simulator = {
+  type: "object",
+  additionalProperties: false,
+  description: 'The iOS Simulator: { "kind": "simulator", "name": "iPhone 17", "runtime": "iOS-27-1" } or { "udid": "<udid>" }; without it the only booted simulator',
+  properties: { kind: { enum: ["simulator"] }, name: str, runtime: str, udid: str },
+};
+const emulator = {
+  type: "object",
+  additionalProperties: false,
+  description: 'The target: { "kind": "emulator", "avd": "Pixel_8_API_35" } or { "kind": "device", "serial": "emulator-5554" }; without it the only running device',
+  properties: { kind: { enum: ["emulator", "device"] }, avd: str, serial: str },
+};
+const insets = { type: "object", additionalProperties: false, properties: { top: { type: "number", minimum: 0 }, right: { type: "number", minimum: 0 }, bottom: { type: "number", minimum: 0 }, left: { type: "number", minimum: 0 } } };
+
+export const CONFIG_SCHEMA = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  title: "ui-audit configuration",
+  type: "object",
+  additionalProperties: false,
+  required: ["targets", "screens"],
+  properties: {
+    $schema: str,
+    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str, rtl: { type: "boolean", description: "The app ships a right-to-left locale: the rtl rule measures every screen with dir=\"rtl\" (also on when app.locale or matrix.locale is Arabic, Hebrew, Persian or Urdu)" } } },
+    targets: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        web: {
+          type: "object",
+          additionalProperties: false,
+          required: ["baseUrl"],
+          properties: {
+            baseUrl: { type: "string", description: "Where the app runs, for example http://localhost:3000. ${ENV} is interpolated." },
+            build: { type: "string", description: "Builds the app before --start (optional)" },
+            start: { type: "string", description: "Starts the app for `run --start` (the CI gate); the run waits for baseUrl to answer" },
+            auth: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                mode: { enum: ["none", "storage-state", "profile"] },
+                storageState: { type: "string", description: "Signed-in session from `cli.mjs login`; must be git-ignored (ui-audit/auth/)" },
+                profileDir: { type: "string", description: "Persistent browser profile for mode profile; must be git-ignored (ui-audit/auth/)" },
+                loginRoute: { type: "string", description: "Where `cli.mjs login` opens the app (default /)" },
+              },
+            },
+            devices: {
+              type: "object",
+              additionalProperties: false,
+              description: 'Real mobile browsers (matrix["mobile-web"] engine "ios-simulator" or "android-emulator"): which simulator and emulator',
+              properties: { ios: simulator, android: emulator },
+            },
+            writeProtection: writeProtection("the web app in a real device browser (engine ios-simulator or android-emulator)"),
+            appium,
+            settleMs: { type: "integer", minimum: 0, description: "Real device browsers: extra wait after navigation before measuring (default 500)" },
+          },
+        },
+        "mobile-web": open,
+        android: {
+          type: "object",
+          additionalProperties: false,
+          required: ["package"],
+          description: "A native Android app on a local emulator, through Appium and UiAutomator2 (plan §3.2)",
+          properties: {
+            package: { type: "string", description: "The application id, for example com.example.app" },
+            activity: { type: "string", description: "The launch activity (default: the package's launcher activity)" },
+            app: { type: "string", description: "A debug .apk to install before the run (adb install -r); the project builds it" },
+            device: emulator,
+            deepLinks: { type: "object", additionalProperties: str, description: "Deep link per screen key, for example { \"home\": \"app://home\" }" },
+            appium,
+            writeProtection: writeProtection("the app"),
+            clockExtra: { type: "string", description: "A string intent extra that receives data.freezeTime at launch (the app's own clock flag)" },
+            webview: { type: "boolean", description: "Measure WebView contexts too, merged into the native screen (needs a Chromedriver for the WebView's Chrome)" },
+            hybrid: { type: "boolean", description: "The hybrid driver: audit each WebView context as its own web page with the web rules (instead of webview)" },
+            settleMs: { type: "integer", minimum: 0, description: "Extra wait after navigation before measuring (default 500)" },
+          },
+        },
+        ios: {
+          type: "object",
+          additionalProperties: false,
+          required: ["bundleId"],
+          description: "A native iOS app on a local iOS Simulator, through Appium and the XCUITest driver (plan §3.2)",
+          properties: {
+            bundleId: { type: "string", description: "The bundle identifier, for example com.example.app" },
+            app: { type: "string", description: "A simulator build (.app) to install before the run (xcrun simctl install); the project builds it" },
+            device: simulator,
+            deepLinks: { type: "object", additionalProperties: str, description: "Deep link per screen key, for example { \"home\": \"app://home\" }" },
+            appium,
+            writeProtection: writeProtection("the app"),
+            launchArguments: { type: "array", items: str, description: "Arguments the app is launched with (locale, a mock-server flag)" },
+            clockArgument: { type: "string", description: "A launch argument that receives data.freezeTime (the app's own clock flag), for example -UIAuditNow" },
+            logSubsystems: { type: "array", items: str, description: "os_log subsystems kept in console (default: every subsystem outside com.apple.*)" },
+            safeArea: { type: "object", additionalProperties: false, description: "Safe-area insets in pt when the estimate from the status bar is wrong", properties: { portrait: insets, landscape: insets } },
+            hybrid: { type: "boolean", description: "The hybrid driver: audit each WebView context as its own web page with the web rules (the build must set WKWebView.isInspectable)" },
+            webviewWaitMs: { type: "integer", minimum: 0, description: "How long to wait for WebView contexts (default 5000)" },
+            settleMs: { type: "integer", minimum: 0, description: "Extra wait after navigation before measuring (default 500)" },
+          },
+        },
+      },
+    },
+    matrix: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        web: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["size"],
+            properties: {
+              size: { type: "string", description: "WIDTHxHEIGHT in CSS px, for example 1440x900" },
+              theme: { type: "array", items: { enum: ["light", "dark"] } },
+              engine: { type: "array", items: { enum: ["chromium", "webkit", "firefox"] }, description: "Browser engines (default chromium); each needs npx playwright install <engine>" },
+            },
+          },
+        },
+        "mobile-web": {
+          type: "array",
+          description: "The web target in emulated mobile browsers (Playwright device descriptors)",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["device"],
+            properties: {
+              device: { type: "string", description: 'A Playwright device name, for example "iPhone 15" or "Pixel 8" (for ios-simulator and android-emulator only a label: the size is the real device\'s)' },
+              engine: { type: "array", items: { enum: ["webkit", "chromium", "ios-simulator", "android-emulator"] }, description: "Default: the device's own (WebKit for Apple devices). Firefox cannot emulate a mobile device. ios-simulator is Safari in the iOS Simulator, android-emulator Chrome in the Android emulator (Appium; targets.web.devices and writeProtection)." },
+              theme: { type: "array", items: { enum: ["light", "dark"] } },
+              safeArea: {
+                type: "object",
+                additionalProperties: false,
+                description: "env(safe-area-inset-*) in CSS px; replaces the built-in value for the device (applied on Chromium only)",
+                properties: { top: { type: "number", minimum: 0 }, right: { type: "number", minimum: 0 }, bottom: { type: "number", minimum: 0 }, left: { type: "number", minimum: 0 } },
+              },
+              keyboard: { type: "number", minimum: 0, description: "The on-screen keyboard's height as a share of the viewport height (default 0.4)" },
+            },
+          },
+        },
+        android: {
+          type: "array",
+          description: "Android combinations; font-scale (2.0), orientation and dark-parity variants are measured by the probe",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              device: { type: "string", description: "A label for the device in combination ids, for example Pixel 8" },
+              theme: { type: "array", items: { enum: ["light", "dark"] } },
+              fontScale: { type: "array", items: { type: "number", minimum: 0.85, maximum: 2 }, description: "System font scales measured as their own combinations (default [1])" },
+              orientation: { type: "array", items: { enum: ["portrait", "landscape"] }, description: "Orientations measured as their own combinations (default [portrait])" },
+            },
+          },
+        },
+        ios: {
+          type: "array",
+          description: "iOS combinations; Dynamic Type AX5 (font-scale), orientation, keyboard and dark-parity variants are measured by the probe",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              device: { type: "string", description: "A label for the device in combination ids, for example iPhone 17" },
+              theme: { type: "array", items: { enum: ["light", "dark"] } },
+              dynamicType: { type: "array", items: { enum: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "AX1", "AX2", "AX3", "AX4", "AX5"] }, description: "Text sizes measured as their own combinations (default [L])" },
+              orientation: { type: "array", items: { enum: ["portrait", "landscape"] }, description: "Orientations measured as their own combinations (default [portrait])" },
+            },
+          },
+        },
+        locale: strings,
+        edgeCases: { type: "array", items: str, description: "Edge cases a replay run adds (built-in names or data.edgeCases names)" },
+      },
+    },
+    screens: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["key"],
+        properties: {
+          key: str,
+          route: str,
+          primary: { type: "string", description: "Selector of the element that must be in the first screen" },
+          state: { type: "object", additionalProperties: false, properties: { click: str } },
+          deepLink: { type: "string", description: "Native: the deep link that opens the screen (overrides targets.<platform>.deepLinks)" },
+          intent: {
+            type: "object",
+            additionalProperties: false,
+            required: ["action"],
+            description: "Android: an intent that opens the screen, for example { \"action\": \"android.settings.APPLICATION_DETAILS_SETTINGS\", \"uri\": \"package:com.example.app\" }",
+            properties: { action: str, uri: str },
+          },
+          steps: {
+            type: "array",
+            description: 'Native: steps after the deep link or launch, for example [{ "tap": "id:new" }, { "waitMs": 300 }]; a tap target is "id:<resource-id or accessibilityIdentifier>", "text:<text>", "textContains:<text>" or "desc:<content-desc or label>"',
+            items: { type: "object", additionalProperties: false, properties: { tap: str, back: { type: "boolean" }, waitMs: { type: "integer", minimum: 0 } } },
+          },
+          discover: {
+            type: "object",
+            additionalProperties: false,
+            required: ["from", "link"],
+            properties: { from: str, link: str, take: { type: "integer", minimum: 1 } },
+          },
+        },
+      },
+    },
+    data: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        replay: { type: "string", description: "The anonymized HAR fixture `record` writes and `run --replay` serves" },
+        replayUrls: { type: "array", items: str, description: "URL globs answered from the fixture in replay mode (and kept when recording)" },
+        edgeCases: { type: "string", description: "JSON file with scoped edge cases: { cases: [{ name, use, urls, delayMs }] }" },
+        freezeTime: str,
+        anonymize: { type: "object", additionalProperties: false, properties: { fakeKeys: strings, dropKeys: strings } },
+      },
+    },
+    safety: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        blockWrites: { const: true, description: "Writes are always blocked; this cannot be turned off." },
+        allowHosts: strings,
+        neverClick: strings,
+        readOnlyPosts: { type: "array", items: str, description: "URL globs of POST endpoints that only read (search, GraphQL queries); mutations stay blocked" },
+        mask: strings,
+        aiExcludeScreens: strings,
+      },
+    },
+    rules: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        preset: { enum: ["recommended"] },
+        override: { type: "object", additionalProperties: { type: ["number", "string", "object"] } },
+        custom: { type: "string", description: "A folder (every *.mjs in it) or one module of the project's own rules (defineRule from .github/scripts/ui-audit/rules/api.mjs), inside the project; their fixtures run before every audit" },
+        tokens: { type: "array", items: str, description: "Globs of the design token files off-token reads (default: design.tokenFiles, else the design plugin's defaults); the page's own CSS custom properties are always read" },
+      },
+    },
+    ai: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        enabled: { enum: [false, "on-demand"] },
+        passes: { type: "array", items: { enum: ["bugs", "design"] } },
+        maxScreenCombos: { type: "integer", minimum: 1, description: "Cap on screens × combinations × eyes per review; a larger review needs the user's yes (--allow)" },
+        maxFindingsPerScreen: { type: "integer", minimum: 1, description: "Cap on AI findings per screen, combination and eye (default 8), balanced across categories" },
+        verifier: { type: "boolean", description: "Re-check high-severity AI findings with the finding-verifier agent (default true)" },
+      },
+    },
+    output: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        dir: str,
+        baseline: str,
+        suppressions: str,
+        report: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            type: { enum: [null, "artifact", "html"], description: "Asked by /ui-audit:report on first use" },
+            locale: { type: "string", description: "The language of AI findings and the report, for example tr-TR" },
+            artifact: { type: "string", description: "The decision report artifact's slug (type artifact)" },
+          },
+        },
+        decisions: { type: "string", description: "Decisions file for the html report type (default ui-audit/decisions.json)" },
+        baselineImages: { type: "string", description: "Baseline screenshots for visual regression, written only by `baseline update --images` (default ui-audit/baseline-images)" },
+        firstAudit: { type: "string", description: "The first accepted audit, kept by the first `baseline update` for `compare` (default ui-audit/first-audit.json)" },
+        tracker: { type: "object", additionalProperties: false, properties: { type: { enum: ["work-github"] }, onDecision: { enum: ["do"] } } },
+      },
+    },
+  },
+};
+
+const typeOf = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : Number.isInteger(v) ? "integer" : typeof v);
+const fits = (v, t) => typeOf(v) === t || (t === "number" && typeof v === "number");
+
+/** Problems of `value` against `schema`, as "path: message" strings. Empty when valid. */
+export function validate(value, schema = CONFIG_SCHEMA, path = "") {
+  const at = path || "(root)";
+  const out = [];
+  if (schema.const !== undefined && value !== schema.const) out.push(`${at}: must be ${JSON.stringify(schema.const)}`);
+  if (schema.enum && !schema.enum.includes(value)) out.push(`${at}: must be one of ${schema.enum.map((e) => JSON.stringify(e)).join(", ")}`);
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.some((t) => fits(value, t))) return [...out, `${at}: must be ${types.join(" or ")}`];
+  }
+  if (typeof schema.minimum === "number" && typeof value === "number" && value < schema.minimum) out.push(`${at}: must be at least ${schema.minimum}`);
+  if (typeof schema.maximum === "number" && typeof value === "number" && value > schema.maximum) out.push(`${at}: must be at most ${schema.maximum}`);
+  if (typeOf(value) === "object") {
+    for (const k of schema.required ?? []) if (!(k in value)) out.push(`${at}: ${k} is required`);
+    for (const [k, v] of Object.entries(value)) {
+      const child = path ? `${path}.${k}` : k;
+      if (schema.properties?.[k]) out.push(...validate(v, schema.properties[k], child));
+      else if (schema.additionalProperties === false) out.push(`${at}: unknown key ${k}`);
+      else if (typeof schema.additionalProperties === "object") out.push(...validate(v, schema.additionalProperties, child));
+    }
+  }
+  if (Array.isArray(value) && schema.items) value.forEach((v, i) => out.push(...validate(v, schema.items, `${path}[${i}]`)));
+  return out;
+}
+
+/** The schema keywords the validator understands; a test keeps the shipped schema inside this subset. */
+export const SUPPORTED_KEYWORDS = new Set(["$schema", "title", "description", "type", "properties", "required", "additionalProperties", "items", "enum", "const", "minimum", "maximum"]);

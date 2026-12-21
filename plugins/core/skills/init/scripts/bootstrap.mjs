@@ -29,7 +29,8 @@ export const MANDATORY = ["core", "governance", "work-github"];
 // The order setups run in: governance first (it creates dependabot.yml that stack setups extend).
 // growth comes after the stacks: its seo verify step runs after their build step.
 // creative builds on design (its plugin.json dependency), so design's setup runs first.
-export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "creative", "growth", "devops-selfhosted"];
+// ui-audit runs after the stacks and design: it only reads the app, and it uses design's DESIGN.md when present.
+export const OPTIONAL = ["stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile", "data-sql", "design", "creative", "growth", "ui-audit", "devops-selfhosted"];
 // Optional plugins that need another optional plugin: picking one brings the other, and the other cannot be removed alone.
 const NEEDS = { creative: ["design"] };
 const SETUP_ORDER = ["governance", "work-github", ...OPTIONAL];

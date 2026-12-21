@@ -1,0 +1,246 @@
+# Changelog: ui-audit
+
+## 0.8.0
+
+Visual regression, design-token, state and performance rules, the project's own rules, a closing comparison and a
+SARIF export (U8 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.7 configuration,
+baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and fingerprints. Run
+`/ui-audit:setup --refresh` to update the engine. Every new rule is a warning, so the gate fails on nothing new by
+itself.
+
+- **Visual regression:** `baseline update --images` keeps the run's screenshots in `ui-audit/baseline-images/`; later
+  runs compare against them in Node (perceptual YIQ distance, anti-aliasing ignored, regions on a grid) and report
+  `visual-diff` with the elements in each region and a diff image.
+- **Rules:** `off-token` (the page's CSS custom properties and `rules.tokens`, `design.tokenFiles` or the design
+  plugin's default token files), `component-drift` (across the screens of a combination), `states/*` (hover and focus
+  shifts and contrast, no hover look, disabled, empty, error and loading states), `line-length`, `forced-colors`
+  (Chromium), `rtl` (when `app.rtl` or a right-to-left locale), `slow-first-content` (LCP on a throttled Chromium
+  reload) and `long-task` (Event Timing of the driver's own interactions, long tasks on Chromium).
+- **Custom rules:** `defineRule({ id, platforms, gate, check, fixtures })` from
+  `.github/scripts/ui-audit/rules/api.mjs`, loaded from `rules.custom` inside the project only. Ids are
+  `<namespace>/<name>` and may not take a built-in namespace; the fixtures run before every audit; a rule that throws or
+  whose fixtures fail is an audit error. `cli.mjs rules test | list`.
+- **The closing comparison:** the first `baseline update` keeps `ui-audit/first-audit.json`; `cli.mjs compare` writes
+  `compare.md` (finding counts, page height, the primary element in the first screen, the inventory). The plan's
+  closing check names it.
+- **SARIF:** `cli.mjs sarif` writes SARIF 2.1.0 with fingerprints as `partialFingerprints`, each result located at the
+  screen's line in `ui-audit/config.json`.
+- **Snapshot:** optional `tokens`, `interaction`, `forcedColors`, `rtl`, `edge`, `visual`, `perf.lcp`,
+  `perf.interactions`, `perf.longTasks`, `style.opacity`, `style.borderWidth`, `states.disabled` and a cue's
+  `backdrop` (`schemaVersion` stays "1"). Config: `app.rtl`, `rules.tokens`, `output.baselineImages`,
+  `output.firstAudit`.
+
+## 0.7.0
+
+iOS apps, hybrid apps and real mobile browsers (U7 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No
+breaking change: a 0.6 configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their
+ids and fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **The iOS driver:** `cli.mjs run --platform ios [--boot]` (macOS) drives the app on a simulator through the project's
+  Appium and the XCUITest driver. The element tree becomes a Snapshot in points (44 pt targets, 11 pt text estimated
+  from the height); screens open by `deepLink` or `steps`; `os_log` errors and faults of the app feed `console-error`;
+  the safe area comes from the status bar and the home indicator.
+- **The simulator:** found by name or UDID with `xcrun simctl` (`--boot` boots it; none is created); appearance, Dynamic
+  Type and Reduce Motion are set for the run and always restored, also after a failure; `cli.mjs restore ios` restores
+  what a killed run left.
+- **Rules:** `font-scale` at Dynamic Type AX5, `orientation` and a measured `keyboard-cover` on iOS, `safe-area` on
+  native iOS, and `xcui-audit/*` from Xcode's accessibility audit (`mobile: performAccessibilityAudit`). Lower
+  confidence for the emulated estimates: `safe-area` on Chromium 0.7 → 0.5, `keyboard-cover` on WebKit's fixed bars
+  0.3 → 0.2. Android `small-text` observations now say sp.
+- **Hybrid apps:** `targets.android.hybrid` and `targets.ios.hybrid` measure each WebView as a web page in its own
+  context with the web rules and injected axe-core (combination `…+webview`).
+- **Real mobile browsers:** `matrix["mobile-web"][].engine` accepts `ios-simulator` (Safari) and `android-emulator`
+  (Chrome), with `targets.web.devices`, the required `targets.web.writeProtection` and
+  `targets.web.appium.chromedriverAutodownload`; the keyboard really opens and the browser's own insets are read.
+- **Write protection:** `targets.ios.writeProtection` and `targets.web.writeProtection` are fail-closed like Android's.
+- **Setup:** an `ios` profile (an Xcode project, React Native or Expo) and `cli.mjs doctor ios`.
+
+## 0.6.0
+
+Android apps (U6 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.5
+configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and fingerprints.
+Run `/ui-audit:setup --refresh` to update the engine.
+
+- **The Android driver:** `cli.mjs run --platform android [--boot]` drives the app through the project's Appium (2 or
+  newer) and the UiAutomator2 driver with a zero-dependency W3C WebDriver client. The element tree becomes a Snapshot
+  in dp and sp; screens open by `deepLink`, `intent` or `steps`; a WebView is measured in its own context; logcat of
+  the app's process feeds `console-error`; text colours are sampled from the screenshot; `safety.mask` and
+  `neverClick` apply as on the web.
+- **The device:** finds the attached device or AVD (`--boot` starts it), installs `targets.android.app`, sets theme,
+  font scale and rotation through adb, turns animations off and locks the accelerometer. Only the changed settings are
+  saved and they are always restored, also after a failure; `cli.mjs restore android` restores what a killed run left.
+- **Write protection (fail-closed):** `targets.android.writeProtection` names the project's WireMock or mitmproxy. A run
+  checks that it answers (WireMock: a stub for writes) before it touches the device and refuses otherwise. ui-audit
+  never installs it.
+- **Rules:** `font-scale` at system font scale 2.0 on Android (including text that stays on one line but is cut off,
+  found by comparing the screen at both scales), `orientation` (landscape), `contrast` (sampled native contrast),
+  `jank` (`dumpsys gfxinfo` during a scroll), `text-truncated` (an estimate from the rendered text size) and `atf/*`
+  (ATF checks redone on the element tree; the app is not changed). Rows cut by a scrolling list's edge are no longer
+  reported as small targets.
+- **Setup:** an `android` profile (an `AndroidManifest.xml`, React Native or Expo) and `cli.mjs doctor android`, which
+  checks Appium, the UiAutomator2 driver, a JDK, the SDK, adb, the emulator and an AVD and prints each fix.
+- **Config and results:** `targets.android`, `matrix.android` (device, theme, `fontScale`, `orientation`), screens
+  with `deepLink`, `intent` or `steps`; `results.json` gains `platform` and `app`, and the Snapshot an optional
+  `native` block and `jank`.
+
+## 0.5.0
+
+Content rules, plans and work items (U5 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking
+change: a 0.4 configuration, baseline, Snapshot and decisions file stay valid, and existing findings keep their ids and
+fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **Rules:**
+  - `mixed-language` (warning, low confidence): a sentence of four or more words in another script, or with another
+    language's function words, than `app.locale`. It uses no dictionary. Text marked with its own `lang`, code, and
+    words without function words (proper names) are left out.
+  - `pseudo-loc` (error): the driver lengthens every text node by 35% and accents it in the browser, measures again
+    and puts the text back. Overflow, clipping or overlap that appears only with the longer text is reported. It runs
+    once per layout (not again on the dark twin); `rules.override["pseudo-loc"]: "off"` skips the measurement.
+  - `format` (warning): numbers with group and decimal separators, currency amounts (symbol side, cents), numeric
+    dates (order and separator; ISO 8601 is fine everywhere) and 12-hour times, checked against the locale's
+    conventions from Node's `Intl`.
+  - `duplicate-content` (warning): an item repeated in a list of otherwise distinct items, or a long passage shown
+    twice. Repeated labels such as "Add to cart" are not reported.
+  - `color-only` (warning): marks of one component (status dots, SVG circles, symbol glyphs) that differ only by
+    colour, with no word or shape that tells the states apart, and a field marked `aria-invalid` with no message
+    linked or shown below it.
+- **Snapshot** (schemaVersion stays "1", all optional): `cues` (small marks without text), `pseudoLoc` (the
+  lengthened page, its elements keeping the real page's paths), `node.lang`, `node.code`, `node.described` and
+  `states.invalid`.
+- **`/ui-audit:plan`** (user-only): turns the "do" decisions into `docs/plans/ui-audit-<date>.md` with four phases
+  (bug fixes, design foundation, screen by screen, closing check) and an evidence crop per finding. Each "do" finding
+  becomes one work item in work-github's schema (type, context, acceptance criteria, out of scope, risks, test plan,
+  compliance impact) with its evidence image and fingerprint. Items are GitHub issues (`gh issue create`, the
+  `type:` and `status:needs-triage` labels) or local PBIs (work-github's `pbi.mjs new`, then `plan fill-pbi`). The
+  skill shows the list and creates nothing before the user's yes. A finding whose fingerprint is already in an issue or
+  a PBI gets no second item. Without work-github set up, the plan stops and says what is missing.
+- **CLI:** `plan [--source github|pbi] [--existing <file>] [--evidence-url <url>] [--date YYYY-MM-DD]` and `plan
+  fill-pbi <file> <fingerprint>`. They build the requests and never call GitHub. Screens in `safety.aiExcludeScreens`
+  get no image in a work item.
+
+## 0.4.0
+
+The AI review, merging and the decision report (U4 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No
+breaking change: a 0.3 configuration, baseline and Snapshot stay valid, and rule findings keep their ids and
+fingerprints. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **`/ui-audit:review`** (user-only; `audit` follows it when the user asks for the AI review too): the bug eye
+  (overflow, overlap, clipping, mobile breakage, contrast; no design advice; the only eye with `--gate-like`) and the
+  design eye (hierarchy, language, liveliness, actions, consistency) run as read-only subagents. With `design`
+  installed the design eye is `design:design-critic`, given ui-audit's output contract in its prompt. The model sees
+  each screen's first screen and full page (as viewport-high sections) and a short summary from the Snapshot (screen,
+  primary element, visible text), never the rule results. Screens in `safety.aiExcludeScreens` are never sent and
+  masked elements stay painted over.
+- **Agents:** `visual-reviewer` (the eyes) and `finding-verifier` (re-checks high-severity AI findings against the
+  crop, the image and the measured elements there), both `Read, Glob, Grep`.
+- **Engine (`cli.mjs review prepare | collect | merge`):** the cap on screens × combinations × eyes
+  (`ai.maxScreenCombos`) stops with exit code 4 until the user agrees (`--allow`); answers are checked against the
+  output contract and a finding without an evidence box is dropped; at most `ai.maxFindingsPerScreen` (default 8)
+  per screen and eye, balanced across categories; findings are asked for in `output.report.locale`; the model, the
+  agents and the verifier's tally are recorded in `results.json` `ai`. Every crop is cut in the browser with a canvas
+  and checked against its screenshot pixel by pixel (a zero-dependency PNG reader in `core/png.mjs`).
+- **Merge:** an AI finding whose box meets a rule finding's merges into it as `rule+ai` with higher confidence; the
+  rule finding keeps its id and fingerprint. Other AI findings are marked unverified, have a warning gate and stay out
+  of the baseline, so the CI gate and the diff are those of the rules alone.
+- **`/ui-audit:report`** (user-only): asks once for a private Claude artifact or a static HTML file and records it in
+  `output.report.type` (`report --type … --remember`). The report has filters (class, severity, screen, decision),
+  evidence crops, do / later / won't with a reason and a note, screen scores and a gallery of first screens. HTML: one
+  self-contained file; `decisions import` writes `ui-audit/decisions.json`. Artifact: decisions are documents in the
+  artifact's `db` data, read back with the artifact tools and imported the same way (into a git-ignored copy); screens
+  kept from the AI get no images there. Sharing stays the user's step.
+- **Config:** `ai.maxFindingsPerScreen`, `output.report.artifact`, `output.decisions`.
+
+## 0.3.0
+
+Mobile web and keyboard (U3 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking change: a 0.2
+configuration, baseline and Snapshot stay valid (Chromium combinations keep their ids; schemaVersion stays "1"). Run
+`/ui-audit:setup --refresh` to update the engine and the gate workflow.
+
+- **Engines:** `matrix.web[].engine` audits desktop web in Chromium, WebKit and Firefox. Each resolves from the
+  project's Playwright as Chromium does; a missing browser stops the run with `npx playwright install <browser>`.
+  `cli.mjs browsers` prints what the matrix needs, and the gate workflow installs exactly that.
+- **Mobile web:** `matrix["mobile-web"]` entries (`device`, `engine`, `theme`, optional `safeArea` and `keyboard`) open
+  `targets.web` in an emulated phone with Playwright's device descriptors (viewport, device pixel ratio, `isMobile`,
+  `hasTouch`, user agent) on WebKit or Chromium. One defect in several engines is one finding (the combination class
+  leaves the engine out). The mutation shield, replay, masking and the safety rules hold on every engine: the browser
+  fixtures check that no write reaches the server, and they check recording, replay and masking on Chromium, WebKit
+  and Firefox.
+- **Snapshot (backward compatible):** `pinned` (fixed and sticky bars), `page` (`viewport-fit`, `interactive-widget`),
+  `viewport.safeArea`, `keyboard` (the on-screen keyboard model), `perf.cls`, node `pinned`, `hoverOnly` and
+  `style.backdrop`. A driver's new optional `probe()` adds what changes the page after the screenshot and the a11y
+  engine: `counterpart` (a dark combination's light twin), `fontScale` (the page at 200% zoom) and `focus` (a Tab walk
+  of up to 40 steps, plus Escape when a dialog is open). Rules stay pure functions over the Snapshot.
+- **Rules:** `safe-area`, `keyboard-cover`, `sticky-stack`, `page-length`, `target-spacing`, `focus-visible`,
+  `focus-order`, `focus-trap`, `hover-only`, `font-scale` (web, 200% zoom), `dark-parity` and `layout-shift`
+  (CLS > 0.1). Each has bad and good Snapshot and HTML fixtures.
+- **What emulation shows (Playwright 1.65.2):** only Chromium accepts `env(safe-area-inset-*)` values (DevTools
+  protocol `Emulation.setSafeAreaInsetsOverride`), so `safe-area` is judged there with the device's insets
+  (confidence 0.7). No engine opens an on-screen keyboard, so `keyboard-cover` is geometry: 0.7 when the page asks the
+  keyboard to overlay it, 0.3 for an iOS Safari fixed bar. WebKit moves Tab only between form fields, as Safari does by
+  default, so the focus rules run on Chromium and Firefox. Only Chromium reports layout shifts.
+- **Acceptance:** an iOS-Safari-only bug is found on WebKit and not on Chromium. Its fixture renders the primary action
+  from `requestIdleCallback`, which Safari lacks. On WebKit the page throws, which gives a `console-error` finding, and
+  the action never appears, which gives a `first-screen` finding.
+
+## 0.2.0
+
+Fixtures, privacy and the CI gate (U2 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md)). No breaking
+change: a 0.1 configuration stays valid; run `/ui-audit:setup --refresh` to update the engine and add the gate
+workflow.
+
+- `cli.mjs record` opens every screen of the live app with Playwright's HAR capture, keeps the requests that match
+  `data.replayUrls`, anonymizes them and writes `ui-audit/fixtures/app.har`. Anonymization keeps only an allow-list of
+  headers (`Authorization`, `Cookie`, `Set-Cookie` and the rest are dropped), empties cookies, and replaces names,
+  emails, ids and other personal fields with fixed fakes of the same length, the same in bodies and URLs
+  (`data.anonymize.fakeKeys` and `dropKeys` add fields). A secret scan (JWT, Bearer and Basic credentials, connection
+  strings, private keys, AWS, GitHub, GitLab, Slack, Stripe, Google, Anthropic, OpenAI, npm and SendGrid tokens) stops
+  the recording. The raw capture lives in a temporary directory outside the project and is deleted after success and
+  after every failure. Each guard fails closed.
+- `run --replay` answers `data.replayUrls` from the fixture. Nothing matching them reaches the network: a request the
+  fixture lacks is an audit error that says "refresh the fixture", and a write is blocked as it is live. A fixture that
+  `record` did not write, or that holds a secret, is refused.
+- Read-only POSTs: `safety.readOnlyPosts` lists search and GraphQL endpoints that only read. Their POSTs pass the
+  shield unless the body is a GraphQL mutation or subscription or cannot be checked (a persisted query); a catch-all
+  glob is refused. In replay they are answered from the fixture.
+- Edge cases in replay (`--edge` or `matrix.edgeCases`): `long-text`, `long-id`, `empty-list`, `long-list`,
+  `big-numbers`, `api-error` and `slow`, or scoped cases from `data.edgeCases`. Each adds one combination per size, so
+  its findings keep their own identity; a detail request built from a mutated id still finds its recorded answer.
+- Sign-in: `cli.mjs login` opens a visible browser for a person to sign in once and keeps the session as a storage
+  state (`targets.web.auth.mode: "storage-state"`) or a persistent profile (`"profile"`). A session path that git would
+  commit is refused.
+- `safety.mask` now also hides a masked element's text (and a parent's copy of it) in the Snapshot, with bullets of the
+  same length; a browser check confirms the pixels are painted over. `safety.aiExcludeScreens` marks screens the AI
+  pass must not see (in each Snapshot and in `results.json`); an unknown screen key is a config error.
+- Suppressions in `ui-audit/suppressions.json`, each with a reason, an owner and an expiry date, by fingerprint or by
+  rule (with a screen and an element path). An active one keeps the finding out of the gate and the baseline; an
+  expired one is a new finding again. An invalid entry is a config error.
+- The CI gate: setup installs `.github/workflows/ui-audit-gate.yml` as a managed workflow (pinned actions). It runs
+  `run --replay --start` (`targets.web.build` and `targets.web.start` build and serve the app), fails on a new error
+  finding or an audit error, writes the diff to the job summary with `--summary`, and uploads `ui-audit/out/`. It skips
+  itself until the project has a fixture and a start command.
+
+## 0.1.0
+
+First release, experimental (U1 of [the ui-audit plan](../../docs/plans/2026-12-ui-audit.md),
+[ADR-0028](../../docs/adr/0028-ui-audit-plugin.md)).
+
+- `/ui-audit:setup` (user-only) applies `stack.json` with the shared setup code: the engine as managed files in
+  `.github/scripts/ui-audit/` (ADR-0008, `--refresh`), a `ui-audit/config.json` draft, `ui-audit/.gitignore` for the
+  output and sign-in sessions, the path-scoped `ui-audit.md` rule, and notes that ask before adding Playwright and
+  `@axe-core/playwright`.
+- The engine, zero dependencies of its own: a configuration loader with `${ENV}` interpolation and a JSON Schema; the
+  Snapshot and Finding contracts; the `web` driver on Chromium (the project's Playwright, resolved from the project
+  root; settling on network idle, fonts, skeletons and a stable scroll position at the top; reduced motion; frozen
+  time with `page.clock`); stable element paths (test id, then role and name, then structure).
+- The mutation shield, fail closed: every request other than GET and HEAD is aborted and reported as blocked by the
+  auditor, WebSockets are closed, service workers are blocked, only `safety.allowHosts` may be opened and a
+  production-looking host is refused even when listed, and a control matching `neverClick` (or a built-in list) is
+  never clicked, nor one whose label cannot be read.
+- Rules: `offscreen-x`, `page-overflow-x`, `text-spill`, `text-overlap`, `covered`, `ancestor-clip`, `text-clipped`,
+  `squeezed`, `first-screen`, `small-target`, `small-text`, `sr-text`, axe-core (WCAG 2.0, 2.1 and 2.2 A and AA),
+  `raw-key` and `console-error`, plus a design-system inventory per screen. With a dialog open only the dialog is
+  measured, and an intentional line clamp is not clipped text.
+- Findings with fingerprints (rule, screen, stable path, combination class), short ids, clusters per component, a
+  baseline and a diff (new, open, resolved), `results.json` and `findings.md`. The CLI (`init`, `run`, `diff`,
+  `baseline update`, `readiness`) exits 1 when a new error finding fails the gate.
+- Skill `audit` (model-invocable) runs the engine and reports with evidence.

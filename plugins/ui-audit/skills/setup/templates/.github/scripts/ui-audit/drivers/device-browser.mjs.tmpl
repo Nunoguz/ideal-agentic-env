@@ -1,0 +1,281 @@
+// Real mobile browsers for the mobile-web target (ideal-agentic-env/ui-audit, plan §3.2, U7): Safari in the iOS
+// Simulator (engine "ios-simulator", XCUITest) and Chrome in the Android emulator (engine "android-emulator",
+// UiAutomator2 with a Chromedriver), driven through Appium. They show what Playwright's emulation only approximates:
+// real iOS WebKit, the real safe-area insets and the real on-screen keyboard. A real browser has no request routing,
+// so the web shield cannot block writes: like a native app, a live run needs targets.web.writeProtection (fail closed).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+import { DEFAULT_APPIUM_URL, createAppiumClient } from "./appium.mjs";
+import { DeviceError, createAdb, execRunner, findDevice, restoreStore, sdkRoot, sdkTools } from "./adb.mjs";
+import { createSimctl, findSimulator } from "./simctl.mjs";
+import { keyboardFrame, webFieldOffset } from "./ios-tree.mjs";
+import { axeSource, blurActive, callSync, cropShot, focusState, measureWeb, runAxe, webSnapshotParts } from "./web-context.mjs";
+import { assertWriteProtection } from "../core/native-guard.mjs";
+import { SafetyError, assertHostAllowed } from "../core/safety.mjs";
+import { sizeClass } from "../core/snapshot.mjs";
+
+export const DEVICE_ENGINES = ["ios-simulator", "android-emulator"];
+const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
+const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The tcp ports `adb reverse` must forward so the emulator reaches the app at the same localhost URL. */
+export function reversePorts(baseUrl) {
+  const u = new URL(baseUrl);
+  if (!/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return [];
+  return [Number(u.port || (u.protocol === "https:" ? 443 : 80))];
+}
+
+/**
+ * Create the driver for one device engine. Injectable: `client`, `run` (xcrun or adb), `tools` (adb, emulator),
+ * `guard`, `sleep`. `boot` boots the configured simulator or AVD when it is not running, and shuts it down afterwards.
+ */
+export function createDeviceBrowserDriver({ root = ".", config, engine, client = null, run = execRunner(), tools = null, env = process.env, boot = false, guard = assertWriteProtection, sleep = sleepReal, log = () => {}, spawnEmulator } = {}) {
+  if (!DEVICE_ENGINES.includes(engine)) throw new Error(`unknown device engine ${engine}`);
+  const ios = engine === "ios-simulator";
+  const target = config.targets?.web ?? {};
+  const outDir = resolve(root, config.output.dir);
+  const rel = (p) => relative(resolve(root), p).split(sep).join("/");
+  const store = restoreStore(join(outDir, `${engine}-restore.json`));
+  const appium = client ?? createAppiumClient({ url: target.appium?.url ?? DEFAULT_APPIUM_URL });
+  const mask = (config.safety?.mask ?? []).filter((m) => !/^(id|desc):/.test(m));
+  const devices = target.devices ?? {};
+  let sim = null;
+  let adb = null;
+  let device = null;
+  let saved = null;
+  let protection = null;
+  let started = false;
+  let combo = null;
+  let screen = null;
+  let reversed = [];
+  let scale = 1;
+  let axe = undefined;
+  let appiumVersion = null;
+  const notes = [];
+  const consoleLog = [];
+
+  async function start() {
+    protection = await guard(target.writeProtection ?? null, config.safety, { platform: ios ? "ios" : "android", key: "targets.web.writeProtection" });
+    const left = store.read();
+    if (left?.saved) {
+      log(`restoring settings left by an earlier run on ${left.id}`);
+      if (ios) await createSimctl({ udid: left.id, run }).applyState(left.saved);
+      else await createAdb({ adb: (tools ?? sdkTools(sdkRoot(env))).adb, serial: left.id, run }).applyState(left.saved);
+      store.clear();
+    }
+    if (ios) {
+      device = await findSimulator({ device: devices.ios ?? null, boot, run, log });
+      sim = createSimctl({ udid: device.udid, run });
+      const before = await sim.readState();
+      saved = { appearance: before.appearance };
+      store.write({ id: device.udid, saved, booted: device.booted });
+      await appium.createSession({ platformName: "iOS", browserName: "Safari", "appium:automationName": "XCUITest", "appium:udid": device.udid, "appium:platformVersion": device.runtime.replace(/^iOS-/, "").replace(/-/g, "."), "appium:noReset": true, "appium:newCommandTimeout": 600, "appium:safariInitialUrl": "", "appium:connectHardwareKeyboard": false, "appium:wdaLaunchTimeout": 600000 });
+    } else {
+      const sdk = tools ?? sdkTools(sdkRoot(env));
+      device = await findDevice({ device: devices.android ?? null, boot, tools: sdk, run, log, ...(spawnEmulator ? { spawnEmulator, wait: sleep } : {}) });
+      adb = createAdb({ adb: sdk.adb, serial: device.serial, run });
+      const before = await adb.readState();
+      saved = { night: before.night, ...(protection.deviceProxy ? { httpProxy: before.httpProxy } : {}) };
+      store.write({ id: device.serial, saved, booted: device.booted });
+      if (protection.deviceProxy) await adb.applyState({ httpProxy: protection.deviceProxy });
+      // The app stays at its localhost URL: the emulator's localhost port is forwarded to the host's.
+      for (const port of reversePorts(target.baseUrl)) {
+        await run(sdk.adb, ["-s", device.serial, "reverse", `tcp:${port}`, `tcp:${port}`]);
+        reversed.push(port);
+      }
+      await appium.createSession({ platformName: "Android", browserName: "Chrome", "appium:automationName": "UiAutomator2", "appium:udid": device.serial, "appium:noReset": true, "appium:newCommandTimeout": 600, "goog:chromeOptions": { args: ["--no-first-run", "--disable-fre", "--no-default-browser-check"] }, ...(target.appium?.chromedriverAutodownload ? { "appium:chromedriverAutodownload": true } : {}) });
+    }
+    appiumVersion = (await appium.status().catch(() => null))?.build?.version ?? null;
+    const info = ios ? await appium.mobile("deviceScreenInfo").catch(() => null) : null;
+    scale = ios ? Number(info?.scale) || 3 : 1;
+    started = true;
+  }
+
+  /** The web content's rectangle in screenshot pixels: Safari's WebView, or Chrome's compositor view. */
+  async function contentRect() {
+    try {
+      await appium.setContext("NATIVE_APP");
+      if (ios) {
+        const ids = await appium.findElements("class name", "XCUIElementTypeWebView");
+        let best = null;
+        for (const id of ids) {
+          const r = await appium.rect(id);
+          if (!best || r.width * r.height > best.width * best.height) best = r;
+        }
+        return best ? { x: best.x * scale, y: best.y * scale, w: best.width * scale, h: best.height * scale, pt: best } : null;
+      }
+      const id = await appium.findElement("id", "com.android.chrome:id/compositor_view_holder").catch(() => null);
+      const r = id ? await appium.rect(id) : null;
+      return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null;
+    } catch {
+      return null;
+    } finally {
+      await appium.setContext(await webContext()).catch(() => {});
+    }
+  }
+
+  async function webContext() {
+    const list = await appium.contexts().catch(() => []);
+    return list.find((c) => (ios ? /^WEBVIEW/.test(c) : /^CHROMIUM|^WEBVIEW_chrome/.test(c))) ?? list.find((c) => c !== "NATIVE_APP") ?? "NATIVE_APP";
+  }
+
+  async function setTheme(theme) {
+    if (ios) await sim.applyState({ appearance: theme === "dark" ? "dark" : "light" });
+    else await adb.applyState({ night: theme === "dark" ? "yes" : "no" });
+  }
+
+  return {
+    platform: "mobile-web",
+    engine,
+
+    async open(_t, c) {
+      if (!started) await start();
+      combo = c;
+      await setTheme(c.theme);
+      await sleep(800);
+    },
+
+    async navigate(s) {
+      screen = s;
+      const url = new URL(s.route, target.baseUrl).href;
+      assertHostAllowed(url, config.safety);
+      await appium.navigateTo(url);
+      const now = await appium.currentUrl().catch(() => url);
+      // A redirect is not routed through the auditor: check where the page ended up.
+      assertHostAllowed(now, config.safety);
+    },
+
+    async settle() {
+      await sleep(target.settleMs ?? 500);
+    },
+
+    async applyState(state) {
+      if (state.click) throw new SafetyError(`state.click is not supported on ${engine} (no neverClick check in a real browser yet); use an emulated engine for this screen`);
+    },
+
+    async snapshot() {
+      const m = await measureWeb(appium, { mask, primary: screen.primary ?? null });
+      const rect = await contentRect();
+      const dpr = rect ? rect.w / (m.data.viewport.w || 1) : scale;
+      const parts = webSnapshotParts(m, { dpr, real: true });
+      Object.assign(combo, { w: parts.viewport.w, h: parts.viewport.h, dpr, cls: `mobile-web:${sizeClass(parts.viewport.w)}` });
+      const png = await appium.screenshot();
+      const crop = cropShot(png, rect);
+      if (!crop.cropped) notes.push(`${screen.key}: the page area was not found on the device screenshot; evidence boxes may be offset`);
+      const dir = join(outDir, "shots");
+      mkdirSync(dir, { recursive: true });
+      const file = join(dir, `${fileSafe(screen.key)}--${fileSafe(combo.id)}-first.png`);
+      writeFileSync(file, crop.png);
+      return { ...parts, console: consoleLog.splice(0), network: [], device: { engine, name: device?.name ?? device?.serial ?? null }, screenshot: { full: rel(file), firstScreen: rel(file) } };
+    },
+
+    async runA11yEngine() {
+      if (axe === undefined) axe = axeSource(resolve(root));
+      return (await runAxe(appium, axe).catch((err) => {
+        notes.push(`axe on ${screen.key}: ${err.message}`);
+        return null;
+      })) ?? [];
+    },
+
+    /**
+     * After the Snapshot: the light twin of a dark combination (dark-parity), and the real keyboard over the first
+     * text field (keyboard-cover). iOS reads the keyboard's frame from the native tree; Chrome from the visual viewport.
+     */
+    async probe() {
+      const out = {};
+      try {
+        if (combo.theme === "dark") {
+          await setTheme("light");
+          await sleep(800);
+          const l = await measureWeb(appium, { mask });
+          out.counterpart = { theme: "light", nodes: l.data.nodes };
+          await setTheme("dark");
+          await sleep(800);
+        }
+        if (config.rules?.override?.["keyboard-cover"] !== "off") out.keyboard = await measureKeyboard();
+      } catch (err) {
+        notes.push(`probe ${screen.key} ${combo.id}: ${err.message}`);
+      }
+      return out;
+    },
+
+    async close() {
+      const errors = [];
+      try {
+        await appium.deleteSession();
+      } catch (err) {
+        errors.push(err.message);
+      }
+      try {
+        if (ios && sim && saved) await sim.applyState(saved);
+        if (!ios && adb && saved) await adb.applyState(saved);
+        if (saved) store.clear();
+      } catch (err) {
+        errors.push(`settings were not restored (kept in ${rel(store.file)}; the next run restores them): ${err.message}`);
+      }
+      for (const port of reversed) await run((tools ?? sdkTools(sdkRoot(env))).adb, ["-s", device.serial, "reverse", "--remove", `tcp:${port}`]).catch(() => "");
+      reversed = [];
+      if (device?.booted) {
+        if (ios) await sim.shutdown();
+        else await adb.kill();
+      }
+      if (errors.length) throw new DeviceError(errors.join("; "));
+    },
+
+    blocked: () => [],
+    engines: () => ({ [engine]: { appium: appiumVersion, device: device ? device.name ? `${device.name} (${device.runtime})` : device.serial : null, writeProtection: protection ? `${protection.kind} ${protection.url}` : null, axe: axe ? "axe-core (injected)" : "off", notes } }),
+  };
+
+  async function measureKeyboard() {
+    const nodes = (await appium.execute(callSync(function inputs() {
+      const out = [];
+      for (const el of document.querySelectorAll("input, textarea, [contenteditable=''], [contenteditable='true']")) {
+        const t = (el.getAttribute("type") || "text").toLowerCase();
+        if (el.tagName === "INPUT" && !["text", "search", "email", "tel", "url", "number", "password"].includes(t)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || el.disabled || el.readOnly) continue;
+        let fixed = false;
+        for (let a = el; a && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).position === "fixed") fixed = true;
+        out.push({ index: out.length, fixed });
+        el.setAttribute("data-ui-audit-input", String(out.length - 1));
+      }
+      return out;
+    }), [{}]).catch(() => [])) ?? [];
+    if (!nodes.length) return null;
+    const pick = nodes.find((n) => n.fixed) ?? nodes[0];
+    const el = await appium.findElement("css selector", `[data-ui-audit-input="${pick.index}"]`).catch(() => null);
+    if (!el) return null;
+    const pathOf = await appium.execute(callSync(function pathOfInput(o) {
+      const el = document.querySelector(`[data-ui-audit-input="${o.i}"]`);
+      return el ? el.getAttribute("data-testid") ? `[data-testid="${el.getAttribute("data-testid")}"]` : null : null;
+    }), [{ i: pick.index }]).catch(() => null);
+    await appium.click(el);
+    await sleep(1200);
+    const st = await appium.execute(callSync(focusState), [{}]).catch(() => null);
+    let result = { real: true, shown: false, measured: [] };
+    if (st?.rect) {
+      if (ios) {
+        const rect = await contentRect();
+        await appium.setContext("NATIVE_APP").catch(() => {});
+        const xml = await appium.source().catch(() => "");
+        const kb = keyboardFrame(xml);
+        await appium.setContext(await webContext()).catch(() => {});
+        // CSS px are points in Safari at 100%. The page's top on screen comes from the focused field's native twin
+        // (Safari's WebView element may cover the whole screen), else from the WebView's own top.
+        const offset = webFieldOffset(xml, st.rect) ?? rect?.pt?.y ?? null;
+        if (kb && offset !== null) {
+          const top = Math.round((kb.y - offset) * 10) / 10;
+          result = { real: true, shown: true, top, measured: [{ path: pathOf, index: pick.index, bottom: st.rect.y + st.rect.h, keyboardTop: top, bounds: st.rect }] };
+        }
+      } else if (st.vv && st.vv.h < st.innerHeight - 50) {
+        const top = st.vv.top + st.vv.h;
+        result = { real: true, shown: true, top, measured: [{ path: pathOf, index: pick.index, bottom: st.rect.y + st.rect.h, keyboardTop: top, bounds: st.rect }] };
+      }
+    }
+    await appium.execute(callSync(blurActive), [{}]).catch(() => null);
+    if (ios) await appium.mobile("hideKeyboard").catch(() => {});
+    await sleep(500);
+    if (!result.shown) notes.push(`${screen.key}: the on-screen keyboard did not open (a hardware keyboard may be connected); keyboard-cover fell back to the estimate`);
+    return result.shown ? result : null;
+  }
+}
