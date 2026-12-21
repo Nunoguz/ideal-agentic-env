@@ -398,7 +398,7 @@ move when the other text grows". A test keeps this table in step with the rules 
 | `primary-action-count` | two buttons filled alike, side by side in one row (toggles left out) | warning |
 | `case-consistency` | buttons of one kind mixing Title Case, sentence case or capitals (`text-transform`, acronyms and brand names left out) | warning |
 | `generic-link-text` | a link named "click here" or "here", or several named "Read more" with nothing to tell them apart | warning |
-| `reduced-motion` | with `prefers-reduced-motion: reduce`, an animation still moves an element over 48 px (a transform, a position) without end or for over 200 ms; spinners stay | warning |
+| `reduced-motion` | with `prefers-reduced-motion: reduce`, an endless animation still moves an element over 48 px (a transform, a position); spinners stay | warning |
 | `text-over-image` | text over an image, gradient or another element that axe could not judge, under 4.5:1 (3:1 large) on a tenth of its area, measured with the text hidden (to confirm) | error |
 | `nested-scroll` | mobile web: a scroll container inside another on the same axis (the page's own scroller left out) | warning |
 | `caps-length` | over 30 characters of running text in capitals, typed or by `text-transform` (acronym lists left out) | warning |

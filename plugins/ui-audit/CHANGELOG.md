@@ -23,8 +23,9 @@ Interaction and accessibility depth (Q4 of [the ui-audit quality
 plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/ui-audit:setup --refresh`.
 
 - **New rules:**
-  - `reduced-motion` (warning): with `prefers-reduced-motion: reduce` emulated, an animation still moves an element
-    over 48 px without end or for over 200 ms. Spinners and fades stay.
+  - `reduced-motion` (warning): with `prefers-reduced-motion: reduce` emulated, an endless animation still moves an
+    element over 48 px. Spinners and fades stay. Finite animations and transitions are left out because a probe
+    catches them or not depending on timing.
   - `text-over-image` (error, to confirm): text axe could not judge (a background image, a gradient, an overlapping
     element) is measured on its own background. The text is made transparent for a moment, its line boxes are
     captured, and each pixel's contrast against the text colour is computed. The darkest tenth decides.
@@ -32,6 +33,9 @@ plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/
 - **`rules.axeBestPractice: true`:** axe's best-practice rules (heading order, landmarks, region,
   `page-has-heading-one`) run too, as warnings. The clean corpus meets them.
 - **Rule hits may carry their own gate,** which is how one rule (`axe`) reports WCAG errors and best-practice warnings.
+- **The browser fixture workflow runs in three parallel jobs** (`browser-fixtures.mjs --part clean|rules|rest`). As
+  one job it took about 18 minutes and was cancelled at its 20-minute limit. A failed determinism check now names
+  the findings that differ.
 - **`browser-fixtures.mjs --rules a,b`** runs the clean corpus and only those rules' fixtures, for working on a few
   rules.
 - **Snapshot (optional fields, schema 1):** `motion`, `textOverImage`, `nested`; an axe violation's `bestPractice`.

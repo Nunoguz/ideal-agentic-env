@@ -19,7 +19,9 @@ export const reducedMotion = {
   check(snap, t) {
     if (!Array.isArray(snap.motion)) return [];
     return snap.motion
-      .filter((m) => (m.infinite || m.duration > t.minDuration) && Math.max(m.bounds.w, m.bounds.h) > t.minSize)
+      // The collector keeps endless animations only (a finite one is caught or missed by timing); minDuration leaves
+      // out a very short repeating one.
+      .filter((m) => m.infinite && m.duration > t.minDuration && Math.max(m.bounds.w, m.bounds.h) > t.minSize)
       .map((m) => ({
         path: m.path,
         bounds: m.bounds,
