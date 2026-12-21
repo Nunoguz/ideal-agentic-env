@@ -1,6 +1,7 @@
 // The rule registry and runner (ideal-agentic-env/ui-audit). A rule is { id, class, platforms, gate, severity, title,
 // recommendation, references, defaults, check(snapshot, thresholds) } and check returns raw issues.
 import { threshold } from "../core/config.mjs";
+import { EXPLAINED, causeOf } from "./explain.mjs";
 import { round } from "../core/snapshot.mjs";
 import { ancestorClip, buttonWrap, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
 import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
@@ -88,6 +89,20 @@ export function runRules(snap, config = { rules: {} }, rules = RULES, { onError 
     for (const hit of hits) {
       const node = hit.node;
       const bounds = round(hit.bounds ?? node?.visibleBounds ?? node?.bounds ?? null);
+      // Q5: a layout finding says why, when the computed style shows it (measured.cause, and in the observation).
+      // A hint only: a Snapshot without a field (a native tree) gives no cause, never a failed screen.
+      let cause = null;
+      if (!rule.custom && EXPLAINED.has(hit.rule ?? rule.id) && !hit.measured?.cause) {
+        try {
+          cause = causeOf({ rule: hit.rule ?? rule.id, measured: hit.measured ?? {} }, node, snap);
+        } catch {
+          cause = null;
+        }
+      }
+      if (cause) {
+        hit.measured = { ...(hit.measured ?? {}), cause };
+        hit.observation = `${hit.observation} Likely cause: ${cause}.`;
+      }
       issues.push({
         rule: hit.rule ?? rule.id,
         class: rule.class,

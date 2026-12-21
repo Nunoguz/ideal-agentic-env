@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.12.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.13.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -58,6 +58,8 @@ Rules measure; the AI judges what rules cannot. It runs only in a Claude Code se
   recommendation, evidence: { image, box }, confidence }] }`; the engine drops a finding without a box, on an unknown
   image or of the other eye's categories, keeps at most `ai.maxFindingsPerScreen` (8) per screen and eye with a
   category balance, and asks for findings in `output.report.locale`.
+- **Only what changed:** `review prepare --changed` leaves out screens that look the same as their baseline image
+  (`baseline update --images`), so a second review costs only the screens that moved.
 - **The cap:** screens × combinations × eyes over `ai.maxScreenCombos` (40) needs the user's yes.
 - **Crops** are cut in the browser with a canvas and checked against the screenshot pixel by pixel (a full-page crop
   at the wrong offset would make the model judge the wrong area).
@@ -322,6 +324,13 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 `security-events: write`).
 
 ## Rules
+
+`cli.mjs rules catalog` lists every built-in rule; `cli.mjs rules explain <id>` shows one: what it measures, its
+thresholds with this project's overrides, the fix and its references. Layout findings (`text-spill`, `text-clipped`,
+`offscreen-x`, `page-overflow-x`, `covered`, `ancestor-clip`, `text-overlap`, `squeezed`, `pseudo-loc`, `font-scale`)
+name a **likely cause** when the computed style shows one, in the observation and as `measured.cause`: "white-space:
+nowrap keeps the text on one line in a 140 px wide box", "[data-testid="price"] is positioned (absolute) and does not
+move when the other text grows". A test keeps this table in step with the rules and their gates.
 
 | Rule | Measures | Gate |
 | --- | --- | --- |

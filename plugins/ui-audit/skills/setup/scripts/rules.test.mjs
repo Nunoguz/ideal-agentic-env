@@ -105,3 +105,24 @@ test("axe best practices (rules.axeBestPractice) are warnings; WCAG violations s
   assert.equal(issues.find((i) => i.rule === "axe/region").gate, "warning");
   assert.equal(issues.find((i) => i.rule === "axe/image-alt").gate, "error");
 });
+
+test("layout findings carry a likely cause when the computed style shows one (Q5)", () => {
+  const causes = {};
+  for (const rule of ["text-spill", "offscreen-x", "covered", "ancestor-clip", "page-overflow-x", "squeezed"]) {
+    const fx = JSON.parse(readFileSync(join(FIXTURES, rule, "bad.json"), "utf8"));
+    const issues = runRules(normalizeSnapshot({ screen: "fixture", ...fx.snapshot }), { rules: { override: {} } }).filter((i) => i.rule === rule);
+    causes[rule] = issues.map((i) => i.measured.cause).filter(Boolean);
+    for (const i of issues) if (i.measured.cause) assert.ok(i.observation.endsWith(`Likely cause: ${i.measured.cause}.`), i.observation);
+  }
+  const explained = Object.entries(causes).filter(([, c]) => c.length).map(([r]) => r);
+  assert.ok(["text-spill", "offscreen-x", "ancestor-clip", "squeezed"].every((r) => explained.includes(r)), `causes for ${explained.join(", ")}: ${JSON.stringify(causes)}`);
+});
+
+test("a likely cause never fails a screen: a node without style or metrics gives none (Q5)", async () => {
+  const { causeOf } = await load("rules/explain.mjs");
+  const snap = normalizeSnapshot({ screen: "s", viewport: { w: 400, h: 800 }, nodes: [] });
+  for (const rule of ["text-spill", "offscreen-x", "covered", "ancestor-clip", "text-overlap", "squeezed"]) {
+    assert.equal(causeOf({ rule, measured: {} }, { path: "x", bounds: { x: 0, y: 0, w: 10, h: 10 } }, snap), null, rule);
+    assert.doesNotThrow(() => causeOf({ rule, measured: {} }, null, snap), rule);
+  }
+});

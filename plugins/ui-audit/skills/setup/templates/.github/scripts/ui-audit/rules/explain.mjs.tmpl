@@ -1,0 +1,72 @@
+// Likely causes (ideal-agentic-env/ui-audit, quality plan Q5): for layout findings, the computed style the Snapshot
+// already has usually says why. A cause is added only when the style shows it; it is a hint for the fix plan, never a
+// guess. Pure function over one issue and its Snapshot.
+
+const px = (v) => Math.round(v);
+
+/** The likely cause of one issue, or null. `node` is the rule's node, when it had one. */
+export function causeOf(issue, node, snap) {
+  const byPath = (p) => (p ? snap.nodes.find((n) => n.path === p) ?? null : null);
+  const vw = snap.viewport?.w ?? 0;
+  if (node && (!node.style || !node.metrics || !node.bounds)) return null;
+  switch (issue.rule) {
+    case "text-spill":
+    case "text-clipped":
+    case "pseudo-loc":
+    case "font-scale": {
+      if (!node) return null;
+      const s = node.style;
+      if (/nowrap|pre$/.test(s.whiteSpace)) return `white-space: ${s.whiteSpace} keeps the text on one line in a ${px(node.bounds.w)} px wide box`;
+      if (node.metrics.scrollH > node.metrics.clientH + 1) return `the box is ${px(node.metrics.clientH)} px high (a fixed height or max-height) and the text needs ${px(node.metrics.scrollH)} px`;
+      if (node.metrics.scrollW > node.metrics.clientW + 1) return "a word or address longer than the box does not break (overflow-wrap: anywhere lets it)";
+      return null;
+    }
+    case "offscreen-x": {
+      if (!node) return null;
+      const b = node.bounds;
+      if (b.w > vw + 1) return `it is ${px(b.w)} px wide in a ${vw} px viewport (a fixed width or min-width)`;
+      if (b.x + b.w > vw + 1 && b.x >= 0) return `it is ${px(b.w)} px wide and starts at ${px(b.x)} px, so it ends ${px(b.x + b.w - vw)} px past the ${vw} px viewport`;
+      if (b.x < -1) return `it starts at ${px(b.x)} px${node.style.position === "absolute" || node.style.position === "fixed" ? ` (position: ${node.style.position} with a left offset)` : " (a negative margin, a transform or a left offset)"}`;
+      return null;
+    }
+    case "page-overflow-x": {
+      let widest = null;
+      for (const n of snap.nodes) {
+        if (n.hidden || n.bounds.w <= 0 || n.clippedBy || n.inScroller) continue;
+        const right = n.bounds.x + n.bounds.w;
+        if (right > vw + 1 && (!widest || right > widest.right)) widest = { n, right };
+      }
+      return widest ? `${widest.n.path} reaches ${px(widest.right)} px, past the ${vw} px viewport` : null;
+    }
+    case "covered": {
+      if (!node || !node.centerHit || node.centerHit === "self" || node.centerHit === "outside") return null;
+      const top = byPath(node.centerHit);
+      if (!top) return null;
+      if (top.pinned) return `${top.path} is a ${top.pinned} bar drawn over it`;
+      if (top.style.position === "absolute" || top.style.position === "fixed") return `${top.path} is positioned (${top.style.position}) on top of it`;
+      return `${top.path} is drawn over it (a later element, or a higher z-index)`;
+    }
+    case "ancestor-clip": {
+      if (!node?.clippedBy) return null;
+      const box = byPath(node.clippedBy);
+      const how = box ? [box.style.overflowX !== "visible" ? `overflow-x: ${box.style.overflowX}` : "", box.style.overflowY !== "visible" ? `overflow-y: ${box.style.overflowY}` : ""].filter(Boolean).join(", ") : "";
+      if (!box) return `${node.clippedBy} clips its content (overflow other than visible)`;
+      return `${node.clippedBy} is ${px(box.bounds.w)}×${px(box.bounds.h)} px${how ? ` with ${how}` : " and clips its content"}`;
+    }
+    case "text-overlap": {
+      if (!node) return null;
+      const other = byPath(issue.measured?.other);
+      const placed = [node, other].filter((n) => n && (n.style.position === "absolute" || n.style.position === "fixed"));
+      if (placed.length) return `${placed.map((n) => n.path).join(" and ")} ${placed.length === 1 ? "is" : "are"} positioned (${placed[0].style.position}) and do${placed.length === 1 ? "es" : ""} not move when the other text grows`;
+      if (other && node.metrics.scrollH > node.metrics.clientH + 1) return `${node.path} has a fixed height and its text runs out of it`;
+      return null;
+    }
+    case "squeezed":
+      return node ? `the column is ${px(node.bounds.w)} px wide: a flex or grid item that shrinks (min-width: 0 with no flex-basis, or a fixed sibling)` : null;
+    default:
+      return null;
+  }
+}
+
+/** The rules causeOf knows. */
+export const EXPLAINED = new Set(["text-spill", "text-clipped", "pseudo-loc", "font-scale", "offscreen-x", "page-overflow-x", "covered", "ancestor-clip", "text-overlap", "squeezed"]);

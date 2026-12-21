@@ -1,5 +1,22 @@
 # Changelog: ui-audit
 
+## 0.13.0
+
+Findings that explain themselves, and a cheaper AI review (Q5 of [the ui-audit quality
+plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/ui-audit:setup --refresh`.
+
+- **Likely cause:** layout findings name why, from the computed style the Snapshot already has, in the observation
+  and as `measured.cause`. Examples: `white-space: nowrap` in a fixed box, a fixed height shorter than the text, the
+  element that reaches past the viewport, the fixed bar drawn over a control, the clipping container, the absolutely
+  positioned text that does not move. A cause is added only when the style shows it. Fingerprints do not change.
+- **`review prepare --changed`:** screens that look the same as their baseline image are left out of the AI review.
+  A screen with no baseline image is still reviewed. `/ui-audit:review` offers it.
+- **`cli.mjs rules catalog`** lists every built-in rule. **`cli.mjs rules explain <id>`** shows one rule's thresholds
+  with the project's overrides, its fix, its references and its decisions. It also works for a sub-rule such as
+  `axe/image-alt`, and for custom rules.
+- **The README's rule table is tested against the registry:** every rule has one row, and the row's gate matches.
+- The wrapper rules (`axe`, `atf`, `xcui-audit`) say where their per-check fix comes from.
+
 ## 0.12.0
 
 Interaction and accessibility depth (Q4 of [the ui-audit quality

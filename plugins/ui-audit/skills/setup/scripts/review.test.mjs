@@ -162,6 +162,25 @@ test("prepare: screens in safety.aiExcludeScreens are never sent", async () => {
   await assert.rejects(review.prepareReview({ ...only, cropper: nodeCropper() }), /every screen is in safety.aiExcludeScreens/);
 });
 
+test("prepare --changed: screens that look the same as their baseline image are left out (Q5)", async () => {
+  const { baselineImageName } = await load("core/visual.mjs");
+  const { root, config, results } = await audited();
+  // The first run's screenshots become the baseline images; "account" has none, so it is always reviewed.
+  mkdirSync(join(root, "ui-audit/baseline-images"), { recursive: true });
+  const combo = "web-400x300-light";
+  writeFileSync(join(root, "ui-audit/baseline-images", baselineImageName("orders", combo)), readFileSync(join(root, `ui-audit/out/shots/orders--${combo}-full.png`)));
+  const { results: again } = await runAudit({ root, config, missing: [], driver: recordedDriver(root), now: "2026-01-16", generatedAt: "2026-01-16T10:00:00.000Z" });
+  const all = await review.prepareReview({ root, config, results: again, cropper: nodeCropper() });
+  assert.equal(all.jobs.length, 4, "without --changed every screen is reviewed");
+  assert.equal(all.unchanged, undefined);
+  const m = await review.prepareReview({ root, config, results: again, cropper: nodeCropper(), changed: true });
+  assert.deepEqual(m.unchanged, [`orders ${combo}`]);
+  assert.ok(m.jobs.length === 2 && m.jobs.every((j) => j.screen === "account"));
+  writeFileSync(join(root, "ui-audit/baseline-images", baselineImageName("account", combo)), readFileSync(join(root, `ui-audit/out/shots/account--${combo}-full.png`)));
+  const { results: third } = await runAudit({ root, config, missing: [], driver: recordedDriver(root), now: "2026-01-17", generatedAt: "2026-01-17T10:00:00.000Z" });
+  await assert.rejects(review.prepareReview({ root, config, results: third, cropper: nodeCropper(), changed: true }), /every screen looks the same as its baseline image/);
+});
+
 test("cap: screens × combinations × eyes over ai.maxScreenCombos stops with exit 4 until --allow covers it", async () => {
   const { root, config, results } = await audited({ ai: { maxScreenCombos: 3 } });
   await assert.rejects(review.prepareReview({ root, config, results, cropper: nodeCropper() }), (e) => e instanceof review.CapError && e.count === 4 && e.cap === 3);

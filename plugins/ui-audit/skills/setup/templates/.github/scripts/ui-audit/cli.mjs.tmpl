@@ -34,14 +34,19 @@
 //   node .github/scripts/ui-audit/cli.mjs rules test|list   run the custom rules' fixtures (rules.custom), or list them
 //   node .github/scripts/ui-audit/cli.mjs rules stats        per rule: decisions and the false-positive rate (won't:
 //                                                            false positive) from ui-audit/decisions.json
+//   node .github/scripts/ui-audit/cli.mjs rules catalog      every built-in rule: id, class, gate, platforms, title
+//   node .github/scripts/ui-audit/cli.mjs rules explain <id> one rule: what it measures, its thresholds (with this
+//                                                            project's overrides), the fix and its references
 //   node .github/scripts/ui-audit/cli.mjs compare [--first <file>]   the first audit against the last run (compare.md)
 //   node .github/scripts/ui-audit/cli.mjs sarif [--out <file>] [--all]   results.json as SARIF 2.1.0 (results.sarif)
 //   node .github/scripts/ui-audit/cli.mjs readiness          what the project has that makes audits stable
 //   node .github/scripts/ui-audit/cli.mjs browsers           the Playwright browsers the matrix needs, for
 //                                                            npx playwright install $(… browsers)
 //   node .github/scripts/ui-audit/cli.mjs review prepare [--eyes bugs,design] [--gate-like] [--screens a,b]
-//                 [--combos a,b] [--allow <n>] [--design-agent <agent>]
-//                                                            the AI review's jobs (images, prompts) for /ui-audit:review
+//                 [--combos a,b] [--changed] [--allow <n>] [--design-agent <agent>]
+//                                                            the AI review's jobs (images, prompts) for /ui-audit:review;
+//                                                            --changed leaves out screens that look the same as their
+//                                                            baseline image (output.baselineImages)
 //   node .github/scripts/ui-audit/cli.mjs review collect [--model <id>]   check, cap and crop the subagents' answers
 //   node .github/scripts/ui-audit/cli.mjs review merge [--model <id>]     merge AI findings into results.json
 //   node .github/scripts/ui-audit/cli.mjs report [--type html|artifact] [--remember]   the decision report
@@ -85,6 +90,8 @@ import { createIosDriver } from "./drivers/ios.mjs";
 import { createSimctl } from "./drivers/simctl.mjs";
 import { createDeviceBrowserDriver } from "./drivers/device-browser.mjs";
 import { createEngineRouter } from "./drivers/engines.mjs";
+import { RULES, thresholdsFor } from "./rules/index.mjs";
+import { EXPLAINED } from "./rules/explain.mjs";
 import { usesDeviceEngines } from "./core/config.mjs";
 import { loadCustomRules, testCustomRules } from "./core/custom-rules.mjs";
 import { auditRecord, compareAudits, compareMarkdown, readFirstAudit } from "./core/compare.mjs";
@@ -104,7 +111,7 @@ const SPEC = {
   "--eyes": "list", "--gate-like": "boolean", "--combos": "list", "--allow": "string", "--design-agent": "string", "--model": "string", "--type": "string", "--remember": "boolean",
   "--source": "string", "--existing": "string", "--evidence-url": "string", "--date": "string",
   "--platform": "string", "--boot": "boolean",
-  "--images": "boolean", "--first": "string", "--out": "string", "--all": "boolean",
+  "--images": "boolean", "--first": "string", "--out": "string", "--all": "boolean", "--changed": "boolean",
 };
 
 /** Where decisions live: ui-audit/decisions.json for the html report; a git-ignored copy of the artifact's data otherwise. */
@@ -298,8 +305,36 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
       }
       case "rules": {
         const sub = opts.args[0];
-        if (sub !== "test" && sub !== "list" && sub !== "stats") throw new ConfigError("usage: cli.mjs rules test|list|stats");
+        if (!["test", "list", "stats", "catalog", "explain"].includes(sub)) throw new ConfigError("usage: cli.mjs rules test|list|stats|catalog|explain <id>");
+        if (sub === "catalog") {
+          out("rule\tclass\tgate\tplatforms\ttitle");
+          for (const r of RULES) out(`${r.id}\t${r.class}\t${r.gate}\t${r.platforms.join(",")}\t${r.title}`);
+          return EXIT.ok;
+        }
         const { config } = loadConfig(configFile, env);
+        if (sub === "explain") {
+          const id = opts.args[1];
+          if (!id) throw new ConfigError("usage: cli.mjs rules explain <id>");
+          const custom = await loadCustomRules(root, config).catch(() => []);
+          const rule = [...RULES, ...custom].find((r) => r.id === id || id.startsWith(`${r.id}/`));
+          if (!rule) throw new ConfigError(`no rule ${id}; \`cli.mjs rules catalog\` lists the built-in rules`);
+          const override = config.rules?.override?.[rule.id];
+          out(`${rule.id}${rule.file ? ` (custom, ${rule.file})` : ""}: ${rule.title}`);
+          out(`  class ${rule.class}, gate ${rule.gate}, severity ${rule.severity}, platforms ${rule.platforms.join(", ")}`);
+          if (override === "off") out("  off in this project (rules.override)");
+          for (const platform of rule.platforms) {
+            const t = thresholdsFor(rule, config, platform);
+            const keys = Object.keys(t ?? {}).filter((k) => !["web", "mobile-web", "android", "ios"].includes(k) || k === platform);
+            if (keys.length) out(`  thresholds on ${platform}: ${keys.map((k) => `${k} ${JSON.stringify(t[k])}`).join(", ")}`);
+          }
+          if (override !== undefined && override !== "off") out(`  rules.override: ${JSON.stringify(override)}`);
+          out(`  fix: ${rule.recommendation}`);
+          if (EXPLAINED.has(rule.id)) out("  findings name a likely cause from the computed style when it shows one");
+          for (const ref of rule.references ?? []) out(`  see ${ref}`);
+          const stats = ruleStats(loadDecisions(resolve(root, config.output.decisions)), []).find((x) => x.rule === rule.id);
+          if (stats) out(`  decisions: ${stats.decided} decided, ${stats.falsePositive} false positive (rate ${stats.falsePositiveRate})`);
+          return EXIT.ok;
+        }
         if (sub === "stats") {
           const decisions = loadDecisions(resolve(root, config.output.decisions));
           const known = [...(readJson(resolve(root, config.output.dir, "results.json"))?.findings ?? []), ...(readJson(resolve(root, config.output.baseline))?.findings ?? [])];
@@ -361,10 +396,11 @@ export async function main(argv, { driverFactory = createWebDriver, androidDrive
           if (sub === "prepare") {
             const results = readJson(resolve(root, config.output.dir, "results.json"));
             const allow = opts.allow === undefined ? null : Number(opts.allow);
-            const m = await prepareReview({ root, config, results, cropper: crop.cropper, gateLike: Boolean(opts["gate-like"]), eyes: opts.eyes ?? null, only: opts.screens ?? null, combos: opts.combos ?? null, allow, designAgent: opts["design-agent"] ?? null });
+            const m = await prepareReview({ root, config, results, cropper: crop.cropper, gateLike: Boolean(opts["gate-like"]), eyes: opts.eyes ?? null, only: opts.screens ?? null, combos: opts.combos ?? null, changed: Boolean(opts.changed), allow, designAgent: opts["design-agent"] ?? null });
             out(`review: ${m.jobs.length} job(s) (${m.eyes.join(", ")}) in ${config.output.dir}/review/jobs/, cap ${m.count}/${m.cap}`);
             for (const j of m.jobs) out(`  ${j.id}\t${j.agent}\t${j.prompt}\t→ ${j.answer}`);
             if (m.excluded.length) out(`  kept back (safety.aiExcludeScreens): ${m.excluded.join(", ")}`);
+            if (m.unchanged?.length) out(`  unchanged since the baseline images (--changed): ${m.unchanged.join(", ")}`);
             for (const p of [...m.problems, ...(crop.note ? [crop.note] : [])]) err(`  ${p}`);
             return EXIT.ok;
           }

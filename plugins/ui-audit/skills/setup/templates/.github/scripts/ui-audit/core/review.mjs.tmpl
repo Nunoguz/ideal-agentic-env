@@ -140,10 +140,11 @@ export function eyesFor(config, { gateLike = false, eyes = null } = {}) {
 }
 
 /** Screen × combination pairs that may go to the model, and those kept back by safety.aiExcludeScreens. */
-export function reviewPairs({ results, snapshots, config, only = null, combos = null }) {
+export function reviewPairs({ results, snapshots, config, only = null, combos = null, changed = false }) {
   const excludedKeys = new Set([...(config.safety?.aiExcludeScreens ?? []), ...(results.aiExcludedScreens ?? [])]);
   const pairs = [];
   const excluded = new Set();
+  const unchanged = [];
   for (const snap of snapshots.values()) {
     if (only && !only.includes(snap.screen)) continue;
     if (combos && !combos.includes(snap.combo.id)) continue;
@@ -152,9 +153,15 @@ export function reviewPairs({ results, snapshots, config, only = null, combos = 
       excluded.add(snap.screen);
       continue;
     }
+    // --changed (Q5): a screen that looks the same as its baseline image was already reviewed; a screen with no
+    // baseline image, or whose comparison failed, is reviewed.
+    if (changed && snap.visual && !snap.visual.sizeChanged && !(snap.visual.regions ?? []).length) {
+      unchanged.push(`${snap.screen} ${snap.combo.id}`);
+      continue;
+    }
     pairs.push(snap);
   }
-  return { pairs, excluded: [...excluded].sort() };
+  return { pairs, excluded: [...excluded].sort(), unchanged };
 }
 
 /** The cap counts screens × combinations × eyes (ADR-0028 item 6); exceeding it needs the user's yes (--allow). */
@@ -223,11 +230,12 @@ export function jobPrompt(job, { locale, cap, designMd = null }) {
  * prepare: the jobs of a review. Writes manifest.json, the page sections (cut in the browser and checked) and one
  * prompt per job. Throws CapError when screens × combinations × eyes exceed ai.maxScreenCombos without --allow.
  */
-export async function prepareReview({ root = ".", config, results, cropper, gateLike = false, eyes = null, only = null, combos = null, allow = null, designAgent = null, generatedAt = new Date().toISOString() }) {
+export async function prepareReview({ root = ".", config, results, cropper, gateLike = false, eyes = null, only = null, combos = null, changed = false, allow = null, designAgent = null, generatedAt = new Date().toISOString() }) {
   if (!results) throw new ConfigError(`no ${config.output.dir}/results.json; run the audit first`);
   const run = eyesFor(config, { gateLike, eyes });
   const snapshots = loadSnapshots(root, config, results);
-  const { pairs, excluded } = reviewPairs({ results, snapshots, config, only, combos });
+  const { pairs, excluded, unchanged } = reviewPairs({ results, snapshots, config, only, combos, changed });
+  if (!pairs.length && unchanged.length) throw new ConfigError(`every screen looks the same as its baseline image (--changed); nothing to review`);
   if (!pairs.length) throw new ConfigError(excluded.length ? "every screen is in safety.aiExcludeScreens; nothing to review" : "no Snapshot to review; run the audit first");
   const cap = config.ai?.maxScreenCombos ?? 40;
   checkCap(pairs.length * run.length, cap, allow);
@@ -273,7 +281,7 @@ export async function prepareReview({ root = ".", config, results, cropper, gate
       jobs.push(job);
     }
   }
-  const manifest = { schemaVersion: "1", generatedAt, resultsAt: results.generatedAt, locale, eyes: run, gateLike, cap, count: pairs.length * run.length, findingsCap: findingsCap(config), excluded, problems, jobs };
+  const manifest = { schemaVersion: "1", generatedAt, resultsAt: results.generatedAt, locale, eyes: run, gateLike, cap, count: pairs.length * run.length, findingsCap: findingsCap(config), excluded, ...(changed ? { unchanged } : {}), problems, jobs };
   put(join(dir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   // The rule-only results this review started from: merge always begins here, so running it twice changes nothing.
   put(join(dir, "base-results.json"), `${JSON.stringify(results, null, 2)}\n`);
