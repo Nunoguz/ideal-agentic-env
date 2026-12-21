@@ -1,0 +1,40 @@
+{
+ "rule": "caps-length",
+ "description": "A disclaimer in capitals",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "path": "p",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 800,
+     "h": 60
+    },
+    "text": "THE SOFTWARE IS PROVIDED AS IS WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.",
+    "name": "THE SOFTWARE IS PROVIDED AS IS WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED."
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

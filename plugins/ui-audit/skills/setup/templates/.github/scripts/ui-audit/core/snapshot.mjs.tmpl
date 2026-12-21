@@ -48,12 +48,12 @@ const NODE_DEFAULTS = {
   parent: -1, path: "", signature: "", tag: "div", role: "generic", name: "", text: "", fullText: "",
   interactive: false, inline: false, hidden: false, srOnly: false,
   clippedBy: null, clipScrolls: false, inScroller: false, inModal: false, centerHit: "self", hasTooltip: false,
-  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false, ariaHidden: false, hitBounds: null, classes: "",
+  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false, ariaHidden: false, hitBounds: null, classes: "", pid: null,
 };
 const STYLE_DEFAULTS = {
   fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",
   overflowY: "visible", textOverflow: "clip", whiteSpace: "normal", radius: "0px", padding: "0px", display: "block",
-  position: "static", backdrop: "", opacity: 1, borderWidth: 0,
+  position: "static", backdrop: "", opacity: 1, borderWidth: 0, textTransform: "none",
 };
 
 /** Nodes with every field present. */
@@ -109,6 +109,8 @@ export function normalizeSnapshot(s) {
     // Added in 0.10 (Q2), all optional: images, failed web fonts and busy markers (the late sample is busyLater).
     images: (s.images ?? []).map((i) => ({ src: "", alt: null, complete: true, shown: true, svg: false, lazy: false, hasSrc: true, objectFit: "fill", pixelated: false, blurred: false, inModal: false, ariaHidden: false, natural: { w: 0, h: 0 }, ...i, bounds: { x: 0, y: 0, w: 0, h: 0, ...i.bounds }, content: i.content ?? { w: i.bounds?.w ?? 0, h: i.bounds?.h ?? 0 } })),
     fonts: s.fonts ?? [],
+    // Added in 0.11 (Q3), optional: every heading in document order.
+    headings: (s.headings ?? []).map((h) => ({ text: "", hidden: false, inDialog: false, inModal: false, fontSize: 16, ...h, bounds: { x: 0, y: 0, w: 0, h: 0, ...h.bounds } })),
     busy: s.busy ?? null,
     cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
     // Added in 0.8 (U8), all optional: tokens (off-token), peers and controls (component-drift), edge (states),

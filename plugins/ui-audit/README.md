@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.10.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.11.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -382,6 +382,14 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 | `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus | warning |
 | `input-purpose` | an email, phone, URL, postal code or one-time code field without its `type`, `inputmode` or `autocomplete` (WCAG 1.3.5) | warning |
 | `button-wrap` | a short button, tab or menu item label that breaks over lines | warning |
+| `heading-structure` | headings without an `h1`, or a skipped level (`h2` then `h4`); a dialog is its own outline | warning |
+| `near-alignment` | an item in a column that starts 1 to 2 px off the edge the others share (large type pulled left on purpose left out) | warning |
+| `spacing-rhythm` | a gap 1 to 2 px off the gap most siblings in a stack share | warning |
+| `type-scale` | more than 10 text sizes, 4 weights or 10 text colours on one screen | warning |
+| `primary-action-count` | two buttons filled alike, side by side in one row (toggles left out) | warning |
+| `case-consistency` | buttons of one kind mixing Title Case, sentence case or capitals (`text-transform`, acronyms and brand names left out) | warning |
+| `generic-link-text` | a link named "click here" or "here", or several named "Read more" with nothing to tell them apart | warning |
+| `caps-length` | over 30 characters of running text in capitals, typed or by `text-transform` (acronym lists left out) | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
 twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`), the page with pseudo-localized text

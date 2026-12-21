@@ -1,0 +1,71 @@
+{
+ "rule": "primary-action-count",
+ "description": "Save and Delete both filled brown, 12 px apart",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    },
+    "style": {
+     "background": "rgb(255, 255, 255)",
+     "backdrop": "rgb(255, 255, 255)"
+    }
+   },
+   {
+    "path": "role=button[name=\"Save\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 400,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Save",
+    "name": "Save",
+    "interactive": true,
+    "style": {
+     "background": "rgb(122, 62, 18)",
+     "color": "rgb(255, 255, 255)",
+     "backdrop": "rgb(122, 62, 18)"
+    }
+   },
+   {
+    "path": "role=button[name=\"Delete\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 156,
+     "y": 400,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Delete",
+    "name": "Delete",
+    "interactive": true,
+    "style": {
+     "background": "rgb(122, 62, 18)",
+     "color": "rgb(255, 255, 255)",
+     "backdrop": "rgb(122, 62, 18)"
+    }
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

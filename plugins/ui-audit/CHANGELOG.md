@@ -1,5 +1,24 @@
 # Changelog: ui-audit
 
+## 0.11.0
+
+The design eye (Q3 of [the ui-audit quality plan](../../docs/plans/2026-12-ui-audit-quality.md)): eight rules for slips
+a designer would mark in any product. All are warnings with confidence at most 0.8, so none fails the gate. Each
+measures a slip, not a style choice. No breaking change; run `/ui-audit:setup --refresh` to update the engine.
+
+- **New rules:**
+  - `heading-structure`: no `h1`, or a skipped heading level.
+  - `near-alignment` and `spacing-rhythm`: an item 1 to 2 px off its column's edge, or a gap 1 to 2 px off its stack's
+    rhythm.
+  - `type-scale`: more text sizes, weights or colours than a type scale has (10, 4 and 10, configurable).
+  - `primary-action-count`: two buttons filled alike, side by side.
+  - `case-consistency`: one kind of button mixing letter cases.
+  - `generic-link-text`: "click here", or repeated "Read more" links with nothing to tell them apart.
+  - `caps-length`: long running text in capitals.
+- **Snapshot (optional fields, schema 1):** `headings`, a node's `pid` (its DOM parent) and `style.textTransform`.
+- **Not added:** `empty-state` from the plan. An empty list cannot be told apart from one that is empty on purpose
+  without the edge cases, and there `states` already reports a missing empty state.
+
 ## 0.10.0
 
 Ten measured rules from data the collector already had (Q2 of [the ui-audit quality

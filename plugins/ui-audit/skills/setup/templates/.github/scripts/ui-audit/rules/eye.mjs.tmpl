@@ -1,0 +1,307 @@
+// The design eye (ideal-agentic-env/ui-audit, quality plan Q3): heading-structure, near-alignment, spacing-rhythm,
+// type-scale, primary-action-count, case-consistency, generic-link-text and caps-length. Judgement rules: each is a
+// warning with confidence at most 0.8, so none fails the gate, and each measures only what a designer would call a
+// slip in every product (a 1 px misalignment, two primary buttons side by side), never a style choice.
+
+const WEB = ["web", "mobile-web"];
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const clip = (s, n = 50) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const BLOCK = new Set(["block", "flex", "grid", "list-item", "table", "flow-root"]);
+
+export const headingStructure = {
+  id: "heading-structure",
+  class: "a11y",
+  platforms: WEB,
+  gate: "warning",
+  severity: "medium",
+  title: "The headings do not outline the page",
+  recommendation: "Give the page one h1 and step down one level at a time (h2, then h3); size headings with CSS, not by picking a level.",
+  references: ["https://www.w3.org/WAI/tutorials/page-structure/headings/"],
+  defaults: {},
+  check(snap) {
+    const list = (snap.headings ?? []).filter((h) => !h.hidden && (!snap.modalOpen || h.inModal));
+    // A dialog is its own outline: it may start at any level.
+    const page = list.filter((h) => !h.inDialog);
+    if (page.length < 2) return [];
+    const out = [];
+    if (!page.some((h) => h.level === 1)) {
+      out.push({ path: "document:headings", bounds: page[0].bounds, confidence: 0.8, measured: { headings: page.length, first: `h${page[0].level}` }, observation: `The page has ${page.length} headings and none of level 1; the first is h${page[0].level} "${clip(page[0].text)}".` });
+    }
+    let prev = null;
+    for (const h of page) {
+      if (prev && h.level > prev.level + 1) {
+        out.push({ path: h.path, bounds: h.bounds, confidence: 0.8, measured: { level: h.level, after: prev.level }, observation: `h${h.level} "${clip(h.text)}" follows h${prev.level} "${clip(prev.text)}", skipping level ${prev.level + 1}.` });
+      }
+      prev = h;
+    }
+    return out;
+  },
+};
+
+// Vertical stacks: block siblings of one DOM parent, one under the other.
+function stacks(snap) {
+  const groups = new Map();
+  for (const n of snap.nodes) {
+    if (n.pid === null || n.pid === undefined || !shown(n) || !inScope(snap)(n) || !BLOCK.has(n.style.display) || n.pinned) continue;
+    if (n.role === "checkbox" || n.role === "radio" || n.role === "switch") continue;
+    (groups.get(n.pid) ?? groups.set(n.pid, []).get(n.pid)).push(n);
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    if (g.length < 3) continue;
+    const s = [...g].sort((a, b) => a.bounds.y - b.bounds.y);
+    // One under the other: no two overlap vertically.
+    if (s.some((n, i) => i && n.bounds.y < s[i - 1].bounds.y + s[i - 1].bounds.h - 0.5)) continue;
+    out.push(s);
+  }
+  return out;
+}
+
+export const nearAlignment = {
+  id: "near-alignment",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "Items in a column start a pixel or two apart",
+  recommendation: "Align the items to one edge (the same margin or padding); a deliberate offset is usually 8 px or more.",
+  references: [],
+  defaults: { min: 1, max: 2 },
+  check(snap, t) {
+    const out = [];
+    for (const s of stacks(snap)) {
+      // The column's edge: the left edge most items share.
+      const count = new Map();
+      for (const n of s) count.set(Math.round(n.bounds.x), (count.get(Math.round(n.bounds.x)) ?? 0) + 1);
+      const [edge, shared] = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (shared < 2 || shared < s.length / 2) continue;
+      for (const n of s) {
+        const dx = n.bounds.x - edge;
+        // Large type is often pulled left on purpose to line its glyphs up with the text below (optical alignment).
+        if (Math.abs(dx) < t.min - 0.01 || Math.abs(dx) > t.max + 0.01 || (dx < 0 && n.style.fontSize >= 28)) continue;
+        out.push({ node: n, confidence: 0.6, measured: { offset: Math.round(dx * 10) / 10, edge }, observation: `${n.text ? `"${clip(n.text)}"` : n.path} starts ${Math.abs(Math.round(dx * 10) / 10)} px ${dx > 0 ? "right" : "left"} of the ${shared} items above and below it (x ${edge}).` });
+      }
+    }
+    return out;
+  },
+};
+
+export const spacingRhythm = {
+  id: "spacing-rhythm",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "Gaps in a stack are almost, but not quite, equal",
+  recommendation: "Use one spacing value for the same relationship (a spacing token), so equal gaps are exactly equal.",
+  references: [],
+  defaults: { min: 1, max: 2, minGap: 8 },
+  check(snap, t) {
+    const out = [];
+    for (const s of stacks(snap)) {
+      const gaps = [];
+      for (let i = 1; i < s.length; i++) gaps.push({ gap: s[i].bounds.y - (s[i - 1].bounds.y + s[i - 1].bounds.h), node: s[i], above: s[i - 1] });
+      const usable = gaps.filter((g) => g.gap >= t.minGap);
+      // The stack's rhythm: the gap most pairs share; a gap a pixel or two off it is a slip, a larger one a choice.
+      const count = new Map();
+      for (const g of usable) count.set(Math.round(g.gap), (count.get(Math.round(g.gap)) ?? 0) + 1);
+      const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (!top || top[1] < 2) continue;
+      const [rhythm] = top;
+      for (const g of usable) {
+        const d = Math.round(g.gap) - rhythm;
+        if (Math.abs(d) < t.min || Math.abs(d) > t.max) continue;
+        // A different kind of neighbour (a heading after text) may have its own spacing.
+        if (g.node.tag !== g.above.tag || g.node.role !== g.above.role) continue;
+        out.push({ node: g.node, confidence: 0.6, measured: { gap: Math.round(g.gap * 10) / 10, rhythm }, observation: `The gap above ${g.node.text ? `"${clip(g.node.text)}"` : g.node.path} is ${Math.round(g.gap * 10) / 10} px where ${top[1]} other gaps in the stack are ${rhythm} px.` });
+      }
+    }
+    return out;
+  },
+};
+
+export const typeScale = {
+  id: "type-scale",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "The screen uses more text styles than a type scale has",
+  recommendation: "Map the sizes, weights and colours to a short scale (design tokens); near-duplicates (15 and 16 px) are usually one style.",
+  references: [],
+  defaults: { sizes: 10, weights: 4, colors: 10 },
+  check(snap, t) {
+    const texts = snap.nodes.filter((n) => shown(n) && inScope(snap)(n) && n.text.trim() && !n.code && !n.interactive && n.role !== "textbox");
+    const out = [];
+    const judge = (what, values, limit, fmt) => {
+      if (values.size <= limit) return;
+      const list = [...values].sort((a, b) => (typeof a === "number" ? a - b : String(a).localeCompare(String(b))));
+      out.push({ path: `type-scale:${what}`, confidence: 0.6, measured: { [what]: values.size, limit }, observation: `Text on this screen uses ${values.size} ${what} (${list.map(fmt).join(", ")}); a type scale usually has at most ${limit}.` });
+    };
+    judge("sizes", new Set(texts.map((n) => Math.round(n.style.fontSize))), t.sizes, (v) => `${v}px`);
+    judge("weights", new Set(texts.map((n) => n.style.fontWeight)), t.weights, String);
+    judge("colors", new Set(texts.map((n) => n.style.color).filter(Boolean)), t.colors, String);
+    return out;
+  },
+};
+
+// A control drawn as the primary action: a filled background that differs from what is behind it, with a light or
+// dark label on it (not a tinted secondary button).
+const opaque = (c) => {
+  const m = /rgba?\(([^)]+)\)/.exec(c || "");
+  if (!m) return null;
+  const [r, g, b, a = 1] = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+  return a >= 0.95 ? [r, g, b] : null;
+};
+const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+export const primaryActionCount = {
+  id: "primary-action-count",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "medium",
+  title: "Two primary actions side by side",
+  recommendation: "Draw one action as primary and the other as secondary (outlined or plain), so the person sees which one is expected.",
+  references: [],
+  defaults: { near: 48 },
+  check(snap, t) {
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const filled = snap.nodes.filter((n) => {
+      if (!n.interactive || !shown(n) || !inScope(snap)(n) || n.role !== "button" || n.states?.pressed !== undefined || n.states?.selected !== undefined) return false;
+      const bg = opaque(n.style.background);
+      // What is behind the button: its parent's backdrop (a node's own backdrop starts with its own background).
+      const back = opaque(byId.get(n.parent)?.style.backdrop ?? "");
+      const fg = opaque(n.style.color);
+      return bg && fg && (!back || Math.abs(lum(bg) - lum(back)) > 40) && Math.abs(lum(bg) - lum(fg)) > 100;
+    });
+    const out = [];
+    const seen = new Set();
+    for (const a of filled) {
+      for (const b of filled) {
+        if (a === b || seen.has(b.path)) continue;
+        // Side by side: one row, at most `near` px apart, the same fill.
+        const sameRow = Math.abs(a.bounds.y + a.bounds.h / 2 - (b.bounds.y + b.bounds.h / 2)) < Math.min(a.bounds.h, b.bounds.h) / 2;
+        const gap = Math.max(a.bounds.x, b.bounds.x) - Math.min(a.bounds.x + a.bounds.w, b.bounds.x + b.bounds.w);
+        if (!sameRow || gap < 0 || gap > t.near || a.style.background !== b.style.background) continue;
+        seen.add(a.path);
+        out.push({ node: b, confidence: 0.7, measured: { other: a.path, gap: Math.round(gap) }, observation: `"${clip(b.name || b.text)}" and "${clip(a.name || a.text)}" sit ${Math.round(gap)} px apart, both filled with ${b.style.background}: neither reads as the one to press.` });
+      }
+    }
+    return out;
+  },
+};
+
+// Letter case of a label: "title" (Every Word Capitalised), "sentence" (Only the first), "caps" (ALL CAPS).
+const SMALL = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "in", "of", "on", "or", "the", "to", "with", "via", "vs"]);
+function caseOf(label) {
+  const words = label.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  if (words.length < 2) return null;
+  const letters = label.replace(/[^\p{L}]/gu, "");
+  if (letters.length >= 2 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()) return "caps";
+  // Acronyms (FAQ) and brand names (PayPal, iPhone) say nothing about the case style.
+  const rest = words.slice(1).filter((w) => !SMALL.has(w.toLowerCase()) && !/^\p{Lu}{2,}/u.test(w) && !/.\p{Lu}/u.test(w));
+  if (!rest.length || !/^\p{Lu}/u.test(words[0])) return null;
+  // One capitalised word after the first can be a proper noun in sentence case ("Sign in with Google").
+  if (rest.length >= 2 && rest.every((w) => /^\p{Lu}/u.test(w))) return "title";
+  if (rest.every((w) => /^\p{Ll}/u.test(w))) return "sentence";
+  return null;
+}
+
+export const caseConsistency = {
+  id: "case-consistency",
+  class: "content",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "Buttons of one kind mix Title Case and sentence case",
+  recommendation: "Pick one case for labels of the same component (most design systems use sentence case) and apply it everywhere.",
+  references: [],
+  defaults: { min: 2 },
+  check(snap, t) {
+    const groups = new Map();
+    for (const n of snap.nodes) {
+      if (!n.interactive || !shown(n) || !inScope(snap)(n) || !["button", "tab", "menuitem"].includes(n.role)) continue;
+      // text-transform draws every label in one case whatever the source says.
+      if (n.style.textTransform && n.style.textTransform !== "none") continue;
+      const c = caseOf((n.name || n.text).trim());
+      if (!c) continue;
+      const k = `${n.tag}|${n.role}|${n.classes ?? ""}`;
+      (groups.get(k) ?? groups.set(k, []).get(k)).push({ n, c });
+    }
+    const out = [];
+    for (const g of groups.values()) {
+      const by = { title: g.filter((x) => x.c === "title"), sentence: g.filter((x) => x.c === "sentence"), caps: g.filter((x) => x.c === "caps") };
+      const styles = Object.entries(by).filter(([, v]) => v.length >= t.min);
+      if (styles.length < 2) continue;
+      const [minor] = styles.sort((a, b) => a[1].length - b[1].length);
+      const major = styles.find((s) => s !== minor);
+      for (const { n } of minor[1]) out.push({ node: n, confidence: 0.7, measured: { case: minor[0], others: major[0] }, observation: `"${clip(n.name || n.text)}" is in ${minor[0]} case while ${major[1].length} ${n.role}s like it ("${clip(major[1][0].n.name || major[1][0].n.text)}") use ${major[0]} case.` });
+    }
+    return out;
+  },
+};
+
+// Link texts that say nothing about where they go, per language.
+const ALWAYS_VAGUE = /^(click here|here|this link|buraya tıklayın|buraya tıkla|tıklayın|burada|hier klicken|hier|cliquez ici|ici|haga clic aquí|aquí)$/i;
+const VAGUE_IN_LISTS = /^(read more|more|learn more|see more|details|more info|continue|devamı|devamını oku|daha fazla|detaylar|mehr|weiterlesen|en savoir plus|lire la suite|leer más|más)$/i;
+
+export const genericLinkText = {
+  id: "generic-link-text",
+  class: "a11y",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "A link's text does not say where it goes",
+  recommendation: "Name the destination in the link text (\"Read the delivery terms\"), or add it with aria-label or aria-describedby.",
+  references: ["https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-link-only.html"],
+  defaults: {},
+  check(snap) {
+    const links = snap.nodes.filter((n) => n.interactive && shown(n) && inScope(snap)(n) && (n.role === "link" || n.role === "button") && !n.described);
+    const label = (n) => (n.name || n.text).trim().replace(/[.…›»→]+$/u, "").trim();
+    const count = new Map();
+    for (const n of links) count.set(label(n).toLowerCase(), (count.get(label(n).toLowerCase()) ?? 0) + 1);
+    const out = [];
+    const seen = new Set();
+    for (const n of links) {
+      const l = label(n);
+      // The accessible name can add what the text leaves out (aria-label="Read more about the Guji").
+      if (n.name && n.text && n.name.trim().length > n.text.trim().length + 3) continue;
+      const vague = ALWAYS_VAGUE.test(l) ? "always" : VAGUE_IN_LISTS.test(l) && count.get(l.toLowerCase()) >= 2 ? "list" : null;
+      if (!vague || seen.has(`${n.role}|${l.toLowerCase()}`)) continue;
+      seen.add(`${n.role}|${l.toLowerCase()}`);
+      out.push({ node: n, confidence: vague === "always" ? 0.8 : 0.6, measured: { text: l, times: count.get(l.toLowerCase()) }, observation: vague === "always" ? `A ${n.role} named "${l}" says nothing about where it goes.` : `${count.get(l.toLowerCase())} ${n.role}s are named "${l}"; in a list of links they cannot be told apart.` });
+    }
+    return out;
+  },
+};
+
+export const capsLength = {
+  id: "caps-length",
+  class: "content",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "A long run of text in capitals",
+  recommendation: "Set long text in sentence case: capitals are slower to read and read as shouting; keep capitals for short labels.",
+  references: [],
+  defaults: { maxChars: 30 },
+  check(snap, t) {
+    const out = [];
+    for (const n of snap.nodes) {
+      const text = n.text.trim();
+      if (!text || !shown(n) || !inScope(snap)(n) || n.code || n.masked || n.interactive) continue;
+      const shownText = n.style.textTransform === "uppercase" ? text.toUpperCase() : text;
+      // The longest run of capitalised words, spaces and punctuation between them.
+      const runs = shownText.match(/[\p{Lu}][\p{Lu}\d\s,.'’&:;!?()-]*[\p{Lu}\d]/gu) ?? [];
+      const longest = runs.reduce((a, b) => (b.length > a.length ? b : a), "");
+      const letters = longest.replace(/[^\p{L}]/gu, "").length;
+      const words = longest.split(/[\s,]+/).filter(Boolean);
+      // A list of acronyms (DHL, UPS, DPD, GLS) is not shouting: most words of a sentence have four letters or more.
+      if (longest.length <= t.maxChars || letters < 20 || words.length < 5 || words.filter((w) => w.replace(/[^\p{L}]/gu, "").length >= 4).length < words.length * 0.4) continue;
+      out.push({ node: n, confidence: 0.8, measured: { chars: longest.length, transform: n.style.textTransform || "none" }, observation: `"${clip(longest, 60)}" runs ${longest.length} characters in capitals${n.style.textTransform === "uppercase" ? " (text-transform: uppercase)" : ""}.` });
+    }
+    return out;
+  },
+};

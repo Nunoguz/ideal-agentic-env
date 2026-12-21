@@ -24,7 +24,7 @@
  *   lang?: string, code?: boolean, described?: boolean, masked?: boolean,
  *   ariaHidden?: boolean, hitBounds?: Rect|null, classes?: string,
  *   field?: { type: string, inputmode: string, autocomplete: string, readOnly: boolean, disabled: boolean, hints: string },
- *   textLines?: number,
+ *   textLines?: number, pid?: number|null,
  * }} Node
  *   `path` is the stable element path: test id, then role and accessible name, then a structural path.
  *   `signature` is the component signature used for clustering (the path without indices and numbers).
@@ -37,7 +37,8 @@
  *   Added in 0.9 (Q1): `ariaHidden` (inside aria-hidden or inert), `hitBounds` (a checkbox or radio with its labels),
  *   `classes` (a control's class names without state classes). Added in 0.10 (Q2): `field` (an input, select or
  *   textarea: type, inputmode, autocomplete and its name, id and placeholder as `hints`) and `textLines` (a button's,
- *   tab's or menu item's label wrapped over that many lines in one text node).
+ *   tab's or menu item's label wrapped over that many lines in one text node). Added in 0.11 (Q3): `pid` (the DOM
+ *   parent as a number: nodes sharing it are siblings) and `style.textTransform`.
  *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
  *   otherwise the path of the element on top.
  * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
@@ -56,6 +57,8 @@
  *   fonts?: { family: string, texts: number, sample: { path: string, bounds: Rect }|null, urls: string[]|null }[],
  *   busy?: { path: string, bounds: Rect, kind: 'aria-busy'|'progress'|'class', content: boolean }[]|null,
  *   busyLater?: { path: string, bounds: Rect, kind: string }[]|null,
+ *   headings?: { path: string, level: number, text: string, bounds: Rect, hidden: boolean, inDialog: boolean,
+ *     inModal: boolean, fontSize: number }[],
  *   scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean },
  *   modalOpen: boolean,
  *   primary: { selector: string, found: boolean, bounds: Rect|null }|null,

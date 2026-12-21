@@ -1,0 +1,195 @@
+{
+ "rule": "case-consistency",
+ "description": "One case per kind; a nav kind in Title Case; single words and acronyms, sign-in buttons with a brand name",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Save for later\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Save for later",
+    "name": "Save for later",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Show all reviews\"]",
+    "id": 3,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 220,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Show all reviews",
+    "name": "Show all reviews",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Our Story\"]",
+    "id": 4,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 400,
+     "y": 100,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Our Story",
+    "name": "Our Story",
+    "interactive": true,
+    "classes": "nav-link"
+   },
+   {
+    "path": "role=button[name=\"Contact Us\"]",
+    "id": 5,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 400,
+     "y": 160,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Contact Us",
+    "name": "Contact Us",
+    "interactive": true,
+    "classes": "nav-link"
+   },
+   {
+    "path": "role=button[name=\"Checkout\"]",
+    "id": 6,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 400,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Checkout",
+    "name": "Checkout",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Pay with PayPal\"]",
+    "id": 7,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 460,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Pay with PayPal",
+    "name": "Pay with PayPal",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Open FAQ\"]",
+    "id": 8,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 520,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Open FAQ",
+    "name": "Open FAQ",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Sign in with Google\"]",
+    "id": 9,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 580,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Sign in with Google",
+    "name": "Sign in with Google",
+    "interactive": true,
+    "classes": "btn"
+   },
+   {
+    "path": "role=button[name=\"Sign in with Apple\"]",
+    "id": 10,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 640,
+     "w": 140,
+     "h": 44
+    },
+    "text": "Sign in with Apple",
+    "name": "Sign in with Apple",
+    "interactive": true,
+    "classes": "btn"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}
