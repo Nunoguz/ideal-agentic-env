@@ -1,0 +1,57 @@
+{
+ "rule": "reduced-motion",
+ "description": "A spinner, a short transition, and no probe at all count as nothing",
+ "snapshot": {
+  "motion": [
+   {
+    "path": "div.spin",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 32,
+     "h": 32
+    },
+    "name": "spin",
+    "duration": 6000,
+    "infinite": true,
+    "properties": [
+     "transform"
+    ]
+   },
+   {
+    "path": "div.card",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 300,
+     "h": 200
+    },
+    "name": "transform",
+    "duration": 150,
+    "infinite": false,
+    "properties": [
+     "transform"
+    ]
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

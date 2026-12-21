@@ -42,7 +42,7 @@
  *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
  *   otherwise the path of the element on top.
  * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
- *   nodes: { target: string, bounds?: Rect }[] }} A11yViolation
+ *   nodes: { target: string, bounds?: Rect }[], bestPractice?: boolean }} A11yViolation
  * @typedef {{
  *   schemaVersion: '1', screen: string, combo: Combo,
  *   viewport: { w: number, h: number, dpr: number, safeArea?: Insets & { emulated: boolean } },
@@ -57,6 +57,10 @@
  *   fonts?: { family: string, texts: number, sample: { path: string, bounds: Rect }|null, urls: string[]|null }[],
  *   busy?: { path: string, bounds: Rect, kind: 'aria-busy'|'progress'|'class', content: boolean }[]|null,
  *   busyLater?: { path: string, bounds: Rect, kind: string }[]|null,
+ *   nested?: { path: string, outer: string, axis: 'x'|'y', bounds: Rect }[]|null,
+ *   motion?: { path: string, bounds: Rect, name: string, duration: number, infinite: boolean, properties: string[] }[]|null,
+ *   textOverImage?: { target: string, reason: string, bounds: Rect, color: string, fontSize: number, fontWeight: number,
+ *     worst: number, median: number, samples: number }[]|null,
  *   headings?: { path: string, level: number, text: string, bounds: Rect, hidden: boolean, inDialog: boolean,
  *     inModal: boolean, fontSize: number }[],
  *   scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean },

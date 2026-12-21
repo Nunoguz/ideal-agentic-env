@@ -1,0 +1,32 @@
+{
+ "rule": "nested-scroll",
+ "description": "No nested scroller",
+ "snapshot": {
+  "viewport": {
+   "w": 393,
+   "h": 852,
+   "dpr": 3
+  },
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "cls": "mobile-web:compact"
+  },
+  "nested": [],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

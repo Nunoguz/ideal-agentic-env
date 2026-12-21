@@ -254,6 +254,7 @@ export const CONFIG_SCHEMA = {
       additionalProperties: false,
       properties: {
         preset: { enum: ["recommended"] },
+        axeBestPractice: { type: "boolean", description: "Also run axe's best-practice rules (heading-order, region, landmarks, page-has-heading-one); reported as warnings" },
         override: { type: "object", additionalProperties: { type: ["number", "string", "object"] } },
         custom: { type: "string", description: "A folder (every *.mjs in it) or one module of the project's own rules (defineRule from .github/scripts/ui-audit/rules/api.mjs), inside the project; their fixtures run before every audit" },
         tokens: { type: "array", items: str, description: "Globs of the design token files off-token reads (default: design.tokenFiles, else the design plugin's defaults); the page's own CSS custom properties are always read" },

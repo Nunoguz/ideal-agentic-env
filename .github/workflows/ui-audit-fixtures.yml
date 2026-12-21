@@ -32,9 +32,16 @@ env:
 
 jobs:
   browser:
-    name: ui-audit fixtures in Chromium, WebKit and Firefox
+    # One job took about 18 minutes at 0.11 and was cancelled at 20 by 0.12. The three parts run in parallel:
+    # the clean corpus, every rule's fixtures (with the determinism check), and the rest (acceptance, the AI review's
+    # preparation, the shield, record, replay and masking on every engine).
+    name: ui-audit fixtures in Chromium, WebKit and Firefox (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [clean, rules, rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -47,4 +54,6 @@ jobs:
           npm init -y > /dev/null
           npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" "@axe-core/playwright@$AXE_PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium webkit firefox
-      - run: node plugins/ui-audit/skills/setup/scripts/browser-fixtures.mjs --playwright-root "$RUNNER_TEMP/pw"
+      - run: node plugins/ui-audit/skills/setup/scripts/browser-fixtures.mjs --playwright-root "$RUNNER_TEMP/pw" --part "$PART"
+        env:
+          PART: ${{ matrix.part }}

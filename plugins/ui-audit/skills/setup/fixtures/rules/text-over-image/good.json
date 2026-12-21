@@ -1,0 +1,59 @@
+{
+ "rule": "text-over-image",
+ "description": "Readable over a dark gradient; large bold text at 3.4:1",
+ "snapshot": {
+  "textOverImage": [
+   {
+    "target": ".hero > .on",
+    "reason": "bgGradient",
+    "bounds": {
+     "x": 48,
+     "y": 120,
+     "w": 240,
+     "h": 30
+    },
+    "color": "rgb(255, 255, 255)",
+    "fontSize": 20,
+    "fontWeight": 400,
+    "worst": 12.5,
+    "median": 14.1,
+    "samples": 800
+   },
+   {
+    "target": ".hero > .on",
+    "reason": "bgGradient",
+    "bounds": {
+     "x": 48,
+     "y": 120,
+     "w": 240,
+     "h": 30
+    },
+    "color": "rgb(255, 255, 255)",
+    "fontSize": 28,
+    "fontWeight": 700,
+    "worst": 3.4,
+    "median": 4.2,
+    "samples": 800
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

@@ -4,7 +4,8 @@
 // passed in with --playwright-root. Checks:
 //   - the clean corpus (Q1): fixtures/clean/*.html are correct pages built from common real-world patterns; every rule
 //     stays silent there on desktop in all three engines, in the dark theme, and in an emulated iPhone on Chromium and
-//     WebKit (--only-clean runs just this part);
+//     WebKit (--part clean runs just this part, --part rules the rule fixtures, --part rest the rest; --rules a,b
+//     runs the clean corpus and those rules' fixtures);
 //   - every rule's bad*.html produces that rule's finding and its good*.html does not. A fixture's
 //     <meta name="ui-audit-run"> picks its combination: none is web 1280x800 light on Chromium, "dark" the same in the
 //     dark theme, "mobile-web" an emulated iPhone 15 on Chromium and WebKit (<meta name="ui-audit-engines"> narrows
@@ -127,7 +128,16 @@ async function main() {
     return runAudit({ root: project, config, missing, driver: createWebDriver({ root: project, config, playwright, axe }), now: "2026-01-15", generatedAt: "fixed" });
   };
   const ENGINES = ["chromium", "webkit", "firefox"];
+  // --part clean|rules|rest runs one third, so CI runs the three in parallel jobs; the default runs all.
+  const part = (() => {
+    const i = process.argv.indexOf("--part");
+    const v = i > 0 ? process.argv[i + 1] : process.argv.includes("--only-clean") ? "clean" : "all";
+    if (!["all", "clean", "rules", "rest"].includes(v)) throw new Error(`--part takes clean, rules or rest, not ${v}`);
+    return v;
+  })();
+  const runs = (p) => part === "all" || part === p;
   try {
+    if (runs("clean")) {
     // ---------- Q1: the clean corpus, where every rule stays silent ----------
     // fixtures/clean/*.html are correct pages built from common real-world patterns (carousels, drawers, dialogs,
     // sr-only text, truncated cells with a title, scrolling chip rows, right-to-left). Any finding there is a false
@@ -140,6 +150,8 @@ async function main() {
       const runs = [
         ["web chromium", ltr, {}, WEB()], ["web chromium dark", ltr, {}, WEB("chromium", "dark")], ["web webkit", ltr, {}, WEB("webkit")],
         ["web firefox", ltr, {}, WEB("firefox")], ["mobile-web chromium", ltr, {}, IPHONE("chromium")], ["mobile-web webkit", ltr, {}, IPHONE("webkit")],
+        // axe's best practices opted in (rules.axeBestPractice): the corpus meets them too.
+        ["web chromium best practice", ltr, { rules: { axeBestPractice: true } }, WEB()],
         ["web chromium rtl", rtlPage, { app: { locale: "ar", rtl: true } }, WEB()], ["mobile-web webkit rtl", rtlPage, { app: { locale: "ar", rtl: true } }, IPHONE("webkit")],
       ];
       for (const [group, screens, extra, matrix] of runs) {
@@ -151,17 +163,33 @@ async function main() {
         }
       }
     }
-    if (process.argv.includes("--only-clean")) {
+    // rules.axeBestPractice reports axe's best practices as warnings, and only when asked (Q4).
+    {
+      const page = [{ key: "bp", route: "/rules/heading-structure/bad.html" }];
+      const on = (await audit(page, { rules: { axeBestPractice: true } })).results.findings.filter((f) => ["axe/heading-order", "axe/page-has-heading-one"].includes(f.rule));
+      const off = (await audit(page)).results.findings.filter((f) => ["axe/heading-order", "axe/page-has-heading-one"].includes(f.rule));
+      check(on.length > 0 && on.every((f) => f.gate === "warning"), `rules.axeBestPractice: a page without an h1 that skips a level gets axe best-practice warnings (${on.map((f) => `${f.rule} ${f.gate}`).join(", ") || "none"})`);
+      check(off.length === 0, "without rules.axeBestPractice, axe's best practices are not run");
+    }
+    }
+    if (part === "clean") {
       console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nthe clean corpus passed");
       process.exitCode = failures.length ? 1 : 0;
       return;
     }
 
+    if (runs("rules")) {
     // ---------- rules ----------
     const groups = new Map();
     const add = (group, screen) => (groups.get(group) ?? groups.set(group, []).get(group)).push(screen);
     const u1u2 = [];
+    // --rules a,b: only these rules' fixtures (after the clean corpus), then stop; for working on a few rules.
+    const onlyRules = (() => {
+      const i = process.argv.indexOf("--rules");
+      return i > 0 && process.argv[i + 1] ? new Set(process.argv[i + 1].split(",")) : null;
+    })();
     for (const rule of readdirSync(join(FIXTURES, "rules")).sort()) {
+      if (onlyRules && !onlyRules.has(rule)) continue;
       for (const f of readdirSync(join(FIXTURES, "rules", rule)).filter((x) => x.endsWith(".html")).sort()) {
         const html = readFileSync(join(FIXTURES, "rules", rule, f), "utf8");
         const meta = (name) => new RegExp(`<meta name="${name}" content="([^"]+)">`).exec(html)?.[1]; // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- name is a constant of this file
@@ -209,6 +237,29 @@ async function main() {
         else check(hits.length === 0, `${group}: ${rule}/${name}.html is not reported by ${rule}${hits.length ? `: ${hits.map((h) => h.observation).join("; ")}` : ""}`);
       }
     }
+    if (onlyRules) {
+      console.log(failures.length ? `\n${failures.length} check(s) failed` : `\nthe clean corpus and the fixtures of ${[...onlyRules].join(", ")} passed`);
+      process.exitCode = failures.length ? 1 : 0;
+      return;
+    }
+
+    // ---------- determinism ----------
+    // Timings (LCP, interaction and task durations) are measurements of the moment: perf findings keep their identity,
+    // but their measured values and observations are left out of the comparison.
+    const stable = (r) => JSON.stringify({ ...r, findings: r.findings.map((f) => (f.class === "perf" ? { ...f, observation: "", instances: f.instances.map((i) => ({ ...i, measured: {}, bounds: null })), evidence: [] } : f)) });
+    const again = await audit(firstScreens);
+    const same = stable(again.results) === stable(results);
+    const differs = same ? [] : [...new Set([...results.findings, ...again.results.findings].map((f) => f.fingerprint))].filter((fp) => {
+      const pick = (r) => JSON.stringify(JSON.parse(stable({ ...r, findings: r.findings.filter((f) => f.fingerprint === fp) })).findings);
+      return pick(results) !== pick(again.results);
+    });
+    check(same, `two runs give identical results (timings aside)${same ? "" : `; differing: ${differs.map((fp) => [...results.findings, ...again.results.findings].find((f) => f.fingerprint === fp)).map((f) => `${f.rule} ${f.screens.join(",")}`).join("; ") || "outside the findings"}`}`);
+    }
+    if (part === "rules") {
+      console.log(failures.length ? `\n${failures.length} check(s) failed` : "\nthe rule fixtures passed");
+      process.exitCode = failures.length ? 1 : 0;
+      return;
+    }
 
     // ---------- U8: visual regression against a baseline image (pixels decoded and compared in Node) ----------
     {
@@ -228,12 +279,6 @@ async function main() {
       rmSync(join(project, "ui-audit", "first-audit.json"), { force: true });
     }
 
-    // ---------- determinism ----------
-    // Timings (LCP, interaction and task durations) are measurements of the moment: perf findings keep their identity,
-    // but their measured values and observations are left out of the comparison.
-    const stable = (r) => JSON.stringify({ ...r, findings: r.findings.map((f) => (f.class === "perf" ? { ...f, observation: "", instances: f.instances.map((i) => ({ ...i, measured: {}, bounds: null })), evidence: [] } : f)) });
-    const again = await audit(firstScreens);
-    check(stable(again.results) === stable(results), "two runs give identical results (timings aside)");
 
     // ---------- acceptance: an iOS-Safari-only bug ----------
     // fixtures/ios-safari/request-idle-callback.html renders its primary action from requestIdleCallback, which Safari

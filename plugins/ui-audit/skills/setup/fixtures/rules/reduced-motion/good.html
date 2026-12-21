@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111; background: #fff; }
+main { padding: 24px; max-width: 720px; }
+.ticker { width: 600px; height: 80px; background: #f3f1ee; display: flex; align-items: center; animation: slide 6s linear infinite; }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(-40px); } }
+@media (prefers-reduced-motion: reduce) { .ticker { animation: none; } }
+.spin { width: 32px; height: 32px; border: 3px solid #ccc; border-top-color: #333; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.pulse { width: 600px; padding: 16px; background: #f3f1ee; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .7; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Offers</h1><div class="ticker"><p>Free delivery this week on every order.</p></div><div class="spin" role="img" aria-label="Loading"></div><div class="pulse"><p>New beans arrived.</p></div>
+</main>
+</body>
+</html>

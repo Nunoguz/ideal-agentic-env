@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.11.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.12.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -337,7 +337,7 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 | `small-target` | web < 24×24 CSS px (WCAG 2.5.8: inline links, a label that widens the target and the spacing exception exempt), Android < 48×48 dp, iOS < 44×44 pt | error |
 | `small-text` | web < 11 px, Android < 12 sp, iOS < 11 pt (estimated from the height) | error |
 | `sr-text` | a control without a role, a name or its state | error |
-| `axe/<id>` | axe-core, WCAG 2.0, 2.1 and 2.2 A and AA (contrast included) | error |
+| `axe/<id>` | axe-core, WCAG 2.0, 2.1 and 2.2 A and AA (contrast included); with `rules.axeBestPractice: true` also axe's best practices (heading order, landmarks, region), as warnings | error |
 | `raw-key` | a translation key, `[object Object]`, `{{…}}`, `${…}`, a price of `NaN`, `Hello, undefined undefined` or `Invalid Date` on screen (prose and code left out; a lone `null` is to confirm) | error |
 | `console-error` | an error in the console while the screen opens | warning |
 | `safe-area` | content under the notch, status bar or home indicator: mobile web with `viewport-fit=cover` (emulated on Chromium, or a real browser's insets), or native iOS | error |
@@ -389,6 +389,9 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 | `primary-action-count` | two buttons filled alike, side by side in one row (toggles left out) | warning |
 | `case-consistency` | buttons of one kind mixing Title Case, sentence case or capitals (`text-transform`, acronyms and brand names left out) | warning |
 | `generic-link-text` | a link named "click here" or "here", or several named "Read more" with nothing to tell them apart | warning |
+| `reduced-motion` | with `prefers-reduced-motion: reduce`, an endless animation still moves an element over 48 px (a transform, a position); spinners stay | warning |
+| `text-over-image` | text over an image, gradient or another element that axe could not judge, under 4.5:1 (3:1 large) on a tenth of its area, measured with the text hidden (to confirm) | error |
+| `nested-scroll` | mobile web: a scroll container inside another on the same axis (the page's own scroller left out) | warning |
 | `caps-length` | over 30 characters of running text in capitals, typed or by `text-transform` (acronym lists left out) | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
@@ -396,7 +399,7 @@ twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`)
 (`pseudo-loc`; light combinations only, the text is put back right after), hover and focus over at most 12 controls
 (`states`; light desktop combinations), forced colours and `dir="rtl"` (light combinations), a Tab walk of at most 40
 steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed), a second look for loading indicators
-(`stuck-loading`) and, last, the throttled reload for LCP
+(`stuck-loading`), the page with reduced motion emulated (`reduced-motion`; light combinations) and, last, the throttled reload for LCP
 (light Chromium combinations). Thresholds are overridden in `rules.override`: a number, an object of named thresholds
 (`{ "failed-request": { "ignore": ["**/api/optional/**"] } }`), a per-platform value or object, or `"off"`. Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 

@@ -115,6 +115,8 @@ export const a11yEngine = {
     return snap.a11yViolations.flatMap((v) =>
       v.nodes.map((node) => ({
         rule: `axe/${v.id}`,
+        // An opted-in best-practice rule (rules.axeBestPractice) is advice, not a WCAG failure.
+        ...(v.bestPractice ? { gate: "warning" } : {}),
         path: node.target,
         bounds: node.bounds ?? null,
         severity: IMPACT[v.impact] ?? "medium",

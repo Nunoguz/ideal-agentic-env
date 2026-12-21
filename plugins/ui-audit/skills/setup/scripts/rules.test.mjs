@@ -95,3 +95,13 @@ test("thresholds: an object override sets named thresholds, for every platform o
   const failed = RULES.find((r) => r.id === "failed-request");
   assert.deepEqual(thresholdsFor(failed, { rules: { override: { "failed-request": { ignore: ["**/beacon"] } } } }, "web").ignore, ["**/beacon"]);
 });
+
+test("axe best practices (rules.axeBestPractice) are warnings; WCAG violations stay errors", () => {
+  const snap = normalizeSnapshot({ screen: "s", a11yViolations: [
+    { id: "region", impact: "moderate", tags: ["cat.keyboard", "best-practice"], help: "All content in landmarks", helpUrl: "u", nodes: [{ target: "p" }], bestPractice: true },
+    { id: "image-alt", impact: "critical", tags: ["wcag2a", "wcag111"], help: "Images need alt", helpUrl: "u", nodes: [{ target: "img" }] },
+  ] });
+  const issues = runRules(snap, { rules: { override: {} } }).filter((i) => i.rule.startsWith("axe/"));
+  assert.equal(issues.find((i) => i.rule === "axe/region").gate, "warning");
+  assert.equal(issues.find((i) => i.rule === "axe/image-alt").gate, "error");
+});

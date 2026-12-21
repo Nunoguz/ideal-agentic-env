@@ -11,6 +11,7 @@ import { KEYBOARD_SHARE, safeAreaFor } from "../core/devices.mjs";
 import { createReplayRouter, resolveEdge } from "../core/replay.mjs";
 import { SafetyError, assertHostAllowed, guardedClick, installShield, requestVerdict } from "../core/safety.mjs";
 import { alignPaths } from "../core/snapshot.mjs";
+import { decodePng } from "../core/png.mjs";
 import { isRtlLocale } from "../rules/quality.mjs";
 import { collect, pseudoLocalize, restorePseudo, settleInPage } from "./web-collect.mjs";
 
@@ -200,6 +201,7 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
   let edgeUse = null;
   let interactAt = null;
   let loadingSample = null;
+  let lastTextOverImage = null;
   const ruleOn = (id) => config.rules?.override?.[id] !== "off";
   const locales = [config.app?.locale, ...(config.matrix?.locale ?? [])];
   const rtlOn = ruleOn("rtl") && (config.app?.rtl === true || locales.some(isRtlLocale));
@@ -251,6 +253,81 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     }
   };
   const c0 = (c) => c && c.platform === "mobile-web";
+
+  // Text axe could not judge because a background image, gradient or another element is behind it (text-over-image,
+  // quality plan Q4). The text is made transparent for a moment and its line boxes are captured, so the pixels are its
+  // background alone; each pixel's contrast against the text colour is computed here. Nothing is clicked; the style
+  // is put back right after. At most 20 elements, masked ones left out.
+  async function measureTextOverImage(incomplete) {
+    const REASONS = new Set(["bgImage", "bgGradient", "bgOverlap"]);
+    const cc = incomplete.find((v) => v.id === "color-contrast");
+    if (!cc) return [];
+    const mask = (config.safety.mask ?? []).join(", ");
+    const out = [];
+    for (const n of cc.nodes.slice(0, 40)) {
+      if (out.length >= 20) break;
+      const reason = (n.any ?? []).map((c) => c.data?.messageKey).find((k) => REASONS.has(k));
+      const target = (Array.isArray(n.target) ? n.target : [n.target]).map(String);
+      if (!reason || target.length !== 1 || target[0].includes(">>>")) continue;
+      const loc = page.locator(target[0]).first();
+      try {
+        await loc.scrollIntoViewIfNeeded({ timeout: 1000 });
+        const info = await loc.evaluate((el, maskSel) => {
+          if (maskSel && el.closest(maskSel)) return null;
+          // Read before the text is hidden: computed style is live.
+          const c = getComputedStyle(el);
+          const look = { color: c.color, fontSize: parseFloat(c.fontSize) || 16, fontWeight: Number(c.fontWeight) || 400 };
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rects = [...range.getClientRects()].filter((q) => q.width > 0 && q.height > 0);
+          if (!rects.length) return null;
+          const x0 = Math.max(0, Math.min(...rects.map((q) => q.left)));
+          const y0 = Math.max(0, Math.min(...rects.map((q) => q.top)));
+          const x1 = Math.min(innerWidth, Math.max(...rects.map((q) => q.right)));
+          const y1 = Math.min(innerHeight, Math.max(...rects.map((q) => q.bottom)));
+          if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+          el.setAttribute("data-ui-audit-hide-text", "");
+          const st = document.createElement("style");
+          st.id = "ui-audit-hide-text";
+          st.textContent = "[data-ui-audit-hide-text], [data-ui-audit-hide-text] * { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }";
+          document.head.append(st);
+          return { ...look, clip: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, page: { x: x0 + scrollX, y: y0 + scrollY, w: x1 - x0, h: y1 - y0 } };
+        }, mask || null);
+        if (!info) continue;
+        let png;
+        try {
+          png = await page.screenshot({ clip: info.clip, animations: "disabled" });
+        } finally {
+          await page.evaluate(() => {
+            document.getElementById("ui-audit-hide-text")?.remove();
+            document.querySelector("[data-ui-audit-hide-text]")?.removeAttribute("data-ui-audit-hide-text");
+          });
+        }
+        const fg = /rgba?\(([^)]+)\)/.exec(info.color)?.[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+        if (!fg || (fg[3] ?? 1) < 0.95) continue; // a translucent text colour blends with what is behind it
+        const img = decodePng(png);
+        const L = (r, g, b) => {
+          const ch = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+        };
+        const lf = L(fg[0], fg[1], fg[2]);
+        const ratios = [];
+        const step = Math.max(1, Math.floor(Math.sqrt((img.w * img.h) / 4000)));
+        for (let y = 0; y < img.h; y += step) {
+          for (let x = 0; x < img.w; x += step) {
+            const i = (y * img.w + x) * 4;
+            const lb = L(img.data[i], img.data[i + 1], img.data[i + 2]);
+            ratios.push((Math.max(lf, lb) + 0.05) / (Math.min(lf, lb) + 0.05));
+          }
+        }
+        ratios.sort((a, b) => a - b);
+        out.push({ target: target[0], reason, bounds: info.page, color: info.color, fontSize: info.fontSize, fontWeight: info.fontWeight, worst: ratios[Math.floor(ratios.length * 0.1)], median: ratios[Math.floor(ratios.length / 2)], samples: ratios.length });
+      } catch {
+        /* the element moved or detached: not measured */
+      }
+    }
+    return out;
+  }
 
   // Tab through the page (at most MAX_TABS presses) and record each focused element. Only Tab and, with a modal open,
   // Escape are pressed: neither submits or clicks anything.
@@ -583,6 +660,17 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         const p = await perfSince(page, walkAt);
         if (p.interactions.length || p.longTasks.length) out.perfProbe = p;
       }
+      // Motion that keeps running when the person asked for less (reduced-motion, Q4): light combinations.
+      if (light && ruleOn("reduced-motion")) {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        try {
+          await rest();
+          out.motion = await page.evaluate(collect, { mode: "motion", mask: opts.mask }).catch(() => null);
+        } finally {
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await rest();
+        }
+      }
       // Busy markers still there after every other probe, seconds later (stuck-loading, Q2).
       out.busyLater = await page.evaluate(collect, { mode: "busy", mask: opts.mask }).catch(() => null);
       // Last, because it reloads the page: LCP on a throttled network and CPU (Chromium; slow-first-content).
@@ -594,8 +682,15 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
     },
 
     async runA11yEngine() {
+      lastTextOverImage = null;
       if (!axeMod) return [];
-      const res = await new axeMod.AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      // rules.axeBestPractice: axe's best-practice rules too, reported as warnings (heading-order, region, landmarks).
+      const bestPractice = config.rules?.axeBestPractice === true;
+      const res = await new axeMod.AxeBuilder({ page }).withTags(bestPractice ? [...AXE_TAGS, "best-practice"] : AXE_TAGS).analyze();
+      const scrolled = await page.evaluate(() => [scrollX, scrollY]).catch(() => null);
+      lastTextOverImage = await measureTextOverImage(res.incomplete ?? []).catch(() => null);
+      // The measurement scrolls elements into view; the probes that follow start where the snapshot was taken.
+      if (scrolled) await page.evaluate(([x, y]) => scrollTo(x, y), scrolled).catch(() => {});
       const out = [];
       for (const v of res.violations) {
         const nodes = [];
@@ -608,10 +703,13 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
           }
           nodes.push({ target, ...(bounds ? { bounds } : {}) });
         }
-        out.push({ id: v.id, impact: v.impact ?? "minor", tags: v.tags, help: v.help, helpUrl: v.helpUrl, nodes });
+        out.push({ id: v.id, impact: v.impact ?? "minor", tags: v.tags, help: v.help, helpUrl: v.helpUrl, nodes, ...(v.tags.some((tag) => AXE_TAGS.includes(tag)) ? {} : { bestPractice: true }) });
       }
       return out.sort((a, b) => a.id.localeCompare(b.id));
     },
+
+    /** Text over an image or gradient that axe could not judge, measured on its background (text-over-image). */
+    textOverImage: () => lastTextOverImage,
 
     /** Playwright's device descriptors (mobile-web combinations), from the project's Playwright. */
     devices() {
