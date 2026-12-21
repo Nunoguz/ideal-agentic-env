@@ -1,6 +1,6 @@
 {
  "rule": "off-token",
- "description": "Every colour, padding and radius is a token value",
+ "description": "Every colour, padding and radius is a token value; a progress bar's track keeps the browser's grey",
  "snapshot": {
   "tokens": {
    "colors": [
@@ -67,6 +67,22 @@
     },
     "style": {
      "color": "rgb(26, 26, 26)"
+    }
+   },
+   {
+    "path": "progress",
+    "id": 3,
+    "parent": 0,
+    "tag": "progress",
+    "role": "progressbar",
+    "bounds": {
+     "x": 24,
+     "y": 600,
+     "w": 300,
+     "h": 12
+    },
+    "style": {
+     "background": "rgb(230, 230, 230)"
     }
    }
   ]

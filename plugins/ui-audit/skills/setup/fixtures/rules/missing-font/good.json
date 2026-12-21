@@ -1,0 +1,38 @@
+{
+ "rule": "missing-font",
+ "description": "A failed face no text uses, and a failed family with no failed download",
+ "snapshot": {
+  "fonts": [
+   {
+    "family": "Unused",
+    "texts": 0,
+    "sample": null
+   },
+   {
+    "family": "Segoe Local",
+    "texts": 3,
+    "sample": null,
+    "urls": null
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

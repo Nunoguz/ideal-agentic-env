@@ -1,0 +1,63 @@
+{
+ "rule": "failed-request",
+ "description": "Signed out (401), an aborted fetch, a blocked write, a beacon and a failed image (broken-image's)",
+ "snapshot": {
+  "network": [
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/api/me",
+    "type": "fetch",
+    "status": 401
+   },
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/api/search?q=a",
+    "type": "fetch",
+    "failure": "net::ERR_ABORTED"
+   },
+   {
+    "method": "POST",
+    "url": "http://127.0.0.1:4000/api/cart",
+    "type": "fetch",
+    "failure": "net::ERR_BLOCKED_BY_CLIENT",
+    "auditor": true
+   },
+   {
+    "method": "POST",
+    "url": "http://127.0.0.1:4000/api/cart",
+    "blocked": "write"
+   },
+   {
+    "method": "GET",
+    "url": "https://www.google-analytics.com/g/collect?v=2",
+    "type": "fetch",
+    "status": 503
+   },
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/img/a.png",
+    "type": "image",
+    "status": 404
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

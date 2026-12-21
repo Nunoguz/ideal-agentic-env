@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.9.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.10.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -334,17 +334,17 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 | `text-clipped` | text cut off with no tooltip or full-text label; a line clamp is intentional | error |
 | `squeezed` | text in a column narrower than about four characters | error |
 | `first-screen` | the screen's `primary` element is not in the first screen | warning |
-| `small-target` | web < 24×24 CSS px (WCAG 2.5.8; inline links exempt), Android < 48×48 dp, iOS < 44×44 pt | error |
+| `small-target` | web < 24×24 CSS px (WCAG 2.5.8: inline links, a label that widens the target and the spacing exception exempt), Android < 48×48 dp, iOS < 44×44 pt | error |
 | `small-text` | web < 11 px, Android < 12 sp, iOS < 11 pt (estimated from the height) | error |
 | `sr-text` | a control without a role, a name or its state | error |
 | `axe/<id>` | axe-core, WCAG 2.0, 2.1 and 2.2 A and AA (contrast included) | error |
-| `raw-key` | a translation key, `undefined`, `null`, `NaN`, `[object Object]` or `{{…}}` on screen | error |
+| `raw-key` | a translation key, `[object Object]`, `{{…}}`, `${…}`, a price of `NaN`, `Hello, undefined undefined` or `Invalid Date` on screen (prose and code left out; a lone `null` is to confirm) | error |
 | `console-error` | an error in the console while the screen opens | warning |
 | `safe-area` | content under the notch, status bar or home indicator: mobile web with `viewport-fit=cover` (emulated on Chromium, or a real browser's insets), or native iOS | error |
 | `keyboard-cover` | a focused input under the on-screen keyboard (an estimate under emulation, measured on a real device) | error |
 | `sticky-stack` | fixed and sticky bars cover over half the first screen (mobile) | warning |
-| `page-length` | page taller than 4 screens on mobile, 8 on web | warning |
-| `target-spacing` | two controls closer than 8 px on mobile (4 on web) when one is under 44 px | warning |
+| `page-length` | page taller than 10 screens on mobile, 8 on web | warning |
+| `target-spacing` | two controls closer than 8 px on mobile when one is under 44 px (4 px on web, under 24 px) | warning |
 | `focus-visible` | Tab reaches an element whose look does not change (web; Chromium and Firefox) | error |
 | `focus-order` | Tab jumps back up the page, or a positive `tabindex` | warning |
 | `focus-trap` | Tab leaves an open dialog, or focus does not return to the opener after Escape | error |
@@ -372,14 +372,25 @@ the screen's `key` line in `ui-audit/config.json`, and the finding's fingerprint
 | `visual-diff` | the screenshot changed against the baseline image (regions, elements and a diff image) | warning |
 | `slow-first-content` | LCP over 2.5 s on a throttled reload (Chromium; plain load elsewhere) | warning |
 | `long-task` | an interaction slower than 200 ms to the next frame, or a long task after it | warning |
+| `failed-request` | a fetch, XHR, script or stylesheet of the screen answered 4xx or 5xx or failed (401, cancelled requests, analytics hosts and `ignore` globs left out; a 4xx fetch is to confirm) | error |
+| `broken-image` | a visible `<img>` that failed or finished with no pixels (lazy images, 1 px spacers and SVGs without a failed request left out) | error |
+| `image-distortion` | an `object-fit: fill` image drawn over 5% off its own aspect ratio | warning |
+| `image-blurry` | an image upscaled past 1.33 screen pixels per image pixel (density counted up to 2×; blurred and pixel-art images left out) | warning |
+| `missing-font` | a web font download failed and visible text falls back (`local()`-only faces left out) | warning |
+| `stuck-loading` | a spinner, skeleton, indeterminate progress bar or `aria-busy` region in the first screen still there seconds after the screen settled | error |
+| `placeholder-text` | lorem ipsum, `TODO:` or stand-in copy on screen (`allow` for a deliberate phrase) | error |
+| `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus | warning |
+| `input-purpose` | an email, phone, URL, postal code or one-time code field without its `type`, `inputmode` or `autocomplete` (WCAG 1.3.5) | warning |
+| `button-wrap` | a short button, tab or menu item label that breaks over lines | warning |
 
 With a dialog open only the dialog is measured. Measurements that change the page run last on each screen: the light
 twin of a dark combination (`dark-parity`), the page at 200% zoom (`font-scale`), the page with pseudo-localized text
 (`pseudo-loc`; light combinations only, the text is put back right after), hover and focus over at most 12 controls
 (`states`; light desktop combinations), forced colours and `dir="rtl"` (light combinations), a Tab walk of at most 40
-steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed) and, last, the throttled reload for LCP
-(light Chromium combinations). Thresholds are overridden in `rules.override` (a number, a per-platform
-object, or `"off"`). Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
+steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed), a second look for loading indicators
+(`stuck-loading`) and, last, the throttled reload for LCP
+(light Chromium combinations). Thresholds are overridden in `rules.override`: a number, an object of named thresholds
+(`{ "failed-request": { "ignore": ["**/api/optional/**"] } }`), a per-platform value or object, or `"off"`. Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 
 ## Files in a project
 

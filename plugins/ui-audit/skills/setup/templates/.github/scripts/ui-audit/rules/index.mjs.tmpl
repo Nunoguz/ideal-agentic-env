@@ -2,22 +2,26 @@
 // recommendation, references, defaults, check(snapshot, thresholds) } and check returns raw issues.
 import { threshold } from "../core/config.mjs";
 import { round } from "../core/snapshot.mjs";
-import { ancestorClip, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
+import { ancestorClip, buttonWrap, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
 import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
 import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
 import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
-import { colorOnly, duplicateContent, format, mixedLanguage, pseudoLoc } from "./content.mjs";
+import { colorOnly, duplicateContent, format, mixedLanguage, placeholderText, pseudoLoc } from "./content.mjs";
+import { brokenImage, failedRequest, imageBlurry, imageDistortion, missingFont, stuckLoading } from "./assets.mjs";
+import { inputPurpose, inputZoom } from "./forms.mjs";
 import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
 import { componentDrift, offToken, visualDiff } from "./design.mjs";
 import { forcedColors, lineLength, longTask, rtl, slowFirstContent, states } from "./quality.mjs";
 
 export const RULES = [
-  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen,
+  offscreenX, pageOverflowX, textSpill, textOverlap, covered, ancestorClip, textClipped, squeezed, textTruncated, firstScreen, buttonWrap,
   safeArea, keyboardCover, stickyStack, pageLength, orientation,
   smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly, states,
   smallText, fontScale, lineLength, darkParity, nativeContrast, colorOnly, forcedColors, srText, a11yEngine, atf, xcuiAudit,
-  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl,
+  inputZoom, inputPurpose,
+  rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl, placeholderText,
+  failedRequest, brokenImage, imageDistortion, imageBlurry, missingFont, stuckLoading,
   offToken, componentDrift, visualDiff,
   consoleError, layoutShift, slowFirstContent, longTask, jank,
 ];
@@ -35,7 +39,18 @@ export function thresholdsFor(rule, config, platform) {
     // A bare number overrides the rule's single threshold, or the platform's when thresholds are per platform.
     if (platform in t) t[platform] = o;
     else if (keys.length === 1) t[keys[0]] = o;
-  } else if (o && typeof o === "object") Object.assign(t, config.rules.override[rule.id]);
+    return t;
+  }
+  // An object names thresholds ({ "line-length": { max: 90 } }, { "failed-request": { ignore: [...] } }); a key
+  // named after a platform holds that platform's value or its own object of named thresholds.
+  const raw = config.rules?.override?.[rule.id];
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const PLATFORMS = ["web", "mobile-web", "android", "ios"];
+    for (const [k, v] of Object.entries(raw)) {
+      if (!PLATFORMS.includes(k)) t[k] = v;
+      else if (k === platform && v && typeof v === "object") Object.assign(t, v);
+    }
+  }
   return t;
 }
 

@@ -1,0 +1,47 @@
+{
+ "rule": "placeholder-text",
+ "description": "A design page that shows lorem ipsum on purpose, allowed in config",
+ "override": {
+  "placeholder-text": {
+   "allow": [
+    "lorem ipsum"
+   ]
+  }
+ },
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "p",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 600,
+     "h": 40
+    },
+    "text": "Lorem ipsum dolor sit amet.",
+    "name": "Lorem ipsum dolor sit amet."
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

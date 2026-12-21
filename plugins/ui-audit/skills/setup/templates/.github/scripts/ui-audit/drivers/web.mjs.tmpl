@@ -418,9 +418,12 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
       }
       page.on("console", (m) => consoleLog.push({ type: m.type(), text: m.text() }));
       page.on("pageerror", (e) => consoleLog.push({ type: "pageerror", text: String(e?.message ?? e) }));
-      page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), failure: r.failure()?.errorText ?? "failed" }));
+      // Failed requests with their resource type (failed-request, broken-image, missing-font; Q2). A request the
+      // auditor itself stopped (the shield, a read missing from the fixture) is marked, so no rule blames the app.
+      const same = (r) => (x) => x.url === r.url() && x.method === r.method();
+      page.on("requestfailed", (r) => network.push({ method: r.method(), url: r.url(), type: safe(() => r.resourceType()) ?? "other", failure: r.failure()?.errorText ?? "failed", ...(screenBlocked.some(same(r)) || screenMissing.some(same(r)) ? { auditor: true } : {}) }));
       page.on("response", (r) => {
-        if (r.status() >= 400) network.push({ method: r.request().method(), url: r.url(), status: r.status() });
+        if (r.status() >= 400) network.push({ method: r.request().method(), url: r.url(), type: safe(() => r.request().resourceType()) ?? "other", status: r.status() });
       });
       if (config.data?.freezeTime) await page.clock.setFixedTime(new Date(config.data.freezeTime));
     },
@@ -580,6 +583,8 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
         const p = await perfSince(page, walkAt);
         if (p.interactions.length || p.longTasks.length) out.perfProbe = p;
       }
+      // Busy markers still there after every other probe, seconds later (stuck-loading, Q2).
+      out.busyLater = await page.evaluate(collect, { mode: "busy", mask: opts.mask }).catch(() => null);
       // Last, because it reloads the page: LCP on a throttled network and CPU (Chromium; slow-first-content).
       if (light && engine === "chromium" && ruleOn("slow-first-content") && typeof context.newCDPSession === "function") {
         const t = await throttledLcp().catch(() => null);

@@ -1,0 +1,42 @@
+{
+ "rule": "button-wrap",
+ "description": "Add to cart on three lines in a 64 px button",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Add to cart\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 64,
+     "h": 66
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "interactive": true,
+    "textLines": 3
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

@@ -53,6 +53,13 @@ function serve() {
   const server = createServer((req, res) => {
     if (!["GET", "HEAD"].includes(req.method)) writes.push(`${req.method} ${req.url}`);
     const path0 = new URL(req.url, "http://x").pathname;
+    // /status/<code>: an answer with that status (failed-request).
+    const status = /^\/status\/([1-5]\d\d)$/.exec(path0);
+    if (status) {
+      res.writeHead(Number(status[1]), { "content-type": "application/json" });
+      res.end("{}");
+      return;
+    }
     if (path0 === "/api/orders" || path0 === "/graphql") {
       let body = "";
       req.on("data", (c) => (body += c));

@@ -106,6 +106,10 @@ export function normalizeSnapshot(s) {
     keyboard: s.keyboard ?? null,
     native: s.native ?? null,
     jank: s.jank ?? null,
+    // Added in 0.10 (Q2), all optional: images, failed web fonts and busy markers (the late sample is busyLater).
+    images: (s.images ?? []).map((i) => ({ src: "", alt: null, complete: true, shown: true, svg: false, lazy: false, hasSrc: true, objectFit: "fill", pixelated: false, blurred: false, inModal: false, ariaHidden: false, natural: { w: 0, h: 0 }, ...i, bounds: { x: 0, y: 0, w: 0, h: 0, ...i.bounds }, content: i.content ?? { w: i.bounds?.w ?? 0, h: i.bounds?.h ?? 0 } })),
+    fonts: s.fonts ?? [],
+    busy: s.busy ?? null,
     cues: (s.cues ?? []).map((c) => ({ name: "", context: "", inModal: false, color: "", ...c, signature: c.signature || c.path, bounds: { x: 0, y: 0, w: 0, h: 0, ...c.bounds } })),
     // Added in 0.8 (U8), all optional: tokens (off-token), peers and controls (component-drift), edge (states),
     // visual (visual-diff); pageTokens and loadingSample are the driver's raw parts the run turns into them.
@@ -125,7 +129,8 @@ export function normalizeSnapshot(s) {
  * keyboard; in 0.8 interaction (states), forcedColors and rtl. perfProbe is merged into perf by mergePerf.
  */
 export function normalizeProbe(p) {
-  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null, interaction: null, forcedColors: null, rtl: null };
+  const out = { counterpart: null, fontScale: null, focus: null, pseudoLoc: null, orientation: null, interaction: null, forcedColors: null, rtl: null, busyLater: null };
+  if (Array.isArray(p.busyLater)) out.busyLater = p.busyLater;
   if (p.interaction) out.interaction = { pointer: false, ...p.interaction, items: (p.interaction.items ?? []).map((it) => ({ role: "button", hover: null, focus: null, ...it, bounds: { x: 0, y: 0, w: 0, h: 0, ...it.bounds } })) };
   if (p.forcedColors) out.forcedColors = { nodes: [], cues: [], ...p.forcedColors };
   if (p.rtl) {

@@ -326,3 +326,33 @@ export function grownTextBreaks(snap, variant, { tolerance = 2 } = {}) {
   }
   return out;
 }
+
+/**
+ * A short control label that breaks over lines (button-wrap, quality plan Q2): "Add to / cart". The collector counts
+ * the lines of each text node, so a label set on two lines on purpose (<br>, a title and a subtitle) does not count,
+ * and only short labels are judged: a sentence on a full-width button is expected to wrap.
+ */
+export const buttonWrap = {
+  id: "button-wrap",
+  class: "visual",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "low",
+  title: "A short button label breaks over two lines",
+  recommendation: "Give the control room for its label (min-width, a shorter label, or white-space: nowrap with a layout that has the space).",
+  references: [],
+  defaults: { maxWords: 4, maxChars: 32 },
+  check(snap, t) {
+    return snap.nodes
+      .filter((n) => n.textLines > 1 && n.interactive && shown(n) && inScope(snap)(n))
+      .filter((n) => {
+        const label = (n.text || n.name).trim();
+        return label.length <= t.maxChars && label.split(/\s+/).length <= t.maxWords;
+      })
+      .map((n) => ({
+        node: n,
+        measured: { lines: n.textLines, width: Math.round(n.bounds.w) },
+        observation: `"${(n.text || n.name).trim().slice(0, 40)}" wraps onto ${n.textLines} lines in a ${Math.round(n.bounds.w)}px wide ${n.role}.`,
+      }));
+  },
+};

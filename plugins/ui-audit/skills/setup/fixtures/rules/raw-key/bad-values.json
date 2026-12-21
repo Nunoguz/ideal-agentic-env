@@ -1,0 +1,55 @@
+{
+ "rule": "raw-key",
+ "description": "A price of $NaN, a name printed as undefined undefined and a lone null",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "span.price",
+    "id": 1,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 80,
+     "h": 20
+    },
+    "text": "$NaN",
+    "name": "$NaN"
+   },
+   {
+    "path": "span.name",
+    "id": 2,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 120,
+     "w": 200,
+     "h": 20
+    },
+    "text": "Hello, undefined undefined",
+    "name": "Hello, undefined undefined"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

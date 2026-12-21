@@ -1,0 +1,56 @@
+{
+ "rule": "broken-image",
+ "description": "A product photo answered 404",
+ "snapshot": {
+  "images": [
+   {
+    "path": "role=img[name=\"Blue shirt\"]",
+    "src": "http://127.0.0.1:4000/img/shirt.png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 200,
+     "h": 150
+    },
+    "content": {
+     "w": 200,
+     "h": 150
+    },
+    "natural": {
+     "w": 0,
+     "h": 0
+    },
+    "complete": true,
+    "shown": true
+   }
+  ],
+  "network": [
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/img/shirt.png",
+    "type": "image",
+    "status": 404
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

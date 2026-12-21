@@ -1,0 +1,127 @@
+{
+ "rule": "raw-key",
+ "description": "Prose about undefined and null, code, an app id, a file name and a search query",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "p:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 600,
+     "h": 20
+    },
+    "text": "Behaviour on overflow is undefined in the old API."
+   },
+   {
+    "path": "p:nth-of-type(2)",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 70,
+     "w": 600,
+     "h": 20
+    },
+    "text": "A null result means no match was found."
+   },
+   {
+    "path": "code",
+    "id": 3,
+    "parent": 0,
+    "tag": "code",
+    "role": "code",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 600,
+     "h": 20
+    },
+    "text": "null",
+    "code": true
+   },
+   {
+    "path": "span.id",
+    "id": 4,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 130,
+     "w": 600,
+     "h": 20
+    },
+    "text": "com.northwind.coffee.app"
+   },
+   {
+    "path": "span.file",
+    "id": 5,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 600,
+     "h": 20
+    },
+    "text": "settings.local.json"
+   },
+   {
+    "path": "input",
+    "id": 6,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 190,
+     "w": 600,
+     "h": 20
+    },
+    "text": "user.profile.name",
+    "interactive": true
+   },
+   {
+    "path": "p:nth-of-type(3)",
+    "id": 7,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 220,
+     "w": 600,
+     "h": 20
+    },
+    "text": "Use {{name}} in templates.",
+    "code": false,
+    "masked": true
+   }
+  ]
+ }
+}

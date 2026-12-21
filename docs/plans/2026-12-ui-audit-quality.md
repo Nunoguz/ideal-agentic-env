@@ -177,10 +177,27 @@ Snapshot fields are optional and the rules that need them stay silent without th
   sampled from a screenshot (0.3 to 0.6) and a minor `orientation` break (0.5): they no longer fail CI and are listed as
   "to confirm". Measurements (confidence 1, or 0.8 and up) gate as before.
 
+### Q2 (2026-12-21)
+
+- **The ten rules stayed silent on the corpus on the first run.** Precision came from writing each exemption next to
+  the rule, before the browser run: a 401 is a session probe, a cancelled request is the page's choice, a request the
+  auditor stopped is the audit's doing, a `local()`-only face fails by design on a machine without the font, a 2× file
+  on a 3× phone is sharp enough, a loader below the first screen waits to be scrolled to.
+- **A new clean page found two old false positives.** The shop page (`fixtures/clean/media.html`) made
+  `duplicate-content` report "Add to cart" under each card and `off-token` report Firefox's own progress-bar grey. Both
+  are common in real apps and are now left out.
+- **Overlap with an old rule.** `raw-key` already reported `undefined`, `null` and `NaN`, but anywhere in the text and
+  in code too, so "the behaviour is undefined" failed the gate. Its value patterns are now the narrow ones written for
+  `placeholder-text`, which keeps only filler copy.
+- **A config bug:** `rules.override` objects naming thresholds were ignored (only numbers and per-platform numbers
+  worked). Found while writing `failed-request`'s `ignore`; fixed and tested.
+- **Not done:** CSS background images are judged only by their request (`broken-image`, to confirm), not by what is
+  drawn; `missing-font` cannot see a font that downloads but fails to decode. Both are left out for precision.
+
 ## 9. Status
 
-- [ ] Q1 precision first (0.9.0)
-- [ ] Q2 measure what is already collected (0.10.0)
+- [x] Q1 precision first (0.9.0, #76)
+- [x] Q2 measure what is already collected (0.10.0)
 - [ ] Q3 measure the design eye (0.11.0)
 - [ ] Q4 interaction and accessibility depth (0.12.0)
 - [ ] Q5 findings that explain themselves, and cheaper AI (0.13.0)

@@ -1,0 +1,188 @@
+{
+ "rule": "duplicate-content",
+ "description": "The same action under each product card (Add to cart) belongs to each item",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "h3:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "tag": "h3",
+    "role": "heading",
+    "bounds": {
+     "x": 24,
+     "y": 400,
+     "w": 320,
+     "h": 24
+    },
+    "text": "Ethiopia Guji",
+    "name": "Ethiopia Guji"
+   },
+   {
+    "path": "p.price:nth-of-type(1)",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 432,
+     "w": 320,
+     "h": 24
+    },
+    "text": "€14.50"
+   },
+   {
+    "path": "button:nth-of-type(1)",
+    "id": 3,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 464,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "style": {
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "h3:nth-of-type(2)",
+    "id": 4,
+    "parent": 0,
+    "tag": "h3",
+    "role": "heading",
+    "bounds": {
+     "x": 384,
+     "y": 400,
+     "w": 320,
+     "h": 24
+    },
+    "text": "Colombia Huila",
+    "name": "Colombia Huila"
+   },
+   {
+    "path": "p.price:nth-of-type(2)",
+    "id": 5,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 384,
+     "y": 432,
+     "w": 320,
+     "h": 24
+    },
+    "text": "€14.50"
+   },
+   {
+    "path": "button:nth-of-type(2)",
+    "id": 6,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "bounds": {
+     "x": 384,
+     "y": 464,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "style": {
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "h3:nth-of-type(3)",
+    "id": 7,
+    "parent": 0,
+    "tag": "h3",
+    "role": "heading",
+    "bounds": {
+     "x": 744,
+     "y": 400,
+     "w": 320,
+     "h": 24
+    },
+    "text": "Guatemala Antigua",
+    "name": "Guatemala Antigua"
+   },
+   {
+    "path": "p.price:nth-of-type(3)",
+    "id": 8,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 744,
+     "y": 432,
+     "w": 320,
+     "h": 24
+    },
+    "text": "€14.50"
+   },
+   {
+    "path": "button:nth-of-type(3)",
+    "id": 9,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "bounds": {
+     "x": 744,
+     "y": 464,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "style": {
+     "fontWeight": 600
+    }
+   },
+   {
+    "path": "button.subscribe",
+    "id": 10,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 700,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Subscribe",
+    "name": "Subscribe",
+    "style": {
+     "fontWeight": 600
+    }
+   }
+  ]
+ }
+}

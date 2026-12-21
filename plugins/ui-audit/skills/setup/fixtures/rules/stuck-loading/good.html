@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+main { padding: 24px; }
+.spinner { width: 32px; height: 32px; border: 4px solid #ccc; border-top-color: #333; border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+button { min-width: 44px; min-height: 44px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+<h1>Orders</h1><div class="spinner" id="wait" role="img" aria-label="Loading"></div>
+<p>Upload: <progress value="40" max="100">40%</progress></p>
+<div class="quantity-spinner"><button type="button" aria-label="Fewer">−</button><span>2</span><button type="button" aria-label="More">+</button></div>
+<div class="page-loader-wrapper"><p>Your three most recent orders are below.</p></div>
+<script>setTimeout(() => document.getElementById("wait").remove(), 300);</script>
+</main>
+</body>
+</html>

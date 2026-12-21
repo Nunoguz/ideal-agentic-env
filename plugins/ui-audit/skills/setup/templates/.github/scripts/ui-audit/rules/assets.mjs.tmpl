@@ -1,0 +1,256 @@
+// What the screen loaded (ideal-agentic-env/ui-audit, quality plan Q2): failed-request, broken-image,
+// image-distortion, image-blurry, missing-font and stuck-loading. Pure functions over one Snapshot, from what the web
+// collector already records (network, document.images, document.fonts, busy markers). An edge-case combination (a
+// slow, empty or failing answer on purpose) is left to the states rule; a request the auditor itself stopped (the
+// shield, a read missing from the fixture) never counts against the app.
+import { urlMatches } from "../core/glob.mjs";
+
+const WEB = ["web", "mobile-web"];
+const bare = (u) => String(u ?? "").split(/[?#]/)[0];
+const short = (u) => {
+  try {
+    const x = new URL(bare(u));
+    return `${x.host}${x.pathname}`.slice(0, 160);
+  } catch {
+    return bare(u).slice(0, 160);
+  }
+};
+// Requests an app may lose without the person seeing it: analytics, ads, error and performance beacons.
+const BEACON = /(^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|facebook\.net|segment\.(io|com)|sentry\.io|hotjar\.com|clarity\.ms|newrelic\.com|nr-data\.net|datadoghq\.(com|eu)|browser-intake-datadoghq\.(com|eu)|plausible\.io|mixpanel\.com|amplitude\.com|intercom\.io|fullstory\.com)$/;
+const hostOf = (u) => {
+  try {
+    return new URL(u).hostname;
+  } catch {
+    return "";
+  }
+};
+// A request the page or the browser cancelled (navigation away, an aborted fetch, a replaced image) is not a failure.
+const ABORTED = /ERR_ABORTED|NS_BINDING_ABORTED|cancelled|canceled|aborted/i;
+const auditorStopped = (snap) => {
+  const stopped = new Set(snap.network.filter((r) => r.blocked || r.auditor).map((r) => bare(r.url)));
+  return (url) => stopped.has(bare(url));
+};
+const failed = (r) => !r.blocked && !r.auditor && ((typeof r.status === "number" && r.status >= 400) || (r.failure && !ABORTED.test(r.failure)));
+
+export const failedRequest = {
+  id: "failed-request",
+  class: "bug",
+  platforms: WEB,
+  gate: "error",
+  severity: "high",
+  title: "A request the screen needs failed",
+  recommendation: "Make the request succeed, or show the person what is missing and how to retry; a 4xx the app expects (a probe for something optional) belongs in rules.override, failed-request, ignore.",
+  references: [],
+  defaults: { ignore: [] },
+  check(snap, t) {
+    if (snap.edge) return [];
+    const ignore = Array.isArray(t.ignore) ? t.ignore : [];
+    const seen = new Set();
+    const out = [];
+    for (const r of snap.network) {
+      // Images and fonts have rules of their own (broken-image, missing-font), which say what the person sees.
+      const type = r.type ?? "other";
+      if (!["xhr", "fetch", "script", "stylesheet", "document"].includes(type)) continue;
+      if (!failed(r) || BEACON.test(hostOf(r.url)) || urlMatches(r.url, ignore)) continue;
+      // 401 is how a page asks "who is signed in?"; an unauthenticated answer there is the app working.
+      if (r.status === 401) continue;
+      const key = `${r.method} ${bare(r.url)} ${r.status ?? r.failure}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const server = typeof r.status === "number" && r.status >= 500;
+      const why = typeof r.status === "number" ? `answered ${r.status}` : `failed (${r.failure})`;
+      out.push({
+        path: `request:${r.method} ${short(r.url)}`,
+        // A 4xx can be the app asking about something optional; 5xx, a network failure, a missing script or stylesheet cannot.
+        confidence: server || !r.status || type === "script" || type === "stylesheet" ? 1 : 0.7,
+        measured: { method: r.method, url: short(r.url), type, ...(r.status ? { status: r.status } : { failure: String(r.failure).slice(0, 80) }) },
+        observation: `${r.method} ${short(r.url)} (${type}) ${why} while the screen opened; what depends on it is missing, stale or broken.`,
+      });
+    }
+    return out;
+  },
+};
+
+export const brokenImage = {
+  id: "broken-image",
+  class: "bug",
+  platforms: WEB,
+  gate: "error",
+  severity: "high",
+  title: "An image did not load",
+  recommendation: "Fix the image's address or the file; for content that may be missing, render a placeholder instead of a broken image.",
+  references: [],
+  defaults: {},
+  check(snap) {
+    if (snap.edge) return [];
+    const stopped = auditorStopped(snap);
+    const failedImages = new Map(snap.network.filter((r) => (r.type ?? "other") === "image" && failed(r)).map((r) => [bare(r.url), r]));
+    const out = [];
+    // Every <img>, shown or not: a hidden one (a closed panel, a 1 px spacer) is judged by the loop below only.
+    const known = new Set((snap.images ?? []).map((i) => bare(i.src)));
+    for (const img of snap.images ?? []) {
+      if (!img.shown || !img.hasSrc || img.bounds.w <= 2 || img.bounds.h <= 2) continue;
+      const url = bare(img.src);
+      if (stopped(img.src)) continue;
+      const net = failedImages.get(url);
+      // Without a failed request, only a raster image that finished with no pixels: a lazy image may not have started
+      // and an SVG may have no intrinsic size.
+      const empty = img.complete && img.natural.w === 0 && !img.lazy && !img.svg && !/^data:/.test(img.src);
+      if (!net && !empty) continue;
+      out.push({
+        path: img.path,
+        bounds: img.bounds,
+        measured: { src: short(img.src), ...(net?.status ? { status: net.status } : net?.failure ? { failure: String(net.failure).slice(0, 80) } : { naturalWidth: 0 }) },
+        observation: `The image ${short(img.src)}${img.alt ? ` ("${img.alt.slice(0, 40)}")` : ""} ${net?.status ? `answered ${net.status}` : net ? `failed (${net.failure})` : "finished loading with no pixels"}; the person sees ${img.alt ? "its alt text or an empty box" : "an empty box"}.`,
+      });
+    }
+    // A failed image no <img> shows: a CSS background or a preload. It may not be on screen, so it is to confirm.
+    for (const [url, r] of failedImages) {
+      if (known.has(url) || BEACON.test(hostOf(url))) continue;
+      out.push({ path: `image:${short(url)}`, confidence: 0.6, measured: { src: short(url), ...(r.status ? { status: r.status } : { failure: String(r.failure).slice(0, 80) }) }, observation: `The image ${short(url)} ${r.status ? `answered ${r.status}` : `failed (${r.failure})`}; it is not an <img> on the screen, so check the CSS background or preload that asks for it.` });
+    }
+    return out;
+  },
+};
+
+// How much one natural pixel is stretched on screen, per object-fit (a ratio over 1 means upscaled).
+function scaleOf(img) {
+  const sx = img.content.w / img.natural.w;
+  const sy = img.content.h / img.natural.h;
+  switch (img.objectFit) {
+    case "contain":
+      return Math.min(sx, sy);
+    case "scale-down":
+      return Math.min(1, Math.min(sx, sy));
+    case "none":
+      return 1;
+    default:
+      return Math.max(sx, sy); // fill and cover: the larger stretch decides what is soft
+  }
+}
+const drawn = (img) => img.shown && img.complete && !img.svg && img.natural.w > 0 && img.natural.h > 0;
+
+export const imageDistortion = {
+  id: "image-distortion",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "medium",
+  title: "An image is stretched out of its proportions",
+  recommendation: "Give the image its own aspect ratio (set only width or only height) or use object-fit: cover or contain.",
+  references: ["https://developer.mozilla.org/docs/Web/CSS/object-fit"],
+  defaults: { maxSkew: 0.05, minSize: 16 },
+  check(snap, t) {
+    const out = [];
+    for (const img of snap.images ?? []) {
+      if (!drawn(img) || img.objectFit !== "fill" || Math.min(img.content.w, img.content.h) < t.minSize) continue;
+      // A tiny source (a 1×1 spacer, a gradient strip) is stretched on purpose.
+      if (Math.min(img.natural.w, img.natural.h) < 8) continue;
+      const want = img.natural.w / img.natural.h;
+      const got = img.content.w / img.content.h;
+      const skew = Math.abs(got / want - 1);
+      // Half a pixel of rounding on the short side is not a distortion.
+      const roundOff = 1 / Math.min(img.content.w, img.content.h);
+      if (skew <= t.maxSkew + roundOff) continue;
+      out.push({
+        path: img.path,
+        bounds: img.bounds,
+        measured: { natural: `${img.natural.w}×${img.natural.h}`, shown: `${Math.round(img.content.w)}×${Math.round(img.content.h)}`, skewPercent: Math.round(skew * 100) },
+        observation: `${short(img.src)} is ${img.natural.w}×${img.natural.h} but drawn at ${Math.round(img.content.w)}×${Math.round(img.content.h)} with object-fit: fill, so it is ${got > want ? "stretched wide" : "squeezed narrow"} by ${Math.round(skew * 100)}%.`,
+      });
+    }
+    return out;
+  },
+};
+
+export const imageBlurry = {
+  id: "image-blurry",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "low",
+  title: "An image is upscaled and looks soft",
+  recommendation: "Serve a larger file, or a srcset with 1x and 2x candidates, so the image has at least one pixel per screen pixel.",
+  references: ["https://developer.mozilla.org/docs/Web/HTML/Responsive_images"],
+  // maxDpr: 2× files on a 3× phone look sharp enough; asking for more would flag most of the web.
+  defaults: { minShare: 0.75, maxDpr: 2, minSize: 48 },
+  check(snap, t) {
+    const dpr = Math.min(snap.viewport.dpr || 1, t.maxDpr);
+    const out = [];
+    for (const img of snap.images ?? []) {
+      if (!drawn(img) || img.pixelated || img.blurred || Math.min(img.content.w, img.content.h) < t.minSize) continue;
+      const stretch = scaleOf(img) * dpr;
+      if (stretch <= 1 / t.minShare) continue;
+      out.push({
+        path: img.path,
+        bounds: img.bounds,
+        measured: { natural: `${img.natural.w}×${img.natural.h}`, shown: `${Math.round(img.content.w)}×${Math.round(img.content.h)}`, dpr: snap.viewport.dpr, upscale: Math.round(stretch * 100) / 100 },
+        observation: `${short(img.src)} is ${img.natural.w}×${img.natural.h} but fills ${Math.round(img.content.w)}×${Math.round(img.content.h)} at ${snap.viewport.dpr}× density, so each image pixel covers ${Math.round(stretch * 10) / 10} screen pixels across.`,
+      });
+    }
+    return out;
+  },
+};
+
+export const missingFont = {
+  id: "missing-font",
+  class: "visual",
+  platforms: WEB,
+  gate: "warning",
+  severity: "medium",
+  title: "A web font failed to load and text uses a fallback",
+  recommendation: "Fix the font file's address, CORS header or format; the fallback has other widths, so layouts tuned to the font may break.",
+  references: ["https://developer.mozilla.org/docs/Web/API/FontFace/status"],
+  defaults: {},
+  check(snap) {
+    if (snap.edge) return [];
+    // A font the auditor stopped (a host outside safety, a file missing from the fixture) is the audit's doing.
+    if (snap.network.some((r) => (r.type ?? "") === "font" && (r.blocked || r.auditor))) return [];
+    // Only a download that failed: a face with only local() sources ("Arial" on a Linux runner, Next.js's adjusted
+    // fallbacks) reports "error" when the machine lacks the font, and that is the design.
+    const downloads = new Set(snap.network.filter((r) => (r.type ?? "") === "font" && failed(r)).map((r) => bare(r.url)));
+    if (!downloads.size) return [];
+    return (snap.fonts ?? [])
+      .filter((f) => f.texts > 0 && (Array.isArray(f.urls) ? f.urls.some((u) => downloads.has(bare(u))) : true))
+      .map((f) => ({
+        path: `font:${f.family}`,
+        bounds: f.sample?.bounds ?? null,
+        measured: { family: f.family, texts: f.texts },
+        observation: `The font "${f.family}" failed to load; ${f.texts} visible text element${f.texts === 1 ? "" : "s"} ask${f.texts === 1 ? "s" : ""} for it first and ${f.texts === 1 ? "is" : "are"} drawn in a fallback.`,
+      }));
+  },
+};
+
+export const stuckLoading = {
+  id: "stuck-loading",
+  class: "bug",
+  platforms: WEB,
+  gate: "error",
+  severity: "high",
+  title: "A loading indicator never goes away",
+  recommendation: "End the loading state when the data arrives or fails, and show the error with a way to retry instead of an endless spinner.",
+  references: ["https://www.w3.org/TR/wai-aria-1.2/#aria-busy"],
+  defaults: {},
+  check(snap) {
+    // Measured twice: once the screen settled, and again after every other probe, seconds later.
+    if (snap.edge || !Array.isArray(snap.busy) || !Array.isArray(snap.busyLater)) return [];
+    const later = new Set(snap.busyLater.map((b) => b.path));
+    const out = [];
+    for (const b of snap.busy) {
+      if (!later.has(b.path)) continue;
+      // Below the first screen a loader can be waiting to be scrolled to (an infinite list's sentinel); an aria-busy
+      // region that already shows its content may only have a stale flag.
+      if (b.bounds.y >= snap.viewport.h) continue;
+      const confidence = b.content ? 0.6 : 1;
+      const what = b.kind === "aria-busy" ? "A region marked aria-busy" : b.kind === "progress" ? "An indeterminate progress bar" : "A spinner or skeleton";
+      out.push({
+        path: b.path,
+        bounds: b.bounds,
+        confidence,
+        measured: { kind: b.kind },
+        observation: `${what} was still there after the screen settled and again seconds later${b.content ? ", around content that is already shown" : ""}; the person is left waiting for something that does not come.`,
+      });
+    }
+    return out;
+  },
+};

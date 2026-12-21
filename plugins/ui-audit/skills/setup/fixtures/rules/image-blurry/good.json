@@ -1,0 +1,141 @@
+{
+ "rule": "image-blurry",
+ "description": "Sharp, a 2x file on a 3x phone, blurred on purpose, pixel art, an icon",
+ "snapshot": {
+  "viewport": {
+   "w": 393,
+   "h": 852,
+   "dpr": 3
+  },
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "cls": "mobile-web:compact"
+  },
+  "images": [
+   {
+    "path": "img:nth-of-type(1)",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 80,
+     "w": 393,
+     "h": 200
+    },
+    "content": {
+     "w": 393,
+     "h": 200
+    },
+    "natural": {
+     "w": 786,
+     "h": 400
+    },
+    "complete": true,
+    "shown": true
+   },
+   {
+    "path": "img:nth-of-type(2)",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 300,
+     "w": 393,
+     "h": 200
+    },
+    "content": {
+     "w": 393,
+     "h": 200
+    },
+    "natural": {
+     "w": 100,
+     "h": 50
+    },
+    "complete": true,
+    "shown": true,
+    "blurred": true
+   },
+   {
+    "path": "img:nth-of-type(3)",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 520,
+     "w": 393,
+     "h": 200
+    },
+    "content": {
+     "w": 393,
+     "h": 200
+    },
+    "natural": {
+     "w": 64,
+     "h": 32
+    },
+    "complete": true,
+    "shown": true,
+    "pixelated": true
+   },
+   {
+    "path": "img:nth-of-type(4)",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 740,
+     "w": 24,
+     "h": 24
+    },
+    "content": {
+     "w": 24,
+     "h": 24
+    },
+    "natural": {
+     "w": 8,
+     "h": 8
+    },
+    "complete": true,
+    "shown": true
+   },
+   {
+    "path": "img:nth-of-type(5)",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 780,
+     "w": 300,
+     "h": 300
+    },
+    "content": {
+     "w": 300,
+     "h": 300
+    },
+    "natural": {
+     "w": 600,
+     "h": 200
+    },
+    "complete": true,
+    "shown": true,
+    "objectFit": "contain"
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

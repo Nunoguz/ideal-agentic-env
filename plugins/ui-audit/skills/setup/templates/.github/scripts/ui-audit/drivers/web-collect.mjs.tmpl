@@ -155,6 +155,35 @@ export function collect(opts) {
     return { path: pathOf(el, role, name), role, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, ring, inModal: Boolean(modal && modal.contains(el)), pinned, tabindex: Number(el.getAttribute("tabindex") || 0) };
   }
 
+  // Busy markers still on screen (stuck-loading, Q2): an element that says "wait" by its semantics (aria-busy, an
+  // indeterminate progress bar) or by a class token (spinner, loader, skeleton). Visible ones only. A class marker
+  // must look like one: nothing to press inside it and no text but a loading word (a "quantity-spinner" stepper or a
+  // "loader-page" wrapper around the content is not one).
+  const BUSY_CLASS = /(^|[-_])(spinner|loader|loading|skeleton)($|[-_])/i;
+  const BUSY_WORDS = /^(loading|please wait|cargando|chargement|wird geladen|laden|yükleniyor|caricamento|carregando)\W*$/i;
+  const looksBusy = (e) => {
+    if (e.matches("a[href], button, input, select, textarea, [tabindex], [role=button], [role=link]") || e.querySelector("a[href], button, input, select, textarea, [role=button], [role=link], img")) return false;
+    const text = (e.innerText || "").trim();
+    return !text || BUSY_WORDS.test(text);
+  };
+  function busyMarkers() {
+    const out = [];
+    const seen = new Set();
+    const strict = document.querySelectorAll('[aria-busy="true"], [role=progressbar]:not([aria-valuenow]), progress:not([value])');
+    const byClass = [...document.querySelectorAll("[class]")].filter((e) => [...e.classList].some((c) => BUSY_CLASS.test(c)) && looksBusy(e));
+    for (const e of [...strict, ...byClass]) {
+      if (out.length >= 30 || seen.has(e) || [...seen].some((x) => x.contains(e))) continue;
+      const r = e.getBoundingClientRect();
+      const c = getComputedStyle(e);
+      if (r.width < 2 || r.height < 2 || c.visibility === "hidden" || Number(c.opacity) === 0 || e.closest("details:not([open])")) continue;
+      seen.add(e);
+      const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
+      out.push({ path: tid ? `[data-testid="${tid}"]` : structural(e), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, kind: e.matches('[aria-busy="true"]') ? "aria-busy" : e.matches("[role=progressbar], progress") ? "progress" : "class", content: !looksBusy(e) });
+    }
+    return out;
+  }
+  if (opts.mode === "busy") return busyMarkers();
+
   // An early look at a page whose answers are still pending (the slow edge case): is anything telling the person to
   // wait? (states/loading)
   if (opts.mode === "loading-sample") {
@@ -428,6 +457,22 @@ export function collect(opts) {
     // Q1: decorative or inactive content (aria-hidden, inert: a marquee's loop copy, a carousel's other slides), and a
     // checkbox's or radio's whole hit area, its labels included (a click on the label toggles it; WCAG 2.5.8).
     const ariaHidden = Boolean(el.closest('[aria-hidden="true"], [inert]'));
+    // Form fields (input-zoom, input-purpose, Q2): what the field is and what keyboard and autofill it asks for.
+    const field = el.matches("input, select, textarea") ? { type: (el.getAttribute("type") || (el.tagName === "INPUT" ? "text" : el.tagName.toLowerCase())).toLowerCase(), inputmode: (el.getAttribute("inputmode") || "").toLowerCase(), autocomplete: (el.getAttribute("autocomplete") || "").toLowerCase(), readOnly: Boolean(el.readOnly), disabled: Boolean(el.disabled), hints: [el.getAttribute("name"), el.id, el.getAttribute("placeholder")].filter(Boolean).join(" ").slice(0, 120) } : null;
+    // Lines one text of a control breaks over (button-wrap, Q2): the most lines of any single text node, so a label
+    // set on two lines on purpose (<br>, a title and a subtitle) does not count.
+    let textLines = 0;
+    if (interactive && ["button", "tab", "menuitem"].includes(role)) {
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) {
+        if (!/\S/.test(t.textContent)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const tops = [];
+        for (const q of range.getClientRects()) if (q.width > 0 && q.height > 0 && !tops.some((y) => Math.abs(y - q.top) < q.height / 2)) tops.push(q.top);
+        textLines = Math.max(textLines, tops.length);
+      }
+    }
     // A control's component identity for component-drift: its class names without state classes, sorted.
     const classes = [...el.classList].filter((c) => !/^(is-|has-)|^(active|current|selected|open|disabled|focus|focused|hover|checked|pressed|expanded)$/i.test(c)).sort().join(" ").slice(0, 160);
     let hitBounds = null;
@@ -470,6 +515,8 @@ export function collect(opts) {
       ...(ariaHidden ? { ariaHidden: true } : {}),
       ...(hitBounds ? { hitBounds } : {}),
       ...(interactive && classes ? { classes } : {}),
+      ...(field ? { field } : {}),
+      ...(textLines > 1 ? { textLines } : {}),
       hasTooltip: Boolean(clean(el.getAttribute("title")) || el.hasAttribute("aria-describedby") || (label && label.length >= full.length)),
       style: {
         fontSize: px(cs.fontSize),
@@ -551,8 +598,91 @@ export function collect(opts) {
     const [k, v] = part.split("=").map((x) => (x || "").trim().toLowerCase());
     if (k) vp[k] = v || "";
   }
+  // Images (broken-image, image-distortion, image-blurry; Q2): every <img> with its natural size, its content box,
+  // object-fit and whether it finished loading.
+  const images = [];
+  for (const img of document.images) {
+    if (images.length >= 200) break;
+    const r = img.getBoundingClientRect();
+    const c = getComputedStyle(img);
+    const src = img.currentSrc || img.getAttribute("src") || "";
+    const short = src.startsWith("data:") ? src.slice(0, src.indexOf(",") > 0 ? Math.min(src.indexOf(","), 40) : 40) : src.split(/[?#]/)[0].slice(0, 200);
+    const shownImg = r.width > 0 && r.height > 0 && c.visibility !== "hidden" && Number(c.opacity) > 0 && !img.closest("details:not([open])");
+    // The layout size, which a transform (a rotated or scaled image) does not change; the drawn rect would.
+    const box = img.clientWidth || img.clientHeight ? { w: img.clientWidth - px(c.paddingLeft) - px(c.paddingRight), h: img.clientHeight - px(c.paddingTop) - px(c.paddingBottom) } : { w: r.width - px(c.paddingLeft) - px(c.paddingRight) - px(c.borderLeftWidth) - px(c.borderRightWidth), h: r.height - px(c.paddingTop) - px(c.paddingBottom) - px(c.borderTopWidth) - px(c.borderBottomWidth) };
+    const alt = img.getAttribute("alt");
+    images.push({
+      path: pathOf(img, "img", masked(img) ? hide(alt || "") : alt || ""),
+      src: short,
+      alt: alt === null ? null : masked(img) ? hide(alt) : alt,
+      bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height },
+      content: { w: Math.max(0, box.w), h: Math.max(0, box.h) },
+      natural: { w: img.naturalWidth, h: img.naturalHeight },
+      complete: img.complete,
+      shown: shownImg,
+      svg: /\.svg$/i.test(short) || /^data:image\/svg/i.test(short),
+      lazy: img.loading === "lazy",
+      hasSrc: Boolean(src),
+      objectFit: c.objectFit,
+      pixelated: /pixelated|crisp-edges/.test(c.imageRendering),
+      blurred: /blur\(/.test(c.filter),
+      inModal: Boolean(modal && modal.contains(img)),
+      ariaHidden: Boolean(img.closest('[aria-hidden="true"], [inert]')),
+    });
+  }
+  // Web fonts that failed to load (missing-font, Q2), with how much visible text asks for them first.
+  const fonts = [];
+  if (document.fonts) {
+    const failed = new Map();
+    for (const f of document.fonts) if (f.status === "error") failed.set(f.family.replace(/["']/g, "").trim().toLowerCase(), f.family.replace(/["']/g, "").trim());
+    if (failed.size) {
+      // Where each failed family's files come from, from the style sheets the page may read (null: unknown).
+      const sources = new Map();
+      const walk = (rules, base) => {
+        for (const rule of rules) {
+          if (rule.type === 5 /* CSSFontFaceRule */) {
+            const fam = (rule.style.getPropertyValue("font-family") || "").replace(/["']/g, "").trim().toLowerCase();
+            if (!failed.has(fam)) continue;
+            const urls = [...(rule.style.getPropertyValue("src") || "").matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => {
+              try {
+                return new URL(m[1], base).href;
+              } catch {
+                return m[1];
+              }
+            });
+            sources.set(fam, [...(sources.get(fam) ?? []), ...urls]);
+          } else if (rule.cssRules) walk(rule.cssRules, base);
+        }
+      };
+      let unreadable = false;
+      for (const sheet of document.styleSheets) {
+        try {
+          walk(sheet.cssRules, sheet.href || document.baseURI);
+        } catch {
+          unreadable = true;
+        }
+      }
+      for (const [key, family] of failed) {
+        let count = 0;
+        let sample = null;
+        for (const { el, text } of all) {
+          if (!text) continue;
+          const first = (getComputedStyle(el).fontFamily.split(",")[0] || "").replace(/["']/g, "").trim().toLowerCase();
+          if (first !== key) continue;
+          const q = el.getBoundingClientRect();
+          if (q.width <= 0 || q.height <= 0) continue;
+          count++;
+          if (!sample) sample = { path: pathOf(el, roleOf(el), masked(el) ? hide(nameOf(el)) : nameOf(el)), bounds: { x: q.left + sx, y: q.top + sy, w: q.width, h: q.height } };
+        }
+        fonts.push({ family, texts: count, sample, urls: sources.has(key) ? sources.get(key) : unreadable ? null : [] });
+      }
+    }
+  }
   const doc = document.documentElement;
   return {
+    images,
+    fonts,
+    busy: busyMarkers(),
     viewport: { w: vw, h: vh, dpr: window.devicePixelRatio },
     nodes,
     scroll: { pageHeight: Math.max(doc.scrollHeight, document.body ? document.body.scrollHeight : 0), scrollWidth: doc.scrollWidth, overflowX: doc.scrollWidth > doc.clientWidth + 1 },
@@ -565,6 +695,7 @@ export function collect(opts) {
       viewportFit: vp["viewport-fit"] || "auto",
       interactiveWidget: vp["interactive-widget"] || "resizes-visual",
       keyboardOverlays: Boolean(navigator.virtualKeyboard && navigator.virtualKeyboard.overlaysContent),
+      maximumScale: vp["maximum-scale"] ? parseFloat(vp["maximum-scale"]) || null : null,
     },
   };
 }
