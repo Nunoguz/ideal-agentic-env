@@ -225,6 +225,10 @@ Snapshot fields are optional and the rules that need them stay silent without th
 - **Measuring without guessing:** `text-over-image` takes its background from pixels with the text hidden, so glyph
   edges and anti-aliasing never count. It stays "to confirm" because a background can move (a slideshow, a video).
 - **`form-error` was dropped** as a duplicate of `color-only`.
+- **CI found what two local runs did not: `reduced-motion` was not deterministic.** A sliding element was measured
+  where it was drawn at that moment. A finite animation was caught only if it was still running. The probe now keeps
+  endless animations only and takes their layout box without the transform. The browser job also passed its
+  20-minute limit, so it now runs as three parallel jobs.
 
 ## 9. Status
 
