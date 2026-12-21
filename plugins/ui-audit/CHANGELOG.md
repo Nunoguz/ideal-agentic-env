@@ -49,6 +49,8 @@ plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/
 - **The browser fixture workflow runs in three parallel jobs** (`browser-fixtures.mjs --part clean|rules|rest`). As
   one job it took about 18 minutes and was cancelled at its 20-minute limit. A failed determinism check now names
   the findings that differ.
+- **Fixed: `stuck-loading` was not deterministic (since 0.10.0).** A rotating spinner's box was measured at the
+  angle of the moment, so two runs gave two boxes. Animating elements now report their layout box.
 - **`browser-fixtures.mjs --rules a,b`** runs the clean corpus and only those rules' fixtures, for working on a few
   rules.
 - **Snapshot (optional fields, schema 1):** `motion`, `textOverImage`, `nested`; an axe violation's `bestPractice`.

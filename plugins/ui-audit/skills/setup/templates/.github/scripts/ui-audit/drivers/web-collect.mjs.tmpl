@@ -166,6 +166,20 @@ export function collect(opts) {
     const text = (e.innerText || "").trim();
     return !text || BUSY_WORDS.test(text);
   };
+  // The box of an element that is animating, without the animated transform: a rotating spinner's drawn box grows
+  // with the angle and a sliding element's drawn place depends on the moment, so two runs would measure two boxes.
+  function steadyBox(el, r, c) {
+    const moving = el.getAnimations ? el.getAnimations().some((a) => a.playState === "running") : false;
+    if (!moving || c.position === "fixed" || el.offsetParent === undefined) return { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height };
+    let x = 0;
+    let y = 0;
+    for (let e = el; e; e = e.offsetParent) {
+      x += e.offsetLeft;
+      y += e.offsetTop;
+    }
+    return { x, y, w: el.offsetWidth || r.width, h: el.offsetHeight || r.height };
+  }
+
   function busyMarkers() {
     const out = [];
     const seen = new Set();
@@ -178,7 +192,7 @@ export function collect(opts) {
       if (r.width < 2 || r.height < 2 || c.visibility === "hidden" || Number(c.opacity) === 0 || e.closest("details:not([open])")) continue;
       seen.add(e);
       const tid = e.getAttribute("data-testid") || e.getAttribute("data-test-id") || e.getAttribute("data-test");
-      out.push({ path: tid ? `[data-testid="${tid}"]` : structural(e), bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }, kind: e.matches('[aria-busy="true"]') ? "aria-busy" : e.matches("[role=progressbar], progress") ? "progress" : "class", content: !looksBusy(e) });
+      out.push({ path: tid ? `[data-testid="${tid}"]` : structural(e), bounds: steadyBox(e, r, c), kind: e.matches('[aria-busy="true"]') ? "aria-busy" : e.matches("[role=progressbar], progress") ? "progress" : "class", content: !looksBusy(e) });
     }
     return out;
   }
@@ -208,23 +222,9 @@ export function collect(opts) {
       if (r.width <= 0 || r.height <= 0 || c.visibility === "hidden" || Number(c.opacity) === 0 || el.closest("details:not([open])")) continue;
       seen.add(el);
       const tid = el.getAttribute("data-testid");
-      // The layout box, without the animated transform: a rotating spinner's drawn box grows with the rotation, and a
-      // sliding element's drawn place depends on the moment.
-      const w = el.offsetWidth || r.width;
-      const h = el.offsetHeight || r.height;
-      let x = r.left + sx;
-      let y = r.top + sy;
-      if (el.offsetParent !== undefined && c.position !== "fixed") {
-        x = 0;
-        y = 0;
-        for (let e = el; e; e = e.offsetParent) {
-          x += e.offsetLeft;
-          y += e.offsetTop;
-        }
-      }
       out.push({
         path: tid ? `[data-testid="${tid}"]` : structural(el),
-        bounds: { x, y, w, h },
+        bounds: steadyBox(el, r, c),
         name: a.animationName || a.id || "animation",
         duration: typeof timing.duration === "number" ? Math.round(timing.duration) : 0,
         infinite: timing.iterations === Infinity,

@@ -228,7 +228,8 @@ Snapshot fields are optional and the rules that need them stay silent without th
 - **CI found what two local runs did not: `reduced-motion` was not deterministic.** A sliding element was measured
   where it was drawn at that moment. A finite animation was caught only if it was still running. The probe now keeps
   endless animations only and takes their layout box without the transform. The browser job also passed its
-  20-minute limit, so it now runs as three parallel jobs.
+  20-minute limit, so it now runs as three parallel jobs. The determinism check then named a second, older case: `stuck-loading`
+  (Q2) measured a rotating spinner at the angle of the moment. Both probes now share a steady layout box.
 
 ### Q5 (2026-12-21)
 
