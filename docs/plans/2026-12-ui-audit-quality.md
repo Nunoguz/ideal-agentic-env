@@ -242,6 +242,23 @@ Snapshot fields are optional and the rules that need them stay silent without th
 - **The README table is tested, not generated.** It already matched the registry. Generating it would have lost the
   hand-written "Measures" column, so a test now fails when a rule has no row, a row has no rule, or a gate differs.
 
+### Q6 (2026-12-21)
+
+- **Most of the planned parity would have broken the precision goal, so it was not added.** The native trees give
+  role, name, text, bounds and, on Android, a font size. They give no colours, CSS, network log, heading level or
+  line count. On Android the text comes before `textAllCaps` is applied.
+  - `case-consistency` and `caps-length` would judge text the user never sees.
+  - `button-wrap` has no line count.
+  - `type-scale` has sizes only, on one platform.
+  - `heading-structure` has no levels.
+  - `off-token` and `component-drift` would need colours sampled from the screenshot per element. That is a new
+    collector, and only a device trial can prove it.
+- **`generic-link-text` was opened to native.** It needs only role and name.
+- **A native clean corpus now guards every native rule:** the real Android Settings tree gives zero findings.
+  `placeholder-text` was already native.
+- **`rtl` on native was deferred to after the device trial (U9).** It needs a device-wide RTL setting and an app
+  restart, which cannot be verified without a device.
+
 ## 9. Status
 
 - [x] Q1 precision first (0.9.0, #76)
@@ -249,4 +266,4 @@ Snapshot fields are optional and the rules that need them stay silent without th
 - [x] Q3 measure the design eye (0.11.0, #78)
 - [x] Q4 interaction and accessibility depth (0.12.0, #80)
 - [x] Q5 findings that explain themselves, and cheaper AI (0.13.0)
-- [ ] Q6 native parity (0.14.0)
+- [x] Q6 native parity (0.14.0)

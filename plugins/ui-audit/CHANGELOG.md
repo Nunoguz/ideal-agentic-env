@@ -1,5 +1,18 @@
 # Changelog: ui-audit
 
+## 0.14.0
+
+Native parity, as far as the native trees allow (Q6 of [the ui-audit quality
+plan](../../docs/plans/2026-12-ui-audit-quality.md)). No breaking change; run `/ui-audit:setup --refresh`.
+
+- **`generic-link-text` runs on Android and iOS:** a button or link named "Click here", or several named "Learn more".
+  The repeated-name case stays "to confirm", because a native cell often gives screen readers the context.
+- **The native clean corpus:** a real recorded Android Settings screen runs through every Android rule and must give
+  no finding. A rule is opened to native only after it stays silent there.
+- **The README says which rules stay web-only, and why.** Native trees have no colours, CSS or network log. Their
+  headings have no level. Their text comes before `textAllCaps` and without a line count. `rtl` on native needs a
+  device-wide setting and a restart, so it waits for a device trial.
+
 ## 0.13.0
 
 Findings that explain themselves, and a cheaper AI review (Q5 of [the ui-audit quality
