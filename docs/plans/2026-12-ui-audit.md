@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69), U7 (#71) and U8 (#73) merged; U9, the owner's trial, is next (§10).
+- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69), U7 (#71) and U8 (#73) merged; U9, the owner's trial, comes after [the quality plan](2026-12-ui-audit-quality.md) (Q1–Q6, §10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
