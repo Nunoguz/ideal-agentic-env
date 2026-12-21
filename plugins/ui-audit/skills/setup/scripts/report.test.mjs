@@ -176,3 +176,16 @@ test("artifact decisions are read back from its data rows into a git-ignored cop
   assert.ok(existsSync(join(root, "ui-audit/out/decisions.json")));
   assert.ok(!existsSync(join(root, "ui-audit/decisions.json")));
 });
+
+test("rules stats: decisions per rule and the false-positive rate (Q1)", () => {
+  const at = "2026-01-16T09:00:00.000Z";
+  const d = {
+    "0000000000000001": { value: "wont", reason: "false-positive", at, rule: "covered" },
+    "0000000000000002": { value: "do", at, rule: "covered" },
+    "0000000000000003": { value: "wont", reason: "by-design", at },
+    "0000000000000004": { value: "later", at },
+  };
+  const stats = dec.ruleStats(d, [{ fingerprint: "0000000000000003", rule: "page-length" }]);
+  assert.deepEqual(stats.map((s) => [s.rule, s.decided, s.falsePositive, s.falsePositiveRate]), [["covered", 2, 1, 0.5], ["(unknown rule)", 1, 0, 0], ["page-length", 1, 0, 0]]);
+  assert.deepEqual(dec.ruleStats({}), []);
+});

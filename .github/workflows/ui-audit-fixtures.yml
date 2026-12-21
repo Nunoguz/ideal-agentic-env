@@ -1,6 +1,7 @@
 name: ui-audit-fixtures
 
-# ui-audit's HTML fixtures in real browsers (ADR-0028 item 4): every rule's bad and good page (Chromium, WebKit,
+# ui-audit's HTML fixtures in real browsers (ADR-0028 item 4): the clean corpus of correct pages where every rule must
+# stay silent (Q1 of the quality plan), every rule's bad and good page (Chromium, WebKit,
 # Firefox, and an emulated iPhone on Chromium and WebKit), an iOS-Safari-only bug found on WebKit and not on Chromium,
 # the AI review's preparation with real canvas crops (U4), the content rules and a pseudo-localization overflow (U5),
 # the mutation shield end to end on every engine (no write reaches the server; neverClick controls are not clicked;

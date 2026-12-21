@@ -94,13 +94,29 @@ const padY = (n) => {
 
 /** The controls of a Snapshot that component-drift compares: visible, interactive, not inline links, with text. */
 export function controlsOf(snap) {
+  const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+  // Filled: an opaque background that differs from what is behind the control (a white button on a white page is
+  // plain).
+  const filled = (n) => {
+    const bg = parseColor(n.style.background);
+    if (!bg || bg.a < 0.5) return false;
+    const behind = parseColor(byId.get(n.parent)?.style.backdrop ?? "");
+    return !behind || Math.abs(bg.r - behind.r) + Math.abs(bg.g - behind.g) + Math.abs(bg.b - behind.b) > 12;
+  };
+  // A plain text link takes its type from where it stands (a heading, a footer): it is not a component with sizes of
+  // its own. Links drawn as buttons (a background or a border) are compared.
   return snap.nodes
-    .filter((n) => shown(n) && n.interactive && !n.inline && n.text.trim() && !n.masked)
+    .filter((n) => shown(n) && n.interactive && !n.inline && n.text.trim() && !n.masked && !(n.role === "link" && !filled(n) && !(n.style.borderWidth > 0)))
     .map((n) => {
-      const bg = parseColor(n.style.background);
+      // Different components share a tag and role: a toggle (a chip, a segmented control: pressed, selected, checked)
+      // is not an action button, and a glyph-only control (‹, ×, +) is an icon button (Q1).
+      const toggle = ["pressed", "selected", "checked"].some((k) => k in (n.states ?? {}));
+      const glyph = !/\p{L}|\p{N}/u.test(n.text);
       return {
         path: n.path,
-        kind: `${n.tag}|${n.role}|${bg && bg.a >= 0.5 ? "filled" : "plain"}`,
+        // With class names the component is the class list: the same classes looking different is drift, other
+        // classes are another variant (a large or a danger button). Without them, tag, role and fill.
+        kind: n.classes ? `${n.tag}|${n.role}|.${n.classes.replace(/ /g, ".")}` : `${n.tag}|${n.role}|${filled(n) ? "filled" : "plain"}${toggle ? "|toggle" : ""}${glyph ? "|glyph" : ""}`,
         bounds: n.bounds,
         // Heights are compared only for labels that cannot have wrapped: short ones, or a box under two lines tall.
         singleLine: n.text.trim().length <= 24 || n.bounds.h - padY(n) < 1.8 * n.style.lineHeight,

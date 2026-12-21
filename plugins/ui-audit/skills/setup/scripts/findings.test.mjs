@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./engine.mjs";
 
-const { fingerprint, buildFindings, resolvedFindings, clusters, baselineOf, gateFailures } = await load("core/findings.mjs");
+const { fingerprint, buildFindings, resolvedFindings, clusters, baselineOf, gateFailures, toConfirm, minConfidence } = await load("core/findings.mjs");
+const { resolveConfig, ConfigError } = await load("core/config.mjs");
 
 const issue = (o = {}) => ({
   rule: "small-target", class: "a11y", source: "rule", gate: "error", severity: "medium", confidence: 1, platform: "web",
@@ -52,6 +53,20 @@ test("gate: only new findings whose rule is an error fail it", () => {
   assert.deepEqual(gateFailures(f).map((x) => x.rule), ["small-target"]);
   const open = buildFindings([issue()], { baseline: baselineOf(f, "x"), now: "2026-01-15" });
   assert.deepEqual(gateFailures(open), []);
+});
+
+test("gate: an error finding below gate.minConfidence is to confirm and does not fail it (Q1)", () => {
+  const f = buildFindings([issue(), issue({ rule: "keyboard-cover", class: "bug", path: "input", confidence: 0.2 })], { now: "2026-01-15" });
+  assert.deepEqual(gateFailures(f, 0.8).map((x) => x.rule), ["small-target"]);
+  assert.deepEqual(toConfirm(f, 0.8).map((x) => x.rule), ["keyboard-cover"]);
+  assert.deepEqual(gateFailures(f, 0).map((x) => x.rule).sort(), ["keyboard-cover", "small-target"], "minConfidence 0 gates every error finding");
+  // A finding's confidence is its surest instance.
+  const two = buildFindings([issue({ confidence: 0.5 }), issue({ combo: "web-1440x900-dark", confidence: 0.9 })], { now: "2026-01-15" });
+  assert.equal(two[0].confidence, 0.9);
+  const { config } = resolveConfig({ targets: { web: { baseUrl: "http://localhost:3000" } }, screens: [{ key: "home", route: "/" }] });
+  assert.equal(minConfidence(config), 0.8, "the default");
+  assert.equal(minConfidence(resolveConfig({ targets: { web: { baseUrl: "http://localhost:3000" } }, screens: [{ key: "home", route: "/" }], gate: { minConfidence: 0.5 } }).config), 0.5);
+  assert.throws(() => resolveConfig({ targets: { web: { baseUrl: "http://localhost:3000" } }, screens: [{ key: "home", route: "/" }], gate: { minConfidence: 1.5 } }), ConfigError);
 });
 
 test("clusters: the same rule on the same component across screens", () => {

@@ -1,0 +1,36 @@
+{
+ "rule": "offscreen-x",
+ "description": "A carousel's next slide, past the viewport but hidden entirely by the carousel's overflow:hidden",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "#reviews>div>div:nth-of-type(2)>p",
+    "id": 1,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "text": "Fast delivery, roasted two days before.",
+    "bounds": {
+     "x": 1230,
+     "y": 300,
+     "w": 600,
+     "h": 48
+    },
+    "visibleBounds": null,
+    "clippedBy": "#reviews"
+   }
+  ]
+ }
+}

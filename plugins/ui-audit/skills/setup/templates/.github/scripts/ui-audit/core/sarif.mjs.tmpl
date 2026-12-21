@@ -56,7 +56,7 @@ export function toSarif(results, { configPath = "ui-audit/config.json", configTe
     return {
       ruleId: f.rule,
       ruleIndex: index.get(f.rule),
-      level: LEVEL[f.gate] ?? "warning",
+      level: f.toConfirm ? "note" : (LEVEL[f.gate] ?? "warning"),
       message: { text: cut(`${f.id} ${f.title}: ${f.observation} Screen ${where}.`, 4000) },
       locations: [{ physicalLocation: { artifactLocation: { uri: configPath }, region: { startLine: at.line, startColumn: 1, endLine: at.line, endColumn: Math.max(2, at.length + 1) } } }],
       partialFingerprints: { primaryLocationLineHash: `${f.fingerprint}:1`, "uiAudit/v1": f.fingerprint },

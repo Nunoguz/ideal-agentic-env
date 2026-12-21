@@ -178,7 +178,7 @@ export const pageLength = {
   title: "Very long page",
   recommendation: "Split the page, collapse secondary sections, or paginate long lists, so the important content is reachable without long scrolling.",
   references: [],
-  defaults: { web: 8, "mobile-web": 4, android: 4, ios: 4 },
+  defaults: { web: 8, "mobile-web": 10, android: 10, ios: 10 },
   check(snap, t) {
     const max = t[snap.combo.platform] ?? t.web;
     const screens = snap.scroll.pageHeight / snap.viewport.h;
@@ -202,9 +202,10 @@ export const targetSpacing = {
   title: "Targets too close together",
   recommendation: "Leave at least the minimum gap between small controls, or make them large enough that a slip lands on the right one.",
   references: ["WCAG 2.5.8", "Material Design"],
-  defaults: { web: 4, "mobile-web": 8, android: 8, ios: 8, comfortable: 44 },
-  // Pairs of separate controls closer than the gap where at least one is smaller than a comfortable target; large
-  // adjacent buttons (a segmented control) are fine, and so are links inside running text.
+  defaults: { web: 4, "mobile-web": 8, android: 8, ios: 8, comfortable: 44, comfortableWeb: 24 },
+  // Pairs of separate controls closer than the gap where at least one is small in both directions (under a comfortable
+  // target: 44 on touch screens, WCAG's 24 with a mouse); large adjacent buttons (a segmented control), full-width
+  // rows and stacked menu links are fine, and so are links inside running text.
   check(snap, t) {
     const min = t[snap.combo.platform] ?? t.web;
     const byId = new Map(snap.nodes.map((n) => [n.id, n]));
@@ -213,7 +214,8 @@ export const targetSpacing = {
       return false;
     };
     const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && n.visibleBounds && !n.native?.edgeClipped);
-    const small = (n) => Math.min(n.visibleBounds.w, n.visibleBounds.h) < t.comfortable;
+    const comfortable = snap.combo.platform === "web" ? t.comfortableWeb : t.comfortable;
+    const small = (n) => Math.max(n.visibleBounds.w, n.visibleBounds.h) < comfortable;
     const out = [];
     for (let i = 0; i < targets.length; i++) {
       for (let j = i + 1; j < targets.length; j++) {
@@ -240,7 +242,13 @@ export const hoverOnly = {
   references: ["WCAG 1.4.13", "WCAG 2.1.1"],
   defaults: {},
   check(snap) {
-    const hits = snap.nodes.filter((n) => n.hoverOnly && (n.interactive || n.text.trim()) && inScope(snap)(n));
+    // A tooltip that repeats the name of the control next to it (an icon button's label) hides nothing: the control
+    // is reachable and named without hover.
+    const norm = (s) => String(s ?? "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+    const near = (a, b) => Math.hypot(Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w)), Math.max(0, b.y - (a.y + a.h), a.y - (b.y + b.h))) <= 48;
+    const names = snap.nodes.filter((n) => n.interactive && !n.hoverOnly && !n.hidden && n.name);
+    const tooltip = (n) => !n.interactive && names.some((m) => norm(m.name) === norm(n.text) && near(m.bounds, n.bounds));
+    const hits = snap.nodes.filter((n) => n.hoverOnly && (n.interactive || n.text.trim()) && inScope(snap)(n) && !tooltip(n));
     return outermost(snap, hits).map((n) => ({ node: n, measured: { interactive: n.interactive ? "yes" : "no" }, observation: `"${(n.name || n.text).slice(0, 40)}" is hidden until hover, which a touch screen does not have.` }));
   },
 };

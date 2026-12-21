@@ -1,6 +1,6 @@
 {
  "rule": "component-drift",
- "description": "One primary button is 32 px high with a 2 px radius where the other screens' are 44 px with 8 px",
+ "description": "One primary button (the same component, no class names) is 32 px high with a 2 px radius where the other screens' are 44 px with 8 px",
  "snapshot": {
   "nodes": [
    {

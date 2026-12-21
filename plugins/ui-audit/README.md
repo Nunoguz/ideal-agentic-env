@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.8.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.9.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -36,7 +36,7 @@ Then run `/ui-audit:setup` in Claude Code. The engine uses the project's own `@p
 - **`/ui-audit:plan`** (user-only): the "do" decisions as a phased plan and work-github work items (see below).
 - **The CLI:** `init` (schema and config draft), `run [--screens a,b] [--replay] [--edge a,b] [--start]
   [--summary <file>]`, `record`, `login`, `diff`, `baseline update [--images]`, `rules test | list` (the project's own
-  rules), `compare` (the first audit against now), `sarif [--out <file>] [--all]`, `readiness`, `browsers` (the
+  rules), `rules stats` (decisions and the false-positive rate per rule), `compare` (the first audit against now), `sarif [--out <file>] [--all]`, `readiness`, `browsers` (the
   Playwright browsers the matrix needs). Exit codes: 0 pass, 1 a new finding
   whose rule is an error, 2 an audit or config error (a request missing from the fixture included), 3 the shield
   refused a host or a control, or a secret stopped a recording. `review prepare | collect | merge`, `report` and
@@ -142,8 +142,8 @@ before the user's yes. A finding whose fingerprint is already in an issue (`--ex
    cases go in a file named by `data.edgeCases`: `{ "cases": [{ "name": "orders-empty", "use": "empty-list", "urls":
    ["**/api/orders*"] }] }`.
 4. **The gate.** Set `targets.web.start` (and `targets.web.build` if needed), for example `npm run preview`. The
-   `ui-audit-gate` workflow then builds and starts the app, runs `run --replay --start`, fails on a new error finding or
-   an audit error, writes the diff to the job summary and uploads `ui-audit/out/` (anonymized data only; on a public
+   `ui-audit-gate` workflow then builds and starts the app, runs `run --replay --start`, fails on a new error finding
+   measured with at least `gate.minConfidence` (default 0.8; lower ones are listed as "to confirm") or an audit error, writes the diff to the job summary and uploads `ui-audit/out/` (anonymized data only; on a public
    repository the artifact is public). It makes no model calls and skips itself until a fixture and a start command
    exist.
 

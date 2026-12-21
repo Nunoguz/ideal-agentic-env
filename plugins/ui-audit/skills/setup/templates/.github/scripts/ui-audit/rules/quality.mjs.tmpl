@@ -49,7 +49,8 @@ export const states = {
           out.push({ rule: "states/contrast", path: it.path, bounds: it.bounds, measured: { state: kind, before: Math.round(before * 100) / 100, after: Math.round(after * 100) / 100 }, observation: `On ${kind} the text of ${it.path} drops to contrast ${after.toFixed(2)} (${before.toFixed(2)} at rest): ${s.color} on ${s.backdrop}.` });
         }
       }
-      if (snap.interaction.pointer && it.hover && it.role === "button" && it.hover.look === it.rest.look) {
+      // The pointer turning into a hand (cursor: pointer) is a reaction too.
+      if (snap.interaction.pointer && it.hover && it.role === "button" && it.hover.look === it.rest.look && (it.hover.cursor ?? it.rest.cursor) !== "pointer") {
         out.push({ rule: "states/no-hover", path: it.path, bounds: it.bounds, confidence: 0.4, measured: { state: "hover" }, observation: `${it.path} looks the same under the pointer as at rest: nothing shows that it reacts.` });
       }
     }
@@ -143,8 +144,9 @@ export const forcedColors = {
           continue;
         }
       }
-      // A control drawn only by its background loses its edge: forced colours replace backgrounds.
-      if (n.interactive && !["button", "input", "select", "textarea"].includes(n.tag)) {
+      // A control drawn only by its background loses its edge: forced colours replace backgrounds. Native form controls
+      // get system borders, and a link keeps the system link colour, so it stays recognisable without its shape.
+      if (n.interactive && !["button", "input", "select", "textarea"].includes(n.tag) && n.role !== "link") {
         const parent = byId.get(n.parent);
         const around = parent?.style.backdrop ?? "";
         const restEdge = pair(n.style.background, around);
@@ -158,6 +160,8 @@ export const forcedColors = {
     const fcues = new Map((fc.cues ?? []).map((c) => [c.path, c]));
     for (const c of snap.cues ?? []) {
       if ((pair(c.color, c.backdrop ?? "") ?? 0) < t.visible) continue;
+      // A decorative mark beside its text (a status dot before "Paid") loses nothing: the text says it.
+      if (!c.name && /\p{L}{2,}/u.test(c.context ?? "")) continue;
       const f = fcues.get(c.path);
       const after = f ? pair(f.color, f.backdrop ?? "") : 0;
       if (after === null || after >= t.gone) continue;

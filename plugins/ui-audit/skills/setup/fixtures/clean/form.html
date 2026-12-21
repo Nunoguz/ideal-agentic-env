@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · Northwind Coffee</title>
+<!-- Clean corpus (ui-audit Q1): a correct checkout form. Patterns: labels, help text linked with aria-describedby,
+     input types and autocomplete for personal data, a select, a checkbox with its label, a radio group in a fieldset,
+     16 px inputs (no zoom on iOS), one primary action and one secondary link. -->
+<style>
+:root { color-scheme: light dark; --fg: #1b1b1b; --muted: #4a4a4a; --bg: #fff; --line: #8a8a8a; --accent: #1d5c2e; --on-accent: #fff; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f0f0f0; --muted: #c8c8c8; --bg: #161616; --line: #8a8a8a; --accent: #8fd3a3; --on-accent: #10261a; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 28px; margin: 0 0 24px; }
+.field { margin-bottom: 18px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+.help { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+input[type=text], input[type=email], input[type=tel], select { width: 100%; font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 12px; margin: 0 0 18px; }
+legend { font-weight: 600; padding: 0 4px; }
+.choice { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.choice input { width: 22px; height: 22px; margin: 0; }
+.choice label { font-weight: 400; margin: 0; }
+.actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 24px; }
+.primary { min-height: 48px; padding: 0 24px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; cursor: pointer; }
+.actions a { color: var(--fg); padding: 12px 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Delivery details</h1>
+  <form action="#" method="post" novalidate>
+    <div class="field"><label for="name">Full name</label><input id="name" name="name" type="text" autocomplete="name" required></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-help"><p id="email-help" class="help">We send the receipt and the tracking link here.</p></div>
+    <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" aria-describedby="phone-help"><p id="phone-help" class="help">Only for the courier, on the day of delivery.</p></div>
+    <div class="field"><label for="street">Street and number</label><input id="street" name="street" type="text" autocomplete="street-address"></div>
+    <div class="row">
+      <div class="field"><label for="postcode">Postcode</label><input id="postcode" name="postcode" type="text" autocomplete="postal-code" inputmode="numeric"></div>
+      <div class="field"><label for="city">City</label><input id="city" name="city" type="text" autocomplete="address-level2"></div>
+    </div>
+    <div class="field"><label for="country">Country</label><select id="country" name="country" autocomplete="country"><option>Netherlands</option><option>Belgium</option><option>Germany</option></select></div>
+    <fieldset>
+      <legend>Delivery</legend>
+      <div class="choice"><input id="d1" type="radio" name="delivery" value="standard" checked><label for="d1">Standard, 2–3 days, free</label></div>
+      <div class="choice"><input id="d2" type="radio" name="delivery" value="express"><label for="d2">Express, next day, $6.00</label></div>
+    </fieldset>
+    <div class="choice"><input id="news" type="checkbox" name="news"><label for="news">Email me when new roasts arrive</label></div>
+    <div class="actions"><button class="primary" type="submit">Continue to payment</button><a href="#basket">Back to basket</a></div>
+  </form>
+</main>
+</body>
+</html>

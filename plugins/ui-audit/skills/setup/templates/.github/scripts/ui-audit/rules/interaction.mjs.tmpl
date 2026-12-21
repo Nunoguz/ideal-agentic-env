@@ -14,14 +14,38 @@ export const smallTarget = {
   recommendation: "Make the control at least the minimum size (padding or min-width/min-height), or space it so a target-sized circle fits around it.",
   references: ["WCAG 2.5.8", "Apple HIG", "Material Design"],
   defaults: { web: 24, "mobile-web": 24, ios: 44, android: 48 },
+  // On the web the measure is WCAG 2.5.8 as written: a checkbox or radio counts with its labels (a click on the label
+  // operates it), and an undersized target passes when a 24 px circle centred on it meets no other target and no
+  // other undersized target's circle (the spacing exception). Native minimums (Apple, Material) are sizes only.
   check(snap, t) {
     const min = t[snap.combo.platform] ?? t.web;
-    return snap.nodes
-      .filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped)
-      .filter((n) => (n.visibleBounds ?? n.bounds).w < min - 0.5 || (n.visibleBounds ?? n.bounds).h < min - 0.5)
+    const web = snap.combo.platform === "web" || snap.combo.platform === "mobile-web";
+    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped);
+    const boxOf = (n) => (web && n.hitBounds) || n.visibleBounds || n.bounds;
+    const small = (b) => b.w < min - 0.5 || b.h < min - 0.5;
+    const under = targets.filter((n) => small(boxOf(n)));
+    const centre = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    const r = min / 2;
+    // Distance from a point to a box (0 inside it).
+    const toBox = (p, b) => Math.hypot(Math.max(b.x - p.x, 0, p.x - (b.x + b.w)), Math.max(b.y - p.y, 0, p.y - (b.y + b.h)));
+    const spaced = (n) => {
+      const c = centre(boxOf(n));
+      for (const o of targets) {
+        if (o === n) continue;
+        const ob = boxOf(o);
+        if (toBox(c, ob) < r - 0.5) return false; // the circle meets another target
+        if (small(ob)) {
+          const oc = centre(ob);
+          if (Math.hypot(c.x - oc.x, c.y - oc.y) < 2 * r - 0.5) return false; // two undersized targets' circles meet
+        }
+      }
+      return true;
+    };
+    return under
+      .filter((n) => !(web && spaced(n)))
       .map((n) => {
-        const b = n.visibleBounds ?? n.bounds;
-        return { node: n, measured: { width: Math.round(b.w), height: Math.round(b.h), minimum: min }, observation: `The target is ${Math.round(b.w)}×${Math.round(b.h)}; the minimum is ${min}×${min}.` };
+        const b = boxOf(n);
+        return { node: n, measured: { width: Math.round(b.w), height: Math.round(b.h), minimum: min }, observation: `The target is ${Math.round(b.w)}×${Math.round(b.h)}; the minimum is ${min}×${min}${web ? ", and a target-sized circle around it meets another target" : ""}.` };
       });
   },
 };

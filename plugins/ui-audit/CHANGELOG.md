@@ -1,5 +1,45 @@
 # Changelog: ui-audit
 
+## 0.9.0
+
+Precision first (Q1 of [the ui-audit quality plan](../../docs/plans/2026-12-ui-audit-quality.md)): a corpus of correct
+real-world pages on which every rule must stay silent, the false positives it found fixed, and a confidence floor for
+the gate. No breaking change: a 0.8 configuration, baseline, Snapshot and decisions file stay valid. Run
+`/ui-audit:setup --refresh` to update the engine. Some findings an earlier version reported are no longer reported
+(below); after the refresh they show as resolved once.
+
+- **Clean corpus:** `fixtures/clean/` (a marketing page, a dashboard, a checkout form, a long article, an open dialog
+  and a right-to-left page) runs on Chromium, WebKit and Firefox, in the dark theme and in an emulated iPhone, and must
+  give no finding at all. It found 15 rules reporting correct patterns; each pattern is now a kept fixture.
+- **Fixed false positives:**
+  - `offscreen-x` measures what a container leaves visible: a carousel's hidden slides are not off screen.
+  - `ancestor-clip` leaves a strip alone (a carousel, a marquee: a container that hides whole items).
+  - `text-overlap` and `covered` leave content under a fixed or sticky bar (a cookie banner) that the page scrolls out
+    from under it; content a bar covers at every scroll position (the end of the page) is still reported.
+    `text-overlap` also ignores two inline links in one paragraph whose wrapped boxes meet.
+  - `small-target` follows WCAG 2.5.8 as written: a checkbox or radio counts with its labels, and an undersized target
+    with no other target within a 24 px circle passes (the spacing exception). Native minimums stay sizes.
+  - `target-spacing` reports only controls small in both directions (stacked menu links and full-width rows are fine);
+    with a mouse "small" is WCAG's 24 px.
+  - `hover-only` leaves a tooltip that repeats the control's own name; `duplicate-content` leaves aria-hidden and inert
+    content (a marquee's loop copy); `forced-colors` leaves a decorative mark beside its text and links (forced colours
+    keep the link colour); `states/no-hover` counts the pointer cursor as a reaction.
+  - `component-drift` compares a control with others of the same class names (another class is another variant),
+    tells toggles and glyph buttons from action buttons, counts a background equal to what is behind it as plain, and
+    leaves plain text links out.
+  - `rtl` is not re-measured on a page that is already right to left; `focus-visible` takes resting looks with nothing
+    focused (an autofocused dialog button looked ringless); the content of a closed `<details>` counts as hidden
+    (Firefox kept its old geometry after a resize).
+  - `page-length` defaults to 10 screens on mobile and native (was 4); a landing page of five screens is normal.
+- **`gate.minConfidence`** (default 0.8): an error finding below it is reported as "to confirm" (findings.md, the job
+  summary, SARIF level `note`) and does not fail the gate. This covers estimates such as `keyboard-cover` on WebKit,
+  `safe-area` without real insets, native contrast sampled from a screenshot and iOS text sizes estimated from height;
+  set `gate.minConfidence: 0` for the old behaviour. A finding's confidence is now its surest instance.
+- **`cli.mjs rules stats`:** decisions and the false-positive rate (won't: false positive) per rule, from
+  `ui-audit/decisions.json`, to find a rule to override or demote.
+- **Snapshot:** optional `ariaHidden`, `hitBounds` and `classes` on nodes and `cursor` in the states probe
+  (`schemaVersion` stays "1").
+
 ## 0.8.0
 
 Visual regression, design-token, state and performance rules, the project's own rules, a closing comparison and a

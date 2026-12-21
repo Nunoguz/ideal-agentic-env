@@ -1,0 +1,68 @@
+{
+ "rule": "target-spacing",
+ "description": "Stacked table-of-contents links 34 px high with no gap: each is wider than a comfortable target",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=link[name=\"Why water boils\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "name": "Why water boils",
+    "text": "Why water boils",
+    "interactive": true,
+    "bounds": {
+     "x": 16,
+     "y": 100,
+     "w": 160,
+     "h": 34
+    }
+   },
+   {
+    "path": "role=link[name=\"Grind and time\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "name": "Grind and time",
+    "text": "Grind and time",
+    "interactive": true,
+    "bounds": {
+     "x": 16,
+     "y": 134,
+     "w": 160,
+     "h": 34
+    }
+   },
+   {
+    "path": "role=link[name=\"A recipe\"]",
+    "id": 3,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "name": "A recipe",
+    "text": "A recipe",
+    "interactive": true,
+    "bounds": {
+     "x": 16,
+     "y": 168,
+     "w": 160,
+     "h": 34
+    }
+   }
+  ]
+ }
+}

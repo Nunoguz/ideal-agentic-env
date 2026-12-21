@@ -1,0 +1,66 @@
+{
+ "rule": "hover-only",
+ "description": "A tooltip that repeats the icon button's accessible name: nothing is hidden from a touch screen",
+ "snapshot": {
+  "combo": {
+   "id": "mobile-web-iphone-15-chromium-light",
+   "platform": "mobile-web",
+   "engine": "chromium",
+   "device": "iPhone 15",
+   "w": 393,
+   "h": 659,
+   "dpr": 3,
+   "theme": "light",
+   "cls": "mobile-web"
+  },
+  "viewport": {
+   "w": 393,
+   "h": 659,
+   "dpr": 3
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=button[name=\"Notifications\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "name": "Notifications",
+    "interactive": true,
+    "bounds": {
+     "x": 300,
+     "y": 8,
+     "w": 44,
+     "h": 44
+    }
+   },
+   {
+    "path": "body>div>span>span",
+    "id": 2,
+    "parent": 0,
+    "tag": "span",
+    "text": "Notifications",
+    "hidden": true,
+    "hoverOnly": true,
+    "bounds": {
+     "x": 250,
+     "y": 58,
+     "w": 94,
+     "h": 24
+    }
+   }
+  ]
+ }
+}

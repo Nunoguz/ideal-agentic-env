@@ -1,6 +1,6 @@
 {
  "rule": "page-length",
- "description": "A mobile page of 3900 px, about 6 screens",
+ "description": "A mobile page of 7200 px, about 11 screens",
  "snapshot": {
   "combo": {
    "id": "mobile-web-iphone-15-chromium-light",
@@ -19,7 +19,7 @@
    "dpr": 3
   },
   "scroll": {
-   "pageHeight": 3900
+   "pageHeight": 7200
   },
   "nodes": [
    {

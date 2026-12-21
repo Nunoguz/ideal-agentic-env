@@ -1,5 +1,5 @@
 // Layout rules (ideal-agentic-env/ui-audit, plan §4.1). Pure functions over a Snapshot.
-import { area, intersect } from "../core/snapshot.mjs";
+import { area, intersect, scrollClear } from "../core/snapshot.mjs";
 
 const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
 const textual = (n) => shown(n) && n.text.trim().length > 0;
@@ -7,6 +7,22 @@ const scrolls = (v) => v === "auto" || v === "scroll";
 const clips = (v) => v !== "visible";
 // With a modal open only the modal is measured: the page behind it is covered on purpose (plan §4.9).
 const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+
+/** The visible fixed and sticky bars outside an open modal: the page scrolls under them (Q1). */
+const barsOf = (snap) => snap.pinned.filter((p) => !p.hidden && !p.inModal && p.edge !== "none").map((p) => p.bounds);
+
+/**
+ * Whether two overlapping boxes are only a bar over scrolling content: exactly one of them is pinned (fixed or sticky)
+ * and the other can be scrolled clear of every bar. A person reads it once it scrolls out from under the bar.
+ */
+export function scrollsFree(snap, a, b) {
+  if (Boolean(a.pinned) === Boolean(b.pinned)) return false;
+  const flow = a.pinned ? b : a;
+  return scrollClear(flow.visibleBounds ?? flow.bounds, barsOf(snap), snap.viewport, snap.scroll.pageHeight);
+}
+
+/** Two inline elements in normal flow (links in a paragraph): a box that wraps over lines covers the line's width. */
+const flowInline = (a, b) => [a, b].every((n) => n.style.display === "inline" && n.style.position === "static");
 
 /** Keep only the outermost node per ancestor chain, so one broken container is one finding. */
 function outermost(snap, nodes) {
@@ -30,12 +46,22 @@ export const offscreenX = {
   defaults: { tolerance: 1 },
   check(snap, t) {
     const vw = snap.viewport.w;
-    const hits = snap.nodes.filter((n) => (textual(n) || (shown(n) && n.interactive)) && !n.inScroller && inScope(snap)(n) && (n.bounds.x < -t.tolerance || n.bounds.x + n.bounds.w > vw + t.tolerance));
-    return outermost(snap, hits).map((n) => ({
-      node: n,
-      measured: { left: Math.round(n.bounds.x), right: Math.round(n.bounds.x + n.bounds.w), viewport: vw },
-      observation: `The element spans ${Math.round(n.bounds.x)}–${Math.round(n.bounds.x + n.bounds.w)} px of a ${vw} px viewport.`,
-    }));
+    // What a container clips is measured, not the box: a slide or a marquee item that a carousel hides entirely is
+    // not on screen at all (ancestor-clip reports a part cut by a container). Content cut by the page edge stays here.
+    const box = (n) => (n.clippedBy ? n.visibleBounds : n.bounds);
+    const hits = snap.nodes.filter((n) => {
+      if (!(textual(n) || (shown(n) && n.interactive)) || n.inScroller || !inScope(snap)(n)) return false;
+      const b = box(n);
+      return Boolean(b) && (b.x < -t.tolerance || b.x + b.w > vw + t.tolerance);
+    });
+    return outermost(snap, hits).map((n) => {
+      const b = box(n);
+      return {
+        node: n,
+        measured: { left: Math.round(b.x), right: Math.round(b.x + b.w), viewport: vw },
+        observation: `The element spans ${Math.round(b.x)}–${Math.round(b.x + b.w)} px of a ${vw} px viewport.`,
+      };
+    });
   },
 };
 
@@ -100,7 +126,7 @@ export const textOverlap = {
       for (let j = i + 1; j < texts.length; j++) {
         const [a, b] = [texts[i], texts[j]];
         const box = intersect(a.visibleBounds, b.visibleBounds);
-        if (!box || related(a, b)) continue;
+        if (!box || related(a, b) || scrollsFree(snap, a, b) || flowInline(a, b)) continue;
         const ratio = area(box) / Math.min(area(a.visibleBounds), area(b.visibleBounds));
         if (ratio < t.minOverlap) continue;
         out.push({ node: a, bounds: box, measured: { overlap: Math.round(ratio * 100) / 100, other: b.path }, observation: `"${a.text.slice(0, 40)}" overlaps "${b.text.slice(0, 40)}" (${Math.round(ratio * 100)}% of the smaller box).` });
@@ -121,8 +147,18 @@ export const covered = {
   references: ["WCAG 2.5.8"],
   defaults: {},
   check(snap) {
+    const byPath = new Map(snap.nodes.map((n) => [n.path, n]));
+    const bars = barsOf(snap);
+    // A control under a fixed or sticky bar at scroll 0 that the person can scroll out from under it is not covered.
+    const underBar = (n) => {
+      if (n.pinned) return false;
+      const by = byPath.get(n.centerHit);
+      const c = { x: n.bounds.x + n.bounds.w / 2, y: n.bounds.y + n.bounds.h / 2 };
+      const inBar = by ? Boolean(by.pinned) : bars.some((b) => c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h);
+      return inBar && scrollClear(n.visibleBounds ?? n.bounds, bars, snap.viewport, snap.scroll.pageHeight);
+    };
     return snap.nodes
-      .filter((n) => shown(n) && n.interactive && inScope(snap)(n) && n.centerHit !== "self" && n.centerHit !== "outside")
+      .filter((n) => shown(n) && n.interactive && inScope(snap)(n) && n.centerHit !== "self" && n.centerHit !== "outside" && !underBar(n))
       .map((n) => ({ node: n, measured: { coveredBy: n.centerHit }, observation: `At its centre the control is under ${n.centerHit}.` }));
   },
 };
@@ -138,8 +174,11 @@ export const ancestorClip = {
   references: [],
   defaults: { minVisible: 0.9 },
   check(snap, t) {
+    // A container that hides whole items entirely is a strip (a carousel, a marquee, a ticker): the item cut at its
+    // edge is the next one coming into view, not content that lacks room.
+    const strips = new Set(snap.nodes.filter((n) => n.clippedBy && !n.clipScrolls && (textual(n) || n.interactive) && !n.hidden && !n.visibleBounds).map((n) => n.clippedBy));
     const hits = snap.nodes.filter((n) => {
-      if (!(textual(n) || (shown(n) && n.interactive)) || !n.clippedBy || n.clipScrolls || !inScope(snap)(n)) return false;
+      if (!(textual(n) || (shown(n) && n.interactive)) || !n.clippedBy || n.clipScrolls || strips.has(n.clippedBy) || !inScope(snap)(n)) return false;
       const ratio = area(n.visibleBounds) / area(n.bounds);
       return ratio > 0 && ratio < t.minVisible; // fully hidden content (an off-screen slide) is intentional
     });

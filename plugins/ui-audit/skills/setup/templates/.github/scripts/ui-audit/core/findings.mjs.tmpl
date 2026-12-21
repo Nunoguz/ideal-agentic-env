@@ -27,6 +27,7 @@ export function buildFindings(issues, { baseline = null, now }) {
     const instance = { screen: i.screen, combo: i.combo, path: i.path, bounds: i.bounds, measured: i.measured };
     if (g) {
       if (!g.combos.includes(i.combo)) g.combos.push(i.combo);
+      if ((i.confidence ?? 1) > (g.confidence ?? 1)) g.confidence = i.confidence; // the surest instance
       g.instances.push(instance);
       g.evidence.push(i.evidence);
       continue;
@@ -102,5 +103,14 @@ export function baselineOf(findings, now) {
   };
 }
 
-/** The gate: new findings whose rule is an error. */
-export const gateFailures = (findings) => findings.filter((f) => f.status === "new" && f.gate === "error" && f.source !== "ai");
+/** The confidence a finding needs to fail the gate (gate.minConfidence, default 0.8). */
+export const minConfidence = (config) => (typeof config?.gate?.minConfidence === "number" ? config.gate.minConfidence : 0.8);
+
+/** New rule findings of an error rule: the gate candidates, sure or not. */
+const errorCandidates = (findings) => findings.filter((f) => f.status === "new" && f.gate === "error" && f.source !== "ai");
+
+/** The gate: new findings of an error rule measured with at least the minimum confidence (Q1, precision policy). */
+export const gateFailures = (findings, min = 0.8) => errorCandidates(findings).filter((f) => (f.confidence ?? 1) >= min);
+
+/** New error findings below the minimum confidence: reported as "to confirm", never failing CI. */
+export const toConfirm = (findings, min = 0.8) => errorCandidates(findings).filter((f) => (f.confidence ?? 1) < min);

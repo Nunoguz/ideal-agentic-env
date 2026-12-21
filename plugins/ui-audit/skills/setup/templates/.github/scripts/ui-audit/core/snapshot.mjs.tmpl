@@ -14,13 +14,41 @@ export function intersect(a, b) {
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
+/**
+ * Whether a box in the page's flow can be scrolled clear of fixed and sticky bars (Q1). The Snapshot is taken at
+ * scroll 0, where a bar (a cookie banner, a bottom navigation) may sit over content that the person scrolls out from
+ * under it. `bars` are the bars' boxes as measured (viewport positions at scroll 0); only those that overlap the box
+ * horizontally count. True when some scroll position within the page keeps the whole box inside the viewport and off
+ * every bar; false for content that a bar covers at every position (the end of the page under a bottom bar).
+ */
+export function scrollClear(box, bars, viewport, pageHeight) {
+  if (!box) return false;
+  const vh = viewport.h;
+  const maxScroll = Math.max(0, (pageHeight ?? vh) - vh);
+  const bands = bars
+    .filter((b) => b && b.x < box.x + box.w && box.x < b.x + b.w)
+    .map((b) => [Math.max(0, b.y), Math.min(vh, b.y + b.h)])
+    .filter(([a, z]) => z > a)
+    .sort((p, q) => p[0] - q[0]);
+  // Free stretches of the viewport between the bars.
+  const free = [];
+  let at = 0;
+  for (const [a, z] of bands) {
+    if (a > at) free.push([at, a]);
+    at = Math.max(at, z);
+  }
+  if (at < vh) free.push([at, vh]);
+  // The box is at viewport y (box.y - s) for a scroll s in [0, maxScroll].
+  return free.some(([z0, z1]) => box.h <= z1 - z0 + 0.5 && Math.max(0, box.y + box.h - z1) <= Math.min(maxScroll, box.y - z0) + 0.5);
+}
+
 export const round = (r) => (r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) } : null);
 
 const NODE_DEFAULTS = {
   parent: -1, path: "", signature: "", tag: "div", role: "generic", name: "", text: "", fullText: "",
   interactive: false, inline: false, hidden: false, srOnly: false,
   clippedBy: null, clipScrolls: false, inScroller: false, inModal: false, centerHit: "self", hasTooltip: false,
-  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false,
+  pinned: null, hoverOnly: false, states: {}, lang: "", code: false, described: false, ariaHidden: false, hitBounds: null, classes: "",
 };
 const STYLE_DEFAULTS = {
   fontSize: 16, fontWeight: 400, lineHeight: 0, lineClamp: "none", color: "", background: "", overflowX: "visible",

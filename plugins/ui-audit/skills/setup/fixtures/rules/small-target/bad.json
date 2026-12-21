@@ -1,6 +1,6 @@
 {
  "rule": "small-target",
- "description": "An 18 px icon button",
+ "description": "Two 18 px icon buttons 2 px apart: a target-sized circle around one meets the other",
  "snapshot": {
   "viewport": {
    "w": 1280,
@@ -34,6 +34,22 @@
     },
     "role": "button",
     "name": "Close",
+    "interactive": true
+   },
+   {
+    "path": "role=button[name=\"Minimise\"]",
+    "id": 2,
+    "parent": 0,
+    "text": "",
+    "fullText": "",
+    "bounds": {
+     "x": 40,
+     "y": 20,
+     "w": 18,
+     "h": 18
+    },
+    "role": "button",
+    "name": "Minimise",
     "interactive": true
    }
   ]

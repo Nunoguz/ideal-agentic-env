@@ -532,8 +532,10 @@ export function createWebDriver({ root = ".", config, playwright = null, axe = u
           await rest();
         }
       }
-      // Right to left, when the app ships a right-to-left locale (or app.rtl).
-      if (light && rtlOn && (combo.platform === "web" || combo.platform === "mobile-web")) {
+      // Right to left, when the app ships a right-to-left locale (or app.rtl). A page already laid out right to left
+      // (dir="rtl" in its own markup) is measured as it is by every rule; turning it is not needed (Q1).
+      const alreadyRtl = light && rtlOn ? await page.evaluate(() => getComputedStyle(document.documentElement).direction === "rtl").catch(() => false) : false;
+      if (light && rtlOn && !alreadyRtl && (combo.platform === "web" || combo.platform === "mobile-web")) {
         const base = await page.evaluate(collect, opts);
         const before = await page.evaluate(() => {
           const d = document.documentElement.getAttribute("dir");
