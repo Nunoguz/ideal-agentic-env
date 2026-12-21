@@ -1,0 +1,40 @@
+{
+ "rule": "missing-font",
+ "description": "The font host was outside safety, so the auditor stopped it",
+ "snapshot": {
+  "fonts": [
+   {
+    "family": "Brand Sans",
+    "texts": 4,
+    "sample": null
+   }
+  ],
+  "network": [
+   {
+    "method": "GET",
+    "url": "https://fonts.example/brand.woff2",
+    "type": "font",
+    "blocked": "host"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

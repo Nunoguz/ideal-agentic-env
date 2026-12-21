@@ -1,0 +1,48 @@
+{
+ "rule": "input-purpose",
+ "description": "An email field typed as text with no autocomplete",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=textbox[name=\"Email\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 120,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Email",
+    "interactive": true,
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "email e"
+    }
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

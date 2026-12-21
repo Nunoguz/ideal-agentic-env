@@ -1,5 +1,42 @@
 # Changelog: ui-audit
 
+## 0.10.0
+
+Ten measured rules from data the collector already had (Q2 of [the ui-audit quality
+plan](../../docs/plans/2026-12-ui-audit-quality.md)), each with bad and good fixtures in three browsers and silent on
+the clean corpus, which gains a shop page with the patterns these rules must not confuse. No breaking change: a 0.9
+configuration, baseline, Snapshot and decisions file stay valid. Run `/ui-audit:setup --refresh` to update the engine.
+
+- **New rules:**
+  - `failed-request` (error): a fetch, XHR, script or stylesheet answered 4xx or 5xx or failed. Left out: 401 (a
+    signed-out session probe), requests the page cancels, analytics and error-reporting hosts, requests the auditor
+    stopped and `ignore` globs. A 4xx fetch is "to confirm".
+  - `broken-image` (error): a visible `<img>` whose request failed or that finished with no pixels.
+  - `image-distortion` and `image-blurry` (warnings): an image drawn off its aspect ratio with `object-fit: fill`, or
+    upscaled past 1.33 screen pixels per image pixel (density counted up to 2×).
+  - `missing-font` (warning): a web font download failed and visible text falls back. Faces with only `local()`
+    sources are left out.
+  - `stuck-loading` (error): a spinner, skeleton, indeterminate progress bar or `aria-busy` region in the first screen,
+    still there after the screen settled and again seconds later.
+  - `placeholder-text` (error): lorem ipsum, `TODO:` and stand-in copy.
+  - `input-zoom` (mobile web) and `input-purpose` (WCAG 1.3.5) (warnings): text fields that iOS Safari zooms into, and
+    email, phone, URL, postal code and one-time code fields without their type, keyboard or autocomplete token.
+  - `button-wrap` (warning): a short control label that breaks over lines.
+- **Snapshot (optional fields, schema 1):**
+  - `images`, `fonts`, `busy` and `busyLater`;
+  - a network entry's resource `type` and `auditor` mark;
+  - a node's `field` and `textLines`;
+  - `page.maximumScale`.
+- **Fewer false positives:**
+  - `raw-key` no longer reports "undefined" or "null" in prose or code, app ids or file names. A lone `null` is "to
+    confirm".
+  - `duplicate-content` leaves out the same action under different items ("Add to cart" on each card).
+  - `off-token` leaves out the browser's own progress and meter tracks.
+  - `console-error` leaves out the browser's "Failed to load resource" line, which the new rules report with the
+    request.
+- **Fixed:** an object in `rules.override` that names thresholds (`{ "line-length": { "max": 90 } }`) was ignored.
+  Named thresholds now apply, for every platform or under a platform key.
+
 ## 0.9.0
 
 Precision first (Q1 of [the ui-audit quality plan](../../docs/plans/2026-12-ui-audit-quality.md)): a corpus of correct

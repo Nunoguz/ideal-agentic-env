@@ -1,0 +1,48 @@
+{
+ "rule": "image-distortion",
+ "description": "A 200×100 photo drawn at 200×200",
+ "snapshot": {
+  "images": [
+   {
+    "path": "role=img[name=\"Pattern\"]",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 200,
+     "h": 200
+    },
+    "content": {
+     "w": 200,
+     "h": 200
+    },
+    "natural": {
+     "w": 200,
+     "h": 100
+    },
+    "complete": true,
+    "shown": true
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

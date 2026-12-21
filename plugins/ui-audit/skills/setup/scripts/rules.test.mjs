@@ -33,7 +33,7 @@ for (const rule of readdirSync(FIXTURES).sort()) {
     const fixture = JSON.parse(readFileSync(join(FIXTURES, rule, file), "utf8"));
     test(`${rule}/${file}: ${fixture.description}`, () => {
       assert.equal(fixture.rule, rule);
-      const issues = runRules(normalizeSnapshot({ screen: "fixture", ...fixture.snapshot }), { rules: { override: {} } }).filter(matches(rule));
+      const issues = runRules(normalizeSnapshot({ screen: "fixture", ...fixture.snapshot }), { rules: { override: fixture.override ?? {} } }).filter(matches(rule));
       if (file.startsWith("bad")) {
         assert.ok(issues.length > 0, "the bad fixture must be reported");
         for (const i of issues) {
@@ -85,4 +85,13 @@ test("inventory lists the distinct type sizes, colours and radii a screen uses",
   assert.deepEqual(inv.fontSizes, [14, 16]);
   assert.deepEqual(inv.colors, ["rgb(0, 0, 0)"]);
   assert.deepEqual(inv.radii, ["4px", "8px"]);
+});
+
+test("thresholds: an object override sets named thresholds, for every platform or for one", () => {
+  const wrap = RULES.find((r) => r.id === "button-wrap");
+  assert.equal(thresholdsFor(wrap, { rules: { override: { "button-wrap": { maxWords: 2 } } } }, "web").maxWords, 2);
+  assert.equal(thresholdsFor(wrap, { rules: { override: { "button-wrap": { "mobile-web": { maxWords: 3 } } } } }, "mobile-web").maxWords, 3);
+  assert.equal(thresholdsFor(wrap, { rules: { override: { "button-wrap": { "mobile-web": { maxWords: 3 } } } } }, "web").maxWords, 4);
+  const failed = RULES.find((r) => r.id === "failed-request");
+  assert.deepEqual(thresholdsFor(failed, { rules: { override: { "failed-request": { ignore: ["**/beacon"] } } } }, "web").ignore, ["**/beacon"]);
 });

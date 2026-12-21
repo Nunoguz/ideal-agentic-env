@@ -1,0 +1,147 @@
+{
+ "rule": "broken-image",
+ "description": "A loaded photo, a 1 px spacer, a lazy image not started, an SVG and an image the shield stopped",
+ "snapshot": {
+  "images": [
+   {
+    "path": "role=img[name=\"Blue shirt\"]",
+    "src": "http://127.0.0.1:4000/img/shirt.png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 200,
+     "h": 150
+    },
+    "content": {
+     "w": 200,
+     "h": 150
+    },
+    "natural": {
+     "w": 400,
+     "h": 300
+    },
+    "complete": true,
+    "shown": true
+   },
+   {
+    "path": "img:nth-of-type(2)",
+    "src": "http://127.0.0.1:4000/img/spacer.gif",
+    "alt": "",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1,
+     "h": 1
+    },
+    "content": {
+     "w": 1,
+     "h": 1
+    },
+    "natural": {
+     "w": 0,
+     "h": 0
+    },
+    "complete": true,
+    "shown": true
+   },
+   {
+    "path": "img:nth-of-type(3)",
+    "src": "http://127.0.0.1:4000/img/later.jpg",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 1600,
+     "w": 200,
+     "h": 150
+    },
+    "content": {
+     "w": 200,
+     "h": 150
+    },
+    "natural": {
+     "w": 0,
+     "h": 0
+    },
+    "complete": false,
+    "shown": true,
+    "lazy": true
+   },
+   {
+    "path": "img:nth-of-type(4)",
+    "src": "http://127.0.0.1:4000/img/logo.svg",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 10,
+     "w": 120,
+     "h": 40
+    },
+    "content": {
+     "w": 120,
+     "h": 40
+    },
+    "natural": {
+     "w": 0,
+     "h": 0
+    },
+    "complete": true,
+    "shown": true,
+    "svg": true
+   },
+   {
+    "path": "img:nth-of-type(5)",
+    "src": "https://cdn.example/x.png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 24,
+     "y": 300,
+     "w": 200,
+     "h": 150
+    },
+    "content": {
+     "w": 200,
+     "h": 150
+    },
+    "natural": {
+     "w": 0,
+     "h": 0
+    },
+    "complete": true,
+    "shown": true
+   }
+  ],
+  "network": [
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/img/spacer.gif",
+    "type": "image",
+    "status": 404
+   },
+   {
+    "method": "GET",
+    "url": "https://cdn.example/x.png",
+    "blocked": "host"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

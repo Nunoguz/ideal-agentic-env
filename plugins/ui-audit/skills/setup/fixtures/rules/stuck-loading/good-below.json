@@ -1,0 +1,51 @@
+{
+ "rule": "stuck-loading",
+ "description": "An infinite list's loader below the first screen waits to be scrolled to",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ],
+  "busy": [
+   {
+    "path": "div.loader",
+    "bounds": {
+     "x": 24,
+     "y": 1900,
+     "w": 32,
+     "h": 32
+    },
+    "kind": "class",
+    "content": false
+   }
+  ],
+  "busyLater": [
+   {
+    "path": "div.loader",
+    "bounds": {
+     "x": 24,
+     "y": 1900,
+     "w": 32,
+     "h": 32
+    },
+    "kind": "class",
+    "content": false
+   }
+  ]
+ }
+}

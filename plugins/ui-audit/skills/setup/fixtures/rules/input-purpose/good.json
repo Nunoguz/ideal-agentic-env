@@ -1,0 +1,232 @@
+{
+ "rule": "input-purpose",
+ "description": "Right fields, a recipient's email, a login, a search and autocomplete off",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "i1",
+    "id": 1,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Email",
+    "interactive": true,
+    "field": {
+     "type": "email",
+     "inputmode": "",
+     "autocomplete": "email",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "email"
+    }
+   },
+   {
+    "path": "i2",
+    "id": 2,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 150,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Phone",
+    "interactive": true,
+    "field": {
+     "type": "tel",
+     "inputmode": "",
+     "autocomplete": "tel",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "phone"
+    }
+   },
+   {
+    "path": "i3",
+    "id": 3,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 200,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Gift recipient's email",
+    "interactive": true,
+    "field": {
+     "type": "email",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "recipient"
+    }
+   },
+   {
+    "path": "i4",
+    "id": 4,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 250,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Email or username",
+    "interactive": true,
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "username",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "login"
+    }
+   },
+   {
+    "path": "i5",
+    "id": 5,
+    "parent": 0,
+    "tag": "input",
+    "role": "searchbox",
+    "bounds": {
+     "x": 24,
+     "y": 300,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Search",
+    "interactive": true,
+    "field": {
+     "type": "search",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": ""
+    }
+   },
+   {
+    "path": "i6",
+    "id": 6,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 350,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Promo code",
+    "interactive": true,
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "promo"
+    }
+   },
+   {
+    "path": "i7",
+    "id": 7,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 400,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Email",
+    "interactive": true,
+    "field": {
+     "type": "email",
+     "inputmode": "",
+     "autocomplete": "off",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "email"
+    }
+   },
+   {
+    "path": "i8",
+    "id": 8,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 450,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Postcode",
+    "interactive": true,
+    "field": {
+     "type": "text",
+     "inputmode": "numeric",
+     "autocomplete": "postal-code",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "zip"
+    }
+   },
+   {
+    "path": "i9",
+    "id": 9,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 500,
+     "w": 300,
+     "h": 40
+    },
+    "name": "Website",
+    "interactive": true,
+    "field": {
+     "type": "url",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "website"
+    }
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "rule": "stuck-loading",
+ "description": "A spinner that went away, and a run without the late sample",
+ "snapshot": {
+  "busy": [
+   {
+    "path": "div.spinner",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 32,
+     "h": 32
+    },
+    "kind": "class",
+    "content": false
+   }
+  ],
+  "busyLater": [],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}

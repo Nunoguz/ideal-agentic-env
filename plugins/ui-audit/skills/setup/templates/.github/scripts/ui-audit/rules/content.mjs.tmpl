@@ -309,6 +309,19 @@ export const duplicateContent = {
       const key = [n.tag, n.role, n.style.fontSize, n.style.fontWeight, n.style.color, n.role === "generic" ? n.signature : ""].join("|");
       (groups.get(key) ?? groups.set(key, []).get(key)).push(n);
     }
+    // The text right above a control, in its column: a card's title or price. The same action ("Add to cart",
+    // "Read more") under different item texts belongs to each item; it is not a repeated item.
+    const above = (n) => {
+      let best = null;
+      for (const m of nodes) {
+        if (m.interactive || m === n) continue;
+        const gap = n.bounds.y - (m.bounds.y + m.bounds.h);
+        const overlapX = Math.min(m.bounds.x + m.bounds.w, n.bounds.x + n.bounds.w) - Math.max(m.bounds.x, n.bounds.x);
+        if (gap < -1 || gap > 400 || overlapX <= 0) continue;
+        if (!best || gap < best.gap) best = { gap, text: norm(m.text) };
+      }
+      return best?.text ?? null;
+    };
     for (const g of groups.values()) {
       if (g.length < t.minGroup) continue;
       const texts = g.map((n) => norm(n.text));
@@ -317,6 +330,10 @@ export const duplicateContent = {
       g.forEach((n, i) => {
         const k = texts[i];
         if (!first.has(k)) return void first.set(k, n);
+        if (n.interactive) {
+          const a = above(n);
+          if (a !== null && a !== above(first.get(k))) return;
+        }
         reported.add(n.path);
         out.push({ node: n, measured: { text: clip(n.text.trim(), 80), times: texts.filter((x) => x === k).length, items: g.length }, observation: `"${clip(n.text.trim())}" is shown ${texts.filter((x) => x === k).length} times in a list of ${g.length} items (first at ${first.get(k).path}).` });
       });
@@ -395,6 +412,51 @@ export const colorOnly = {
       const near = texts.some((x) => x.bounds.y >= b.y + b.h - 2 && x.bounds.y <= b.y + b.h + t.gap && x.bounds.x < b.x + b.w && x.bounds.x + x.bounds.w > b.x);
       if (near) continue;
       out.push({ node: n, measured: { invalid: "true", message: "none" }, observation: `${n.path} is marked invalid with no error message linked (aria-describedby, aria-errormessage) or shown below it; only its colour changes.` });
+    }
+    return out;
+  },
+};
+
+// Filler a design or a draft left behind (placeholder-text, quality plan Q2). raw-key reports values and keys that did
+// not resolve; this rule reports copy nobody wrote. Each pattern is narrow on purpose: a word that can be real copy
+// ("TODO (3)" as a board column, "TBD", "QWERTY") is matched only where it cannot be.
+const LEFTOVERS = [
+  { id: "lorem", re: /\blorem ipsum\b|\bdolor sit amet\b|\bconsectetur adipiscing\b/i, what: "lorem ipsum filler" },
+  { id: "todo", re: /\b(TODO|FIXME)\s*:|^\s*FIXME\s*$/, what: "a TODO note" },
+  { id: "filler", re: /^\s*(asdf\w*|test ?test|your text here|text goes here|insert text( here)?)\s*$/i, what: "stand-in text" },
+  // Words a real interface can show ("Placeholder" as a form builder's column): to confirm.
+  { id: "stand-in", re: /^\s*(xxx+|placeholder( text)?|sample text)\s*$/i, what: "stand-in text", confidence: 0.7 },
+];
+
+export const placeholderText = {
+  id: "placeholder-text",
+  class: "content",
+  platforms: ["web", "mobile-web", "android", "ios"],
+  gate: "error",
+  severity: "high",
+  title: "Placeholder copy is on screen",
+  recommendation: "Replace the filler with real copy; allow a deliberate phrase (a typography sample) in rules.override, placeholder-text, allow.",
+  references: [],
+  defaults: { allow: [] },
+  check(snap, t) {
+    const allow = (Array.isArray(t.allow) ? t.allow : []).map((a) => String(a).toLowerCase()).filter(Boolean);
+    const seen = new Set();
+    const out = [];
+    for (const n of snap.nodes) {
+      const text = n.text?.trim();
+      if (!text || !shown(n) || n.code || n.masked || ["textbox", "searchbox", "combobox"].includes(n.role)) continue;
+      if (allow.some((a) => text.toLowerCase().includes(a))) continue;
+      const hit = LEFTOVERS.find((l) => l.re.test(text));
+      if (!hit) continue;
+      const id = `${n.signature}\n${text}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        node: n,
+        ...(hit.confidence ? { confidence: hit.confidence } : {}),
+        measured: { kind: hit.id, text: clip(text, 80) },
+        observation: `"${clip(text, 80)}" is ${hit.what}.`,
+      });
     }
     return out;
   },

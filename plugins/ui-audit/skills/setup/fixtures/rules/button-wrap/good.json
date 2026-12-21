@@ -1,0 +1,75 @@
+{
+ "rule": "button-wrap",
+ "description": "One line, a sentence on a wide button, a tab on one line",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "b1",
+    "id": 1,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 160,
+     "h": 44
+    },
+    "text": "Add to cart",
+    "name": "Add to cart",
+    "interactive": true,
+    "textLines": 1
+   },
+   {
+    "path": "b2",
+    "id": 2,
+    "parent": 0,
+    "tag": "button",
+    "role": "button",
+    "bounds": {
+     "x": 24,
+     "y": 140,
+     "w": 220,
+     "h": 66
+    },
+    "text": "I have read the delivery terms and want to continue",
+    "name": "I have read the delivery terms and want to continue",
+    "interactive": true,
+    "textLines": 3
+   },
+   {
+    "path": "t1",
+    "id": 3,
+    "parent": 0,
+    "tag": "div",
+    "role": "tab",
+    "bounds": {
+     "x": 24,
+     "y": 220,
+     "w": 120,
+     "h": 44
+    },
+    "text": "Reviews",
+    "name": "Reviews",
+    "interactive": true
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

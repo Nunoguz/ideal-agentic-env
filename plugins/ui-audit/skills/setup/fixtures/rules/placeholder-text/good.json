@@ -1,0 +1,193 @@
+{
+ "rule": "placeholder-text",
+ "description": "Real copy that looks like filler: a TODO column, TBD, 20%, code, a domain, a file name and prose, a QWERTY layout option",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "h2",
+    "id": 1,
+    "parent": 0,
+    "tag": "h2",
+    "role": "heading",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 200,
+     "h": 30
+    },
+    "text": "TODO (3)",
+    "name": "TODO (3)"
+   },
+   {
+    "path": "p:nth-of-type(1)",
+    "id": 2,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 400,
+     "h": 20
+    },
+    "text": "Release date: TBD",
+    "name": "Release date: TBD"
+   },
+   {
+    "path": "p:nth-of-type(2)",
+    "id": 3,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 110,
+     "w": 400,
+     "h": 20
+    },
+    "text": "Save 20% sitewide this week.",
+    "name": "Save 20% sitewide this week."
+   },
+   {
+    "path": "code",
+    "id": 4,
+    "parent": 0,
+    "tag": "code",
+    "role": "code",
+    "bounds": {
+     "x": 24,
+     "y": 140,
+     "w": 100,
+     "h": 20
+    },
+    "text": "{{name}}",
+    "name": "{{name}}",
+    "code": true
+   },
+   {
+    "path": "a",
+    "id": 5,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "bounds": {
+     "x": 24,
+     "y": 170,
+     "w": 200,
+     "h": 20
+    },
+    "text": "www.northwind.example.com",
+    "name": "www.northwind.example.com",
+    "interactive": true
+   },
+   {
+    "path": "span",
+    "id": 6,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 200,
+     "w": 200,
+     "h": 20
+    },
+    "text": "next.config.js",
+    "name": "next.config.js"
+   },
+   {
+    "path": "p:nth-of-type(3)",
+    "id": 7,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 230,
+     "w": 600,
+     "h": 20
+    },
+    "text": "Behaviour on overflow is undefined in the old API.",
+    "name": "Behaviour on overflow is undefined in the old API."
+   },
+   {
+    "path": "input",
+    "id": 8,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 24,
+     "y": 260,
+     "w": 200,
+     "h": 40
+    },
+    "name": "Lorem ipsum",
+    "interactive": true
+   },
+   {
+    "path": "p:nth-of-type(4)",
+    "id": 9,
+    "parent": 0,
+    "tag": "p",
+    "role": "paragraph",
+    "bounds": {
+     "x": 24,
+     "y": 310,
+     "w": 600,
+     "h": 20
+    },
+    "text": "Lorem ipsum",
+    "name": "Lorem ipsum",
+    "masked": true
+   },
+   {
+    "path": "span.v",
+    "id": 10,
+    "parent": 0,
+    "tag": "span",
+    "role": "generic",
+    "bounds": {
+     "x": 24,
+     "y": 340,
+     "w": 80,
+     "h": 20
+    },
+    "text": "v1.2.3",
+    "name": "v1.2.3"
+   },
+   {
+    "path": "option",
+    "id": 11,
+    "parent": 0,
+    "tag": "li",
+    "role": "option",
+    "bounds": {
+     "x": 24,
+     "y": 380,
+     "w": 120,
+     "h": 20
+    },
+    "text": "QWERTY",
+    "name": "QWERTY"
+   }
+  ],
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  }
+ }
+}

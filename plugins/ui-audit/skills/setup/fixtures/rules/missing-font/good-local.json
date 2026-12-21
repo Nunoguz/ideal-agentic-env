@@ -1,0 +1,41 @@
+{
+ "rule": "missing-font",
+ "description": "A face with only local() sources the runner lacks (a fallback by design), next to a failed download of another file",
+ "snapshot": {
+  "viewport": {
+   "w": 1280,
+   "h": 800,
+   "dpr": 1
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ],
+  "fonts": [
+   {
+    "family": "Inter Fallback",
+    "texts": 12,
+    "sample": null,
+    "urls": []
+   }
+  ],
+  "network": [
+   {
+    "method": "GET",
+    "url": "http://127.0.0.1:4000/fonts/other.woff2",
+    "type": "font",
+    "status": 404
+   }
+  ]
+ }
+}

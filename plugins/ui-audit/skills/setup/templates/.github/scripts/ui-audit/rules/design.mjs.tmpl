@@ -34,6 +34,8 @@ const nearColor = (key, keys) => {
 };
 const nearLength = (v, list, tol) => list.some((l) => Math.abs(l - v) <= tol);
 
+const NATIVE_TRACK = new Set(["progress", "meter"]);
+
 export const offToken = {
   id: "off-token",
   class: "visual",
@@ -67,7 +69,9 @@ export const offToken = {
       if (colors.length) {
         const ck = n.text.trim() ? colorKey(n.style.color) : null;
         if (ck && !(parent && parent.style.color === n.style.color) && !nearColor(ck, colors)) note("color", n.style.color, n);
-        const bk = colorKey(n.style.background);
+        // A progress bar's or meter's track is painted by the browser (Firefox gives it a grey of its own); pages style
+        // it through vendor pseudo-elements, which computed style does not show.
+        const bk = NATIVE_TRACK.has(n.tag) ? null : colorKey(n.style.background);
         if (bk && !nearColor(bk, colors)) note("background", n.style.background, n);
       }
       if (lengths.length) {

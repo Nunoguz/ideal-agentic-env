@@ -22,6 +22,9 @@
  *   metrics: { scrollW: number, clientW: number, scrollH: number, clientH: number },
  *   states: Record<string, string|boolean>,
  *   lang?: string, code?: boolean, described?: boolean, masked?: boolean,
+ *   ariaHidden?: boolean, hitBounds?: Rect|null, classes?: string,
+ *   field?: { type: string, inputmode: string, autocomplete: string, readOnly: boolean, disabled: boolean, hints: string },
+ *   textLines?: number,
  * }} Node
  *   `path` is the stable element path: test id, then role and accessible name, then a structural path.
  *   `signature` is the component signature used for clustering (the path without indices and numbers).
@@ -31,6 +34,10 @@
  *   `lang` is the lang attribute of the element or an ancestor below <html> (text marked as another language), `code`
  *   marks text inside code, pre, kbd or samp, `described` an aria-describedby or aria-errormessage that resolves to
  *   text; `states.invalid` is aria-invalid. All added in 0.5.
+ *   Added in 0.9 (Q1): `ariaHidden` (inside aria-hidden or inert), `hitBounds` (a checkbox or radio with its labels),
+ *   `classes` (a control's class names without state classes). Added in 0.10 (Q2): `field` (an input, select or
+ *   textarea: type, inputmode, autocomplete and its name, id and placeholder as `hints`) and `textLines` (a button's,
+ *   tab's or menu item's label wrapped over that many lines in one text node).
  *   `centerHit` is "self" when the element is on top at its centre, "outside" when the centre is off screen,
  *   otherwise the path of the element on top.
  * @typedef {{ id: string, impact: string, tags: string[], help: string, helpUrl: string,
@@ -41,7 +48,14 @@
  *   screenshot: { full: string, firstScreen: string },
  *   nodes: Node[], a11yTree: { path: string, role: string, name: string, states: Record<string, string|boolean> }[],
  *   console: { type: string, text: string }[],
- *   network: { method: string, url: string, status?: number, failure?: string, blocked?: string }[],
+ *   network: { method: string, url: string, type?: string, status?: number, failure?: string, blocked?: string,
+ *     auditor?: boolean }[],
+ *   images?: { path: string, src: string, alt: string|null, bounds: Rect, content: { w: number, h: number },
+ *     natural: { w: number, h: number }, complete: boolean, shown: boolean, svg: boolean, lazy: boolean, hasSrc: boolean,
+ *     objectFit: string, pixelated: boolean, blurred: boolean, inModal: boolean, ariaHidden: boolean }[],
+ *   fonts?: { family: string, texts: number, sample: { path: string, bounds: Rect }|null, urls: string[]|null }[],
+ *   busy?: { path: string, bounds: Rect, kind: 'aria-busy'|'progress'|'class', content: boolean }[]|null,
+ *   busyLater?: { path: string, bounds: Rect, kind: string }[]|null,
  *   scroll: { pageHeight: number, scrollWidth: number, overflowX: boolean },
  *   modalOpen: boolean,
  *   primary: { selector: string, found: boolean, bounds: Rect|null }|null,

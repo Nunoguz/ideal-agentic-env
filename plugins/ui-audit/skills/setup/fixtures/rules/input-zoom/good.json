@@ -1,0 +1,109 @@
+{
+ "rule": "input-zoom",
+ "description": "16 px text, a 14 px read-only field and a checkbox",
+ "snapshot": {
+  "viewport": {
+   "w": 393,
+   "h": 852,
+   "dpr": 3
+  },
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "cls": "mobile-web:compact"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "input:nth-of-type(1)",
+    "id": 1,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 16,
+     "y": 120,
+     "w": 361,
+     "h": 40
+    },
+    "name": "Email",
+    "interactive": true,
+    "style": {
+     "fontSize": 16
+    },
+    "field": {
+     "type": "email",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": ""
+    }
+   },
+   {
+    "path": "input:nth-of-type(2)",
+    "id": 2,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 16,
+     "y": 180,
+     "w": 361,
+     "h": 40
+    },
+    "name": "Order",
+    "interactive": true,
+    "style": {
+     "fontSize": 14
+    },
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": true,
+     "disabled": false,
+     "hints": ""
+    }
+   },
+   {
+    "path": "input:nth-of-type(3)",
+    "id": 3,
+    "parent": 0,
+    "tag": "input",
+    "role": "checkbox",
+    "bounds": {
+     "x": 16,
+     "y": 240,
+     "w": 20,
+     "h": 20
+    },
+    "name": "Remember me",
+    "interactive": true,
+    "style": {
+     "fontSize": 12
+    },
+    "field": {
+     "type": "checkbox",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": ""
+    }
+   }
+  ]
+ }
+}

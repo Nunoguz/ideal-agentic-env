@@ -128,10 +128,21 @@ export const a11yEngine = {
   },
 };
 
-// A translation key (three or more dotted segments, no spaces), or a programming value leaking into the UI.
+// A translation key (three or more dotted segments, no spaces), or a programming value leaking into the UI. A value
+// word is matched only where prose cannot use it ("the behaviour is undefined" is copy; "Hello, undefined undefined"
+// and "$NaN" are not); code, editable text and masked text are left out.
 const KEY = /^[a-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$/;
-const TLD = /\.(com|net|org|io|dev|app|tr|de|uk|co|edu|gov|info|biz)$/i;
-const LEAKS = [/\bundefined\b/, /\bnull\b/, /\bNaN\b/, /\[object Object\]/, /\{\{[^}]*\}\}/, /\$\{[^}]*\}/];
+const TLD = /\.(com|net|org|io|dev|app|tr|de|uk|co|edu|gov|info|biz|ai|me|nl|fr)$/i;
+// Reverse domains (an app id on an About screen) and file names.
+const NOT_KEY = /^(com|org|net|io|dev|app)\.|\.(js|ts|mjs|cjs|json|css|html|md|png|jpe?g|svg|txt|ya?ml|xml|kt|swift)$/i;
+const LEAKS = [
+  { re: /\[object Object\]/ },
+  { re: /\bundefined undefined\b|\bnull null\b|[,:]\s*(undefined|null)\s*[.!?]?$|^(undefined|null)\s*[,:]/ },
+  { re: /^\s*(NaN|Invalid Date)\s*$|[$€£₺¥]\s?(NaN|undefined|null)\b|\b(NaN|undefined|null)\s?(%|[$€£₺¥]|(TL|TRY|USD|EUR|GBP)\b)|\bNaN (items?|results?|days?|min|minutes?|hours?|km|kg)\b/ },
+  { re: /\{\{\s*[\w.$[\]]+\s*\}\}|\$\{\s*[\w.]+\s*\}|%\(\w+\)[sd]|(^|\s)%[sd](\s|$)|\{[a-z]\w{2,}\}/ },
+  // A lone "undefined" or "null" is a value with nothing in it, unless a data grid shows null on purpose: to confirm.
+  { re: /^\s*(undefined|null)\s*$/, confidence: 0.7 },
+];
 
 export const rawKey = {
   id: "raw-key",
@@ -145,13 +156,13 @@ export const rawKey = {
   defaults: {},
   check(snap) {
     return snap.nodes
-      .filter((n) => shown(n) && n.text.trim())
+      .filter((n) => shown(n) && n.text.trim() && !n.code && !n.masked && !["textbox", "searchbox", "combobox"].includes(n.role))
       .flatMap((n) => {
         const text = n.text.trim();
-        const key = KEY.test(text) && !TLD.test(text) && !/^\d/.test(text);
-        const leak = LEAKS.find((re) => re.test(text));
+        const key = KEY.test(text) && !TLD.test(text) && !NOT_KEY.test(text) && !/^\d/.test(text);
+        const leak = LEAKS.find((l) => l.re.test(text));
         if (!key && !leak) return [];
-        return [{ node: n, measured: { text: text.slice(0, 80) }, observation: key ? `The key "${text}" is shown instead of its translation.` : `"${text.slice(0, 60)}" shows a programming value.` }];
+        return [{ node: n, ...(!key && leak.confidence ? { confidence: leak.confidence } : {}), measured: { text: text.slice(0, 80) }, observation: key ? `The key "${text}" is shown instead of its translation.` : `"${text.slice(0, 60)}" shows a programming value.` }];
       });
   },
 };
@@ -160,6 +171,8 @@ export const rawKey = {
 // request on this screen, a generic network failure ("Failed to fetch") is attributed to it as well.
 const OWN = /ERR_BLOCKED_BY_CLIENT|blocked by the auditor/;
 const NETWORK_FAILURE = /Failed to fetch|NetworkError when attempting to fetch|Load failed|net::ERR_FAILED/;
+// The browser's own line for a failed resource; failed-request, broken-image and missing-font report the request.
+const RESOURCE_LINE = /^Failed to load resource\b/;
 
 export const consoleError = {
   id: "console-error",
@@ -174,8 +187,9 @@ export const consoleError = {
   check(snap) {
     const seen = new Set();
     const shieldActed = snap.network.some((n) => n.blocked);
+    const requestFailed = snap.network.some((n) => (typeof n.status === "number" && n.status >= 400) || n.failure);
     return snap.console
-      .filter((c) => (c.type === "error" || c.type === "pageerror") && !OWN.test(c.text) && !(shieldActed && NETWORK_FAILURE.test(c.text)))
+      .filter((c) => (c.type === "error" || c.type === "pageerror") && !OWN.test(c.text) && !(shieldActed && NETWORK_FAILURE.test(c.text)) && !(requestFailed && RESOURCE_LINE.test(c.text)))
       .flatMap((c) => {
         const key = c.text.replace(/\d+/g, "#").slice(0, 160);
         if (seen.has(key)) return [];

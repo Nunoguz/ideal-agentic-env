@@ -1,0 +1,54 @@
+{
+ "rule": "image-blurry",
+ "description": "A 1x photo on a 3x phone",
+ "snapshot": {
+  "viewport": {
+   "w": 393,
+   "h": 852,
+   "dpr": 3
+  },
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "cls": "mobile-web:compact"
+  },
+  "images": [
+   {
+    "path": "role=img[name=\"Hero\"]",
+    "src": "data:image/png",
+    "alt": "Photo",
+    "bounds": {
+     "x": 0,
+     "y": 80,
+     "w": 393,
+     "h": 200
+    },
+    "content": {
+     "w": 393,
+     "h": 200
+    },
+    "natural": {
+     "w": 393,
+     "h": 200
+    },
+    "complete": true,
+    "shown": true
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   }
+  ]
+ }
+}
