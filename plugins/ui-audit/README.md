@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.13.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.14.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -332,6 +332,15 @@ name a **likely cause** when the computed style shows one, in the observation an
 nowrap keeps the text on one line in a 140 px wide box", "[data-testid="price"] is positioned (absolute) and does not
 move when the other text grows". A test keeps this table in step with the rules and their gates.
 
+**Web-only rules, and why.** A rule runs on native only where the accessibility tree has the data it measures, and
+only after it stays silent on a real recorded tree (the native clean corpus). The native trees have no colours,
+no CSS and no network log. So `off-token`, `component-drift`, `type-scale`, `near-alignment`, `spacing-rhythm` and
+`primary-action-count` (styles), `failed-request`, `broken-image`, `missing-font` and `image-*` (the network and
+image sizes), and `heading-structure` (iOS and Android headings have no level) stay web-only. `case-consistency`,
+`caps-length` and `button-wrap` stay web-only because a native tree gives the text before Android's `textAllCaps`
+and without its line count, so they would judge text the user never sees. `rtl` on native needs a device-wide RTL
+setting and an app restart; it waits for a device trial.
+
 | Rule | Measures | Gate |
 | --- | --- | --- |
 | `offscreen-x` | element outside the viewport left or right (intentional scrollers excluded) | error |
@@ -397,7 +406,7 @@ move when the other text grows". A test keeps this table in step with the rules 
 | `type-scale` | more than 10 text sizes, 4 weights or 10 text colours on one screen | warning |
 | `primary-action-count` | two buttons filled alike, side by side in one row (toggles left out) | warning |
 | `case-consistency` | buttons of one kind mixing Title Case, sentence case or capitals (`text-transform`, acronyms and brand names left out) | warning |
-| `generic-link-text` | a link named "click here" or "here", or several named "Read more" with nothing to tell them apart | warning |
+| `generic-link-text` | a link or button named "click here" or "here", or several named "Read more" with nothing to tell them apart (web and native) | warning |
 | `reduced-motion` | with `prefers-reduced-motion: reduce`, an animation still moves an element over 48 px (a transform, a position) without end or for over 200 ms; spinners stay | warning |
 | `text-over-image` | text over an image, gradient or another element that axe could not judge, under 4.5:1 (3:1 large) on a tenth of its area, measured with the text hidden (to confirm) | error |
 | `nested-scroll` | mobile web: a scroll container inside another on the same axis (the page's own scroller left out) | warning |

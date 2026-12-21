@@ -250,7 +250,9 @@ const VAGUE_IN_LISTS = /^(read more|more|learn more|see more|details|more info|c
 export const genericLinkText = {
   id: "generic-link-text",
   class: "a11y",
-  platforms: WEB,
+  // Native too (Q6): the tree has the role and the name; a cell or row that names the item gives VoiceOver and
+  // TalkBack the context, which is why a repeated name stays "to confirm".
+  platforms: ["web", "mobile-web", "android", "ios"],
   gate: "warning",
   severity: "low",
   title: "A link's text does not say where it goes",

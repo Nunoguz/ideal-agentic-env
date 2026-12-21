@@ -1,0 +1,94 @@
+{
+ "rule": "generic-link-text",
+ "description": "iOS: a button named Click here, and three named Learn more",
+ "snapshot": {
+  "combo": {
+   "id": "ios-phone",
+   "platform": "ios",
+   "cls": "ios:compact",
+   "theme": "light"
+  },
+  "viewport": {
+   "w": 402,
+   "h": 874
+  },
+  "nodes": [
+   {
+    "path": "window",
+    "id": 0,
+    "parent": -1,
+    "tag": "Window",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    }
+   },
+   {
+    "path": "button \"Click here\"",
+    "id": 1,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 120,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Click here",
+    "name": "Click here",
+    "interactive": true
+   },
+   {
+    "path": "button \"Learn more\"",
+    "id": 2,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 200,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Learn more",
+    "name": "Learn more",
+    "interactive": true
+   },
+   {
+    "path": "button \"Learn more\"",
+    "id": 3,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 300,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Learn more",
+    "name": "Learn more",
+    "interactive": true
+   },
+   {
+    "path": "button \"Learn more\"",
+    "id": 4,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 400,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Learn more",
+    "name": "Learn more",
+    "interactive": true
+   }
+  ]
+ }
+}

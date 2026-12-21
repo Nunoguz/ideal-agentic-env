@@ -1,0 +1,78 @@
+{
+ "rule": "generic-link-text",
+ "description": "Android: buttons that name what they do",
+ "snapshot": {
+  "combo": {
+   "id": "android-phone",
+   "platform": "android",
+   "cls": "android:compact",
+   "theme": "light"
+  },
+  "viewport": {
+   "w": 411,
+   "h": 914
+  },
+  "nodes": [
+   {
+    "path": "window",
+    "id": 0,
+    "parent": -1,
+    "tag": "FrameLayout",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 402,
+     "h": 874
+    }
+   },
+   {
+    "path": "button \"Force stop\"",
+    "id": 1,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 120,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Force stop",
+    "name": "Force stop",
+    "interactive": true
+   },
+   {
+    "path": "button \"Storage & cache, 1.12 MB used\"",
+    "id": 2,
+    "parent": 0,
+    "tag": "LinearLayout",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 200,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Storage & cache, 1.12 MB used",
+    "name": "Storage & cache, 1.12 MB used",
+    "interactive": true
+   },
+   {
+    "path": "button \"Read the delivery terms\"",
+    "id": 3,
+    "parent": 0,
+    "tag": "Button",
+    "role": "button",
+    "bounds": {
+     "x": 16,
+     "y": 300,
+     "w": 300,
+     "h": 44
+    },
+    "text": "Read the delivery terms",
+    "name": "Read the delivery terms",
+    "interactive": true
+   }
+  ]
+ }
+}
