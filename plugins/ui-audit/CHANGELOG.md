@@ -16,6 +16,7 @@ refresh the baseline after the first run.
   - `duplicate-content` compares whole list items on the web, so table rows may share a city, a job or a date.
   - `off-token` accepts tints of a token colour and steps of Tailwind's `--spacing` unit. It judges paddings only on
     pages that name spacing tokens.
+  - `pseudo-loc` leaves initials and two-letter codes as they are; no language makes them longer.
   - `text-over-image` skips text painted by its background, `color-only` a colour picker, `caps-length` codes such as
     an IBAN, `mixed-language` lorem ipsum, and `input-purpose` a site's name or a backup address.
 - **One defect, one finding:** axe's target-size and name checks are dropped where `small-target` or `sr-text` reported

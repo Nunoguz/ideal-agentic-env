@@ -888,6 +888,8 @@ export function pseudoLocalize(opts) {
     if (MASK && p.closest(MASK)) continue;
     const v = t.nodeValue || "";
     if (!/\p{L}/u.test(v)) continue;
+    // Initials ("MR" in an avatar) and two-letter codes stay as long in any language.
+    if (/^\s*\p{Lu}{1,2}\s*$/u.test(v)) continue;
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v);
     const core = m[2];
     const extra = Math.ceil(core.length * ((opts.factor || 1.35) - 1));
