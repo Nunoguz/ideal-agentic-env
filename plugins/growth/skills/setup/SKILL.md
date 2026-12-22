@@ -55,7 +55,9 @@ Run the same command without `--dry-run`. It installs:
 Propose these in the root `package.json` (ask first), then re-run setup to add the verify steps. For `seo:check`:
 - static export: `"seo:check": "node .github/scripts/seo-check.mjs"` (reads `growth.site.outDir`; verify runs it after
   `build`);
-- server-rendered: `"seo:check": "node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve \"npm run start\""`.
+- server-rendered: `"seo:check": "node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve \"npm run start\""`
+  (in a monorepo add `--workspace <site>` to the start command; use the port the start command listens on). If the
+  pages need a backend, say that the step checks only what renders without it unless CI starts it.
 
 For `deeplinks:check`, when the website that serves the association files is in this repository:
 `npx expo config --type public --json > app-config.json && node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir <site public folder>`

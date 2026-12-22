@@ -87,3 +87,17 @@ completely and keeping them correct, which this marketplace already does with ru
 - **Rules for external purchase links.** The legal position is contested and region-specific; a reference note only.
 - **Engagement-maximizing mechanics** (variable reward schedules, loss-framed pressure, mandatory invites). Manipulative
   and a legal risk.
+
+## Amendment (2026-12-22): a demo trial is enough for the web layer
+
+Decision 1 kept the plugin experimental until one real project had used it through a release. No such project is
+available, so the owner accepted the bar `creative` met ([ADR-0012](0012-v1-versioning-promise.md), "a real sample
+project"): the **web layer** (profiles `site` and `ux`) may become stable after a trial in a demo project that runs
+setup, gets `seo-check` green in CI, uses the skills, and has its findings fixed. The store layer (`store-lint`,
+`deeplink-check`, `store-listing`), the Search Console API fetch and the routines stay experimental parts until they
+are tried with a real app and a real property.
+
+The first trial ran on a Next.js and Fastify sample (2026-12-22). It found that `seo-check --url` passed a site whose
+home page failed, and that the script did not pass governance's Semgrep gate; both are fixed in growth 0.7.0. It could
+not try Search Console data, the AI-answer panel or an experiment with traffic, and the sample has no production host.
+
