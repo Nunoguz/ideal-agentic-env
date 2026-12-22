@@ -1,0 +1,180 @@
+{
+ "rule": "duplicate-content",
+ "description": "One whole row shown twice",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "td",
+    "text": "Airi Sato",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 0,
+     "text": "hAiri Sato"
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "td",
+    "text": "Tokyo",
+    "bounds": {
+     "x": 224,
+     "y": 40,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 0,
+     "text": "hAiri Sato"
+    },
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   },
+   {
+    "tag": "td",
+    "text": "Ashton Cox",
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 1,
+     "text": "hAshton Cox"
+    },
+    "parent": 0,
+    "id": 3,
+    "path": "el-3"
+   },
+   {
+    "tag": "td",
+    "text": "San Francisco",
+    "bounds": {
+     "x": 224,
+     "y": 80,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 1,
+     "text": "hAshton Cox"
+    },
+    "parent": 0,
+    "id": 4,
+    "path": "el-4"
+   },
+   {
+    "tag": "td",
+    "text": "Cedric Kelly",
+    "bounds": {
+     "x": 24,
+     "y": 120,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 2,
+     "text": "hCedric Kelly"
+    },
+    "parent": 0,
+    "id": 5,
+    "path": "el-5"
+   },
+   {
+    "tag": "td",
+    "text": "Edinburgh",
+    "bounds": {
+     "x": 224,
+     "y": 120,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 2,
+     "text": "hCedric Kelly"
+    },
+    "parent": 0,
+    "id": 6,
+    "path": "el-6"
+   },
+   {
+    "tag": "td",
+    "text": "Airi Sato",
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 3,
+     "text": "hAiri Sato"
+    },
+    "parent": 0,
+    "id": 7,
+    "path": "el-7"
+   },
+   {
+    "tag": "td",
+    "text": "Tokyo",
+    "bounds": {
+     "x": 224,
+     "y": 160,
+     "w": 180,
+     "h": 24
+    },
+    "style": {},
+    "role": "cell",
+    "item": {
+     "list": "table|0",
+     "index": 3,
+     "text": "hAiri Sato"
+    },
+    "parent": 0,
+    "id": 8,
+    "path": "el-8"
+   }
+  ]
+ }
+}

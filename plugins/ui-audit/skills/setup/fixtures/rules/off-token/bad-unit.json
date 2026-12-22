@@ -1,0 +1,52 @@
+{
+ "rule": "off-token",
+ "description": "A padding between two steps of --spacing",
+ "snapshot": {
+  "tokens": {
+   "colors": [
+    "26,26,26,100",
+    "0,85,255,100"
+   ],
+   "sources": [
+    "12 page custom properties"
+   ],
+   "lengths": [
+    4,
+    640,
+    768
+   ],
+   "unit": 4
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "p",
+    "text": "Save",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 200,
+     "h": 40
+    },
+    "style": {
+     "color": "rgb(26, 26, 26)",
+     "padding": "13px 20px"
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   }
+  ]
+ }
+}

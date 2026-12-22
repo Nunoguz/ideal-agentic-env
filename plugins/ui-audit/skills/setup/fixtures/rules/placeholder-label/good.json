@@ -1,0 +1,95 @@
+{
+ "rule": "placeholder-label",
+ "description": "A labelled field with an example, and a search box",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "input",
+    "role": "textbox",
+    "name": "First name",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 320,
+     "h": 44
+    },
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "Jordan",
+     "placeholder": "Jordan",
+     "labelled": true
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "input",
+    "role": "textbox",
+    "name": "Search orders",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 100,
+     "w": 320,
+     "h": 44
+    },
+    "field": {
+     "type": "text",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "Search orders",
+     "placeholder": "Search orders",
+     "labelled": false
+    },
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   },
+   {
+    "tag": "input",
+    "role": "searchbox",
+    "name": "Orders",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 160,
+     "w": 320,
+     "h": 44
+    },
+    "field": {
+     "type": "search",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": "Order or customer",
+     "placeholder": "Order or customer",
+     "labelled": false
+    },
+    "parent": 0,
+    "id": 3,
+    "path": "el-3"
+   }
+  ]
+ }
+}

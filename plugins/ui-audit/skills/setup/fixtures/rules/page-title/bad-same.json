@@ -1,0 +1,36 @@
+{
+ "rule": "page-title",
+ "description": "Every audited screen has the same title",
+ "snapshot": {
+  "screen": "account",
+  "page": {
+   "title": "Northwind"
+  },
+  "peers": [
+   {
+    "screen": "basket",
+    "title": "Northwind",
+    "controls": []
+   },
+   {
+    "screen": "orders",
+    "title": "Northwind",
+    "controls": []
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

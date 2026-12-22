@@ -24,6 +24,30 @@ export function scrollsFree(snap, a, b) {
 /** Two inline elements in normal flow (links in a paragraph): a box that wraps over lines covers the line's width. */
 const flowInline = (a, b) => [a, b].every((n) => n.style.display === "inline" && n.style.position === "static");
 
+/**
+ * Where a text's letters are, inside its box: an inline element's box is the font's whole height, often taller than
+ * the line it sits on, and a line has leading above and below. Two boxes that only share that room do not overlap.
+ */
+export function inkBox(n) {
+  const b = n.visibleBounds;
+  const size = n.style.fontSize || 0;
+  const line = n.style.lineHeight || size * 1.2;
+  if (!size || b.h < size * 0.8) return b;
+  const lines = Math.max(1, Math.round(b.h / Math.max(line, 1)));
+  const inline = n.style.display === "inline" ? Math.max(0, (b.h - lines * line) / 2) : 0;
+  const trim = Math.min(b.h * 0.3, inline + Math.max(0, (line - size) / 2) + size * 0.12);
+  return { x: b.x, y: b.y + trim, w: b.w, h: b.h - 2 * trim };
+}
+
+/** What a container leaves of an element it mostly cuts away (an entry of a collapsed menu): not there to be judged. */
+export const sliver = (n) => Boolean(n.clippedBy) && (!n.visibleBounds || area(n.visibleBounds) < area(n.bounds) * 0.5);
+
+/** An avatar stack: initials in equal discs that overlap a little, side by side. */
+const stacked = (a, b, ratio) =>
+  ratio < 0.5 &&
+  [a, b].every((n) => n.text.trim().length <= 3 && parseFloat(n.style.radius) > 0) &&
+  Math.abs(a.bounds.w - b.bounds.w) <= 2 && Math.abs(a.bounds.h - b.bounds.h) <= 2 && Math.abs(a.bounds.y - b.bounds.y) <= 2;
+
 /** Keep only the outermost node per ancestor chain, so one broken container is one finding. */
 function outermost(snap, nodes) {
   const ids = new Set(nodes.map((n) => n.id));
@@ -52,14 +76,22 @@ export const offscreenX = {
     const hits = snap.nodes.filter((n) => {
       if (!(textual(n) || (shown(n) && n.interactive)) || n.inScroller || !inScope(snap)(n)) return false;
       const b = box(n);
+      // Parked outside on purpose: a closed drawer (fixed, wholly out of view), a skip link far to the left.
+      if (b && (b.x + b.w <= 0 || (n.pinned && b.x >= vw))) return false;
       return Boolean(b) && (b.x < -t.tolerance || b.x + b.w > vw + t.tolerance);
     });
-    return outermost(snap, hits).map((n) => {
+    // The same part of repeated items (every card of a column that runs off the page) is one finding.
+    const same = new Map();
+    for (const n of outermost(snap, hits)) {
+      const key = n.signature || n.path;
+      (same.get(key) ?? same.set(key, []).get(key)).push(n);
+    }
+    return [...same.values()].map(([n, ...rest]) => {
       const b = box(n);
       return {
         node: n,
-        measured: { left: Math.round(b.x), right: Math.round(b.x + b.w), viewport: vw },
-        observation: `The element spans ${Math.round(b.x)}–${Math.round(b.x + b.w)} px of a ${vw} px viewport.`,
+        measured: { left: Math.round(b.x), right: Math.round(b.x + b.w), viewport: vw, ...(rest.length ? { alike: rest.length } : {}) },
+        observation: `The element spans ${Math.round(b.x)}–${Math.round(b.x + b.w)} px of a ${vw} px viewport${rest.length ? `, and ${rest.length} more like it` : ""}.`,
       };
     });
   },
@@ -91,10 +123,13 @@ export const textSpill = {
   recommendation: "Let the box grow (min-height instead of height), wrap long words (overflow-wrap: anywhere) or truncate on purpose with a way to read the full text.",
   references: ["WCAG 1.4.12"],
   defaults: { tolerance: 2 },
+  // A line-height tighter than the font's own box (any large heading) makes scrollHeight a few pixels larger than the
+  // box although every letter sits where it should: downwards, only half a line or more is text outside its box.
   check(snap, t) {
+    const down = (n) => Math.max(t.tolerance, n.style.lineHeight / 2);
     return snap.nodes
       .filter((n) => textual(n) && inScope(snap)(n))
-      .filter((n) => (!clips(n.style.overflowX) && n.metrics.scrollW - n.metrics.clientW > t.tolerance) || (!clips(n.style.overflowY) && n.metrics.scrollH - n.metrics.clientH > t.tolerance))
+      .filter((n) => (!clips(n.style.overflowX) && n.metrics.scrollW - n.metrics.clientW > t.tolerance) || (!clips(n.style.overflowY) && n.metrics.scrollH - n.metrics.clientH > down(n)))
       .map((n) => ({
         node: n,
         measured: { scrollW: n.metrics.scrollW, clientW: n.metrics.clientW, scrollH: n.metrics.scrollH, clientH: n.metrics.clientH },
@@ -114,7 +149,8 @@ export const textOverlap = {
   references: ["WCAG 1.4.12"],
   defaults: { minOverlap: 0.1 },
   check(snap, t) {
-    const texts = snap.nodes.filter((n) => textual(n) && n.visibleBounds && inScope(snap)(n));
+    const texts = snap.nodes.filter((n) => textual(n) && n.visibleBounds && inScope(snap)(n) && !sliver(n));
+    const ink = new Map(texts.map((n) => [n, inkBox(n)]));
     const byId = new Map(snap.nodes.map((n) => [n.id, n]));
     const related = (a, b) => {
       for (let p = byId.get(b.parent), g = 0; p && g < 500; p = byId.get(p.parent), g++) if (p.id === a.id) return true;
@@ -125,10 +161,11 @@ export const textOverlap = {
     for (let i = 0; i < texts.length; i++) {
       for (let j = i + 1; j < texts.length; j++) {
         const [a, b] = [texts[i], texts[j]];
-        const box = intersect(a.visibleBounds, b.visibleBounds);
+        const [inkA, inkB] = [ink.get(a), ink.get(b)];
+        const box = intersect(inkA, inkB);
         if (!box || related(a, b) || scrollsFree(snap, a, b) || flowInline(a, b)) continue;
-        const ratio = area(box) / Math.min(area(a.visibleBounds), area(b.visibleBounds));
-        if (ratio < t.minOverlap) continue;
+        const ratio = area(box) / Math.min(area(inkA), area(inkB));
+        if (ratio < t.minOverlap || stacked(a, b, ratio)) continue;
         out.push({ node: a, bounds: box, measured: { overlap: Math.round(ratio * 100) / 100, other: b.path }, observation: `"${a.text.slice(0, 40)}" overlaps "${b.text.slice(0, 40)}" (${Math.round(ratio * 100)}% of the smaller box).` });
       }
     }
@@ -200,10 +237,17 @@ export const textClipped = {
   references: ["WCAG 1.4.10"],
   defaults: { tolerance: 1 },
   check(snap, t) {
+    // A preview with an ellipsis inside a link or button (a message row, a card) opens the full text: to confirm.
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    const opens = (n) => {
+      if (n.style.textOverflow !== "ellipsis" || n.interactive) return false;
+      for (let p = byId.get(n.parent), g = 0; p && g < 50; p = byId.get(p.parent), g++) if (p.interactive) return true;
+      return false;
+    };
     return snap.nodes
       .filter((n) => textual(n) && inScope(snap)(n) && n.style.lineClamp === "none" && !n.hasTooltip)
       .filter((n) => (clips(n.style.overflowX) && !scrolls(n.style.overflowX) && n.metrics.scrollW - n.metrics.clientW > t.tolerance) || (clips(n.style.overflowY) && !scrolls(n.style.overflowY) && n.metrics.scrollH - n.metrics.clientH > t.tolerance))
-      .map((n) => ({ node: n, measured: { scrollW: n.metrics.scrollW, clientW: n.metrics.clientW, scrollH: n.metrics.scrollH, clientH: n.metrics.clientH }, observation: `"${n.fullText.slice(0, 60)}" is cut off and has no tooltip or full-text label.` }));
+      .map((n) => ({ node: n, ...(opens(n) ? { confidence: 0.6 } : {}), measured: { scrollW: n.metrics.scrollW, clientW: n.metrics.clientW, scrollH: n.metrics.scrollH, clientH: n.metrics.clientH }, observation: `"${n.fullText.slice(0, 60)}" is cut off and has no tooltip or full-text label.` }));
   },
 };
 

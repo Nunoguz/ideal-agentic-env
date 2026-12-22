@@ -109,7 +109,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           snap.perf = mergePerf(snap.perf, perfProbe);
           if (screen.primary && !snap.primary) snap.primary = { selector: screen.primary, found: false, bounds: null };
           // U8: the design tokens, the edge case's normal twin, the baseline image comparison.
-          if (snap.pageTokens || fileTokens) snap.tokens = mergeTokens(snap.pageTokens ? { colors: (snap.pageTokens.colors ?? []).map(colorKey).filter(Boolean), lengths: snap.pageTokens.lengths ?? [], count: snap.pageTokens.count ?? 0 } : null, fileTokens);
+          if (snap.pageTokens || fileTokens) snap.tokens = mergeTokens(snap.pageTokens ? { colors: (snap.pageTokens.colors ?? []).map(colorKey).filter(Boolean), lengths: snap.pageTokens.lengths ?? [], count: snap.pageTokens.count ?? 0, unit: snap.pageTokens.unit ?? 0, spacing: snap.pageTokens.spacing } : null, fileTokens);
           delete snap.pageTokens;
           const texts = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.text.trim()).map((n) => n.text);
           if (combo.edge) {
@@ -165,7 +165,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   }
   // Rules over several screens (component-drift): each screen against the others of the same combination.
   for (const snap of kept) {
-    const peers = kept.filter((k) => k !== snap && k.combo.id === snap.combo.id).map((k) => ({ screen: k.screen, controls: k.controls }));
+    const peers = kept.filter((k) => k !== snap && k.combo.id === snap.combo.id).map((k) => ({ screen: k.screen, controls: k.controls, title: k.page?.title ?? null }));
     issues.push(...runRules({ ...snap, peers }, config, crossScreen));
   }
 
