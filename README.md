@@ -31,7 +31,11 @@ It detects the stack and shows a checklist of plugins. Tick the ones you want; i
 
 **3. Restart Claude Code.** Done.
 
-Joining a project someone already set up? Clone it and open it in Claude Code: it offers to install the project's plugins.
+Joining a project someone already set up? Claude Code does not install the project's plugins for you. Run this once per machine, open the clone in Claude Code, run `/core:update` and restart:
+
+```bash
+claude plugin install core --marketplace Nunoguz/ideal-agentic-env
+```
 
 Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 

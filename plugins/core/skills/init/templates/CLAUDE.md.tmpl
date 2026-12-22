@@ -4,6 +4,17 @@
      every session — do not repeat it here. Keep this file under ~120 lines; move detail into
      .claude/rules/ (path-scoped) or docs/. -->
 
+## Required plugins
+
+This project relies on the ideal-agentic-env plugins; core's hooks block dangerous commands. **Before your first
+answer, check that "Engineering Constitution (ideal-agentic-env/core)" is in your context.** If it is not, core is not
+running: start that answer with a warning that the safety hooks are off, and ask the user to run the command below in a
+terminal, restart Claude Code and run `/core:update`. Subagents skip this check.
+
+```bash
+claude plugin install core --marketplace Nunoguz/ideal-agentic-env
+```
+
 ## What this is
 
 <!-- fill: one paragraph — what the system does, for whom, and the business constraints that matter

@@ -1,5 +1,17 @@
 # Changelog — core
 
+## 1.11.0
+
+- **Teammates must install the plugins themselves, and the docs now say so.** Since Claude Code 2.1.349 an interactive
+  session does not load a project's plugins until they are installed on that machine, and it shows this only in
+  `/plugin`'s Errors tab. A clone that worked on an older version loses core's hooks after an update of Claude Code.
+  The fix, once per machine: `claude plugin install core --marketplace Nunoguz/ideal-agentic-env`, then `/core:update` and a
+  restart.
+- The session start warns when the project enables plugins of this marketplace that are not installed (worktrees count
+  as their main checkout).
+- The scaffolded `CLAUDE.md` has a "Required plugins" section, so Claude says when core itself is missing. Existing
+  projects: `/core:update` notes that the section is absent and offers it.
+
 ## 1.10.0
 
 - `/core:init`, `/core:plugins` and `/core:update` know the experimental `ui-audit` plugin (a whole-app UI and UX audit
