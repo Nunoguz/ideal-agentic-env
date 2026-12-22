@@ -1,5 +1,10 @@
 # Changelog — stack-mobile
 
+## 0.4.2
+
+- The npm rule is right about TypeScript 7.1 again: it has a JS API now, but `typescript-eslint` and the language server do not support it, so the 6.0 pin stays.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 0.4.1
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

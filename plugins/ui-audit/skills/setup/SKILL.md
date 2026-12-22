@@ -65,7 +65,7 @@ silently.
 
 ## 5. Android apps
 
-1. Run `node .github/scripts/ui-audit/cli.mjs doctor android`. It checks Appium (2 or newer), the UiAutomator2
+1. Run `node .github/scripts/ui-audit/cli.mjs doctor android`. It checks Appium (4 for current drivers), the UiAutomator2
    driver, a JDK, the Android SDK, adb, the emulator and an AVD, and prints the fix for each one that is missing. Ask
    the user before installing anything; ui-audit installs nothing itself.
 2. Fill `targets.android` in `ui-audit/config.json`: `package` (required), `activity` or a built `app` (.apk),

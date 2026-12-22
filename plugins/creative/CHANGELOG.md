@@ -1,5 +1,9 @@
 # Changelog — creative
 
+## 1.1.3
+
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.1.2
 
 - The motion skill no longer says React Native apps have no token-lint: design 1.2.0 checks React Native styles.

@@ -1,5 +1,10 @@
 # Changelog — stack-node
 
+## 1.4.0
+
+- Setup says when the project declares a Node.js version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI. It reads `.nvmrc`, `.node-version` and Dockerfiles.
+- The npm rule is right about TypeScript 7.1 again: it has a JS API now, but `typescript-eslint` and the language server do not support it, so the 6.0 pin stays.
+
 ## 1.3.4
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

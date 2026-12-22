@@ -1,5 +1,9 @@
 # Changelog — design
 
+## 1.2.1
+
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.2.0
 
 - **Breakpoint, tracking and layout tokens.** The token template adds `--bp-sm` … `--bp-xl` (mobile first),

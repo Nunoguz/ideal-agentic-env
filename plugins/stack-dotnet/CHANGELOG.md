@@ -1,5 +1,9 @@
 # Changelog — stack-dotnet
 
+## 1.1.0
+
+- Setup says when the project declares a .NET version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI.
+
 ## 1.0.6
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

@@ -1,5 +1,13 @@
 # Changelog: ui-audit
 
+## 0.15.1
+
+- `doctor android` and `doctor ios` say when the installed driver needs Appium 4 (UiAutomator2 9 and XCUITest 13 on) and
+  an older Appium is installed; before, both passed and the first session failed. The docs name the tested versions
+  (Appium 4.0.2, UiAutomator2 10.4.1, XCUITest 13.8.5) instead of "Appium 2 or newer".
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 0.15.0
 
 Measured on real pages (F1 and F2 of [the ui-audit field plan](../../docs/plans/2026-12-ui-audit-field.md)). No

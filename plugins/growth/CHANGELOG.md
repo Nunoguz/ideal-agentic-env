@@ -1,5 +1,9 @@
 # Changelog: growth
 
+## 0.6.4
+
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 0.6.3
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

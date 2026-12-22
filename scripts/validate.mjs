@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPins } from "./pins.mjs";
 import { checkShared } from "./shared.mjs";
+import { PRODUCTS } from "../shared/support.mjs";
 
 const NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
 const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -354,6 +355,7 @@ function validateStackContract(dir, rel, name, version, err) {
   validateCiFragments(dir, rel, where, c.ci, err);
   for (const h of c.hints ?? []) if (typeof h?.note !== "string" || !h.when || typeof h.when !== "object") err(where, "hints entries need when (a condition) and note");
   for (const h of c.hints ?? []) for (const [n, v] of Object.entries(h?.when?.dependencyMajor ?? {})) if (!/^(>=|<)?\d+$/.test(String(v))) err(where, `hints: dependencyMajor ${n} must be "N", ">=N" or "<N", not ${JSON.stringify(v)}`);
+  if (c.support !== undefined && (!Array.isArray(c.support) || c.support.some((n) => !(n in PRODUCTS)))) err(where, `support must list products of shared/support.mjs: ${Object.keys(PRODUCTS).join(", ")}`);
   validateGuards(c.config?.guardedCommands, where, err);
   for (const [p, prof] of profiles) validateGuards(prof?.config?.guardedCommands, `${where} profiles.${p}`, err);
 

@@ -1,5 +1,9 @@
 # Changelog — core
 
+## 1.12.1
+
+- The CI workflow that `/core:init` scaffolds sets up Node 24 (npm 11) instead of Node 22. An existing `ci.yml` is not changed; raise its `node-version` by hand.
+
 ## 1.12.0
 
 - New safety hook **`mcp-guard`** (PreToolUse on `mcp__*`, fail closed). `gh pr merge` asked first, but the same merge

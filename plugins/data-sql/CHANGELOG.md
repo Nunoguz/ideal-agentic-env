@@ -1,5 +1,10 @@
 # Changelog — data-sql
 
+## 1.1.5
+
+- The Prisma rule says to install an explicit stable version: npm's `latest` tag for `prisma` has pointed to a release candidate.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.1.4
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

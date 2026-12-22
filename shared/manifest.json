@@ -45,6 +45,19 @@
       "plugins/stack-web/skills/setup/scripts/stack-lib.mjs",
       "plugins/ui-audit/skills/setup/scripts/stack-lib.mjs"
     ],
+    "support.mjs": [
+      "plugins/creative/skills/setup/scripts/support.mjs",
+      "plugins/data-sql/skills/setup/scripts/support.mjs",
+      "plugins/design/skills/setup/scripts/support.mjs",
+      "plugins/devops-selfhosted/skills/setup/scripts/support.mjs",
+      "plugins/growth/skills/setup/scripts/support.mjs",
+      "plugins/stack-dotnet/skills/setup/scripts/support.mjs",
+      "plugins/stack-java-spring/skills/setup/scripts/support.mjs",
+      "plugins/stack-mobile/skills/setup/scripts/support.mjs",
+      "plugins/stack-node/skills/setup/scripts/support.mjs",
+      "plugins/stack-web/skills/setup/scripts/support.mjs",
+      "plugins/ui-audit/skills/setup/scripts/support.mjs"
+    ],
     "stack-setup.mjs": [
       "plugins/creative/skills/setup/scripts/setup.mjs",
       "plugins/data-sql/skills/setup/scripts/setup.mjs",

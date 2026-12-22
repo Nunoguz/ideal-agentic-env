@@ -44,6 +44,7 @@
       "note": "EF Core writes migrations with a byte order mark, so dotnet format --verify-no-changes fails on them; add [**/Migrations/*.cs] with generated_code = true to .editorconfig (core:init's template has it)"
     }
   ],
+  "support": ["dotnet"],
   "dependabot": { "ecosystem": "nuget", "lockfiles": ["packages.lock.json"] },
   "lockfileHint": "set RestorePackagesWithLockFile in Directory.Build.props (setup's template does), run dotnet restore and commit every packages.lock.json: CI restores in locked mode and OSV-Scanner reads them",
   "lsp": { "binary": "csharp-ls", "install": "dotnet tool install --global csharp-ls (a version published at least 14 days ago, for example --version 0.28.0)" },

@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { planTemplates, readText } from "./scaffold-lib.mjs";
+import { supportNotes } from "./support.mjs";
 
 export const CONFIG = ".claude/ideal-agentic-env.json";
 export const DEPENDABOT = ".github/dependabot.yml";
@@ -730,6 +731,8 @@ export function notes(contract, profiles, ctx, additions) {
   // hints: project-specific advice that applies `when` its condition holds (for example a missing tool).
   // {{COOLDOWN_DATE}} in a note: the newest publish date the release cooldown allows, for `npm install --before`.
   for (const h of contract.hints ?? []) if (holds(h.when, ctx, null)) out.push(h.note.replaceAll("{{COOLDOWN_DATE}}", cooldownDate()));
+  // support: runtimes and frameworks whose end of support setup reports (shared/support.mjs).
+  out.push(...supportNotes(ctx, contract.support));
   if (contract.format?.length && !additions.format.length) out.push(`no formatter found; ${contract.formatHint ?? "add one and re-run setup"}`);
   const names = new Set(profiles.map((p) => p.name));
   for (const stage of ["fast", "full"]) {
