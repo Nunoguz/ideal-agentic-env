@@ -31,6 +31,7 @@ npm run check      # validate + test; must be green before every commit
 npm run validate   # structural rules for the marketplace and every plugin
 npm run sync       # copy shared/ files into plugins; align shipped action pins with .github/workflows/
 npm test           # node:test, scripts/**/*.test.mjs and plugins/**/*.test.mjs
+npm run scan-templates # governance's Semgrep scan over the rendered *.tmpl files (needs semgrep; CI runs it)
 npm run evals      # claude plugin eval for every plugin; real model calls, billed (ADR-0015)
 npm run live-checks # LIVE-CHECKS.md checks 1-6 in real `claude -p` sessions; billed (~$2)
 ```
