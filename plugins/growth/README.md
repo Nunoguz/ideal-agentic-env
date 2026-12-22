@@ -1,6 +1,8 @@
 # growth
 
-> **Status:** Experimental, 0.6.4. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Experimental, 0.7.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
+> (ADR-0012, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). The store, deep link and Search Console API parts have
+> not been tried.
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
@@ -35,7 +37,9 @@ Then run `/growth:setup` in Claude Code.
   - `hreflang` links to pages that do not exist or do not link back;
   - JSON-LD that is not valid JSON or has no `@type`;
   - sitemap URLs that are missing, redirected, not canonical, `noindex` or on another host;
-  - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages.
+  - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages;
+  - with `--url`: a home page that does not answer with a page (a 4xx or 5xx, or a redirect off the site), and a linked
+    page that answers 5xx.
 
   It warns about missing share images, title and description lengths, a missing `lang` or a missing or extra `<h1>`,
   `hreflang` without `x-default`, articles without a visible date, `FAQPage` and `HowTo` markup (no rich result any
@@ -168,6 +172,9 @@ Add the script that the verify step runs:
 ```
 
 For a server-rendered site: `node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve "npm run start"`.
+In a monorepo, start the site's workspace: `--serve "npm run start --workspace <site>"`. The check sees what the server
+renders at that moment: if pages need a backend or a database, start them in the same environment, or it reads the
+error state. `--serve` fails when something already answers at the address.
 
 For an app with a website in the same repository, a `deeplinks:check` script such as
 `npx expo config --type public --json > app-config.json && node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir apps/site/public`.

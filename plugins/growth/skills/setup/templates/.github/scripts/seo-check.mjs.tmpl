@@ -5,7 +5,8 @@
 // It reads a built site and fails on what must never ship: a production noindex, a robots.txt that blocks
 // everything, missing titles, descriptions or canonicals, canonicals to another host, duplicate titles, broken
 // hreflang pairs, invalid JSON-LD, sitemap URLs that are missing or not canonical, orphan pages (in the sitemap,
-// linked from nowhere) and near-duplicate pages. It warns about the rest (share images, title lengths, AI crawler
+// linked from nowhere) and near-duplicate pages; with --url also on a home page that is not a page and on a page that
+// answers 5xx. It warns about the rest (share images, title lengths, AI crawler
 // rules, markup that no longer earns a rich result). Settings come from growth.site and growth.aiCrawlers in
 // .claude/ideal-agentic-env.json; flags override them.
 //
@@ -200,7 +201,7 @@ async function get(url) {
     const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "user-agent": "seo-check (ideal-agentic-env)" } });
     const type = r.headers.get("content-type") ?? "";
     const body = r.status === 200 && /html|xml|text/i.test(type) ? await r.text() : "";
-    return { status: r.status, type, body, headers: { "x-robots-tag": r.headers.get("x-robots-tag") ?? "" } };
+    return { status: r.status, type, body, headers: { "x-robots-tag": r.headers.get("x-robots-tag") ?? "", location: r.headers.get("location") ?? "" } };
   } catch (e) {
     return { status: 0, type: "", body: "", headers: {}, error: e.message };
   }
@@ -229,10 +230,17 @@ export async function sitemapUrls(read, robots) {
   return { urls, sources };
 }
 
-/** A bounded same-origin crawl of a running site, starting at / and every sitemap URL. */
-export async function crawl(origin, { maxPages = DEFAULTS.maxPages } = {}) {
+/**
+ * A bounded same-origin crawl of a running site, starting at / and every sitemap URL. A URL is requested as the site
+ * writes it. A redirect to the same page (a trailing slash added or removed) is followed; a redirect to another page
+ * of this site, also one written with `aliasHost` (the production host), is crawled as that page.
+ */
+export async function crawl(origin, { maxPages = DEFAULTS.maxPages, aliasHost = null } = {}) {
   const base = new URL(origin);
   const host = base.host.toLowerCase();
+  const ours = (k) => k && (k.host === host || k.host === aliasHost);
+  // Never protocol-relative: "//x" would leave the site.
+  const local = (u) => new URL(u.pathname.replace(/^\/+/, "/") + u.search, base);
   const read = async (p) => {
     const r = await get(new URL(p, base));
     return r.status === 200 ? r.body : null;
@@ -243,35 +251,51 @@ export async function crawl(origin, { maxPages = DEFAULTS.maxPages } = {}) {
   const queue = [];
   const seen = new Set();
   let truncated = false;
-  const push = (p) => {
-    if (seen.has(p)) return;
+  const push = (href, from = base) => {
+    const k = pathKey(href, from);
+    if (!k || seen.has(k.path)) return;
     if (seen.size >= maxPages) {
       truncated = true;
       return;
     }
-    seen.add(p);
-    queue.push(p);
+    seen.add(k.path);
+    const url = local(new URL(href, from));
+    url.search = "";
+    queue.push({ key: k.path, url });
+  };
+  const visit = async ({ key, url }) => {
+    let at = url;
+    let r = await get(at);
+    let redirect = null;
+    let to = null;
+    for (let hop = 0; hop < 5 && r.status >= 300 && r.status < 400 && r.headers.location; hop++) {
+      const next = new URL(r.headers.location, at);
+      const k = pathKey(next.href);
+      if (!ours(k)) break;
+      if (k.path !== key) {
+        to = k.path;
+        push(local(next).href);
+        break;
+      }
+      redirect ??= r.status;
+      at = local(next);
+      r = await get(at);
+    }
+    const html = /html/i.test(r.type ?? "") ? r.body : "";
+    pages.set(key, { status: r.status, html, headers: r.headers, source: key, error: r.error, redirect, to });
+    if (!html) return;
+    for (const href of parsePage(html).links) if (pathKey(href, at)?.host === host) push(href, at);
   };
   push("/");
-  for (const { loc } of sitemap.urls) {
-    const k = pathKey(loc, base);
-    if (k) push(k.path);
+  // A sitemap URL names the production host; request its path here.
+  for (const { loc } of sitemap.urls) if (pathKey(loc, base)) push(local(new URL(loc, base)).href);
+  while (queue.length) await Promise.all(queue.splice(0, 6).map(visit));
+  let homePath = "/";
+  for (const passed = new Set(); pages.get(homePath)?.to && !passed.has(homePath); ) {
+    passed.add(homePath);
+    homePath = pages.get(homePath).to;
   }
-  while (queue.length) {
-    await Promise.all(
-      queue.splice(0, 6).map(async (p) => {
-        const r = await get(new URL(p, base));
-        const html = /html/i.test(r.type) ? r.body : "";
-        pages.set(p, { status: r.status, html, headers: r.headers, source: p, error: r.error });
-        if (!html) return;
-        for (const href of parsePage(html).links) {
-          const k = pathKey(href, new URL(p, base));
-          if (k && k.host === host) push(k.path);
-        }
-      }),
-    );
-  }
-  return { mode: "url", pages, robotsTxt, read, sitemap, crawlHost: host, truncated };
+  return { mode: "url", pages, robotsTxt, read, sitemap, crawlHost: host, homePath, truncated };
 }
 
 // ---------- similarity ----------
@@ -351,7 +375,10 @@ export async function checkSite(site, opts = {}) {
   // pages
   const parsed = new Map();
   for (const [path, page] of site.pages) if (page.status === 200 && page.html) parsed.set(path, { ...parsePage(page.html), source: page.source, xRobots: (page.headers?.["x-robots-tag"] ?? "").toLowerCase() });
-  const home = parsed.get("/");
+  const homePath = site.homePath ?? "/";
+  const home = parsed.get(homePath);
+  const answer = (page) => (page?.status >= 300 && page.status < 400 ? `redirects (${page.status}) to ${page.headers?.location || "nowhere"}` : page?.status === 200 ? "answers without HTML" : `returns ${page?.status || page?.error || "nothing"}`);
+  if (site.mode === "url" && !home) err("home-unreachable", homePath, `the home page ${answer(site.pages.get(homePath))}, so the site was not checked`);
   const sm = site.sitemap ?? (await sitemapUrls(site.read, robots));
   const hostOf = (u) => {
     try {
@@ -378,8 +405,8 @@ export async function checkSite(site, opts = {}) {
     else if (prodHost && c && c.host !== "site.invalid" && c.host !== prodHost) err("canonical-host", path, `canonical points to another host (${c.host}, expected ${prodHost})`);
     if (!c || c.path === path) indexable.set(path, p);
   }
-  if (home && opts.preview && !rawNoindex(home)) warn("preview-indexable", "/", "a preview build should send noindex (and sit behind auth)");
-  else if (home && noindex(home)) err("noindex", "/", "the home page is noindex in a production build");
+  if (home && opts.preview && !rawNoindex(home)) warn("preview-indexable", homePath, "a preview build should send noindex (and sit behind auth)");
+  else if (home && noindex(home)) err("noindex", homePath, "the home page is noindex in a production build");
 
   // titles, lengths, structure
   const byTitle = new Map();
@@ -449,10 +476,16 @@ export async function checkSite(site, opts = {}) {
     const page = site.pages.get(k.path);
     const p = parsed.get(k.path);
     if (!page || page.status !== 200) err("sitemap-url", k.path, `listed in ${source} but ${page ? `returns ${page.status || page.error || "nothing"}` : "has no page"}`);
+    else if (page.redirect) err("sitemap-url", k.path, `listed in ${source} but returns ${page.redirect}: list the URL it redirects to`);
     else if (!p) continue;
     else if (noindex(p)) err("noindex", k.path, `listed in ${source} but noindex in a production build`);
     else if (!indexable.has(k.path)) err("sitemap-url", k.path, `listed in ${source} but its canonical points to ${canonicalOf(k.path, p)?.path}`);
   }
+
+  // a crawled page the server cannot produce; sitemap URLs and the home page are reported above
+  if (site.mode === "url")
+    for (const [path, page] of site.pages)
+      if (path !== homePath && !inSitemap.has(path) && (page.status === 0 || page.status >= 500)) err("server-error", path, `a linked page ${answer(page)}`);
 
   // orphans: in the sitemap, linked from no other page
   if (sm.sources.length) {
@@ -462,7 +495,7 @@ export async function checkSite(site, opts = {}) {
         const k = pathKey(href, `http://site.invalid${path}`);
         if (internal(k) && k.path !== path) linked.add(k.path);
       }
-    for (const path of inSitemap) if (path !== "/" && parsed.has(path) && !linked.has(path)) err("orphan", path, "in the sitemap, but no other page links to it");
+    for (const path of inSitemap) if (path !== "/" && path !== homePath && parsed.has(path) && !linked.has(path)) err("orphan", path, "in the sitemap, but no other page links to it");
   }
 
   // near-duplicates among indexable pages
@@ -540,10 +573,13 @@ export async function run(argv, cwd = process.cwd()) {
   try {
     if (args.url) {
       if (args.serve) {
-        server = spawn(args.serve, { cwd, shell: true, stdio: "ignore", detached: process.platform !== "win32" });
+        if ((await get(args.url)).status > 0)
+          return { code: 2, lines: [`seo-check: something already answers at ${args.url}, so it would be checked instead of "${args.serve}"; stop it, use another port, or drop --serve to check what is running`] };
+        server = spawn(args.serve, { cwd, shell: true, stdio: "ignore", detached: process.platform !== "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command from its package.json, run as a shell command on purpose
         if (!(await waitFor(args.url, 90000))) return { code: 2, lines: [`seo-check: ${args.url} did not answer within 90 s after "${args.serve}"`] };
       }
-      site = await crawl(args.url, { maxPages: args.maxPages ?? cfg.site.maxPages ?? DEFAULTS.maxPages });
+      const aliasHost = URL.canParse(opts.baseUrl) ? new URL(opts.baseUrl).host.toLowerCase() : null;
+      site = await crawl(args.url, { maxPages: args.maxPages ?? cfg.site.maxPages ?? DEFAULTS.maxPages, aliasHost });
       if (!site.pages.get("/") || site.pages.get("/").status === 0) return { code: 2, lines: [`seo-check: nothing answers at ${args.url}; start the preview first or pass --serve "<command>"`] };
     } else {
       const dir = join(cwd, args.dir ?? cfg.site.outDir);

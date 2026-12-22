@@ -1,5 +1,22 @@
 # Changelog: growth
 
+## 0.7.0
+
+Findings of the web layer's trial in a demo project (Next.js in a monorepo). Run `/growth:setup --refresh` (or
+`/core:update`) to update the managed `seo-check.mjs`. A check that was green can turn red: it now reports what it
+skipped before.
+
+- **`seo-check --url` no longer passes with nothing checked.** A home page that answered 404 or 500, or redirected,
+  gave "0 pages, 0 errors". Now a redirect to another page of the site is followed and that page is checked as the home
+  page; anything else is the error `home-unreachable`.
+- A linked page that answers 5xx or does not answer is the error `server-error`.
+- A site that redirects to trailing slashes is crawled in full: before, the redirected pages were skipped, and sitemap
+  URLs written with the slash were reported as redirects.
+- `--serve` fails when something already answers at the address, instead of checking that other server.
+- The `--serve` line carries a `nosemgrep` note: governance's security workflow failed on it in any project with both
+  plugins.
+- Setup and README say how to serve a monorepo's site and that the check sees only what renders.
+
 ## 0.6.4
 
 - `keyword-map` hands store listings to the `store-listing` skill.

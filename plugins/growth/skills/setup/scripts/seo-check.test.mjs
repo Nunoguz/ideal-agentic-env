@@ -281,7 +281,7 @@ test("--url crawls a running preview from / and the sitemap, and reports redirec
   files["sitemap.xml"] = files["sitemap.xml"].replace("</urlset>", `<url><loc>${BASE}/orphan/</loc></url><url><loc>${BASE}/moved/</loc></url></urlset>`);
   for (const [rel, content] of Object.entries(files)) put(root, `site/${rel}`, content);
   put(root, ".claude/ideal-agentic-env.json", DECIDED);
-  const server = await serve(join(root, "site"), { "/moved": "/pricing/" });
+  const server = await serve(join(root, "site"), { "/moved/": "/pricing/" });
   try {
     const r = await sc.run(["--json", "--url", `http://127.0.0.1:${server.address().port}`], root);
     const errors = r.result.errors.map((e) => `${e.rule} ${e.where}`);
@@ -314,6 +314,74 @@ if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200,
   await new Promise((res) => setTimeout(res, 200));
   const after = await fetch(`http://127.0.0.1:${port}/`).then(() => "up", () => "down");
   assert.equal(after, "down");
+});
+
+/** Runs seo-check against a server with the given routes: a number is a status, { to } a redirect, a string HTML. */
+async function crawlRoutes(routes, { config = DECIDED, args = [] } = {}) {
+  const server = createServer((req, res) => {
+    const route = routes[new URL(req.url, "http://localhost").pathname] ?? 404;
+    if (route.to) res.writeHead(308, { location: route.to });
+    else res.writeHead(typeof route === "number" ? route : 200, { "content-type": req.url.endsWith(".xml") ? "application/xml" : req.url.endsWith(".txt") ? "text/plain" : "text/html" });
+    res.end(typeof route === "string" ? route : "");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const root = mkdtempSync(join(tmpdir(), "iae-seo-routes-"));
+  put(root, ".claude/ideal-agentic-env.json", config);
+  try {
+    const r = await sc.run(["--json", "--url", `http://127.0.0.1:${server.address().port}`, ...args], root);
+    return { ...r, errors: r.result?.errors.map((e) => `${e.rule} ${e.where}`) ?? [] };
+  } finally {
+    server.close();
+  }
+}
+
+test("--url fails when the home page is not a page, instead of passing with nothing checked", async () => {
+  for (const home of [500, 404, 401, { to: "https://login.invalid/" }, { to: "/" }]) {
+    const r = await crawlRoutes({ "/": home });
+    assert.ok(r.errors.includes("home-unreachable /"), `${JSON.stringify(home)}: ${r.errors.join(", ")}`);
+    assert.equal(r.code, 1);
+  }
+});
+
+test("--url follows the home page's redirect, also to the production host, and checks what it lands on", async () => {
+  for (const to of ["/en", `${BASE}/en`]) {
+    const r = await crawlRoutes({ "/": { to }, "/en": page("/en", { title: null }) });
+    assert.deepEqual(r.errors, ["title-missing /en"]);
+  }
+  const hidden = await crawlRoutes({ "/": { to: "/en" }, "/en": page("/en", { robots: "noindex" }) });
+  assert.deepEqual(hidden.errors, ["noindex /en"]);
+});
+
+test("--url checks every page of a site that redirects to a trailing slash", async () => {
+  const sitemap = `<urlset><url><loc>${BASE}/</loc></url><url><loc>${BASE}/pricing/</loc></url></urlset>`;
+  const r = await crawlRoutes({
+    "/": page("/", { links: ["/pricing/", "/about"] }),
+    "/sitemap.xml": sitemap,
+    "/pricing": { to: "/pricing/" },
+    "/pricing/": page("/pricing/", { links: ["/"] }),
+    "/about": { to: "/about/" },
+    "/about/": page("/about/", { description: null }),
+  });
+  assert.deepEqual(r.errors, ["description-missing /about"]);
+});
+
+test("--url reports a sitemap URL that only redirects to its trailing slash, and a linked page that answers 5xx", async () => {
+  const r = await crawlRoutes({
+    "/": page("/", { links: ["/broken", "/gone"] }),
+    "/sitemap.xml": `<urlset><url><loc>${BASE}/pricing</loc></url></urlset>`,
+    "/pricing": { to: "/pricing/" },
+    "/pricing/": page("/pricing/", { links: ["/"] }),
+    "/broken": 500,
+  });
+  assert.ok(r.errors.includes("sitemap-url /pricing"), r.errors.join(", "));
+  assert.ok(r.errors.includes("server-error /broken"), r.errors.join(", "));
+  assert.ok(!r.errors.some((e) => e.endsWith(" /gone")), "a 404 link is not a server error");
+});
+
+test("--serve refuses when something else already answers at the address", async () => {
+  const r = await crawlRoutes({ "/": page("/") }, { args: ["--serve", "node -e 0"] });
+  assert.equal(r.code, 2);
+  assert.match(r.lines[0], /something already answers/);
 });
 
 test("usage problems exit 2 with a hint", async () => {

@@ -131,7 +131,7 @@ Needs a property you own and read-only credentials in the environment (`GSC_ACCE
 1. In a project set up with `/growth:setup`, run `node .github/scripts/gsc-fetch.mjs --dry-run`, then without
    `--dry-run`.
 2. **Must happen:** the dry run names the property and period and fetches nothing; the real run writes the monthly
-   export that `search-opportunities.mjs` reads. With no credentials it exits 1 with a message naming the three
+   export that `search-opportunities.mjs` reads. With no credentials it exits 2 with a message naming the three
    variables and prints no secret.
 
 ### 10. Java language server (`jdtls`, ADR-0024)
