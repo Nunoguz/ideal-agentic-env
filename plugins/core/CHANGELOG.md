@@ -1,5 +1,13 @@
 # Changelog — core
 
+## 1.12.0
+
+- New safety hook **`mcp-guard`** (PreToolUse on `mcp__*`, fail closed). `gh pr merge` asked first, but the same merge
+  through a GitHub MCP server did not. Merges, releases, deleting repositories, branches or databases, secrets,
+  deploys, migrations and writes to a protected branch now ask; destructive SQL and shell commands sent through an MCP
+  tool follow shell-guard's rules. Read tools pass without a prompt
+  ([ADR-0029](../../docs/adr/0029-mcp-guard.md)). Restart Claude Code after the update to load the hook.
+
 ## 1.11.0
 
 - **Teammates must install the plugins themselves, and the docs now say so.** Since Claude Code 2.1.349 an interactive

@@ -9,7 +9,7 @@ const ROOT_OR_HOME = new Set([
   "$env:userprofile", "$env:systemroot", "%userprofile%", "%systemroot%",
 ]);
 const WHOLE_TREE = new Set([".", "./*", "*", ".\\*"]);
-const PROTECTED_BRANCH = /^(\+)?(refs\/heads\/)?(main|master|develop|trunk|release[\w./-]*|prod(uction)?)$/i;
+export const PROTECTED_BRANCH = /^(\+)?(refs\/heads\/)?(main|master|develop|trunk|release[\w./-]*|prod(uction)?)$/i;
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
@@ -156,11 +156,17 @@ const RAW_RULES = [
   },
   { test: /\b(iex|invoke-expression)\s*\(\s*(new-object\s+net\.webclient|iwr|irm|invoke-webrequest|invoke-restmethod)/i, finding: deny("executing downloaded PowerShell") },
   { test: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, finding: deny("fork bomb") },
+];
+
+const SQL_RULES = [
   { test: /\bdrop\s+(database|schema)\b/i, finding: deny("DROP DATABASE/SCHEMA") },
   { test: /\b(drop\s+table|truncate\s+(table\s+)?\w)/i, finding: ask("SQL that drops or truncates a table") },
   { test: /\bdelete\s+from\s+[\w."`\[\]]+\s*(;|$|["'`)])/im, finding: ask("DELETE without a WHERE clause") },
   { test: /\balter\s+table\b[^;]*\bdrop\s+(column|constraint)\b/i, finding: ask("ALTER TABLE ... DROP") },
 ];
+
+/** Findings for SQL text on its own (an MCP database tool). */
+export const checkSql = (sql) => SQL_RULES.filter((r) => r.test.test(sql)).map((r) => r.finding);
 
 /** Project rules from .claude/ideal-agentic-env.json (`guardedCommands`), compiled once; invalid ones are skipped. */
 function compileGuards(guards = []) {
@@ -184,7 +190,7 @@ export function checkCommand(command, ctx = {}) {
   if (typeof command !== "string" || !command.trim()) return [];
   const findings = [];
   const guards = compileGuards(ctx.guarded);
-  for (const rule of RAW_RULES) if (rule.test.test(command)) findings.push(rule.finding);
+  for (const rule of [...RAW_RULES, ...SQL_RULES]) if (rule.test.test(command)) findings.push(rule.finding);
   for (const seg of splitSegments(command)) {
     const f = checkSegment(seg, ctx);
     if (f) findings.push(f);

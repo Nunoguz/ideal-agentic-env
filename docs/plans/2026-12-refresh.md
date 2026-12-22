@@ -1,6 +1,6 @@
 # Plan: year-end refresh, onboarding fix, MCP guards and version support
 
-- **Status:** In progress. R1 is done; R2–R5 have not started.
+- **Status:** In progress. R1 and R2 are done.
 - **Date:** 2026-12-22
 - **Audience:** the owner, and a Claude Code session that implements one work package
 - **Scope:** what a review of all 13 plugins on 2026-12-22 found: Claude Code 2.1.347–2.1.355, the Claude 5.6 models,
@@ -103,11 +103,11 @@ Kubernetes and Gradle support).
 - Prisma 8 stable. Spring Boot 4.2 in the fixture, after the cooldown.
 - `optionalDependencies` is still undocumented (checked 2026-12-22); ADR-0021 stands.
 
-## 6. Decisions for the owner
+## 6. Decisions (2026-12-22, the recommendations, on the owner's go-ahead)
 
-- **E1:** Node 24 or 26 in the CI templates. Recommended: 24. It is LTS until 2028-04 and older projects are more
+- **E1:** Node 24 or 26 in the CI templates. Chosen: 24. It is LTS until 2028-04 and older projects are more
   likely to run on it.
-- **E2:** R2 asks or denies. Recommended: ask, the same answer the shell guard gives for the same action.
+- **E2:** R2 asks or denies. Chosen: ask, the same answer the shell guard gives for the same action.
 
 ## 7. Progress
 
@@ -117,7 +117,7 @@ Kubernetes and Gradle support).
   installs core, `/core:update`'s script installs the rest. Live sessions (Sonnet 5.6): without core Claude warns in
   its first answer, with core it does not. In a folder that was never trusted, `claude -p` did not load `CLAUDE.md`, so
   the warning did not appear there.
-- [ ] R2 MCP guards
+- [x] R2 MCP guards (core 1.12.0, [ADR-0029](../adr/0029-mcp-guard.md))
 - [ ] R3 platform alignment 4
 - [ ] R4 version support
 - [ ] R5 Appium 4
