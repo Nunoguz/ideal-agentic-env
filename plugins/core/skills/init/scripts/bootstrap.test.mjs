@@ -211,3 +211,18 @@ fs.writeFileSync(p, JSON.stringify(Object.fromEntries(Object.entries(s).reverse(
     delete process.env.CLAUDE_BIN;
   }
 });
+
+test("CLAUDE.md: the scaffold names the required plugins; update tells an older project that the section is missing", async () => {
+  const { update } = await import("./bootstrap.mjs");
+  const root = project(NODE_API);
+  bootstrap(root, { noInstall: true });
+  const file = join(root, "CLAUDE.md");
+  const text = readFileSync(file, "utf8");
+  assert.match(text, /## Required plugins[\s\S]*claude plugin install core --marketplace Nunoguz\/ideal-agentic-env/);
+  const constitution = readFileSync(new URL("../../../constitution.md", import.meta.url), "utf8");
+  assert.ok(constitution.includes(/"(Engineering Constitution [^"]+)"/.exec(text)[1]), "the section names the constitution's real title");
+  assert.equal(update(root, { noInstall: true }).notes, undefined);
+  writeFileSync(file, text.replace("## Required plugins", "## Other"));
+  const r = update(root, { noInstall: true });
+  assert.match(render(r), /note CLAUDE\.md has no "## Required plugins" section/);
+});

@@ -56,5 +56,5 @@ The core hooks ask for approval on these writes (protected paths). If approval i
 Tell the user, briefly:
 - what was installed and set up, and the `verify --fast` result (say plainly when it ran no checks: an empty repository has none until code or a scaffold exists, for example `/stack-java-spring:scaffold`);
 - **restart Claude Code** to load the new plugins' skills and hooks;
-- commit on a branch and open a PR (ask before committing or pushing). Teammates who clone the project get the plugins offered by Claude Code when they trust the folder;
+- commit on a branch and open a PR (ask before committing or pushing). Each teammate installs the plugins once per machine, because Claude Code does not do it for them: `claude plugin install core --marketplace Nunoguz/ideal-agentic-env` in a terminal, then `/core:update` in the project and a restart;
 - to add or remove plugins later: `/core:plugins`.

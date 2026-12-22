@@ -35,6 +35,8 @@ One command:
 
 `/core:update` updates every plugin the project uses (and installs any this clone lacks), re-runs their setups with `--refresh` and runs `verify --fast`. Files the project edited are kept and reported. `/core:plugins` adds or removes plugins later. Removing a plugin takes back its rules, CI blocks, verify and format entries and unedited managed files. Edited files and Dependabot entries stay and are reported. The script behind both is `skills/init/scripts/bootstrap.mjs`; `--no-install` prints the `claude plugin install` commands instead of running them.
 
+Claude Code (2.1.349 and newer) does not load a project's plugins before they are installed on that machine. A session with core warns when another plugin of the project is missing. For a session without core, the scaffolded `CLAUDE.md` has a "Required plugins" section that makes Claude say so. See [joining a project](../../docs/GETTING-STARTED.md#joining-a-project-that-is-already-set-up).
+
 ## Hooks
 
 All hooks run as exec-form Node and behave the same on Windows, macOS and Linux ([ADR-0002](../../docs/adr/0002-cross-platform-hooks.md)). They act only in set-up projects.

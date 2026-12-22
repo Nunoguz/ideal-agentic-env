@@ -36,6 +36,9 @@ const NEEDS = { creative: ["design"] };
 const SETUP_ORDER = ["governance", "work-github", ...OPTIONAL];
 const SETTINGS = ".claude/settings.json";
 const CONFIG = ".claude/ideal-agentic-env.json";
+// The section of CLAUDE.md that reveals a session without core; the template holds the wording.
+const CORE_CHECK = "## Required plugins";
+const TEMPLATE = join(HERE, "..", "templates", "CLAUDE.md.tmpl");
 
 const readJson = (p) => {
   try {
@@ -390,8 +393,17 @@ export function update(target, opts = {}) {
     report.versions.push({ plugin: p, from: before[p]?.version ?? null, to: now?.version ?? null });
   }
   report.setups = runSetups(root, plugins, opts, { refresh: true });
+  const note = coreCheckNote(root);
+  if (note) report.notes = [note];
   report.verify = verifyFast(root);
   return report;
+}
+
+/** Init never overwrites CLAUDE.md, so a project set up earlier is told about the section it lacks. */
+function coreCheckNote(root) {
+  const text = readTextOrNull(join(root, "CLAUDE.md"));
+  if (text === null || text.includes(CORE_CHECK)) return null;
+  return `CLAUDE.md has no "${CORE_CHECK}" section, so a teammate without core gets no warning; copy it from ${TEMPLATE}`;
 }
 
 function readJsonText(text) {

@@ -34,7 +34,20 @@ Starting from an empty folder? There is nothing to check yet. Create the service
 
 The new plugins' skills and hooks load on restart. Then commit the setup on a branch and open a pull request.
 
-**Teammates who clone the project** do not repeat any of this. When they open the folder and trust it, Claude Code offers to install the project's plugins.
+## Joining a project that is already set up
+
+You do not run `/core:init` again, but you do install the plugins once per machine. Since version 2.1.349 Claude Code no longer loads a project's plugins until they are installed, and it says so only in the Errors tab of `/plugin`. **Without core none of the safety hooks run.** This also applies to a clone that worked before you updated Claude Code.
+
+1. In a terminal, add the marketplace and install core:
+
+   ```bash
+   claude plugin install core --marketplace Nunoguz/ideal-agentic-env
+   ```
+
+2. Open the project in Claude Code, trust the folder and run `/core:update`. It installs the project's other plugins and may refresh managed files.
+3. Restart Claude Code.
+
+If a plugin is still missing, core says so at the start of the session.
 
 ## Changing plugins later
 
