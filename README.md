@@ -56,7 +56,7 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
 | [`growth`](plugins/growth/README.md) | Being found and kept: SEO, AI-search and store listing checks in CI, deep links, keyword maps, launch plans, honest growth loops, A/B experiments | Experimental |
 | [`creative`](plugins/creative/README.md) | Art-directed experiences on top of design: creative direction, motion language, scroll storytelling, WebGL for React and Vue, an expressive layer for React Native | Stable |
-| [`ui-audit`](plugins/ui-audit/README.md) | Whole-app UI and UX audit with evidence: layout, touch, type, contrast, content and accessibility rules on every screen, findings diffed against a baseline, an on-demand AI review, a do / later / won't decision report and a phased fix plan with work items, writes always blocked (web first; native later) | Experimental |
+| [`ui-audit`](plugins/ui-audit/README.md) | Whole-app UI and UX audit with evidence: layout, touch, type, contrast, content and accessibility rules on every screen, findings diffed against a baseline, an on-demand AI review, a do / later / won't decision report and a phased fix plan with work items, writes always blocked (web, mobile web, Android and iOS) | Experimental |
 
 Stable plugins follow semantic versioning: a breaking change comes only in a major version with a migration note ([ADR-0012](docs/adr/0012-v1-versioning-promise.md)). Experimental plugins may change without notice.
 
