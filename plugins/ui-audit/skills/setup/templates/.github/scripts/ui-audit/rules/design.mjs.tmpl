@@ -25,13 +25,18 @@ export function pxList(value) {
     .map((m) => Number(m[1]));
 }
 
+// A token colour at another opacity (white at 50%, a tint of the brand colour) is still that token's colour, and black
+// and white at an opacity are how overlays, dividers and quiet text are made.
 const nearColor = (key, keys) => {
   const [r, g, b, a] = key.split(",").map(Number);
+  if (a < 100 && ((r <= 2 && g <= 2 && b <= 2) || (r >= 253 && g >= 253 && b >= 253))) return true;
   return keys.some((k) => {
     const [r2, g2, b2, a2] = k.split(",").map(Number);
-    return Math.abs(r - r2) <= 2 && Math.abs(g - g2) <= 2 && Math.abs(b - b2) <= 2 && Math.abs(a - a2) <= 2;
+    return Math.abs(r - r2) <= 2 && Math.abs(g - g2) <= 2 && Math.abs(b - b2) <= 2 && (a < 100 || Math.abs(a - a2) <= 2);
   });
 };
+// Fewer lengths than this are single values, not a spacing scale to hold a page to.
+const MIN_SCALE = 3;
 const nearLength = (v, list, tol) => list.some((l) => Math.abs(l - v) <= tol);
 
 const NATIVE_TRACK = new Set(["progress", "meter"]);
@@ -56,6 +61,7 @@ export const offToken = {
     const colors = tokens.colors ?? [];
     const lengths = tokens.lengths ?? [];
     if (!colors.length && !lengths.length) return [];
+    const onUnit = (v) => tokens.unit > 0 && Math.abs(v / (tokens.unit / 2) - Math.round(v / (tokens.unit / 2))) < 0.02;
     const byId = new Map(snap.nodes.map((n) => [n.id, n]));
     const seen = new Map();
     const note = (prop, value, n) => {
@@ -74,9 +80,10 @@ export const offToken = {
         const bk = NATIVE_TRACK.has(n.tag) ? null : colorKey(n.style.background);
         if (bk && !nearColor(bk, colors)) note("background", n.style.background, n);
       }
-      if (lengths.length) {
+      if (lengths.length >= MIN_SCALE) {
         for (const v of pxList(n.style.radius)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
-        for (const v of pxList(n.style.padding)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
+        // A page that names no spacing token has no spacing scale; steps of a unit (Tailwind's --spacing) are its scale.
+        if (tokens.spacing !== false) for (const v of pxList(n.style.padding)) if (v > 1 && !onUnit(v) && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
       }
     }
     return [...seen.values()].slice(0, t.maxPerScreen).map((e) => ({

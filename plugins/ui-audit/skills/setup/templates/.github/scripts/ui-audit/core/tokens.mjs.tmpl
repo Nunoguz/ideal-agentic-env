@@ -144,5 +144,5 @@ export function mergeTokens(page, files) {
   const sources = [];
   if (page?.count) sources.push(`${page.count} page custom properties`);
   if (files?.files?.length) sources.push(...files.files);
-  return { colors: [...colors].sort(), lengths: [...lengths].sort((a, b) => a - b), sources };
+  return { colors: [...colors].sort(), lengths: [...lengths].sort((a, b) => a - b), sources, ...(page?.unit ? { unit: page.unit } : {}), ...(page?.spacing === false && !files?.lengths?.length ? { spacing: false } : {}) };
 }

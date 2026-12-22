@@ -1,0 +1,99 @@
+{
+ "rule": "color-only",
+ "description": "A colour picker: every swatch shows its own colour",
+ "snapshot": {
+  "cues": [
+   {
+    "path": "span-0",
+    "signature": "span",
+    "color": "rgb(0, 90, 160)",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-1",
+    "signature": "span",
+    "color": "rgb(30, 90, 160)",
+    "bounds": {
+     "x": 60,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-2",
+    "signature": "span",
+    "color": "rgb(60, 90, 160)",
+    "bounds": {
+     "x": 96,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-3",
+    "signature": "span",
+    "color": "rgb(90, 90, 160)",
+    "bounds": {
+     "x": 132,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-4",
+    "signature": "span",
+    "color": "rgb(120, 90, 160)",
+    "bounds": {
+     "x": 168,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-5",
+    "signature": "span",
+    "color": "rgb(150, 90, 160)",
+    "bounds": {
+     "x": 204,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   },
+   {
+    "path": "span-6",
+    "signature": "span",
+    "color": "rgb(180, 90, 160)",
+    "bounds": {
+     "x": 240,
+     "y": 40,
+     "w": 28,
+     "h": 28
+    }
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

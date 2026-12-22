@@ -1,0 +1,23 @@
+{
+ "rule": "page-title",
+ "description": "The title a starter template sets",
+ "snapshot": {
+  "page": {
+   "title": "Vite + React + TS"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

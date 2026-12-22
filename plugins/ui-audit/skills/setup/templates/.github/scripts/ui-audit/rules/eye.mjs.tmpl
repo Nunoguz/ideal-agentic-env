@@ -121,6 +121,8 @@ export const spacingRhythm = {
   },
 };
 
+const solid = (c) => String(c ?? "").replace(/^rgba\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+).*$/, "rgb($1, $2, $3)");
+
 export const typeScale = {
   id: "type-scale",
   class: "visual",
@@ -141,7 +143,8 @@ export const typeScale = {
     };
     judge("sizes", new Set(texts.map((n) => Math.round(n.style.fontSize))), t.sizes, (v) => `${v}px`);
     judge("weights", new Set(texts.map((n) => n.style.fontWeight)), t.weights, String);
-    judge("colors", new Set(texts.map((n) => n.style.color).filter(Boolean)), t.colors, String);
+    // White at 40% and at 80% is one colour of the scale in two strengths.
+    judge("colors", new Set(texts.map((n) => solid(n.style.color)).filter(Boolean)), t.colors, String);
     return out;
   },
 };
@@ -299,6 +302,8 @@ export const capsLength = {
       const runs = shownText.match(/[\p{Lu}][\p{Lu}\d\s,.'’&:;!?()-]*[\p{Lu}\d]/gu) ?? [];
       const longest = runs.reduce((a, b) => (b.length > a.length ? b : a), "");
       const letters = longest.replace(/[^\p{L}]/gu, "").length;
+      // An IBAN, a serial number or a reference is written in capitals: a run with many digits is a code.
+      if ((longest.match(/\d/g) ?? []).length > letters * 0.2) continue;
       const words = longest.split(/[\s,]+/).filter(Boolean);
       // A list of acronyms (DHL, UPS, DPD, GLS) is not shouting: most words of a sentence have four letters or more.
       if (longest.length <= t.maxChars || letters < 20 || words.length < 5 || words.filter((w) => w.replace(/[^\p{L}]/gu, "").length >= 4).length < words.length * 0.4) continue;

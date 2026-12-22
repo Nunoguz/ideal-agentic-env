@@ -1,0 +1,36 @@
+{
+ "rule": "page-title",
+ "description": "A title that names the page; other screens have their own",
+ "snapshot": {
+  "screen": "account",
+  "page": {
+   "title": "Account · Northwind"
+  },
+  "peers": [
+   {
+    "screen": "basket",
+    "title": "Basket · Northwind",
+    "controls": []
+   },
+   {
+    "screen": "orders",
+    "title": "Orders · Northwind",
+    "controls": []
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

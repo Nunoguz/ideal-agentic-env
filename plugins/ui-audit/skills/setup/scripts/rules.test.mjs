@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { load } from "./engine.mjs";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "rules");
-const { RULES, runRules, inventory, thresholdsFor } = await load("rules/index.mjs");
+const { RULES, runRules, inventory, thresholdsFor, withoutTwins } = await load("rules/index.mjs");
 const { normalizeSnapshot } = await load("core/snapshot.mjs");
 const matches = (rule) => (i) => i.rule === rule || i.rule.startsWith(`${rule}/`); // axe/<id>, atf/<check>
 
@@ -125,4 +125,29 @@ test("a likely cause never fails a screen: a node without style or metrics gives
     assert.equal(causeOf({ rule, measured: {} }, { path: "x", bounds: { x: 0, y: 0, w: 10, h: 10 } }, snap), null, rule);
     assert.doesNotThrow(() => causeOf({ rule, measured: {} }, null, snap), rule);
   }
+});
+
+test("one defect is one finding: axe's report of an element a rule already reported is dropped", () => {
+  const box = { x: 10, y: 10, w: 20, h: 20 };
+  const issue = (rule, extra = {}) => ({ rule, bounds: box, confidence: 1, measured: {}, ...extra });
+  const rules = (list, nodes) => withoutTwins(list, nodes).map((i) => i.rule);
+  assert.deepEqual(rules([issue("small-target"), issue("axe/target-size")]), ["small-target"]);
+  assert.deepEqual(rules([issue("sr-text", { measured: { missing: "name" } }), issue("axe/link-name")]), ["sr-text"]);
+  // sr-text about a missing role says nothing about the name; another element, or a less sure rule, drops nothing.
+  assert.equal(rules([issue("sr-text", { measured: { missing: "role" } }), issue("axe/link-name")]).length, 2);
+  assert.equal(rules([issue("small-target", { bounds: { ...box, x: 90 } }), issue("axe/target-size")]).length, 2);
+  assert.equal(rules([issue("small-target", { confidence: 0.5 }), issue("axe/target-size")]).length, 2);
+  // A collapsed container leaves a sliver of the control: axe measured the sliver.
+  assert.deepEqual(rules([issue("axe/target-size")], [{ interactive: true, bounds: box, visibleBounds: { ...box, h: 3 }, clippedBy: "nav" }]), []);
+});
+
+test("repeats of one component are one finding with a count (format, offscreen-x)", () => {
+  const cell = (id, y, text) => ({ id, parent: -1, path: `td-${id}`, signature: "table>td", tag: "td", text, bounds: { x: 10, y, w: 120, h: 24 } });
+  const dates = runRules(normalizeSnapshot({ nodes: [cell(0, 10, "2011/04/25"), cell(1, 40, "2011/07/25"), cell(2, 70, "2009/01/12")] }), { rules: { override: {} } }).filter((i) => i.rule === "format");
+  assert.equal(dates.length, 1);
+  assert.equal(dates[0].measured.alike, 2);
+  const cards = [0, 1, 2].map((i) => ({ id: i, parent: -1, path: `card-${i}`, signature: "card", text: "Card", bounds: { x: 1200, y: i * 100, w: 200, h: 40 } }));
+  const off = runRules(normalizeSnapshot({ nodes: cards }), { rules: { override: {} } }).filter((i) => i.rule === "offscreen-x");
+  assert.equal(off.length, 1);
+  assert.equal(off[0].measured.alike, 2);
 });

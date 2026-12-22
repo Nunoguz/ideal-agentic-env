@@ -1,0 +1,31 @@
+{
+ "rule": "page-title",
+ "description": "Two screens that share a title may be one page in two states",
+ "snapshot": {
+  "screen": "orders",
+  "page": {
+   "title": "Document types · Northwind"
+  },
+  "peers": [
+   {
+    "screen": "orders-dialog",
+    "title": "Document types · Northwind",
+    "controls": []
+   }
+  ],
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   }
+  ]
+ }
+}

@@ -1,5 +1,30 @@
 # Changelog: ui-audit
 
+## 0.15.0
+
+Measured on real pages (F1 and F2 of [the ui-audit field plan](../../docs/plans/2026-12-ui-audit-field.md)). No
+breaking change; run `/ui-audit:setup --refresh`. Some findings in an existing baseline disappear or are grouped, so
+refresh the baseline after the first run.
+
+- **Fewer false alarms:**
+  - Focus, hover and zoom are measured after short transitions end. A ring that fades in counts as a ring, and a
+    drawer sliding out is not off-screen content.
+  - `covered`, `small-target`, `text-overlap` and `text-over-image` skip what a container cuts away, such as the
+    entries of a collapsed menu.
+  - `text-spill` and `text-overlap` measure letters, not the font's line box. Avatar stacks do not overlap.
+  - `offscreen-x` leaves out closed drawers and skip links.
+  - `duplicate-content` compares whole list items on the web, so table rows may share a city, a job or a date.
+  - `off-token` accepts tints of a token colour and steps of Tailwind's `--spacing` unit. It judges paddings only on
+    pages that name spacing tokens.
+  - `pseudo-loc` leaves initials and two-letter codes as they are; no language makes them longer.
+  - `text-over-image` skips text painted by its background, `color-only` a colour picker, `caps-length` codes such as
+    an IBAN, `mixed-language` lorem ipsum, and `input-purpose` a site's name or a backup address.
+- **One defect, one finding:** axe's target-size and name checks are dropped where `small-target` or `sr-text` reported
+  the same element. `format` and `offscreen-x` report repeats of one component once, with a count.
+- **To confirm:** a truncated preview inside a link or button (`text-clipped`) no longer fails the gate.
+- **New rules (warnings):** `placeholder-label`, `dead-link` and `page-title`.
+- **A new clean page,** `fixtures/clean/patterns.html`, holds these patterns; every rule must stay silent on it.
+
 ## 0.14.0
 
 Native parity, as far as the native trees allow (Q6 of [the ui-audit quality

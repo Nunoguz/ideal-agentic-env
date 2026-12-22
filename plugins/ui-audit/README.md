@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.14.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.15.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -399,6 +399,9 @@ setting and an app restart; it waits for a device trial.
 | `placeholder-text` | lorem ipsum, `TODO:` or stand-in copy on screen (`allow` for a deliberate phrase) | error |
 | `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus | warning |
 | `input-purpose` | an email, phone, URL, postal code or one-time code field without its `type`, `inputmode` or `autocomplete` (WCAG 1.3.5) | warning |
+| `placeholder-label` | a text field whose only label is its placeholder (search boxes left out) | warning |
+| `dead-link` | a link whose address is empty, `#` or `javascript:` and that no attribute ties to something on the page (back-to-top links left out; to confirm, one finding per screen) | warning |
+| `page-title` | a starter template's title (`Vite App`, `Document`), or one title on all of three or more audited screens | warning |
 | `button-wrap` | a short button, tab or menu item label that breaks over lines | warning |
 | `heading-structure` | headings without an `h1`, or a skipped level (`h2` then `h4`); a dialog is its own outline | warning |
 | `near-alignment` | an item in a column that starts 1 to 2 px off the edge the others share (large type pulled left on purpose left out) | warning |

@@ -1,0 +1,34 @@
+{
+ "rule": "caps-length",
+ "description": "Account and routing codes written in capitals",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "p",
+    "text": "IBAN DE89 3704 0044 0532 0130 00 BIC COBADEFFXXX SWIFT CODE",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 600,
+     "h": 24
+    },
+    "style": {},
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   }
+  ]
+ }
+}

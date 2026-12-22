@@ -3,14 +3,15 @@
 import { threshold } from "../core/config.mjs";
 import { EXPLAINED, causeOf } from "./explain.mjs";
 import { round } from "../core/snapshot.mjs";
-import { ancestorClip, buttonWrap, covered, firstScreen, offscreenX, pageOverflowX, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
+import { ancestorClip, buttonWrap, covered, firstScreen, offscreenX, pageOverflowX, sliver, squeezed, textClipped, textOverlap, textSpill, textTruncated } from "./layout.mjs";
 import { a11yEngine, consoleError, rawKey, smallTarget, smallText, srText } from "./interaction.mjs";
 import { focusOrder, focusTrap, focusVisible } from "./keyboard.mjs";
 import { hoverOnly, keyboardCover, pageLength, safeArea, stickyStack, targetSpacing } from "./mobile.mjs";
 import { darkParity, fontScale, layoutShift } from "./theme.mjs";
 import { colorOnly, duplicateContent, format, mixedLanguage, placeholderText, pseudoLoc } from "./content.mjs";
 import { brokenImage, failedRequest, imageBlurry, imageDistortion, missingFont, stuckLoading } from "./assets.mjs";
-import { inputPurpose, inputZoom } from "./forms.mjs";
+import { inputPurpose, inputZoom, placeholderLabel } from "./forms.mjs";
+import { deadLink, pageTitle } from "./links.mjs";
 import { nestedScroll, reducedMotion, textOverImage } from "./depth.mjs";
 import { capsLength, caseConsistency, genericLinkText, headingStructure, nearAlignment, primaryActionCount, spacingRhythm, typeScale } from "./eye.mjs";
 import { atf, jank, nativeContrast, orientation, xcuiAudit } from "./native.mjs";
@@ -22,7 +23,7 @@ export const RULES = [
   safeArea, keyboardCover, stickyStack, pageLength, orientation,
   smallTarget, targetSpacing, focusVisible, focusOrder, focusTrap, hoverOnly, states,
   smallText, fontScale, lineLength, darkParity, nativeContrast, colorOnly, forcedColors, srText, a11yEngine, atf, xcuiAudit,
-  inputZoom, inputPurpose,
+  inputZoom, inputPurpose, placeholderLabel, deadLink, pageTitle,
   rawKey, mixedLanguage, pseudoLoc, format, duplicateContent, rtl, placeholderText,
   failedRequest, brokenImage, imageDistortion, imageBlurry, missingFont, stuckLoading,
   offToken, componentDrift, visualDiff,
@@ -126,7 +127,26 @@ export function runRules(snap, config = { rules: {} }, rules = RULES, { onError 
       });
     }
   }
-  return issues;
+  return withoutTwins(issues, snap.nodes);
+}
+
+// axe checks that measure what a rule here measures too. One defect is one finding: axe's is dropped when the rule
+// reported the same element at least as surely.
+const TWINS = {
+  "small-target": ["axe/target-size"],
+  "sr-text": ["axe/link-name", "axe/button-name", "axe/label", "axe/select-name", "axe/input-button-name", "axe/aria-command-name", "axe/aria-input-field-name", "axe/aria-toggle-field-name"],
+};
+const sameBox = (a, b) => Boolean(a && b) && ["x", "y", "w", "h"].every((k) => Math.abs(a[k] - b[k]) <= 2);
+
+/** The issues of one screen without axe's reports of an element a rule already reported for the same defect. */
+export function withoutTwins(issues, nodes = []) {
+  const slivers = nodes.filter((n) => n.interactive && sliver(n));
+  return issues.filter((i) => {
+    // axe measures what a collapsed container leaves of its controls as if it were their size.
+    if (i.rule === "axe/target-size" && slivers.some((n) => sameBox(n.bounds, i.bounds))) return false;
+    const rule = Object.keys(TWINS).find((r) => TWINS[r].includes(i.rule));
+    return !rule || !issues.some((o) => o.rule === rule && o.confidence >= i.confidence && sameBox(o.bounds, i.bounds) && (rule !== "sr-text" || /name/.test(o.measured?.missing ?? "")));
+  });
 }
 
 /** Design-system inventory per snapshot (plan §4.7): the distinct values a screen uses. Information, not findings. */

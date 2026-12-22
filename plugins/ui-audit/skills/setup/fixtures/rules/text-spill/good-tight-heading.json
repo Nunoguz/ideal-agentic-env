@@ -1,0 +1,44 @@
+{
+ "rule": "text-spill",
+ "description": "A large heading whose line-height is tighter than the font's own box",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "h1",
+    "text": "Northwind",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 500,
+     "h": 104
+    },
+    "style": {
+     "fontSize": 104,
+     "lineHeight": 104
+    },
+    "role": "heading",
+    "metrics": {
+     "scrollW": 500,
+     "clientW": 500,
+     "scrollH": 114,
+     "clientH": 104
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   }
+  ]
+ }
+}

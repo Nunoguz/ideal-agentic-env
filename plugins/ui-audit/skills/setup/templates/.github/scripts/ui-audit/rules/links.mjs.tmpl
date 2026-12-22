@@ -1,0 +1,61 @@
+// Links and page identity (ideal-agentic-env/ui-audit, field plan F2): dead-link and page-title. Pure functions over
+// one Snapshot; page-title also reads the titles of the other screens (snap.peers).
+
+const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
+const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
+const clip = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const TO_TOP = /\b(top|start|yukarı|başa|oben|haut|arriba)\b|^[↑▲⌃]$/i;
+
+export const deadLink = {
+  id: "dead-link",
+  class: "bug",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "A link that leads nowhere",
+  recommendation: "Give the link its address; if it does something on this page, make it a <button>.",
+  references: ["https://developer.mozilla.org/docs/Web/HTML/Reference/Elements/a#accessibility"],
+  defaults: {},
+  // The collector records href only when it is empty, "#" or javascript: and no attribute says the link drives
+  // something. A script may still listen for the click, so this is to confirm. One finding per screen lists them.
+  check(snap) {
+    const dead = snap.nodes.filter((n) => typeof n.href === "string" && shown(n) && inScope(snap)(n) && !(n.href.startsWith("#") && TO_TOP.test(n.name || n.text)));
+    if (!dead.length) return [];
+    const names = [...new Set(dead.map((n) => clip((n.name || n.text || "unnamed").trim())))];
+    return [{
+      path: "document:dead-links",
+      bounds: dead[0].visibleBounds ?? dead[0].bounds,
+      confidence: 0.6,
+      measured: { links: dead.length, first: dead[0].path, href: dead[0].href || "(empty)" },
+      observation: `${dead.length} link${dead.length > 1 ? "s lead" : " leads"} nowhere (href="${dead[0].href}"): ${names.slice(0, 5).map((x) => `"${x}"`).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}.`,
+    }];
+  },
+};
+
+// Titles a starter template or an empty editor leaves behind; each is matched whole, never as part of a title.
+const STARTER_TITLE = /^(document|untitled( document| page)?|new page|page title|title|index(\.html)?|vite app|vite \+ [\w+ ]+|react app|create next app|next\.?js( app)?|nuxt( app)?|svelte ?(app|kit)?|vue app|angular( app)?|my app|webpack app|localhost(:\d+)?.*)$/i;
+
+export const pageTitle = {
+  id: "page-title",
+  class: "content",
+  platforms: ["web", "mobile-web"],
+  gate: "warning",
+  severity: "medium",
+  title: "The page title does not name the page",
+  recommendation: "Set a title per screen, the page first and the product after it (\"Orders · Acme\"): it is the tab, the history entry, the bookmark and the first thing a screen reader says.",
+  references: ["WCAG 2.4.2"],
+  defaults: { minScreens: 3 },
+  crossScreen: true,
+  check(snap, t) {
+    const title = snap.page?.title;
+    if (typeof title !== "string") return []; // not measured (an older Snapshot, a native tree)
+    if (!title) return []; // axe's document-title reports a missing one
+    if (STARTER_TITLE.test(title)) return [{ path: "document:title", confidence: 0.9, measured: { title }, observation: `The page title is "${clip(title, 60)}", which a starter template left behind.` }];
+    // The same title on every audited screen. Two screens may be one page in two states (a dialog open), so only a
+    // run of several screens that all agree counts, reported once, on the first of them.
+    const others = (snap.peers ?? []).filter((p) => typeof p.title === "string");
+    const screens = [...new Set([snap.screen, ...others.map((p) => p.screen)])].sort();
+    if (screens.length < t.minScreens || others.some((p) => p.title !== title) || screens[0] !== snap.screen) return [];
+    return [{ path: "document:title", confidence: 0.7, measured: { title, screens: screens.length }, observation: `All ${screens.length} audited screens have the title "${clip(title, 60)}"; tabs, history and screen readers cannot tell them apart.` }];
+  },
+};
