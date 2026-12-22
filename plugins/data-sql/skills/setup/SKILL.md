@@ -2,7 +2,7 @@
 name: setup
 description: Wire data-sql into the current project - path-scoped SQL, migration, PostgreSQL and ORM rules, the migration-check verify step (merged migrations immutable, lock and data-loss lint) and the database dialect setting. Add-only. Use only when the user runs /data-sql:setup or explicitly asks to set up database or migration safety.
 disable-model-invocation: true
-argument-hint: "[--profiles sql,postgres,drizzle,prisma] [--refresh] [--adopt a,b]"
+argument-hint: "[--profiles sql,postgres,mysql,sqlserver,drizzle,prisma,efcore,flyway] [--refresh] [--adopt a,b]"
 ---
 
 # Set up relational database discipline

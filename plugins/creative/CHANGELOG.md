@@ -2,6 +2,7 @@
 
 ## 1.1.3
 
+- Reference texts no longer point to this repository's internal trial names.
 - The shared setup library gained end-of-support notes; nothing changes for this plugin.
 
 ## 1.1.2

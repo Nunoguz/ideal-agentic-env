@@ -2,6 +2,7 @@
 
 ## 0.4.2
 
+- `game-engine` asks before it adds `fast-check`, like every other new dependency.
 - The npm rule is right about TypeScript 7.1 again: it has a JS API now, but `typescript-eslint` and the language server do not support it, so the 6.0 pin stays.
 - The shared setup library gained end-of-support notes; nothing changes for this plugin.
 

@@ -13,8 +13,8 @@ never overwrites a file the project owns. Run `/core:init` first.
 ## 1. Dry run
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
-and `skip` line and the notes, and ask them to confirm. A project with neither a web framework nor an Android app
-(an `AndroidManifest.xml`, or React Native or Expo) gets nothing. iOS apps come in a later release.
+and `skip` line and the notes, and ask them to confirm. A project with neither a web framework nor a mobile app
+(an `AndroidManifest.xml`, an Xcode project, or React Native or Expo) gets nothing.
 
 ## 2. Apply
 

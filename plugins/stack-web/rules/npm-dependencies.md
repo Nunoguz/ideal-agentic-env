@@ -1,6 +1,6 @@
 # npm dependencies (shared by the npm stack plugins)
 
-- Pick versions published at least 14 days ago (`npm view <pkg> time --json`). The project's Dependabot uses the same cooldown, and `upgrade-deps` checks it. One exception: a patch release of the same line from the official publisher that fixes a finding the security gate blocks may be taken at once; say which finding in the pull request (ADR-0009).
+- Pick versions published at least 14 days ago (`npm view <pkg> time --json`). The project's Dependabot uses the same cooldown, and `upgrade-deps` checks it. One exception: a patch release of the same line from the official publisher that fixes a finding the security gate blocks may be taken at once; say which finding in the pull request.
 - Commit the lockfile. CI installs with `npm ci`, never `npm install`.
 - Do not add a dependency for what the platform already does: `fetch`, `crypto.randomUUID`, `structuredClone`, `node:test`.
 - Keep `typescript` on 6.0.x. TypeScript 7 is the native compiler: it ships no `tsserver`, and its new JS API (since 7.1) is not the one existing tools use. `typescript-eslint` supports `<6.1.0`, and `typescript-language-server` needs `tsserver`. Move when `npm view typescript-eslint peerDependencies` accepts 7 and the project's other tools (for example `vue-tsc`) say they support it.

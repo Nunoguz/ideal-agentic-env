@@ -2,6 +2,7 @@
 
 ## 1.1.5
 
+- `setup`'s argument hint lists every profile. The Flyway rule says to turn migration at startup off where the deployment runs migrations in their own step.
 - The Prisma rule says to install an explicit stable version: npm's `latest` tag for `prisma` has pointed to a release candidate.
 - The shared setup library gained end-of-support notes; nothing changes for this plugin.
 

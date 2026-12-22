@@ -2,6 +2,7 @@
 
 ## 0.15.1
 
+- `setup` no longer says iOS apps come later: they are supported since 0.7.0.
 - `doctor android` and `doctor ios` say when the installed driver needs Appium 4 (UiAutomator2 9 and XCUITest 13 on) and
   an older Appium is installed; before, both passed and the first session failed. The docs name the tested versions
   (Appium 4.0.2, UiAutomator2 10.4.1, XCUITest 13.8.5) instead of "Appium 2 or newer".

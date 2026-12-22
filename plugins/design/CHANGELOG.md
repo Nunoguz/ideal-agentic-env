@@ -2,6 +2,7 @@
 
 ## 1.2.1
 
+- `ui-build` no longer asks for the `design-critic` review twice (`ui-verify` already runs it), and `design-critic` knows the newer generic style too.
 - The shared setup library gained end-of-support notes; nothing changes for this plugin.
 
 ## 1.2.0

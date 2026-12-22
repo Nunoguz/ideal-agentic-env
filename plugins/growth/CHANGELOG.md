@@ -2,6 +2,7 @@
 
 ## 0.6.4
 
+- `keyword-map` hands store listings to the `store-listing` skill.
 - The shared setup library gained end-of-support notes; nothing changes for this plugin.
 
 ## 0.6.3

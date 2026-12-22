@@ -76,7 +76,7 @@ leaks, hydration mismatches and content left hidden.
 - Main content is visible in the server HTML. Hide it for a reveal from JavaScript (`gsap.set`, `from` tweens) after
   hydration, or with a class the client adds (`html.js .reveal { opacity: 0 }`), so no script means visible content.
 - **In a Vue SFC with `<style scoped>`, write `:global(html.js .reveal)`,** or put the rule in a global stylesheet.
-  `:global(html.js) .reveal` compiles to a bare `html.js { … }` and hides the whole page (C7 Vue trial).
+  `:global(html.js) .reveal` compiles to a bare `html.js { … }` and hides the whole page.
 - Add a failsafe to any CSS that hides content for a script, so a late or failed script cannot leave it hidden:
   `animation: ev-show 0s 2.5s forwards` with `@keyframes ev-show { to { opacity: 1; } }`. experience-verify fails a
   first frame that is one flat colour.
