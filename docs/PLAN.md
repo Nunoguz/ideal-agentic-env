@@ -55,7 +55,7 @@ ideal-agentic-env/
 │   ├── design/                          # design language, UI quality, accessibility, visual checks
 │   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
-│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web first, native later)
+│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web, mobile web, Android, iOS)
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
