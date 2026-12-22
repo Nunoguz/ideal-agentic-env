@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.15.1. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.15.2. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision

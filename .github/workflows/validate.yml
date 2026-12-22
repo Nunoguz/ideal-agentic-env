@@ -33,6 +33,14 @@ jobs:
           node-version: 24
       - run: npm run validate
       - run: npm test
+      # The security workflow never reads *.tmpl files; in a consuming project governance's Semgrep gate does.
+      # A step of this job, so that it is part of a required check. Once is enough, on Linux.
+      - name: Semgrep over the shipped templates
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: |
+          set -euo pipefail
+          pipx install "semgrep==$(node scripts/template-scan.mjs --semgrep-version)"
+          node scripts/template-scan.mjs
 
   official-validate:
     name: claude plugin validate --strict

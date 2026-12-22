@@ -1,5 +1,11 @@
 # Changelog: ui-audit
 
+## 0.15.2
+
+- The managed engine passes governance's Semgrep gate again: the two calls that run `targets.web.build` and
+  `targets.web.start` through the shell now carry a justified `nosemgrep` note. No change in behaviour; run
+  `/ui-audit:setup --refresh`.
+
 ## 0.15.1
 
 - `setup` no longer says iOS apps come later: they are supported since 0.7.0.
