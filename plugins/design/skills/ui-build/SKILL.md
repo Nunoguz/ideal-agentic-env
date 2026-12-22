@@ -22,4 +22,4 @@ description: Build or change a UI screen or component bound to the project's DES
 
 ## 3. Verify
 
-Run the `ui-verify` skill: screenshots at mobile and desktop in light and dark, plus the axe scan. Then ask the `design-critic` agent to review the screenshots against `DESIGN.md`. Fix what it finds before saying the UI is done.
+Run the `ui-verify` skill: screenshots at mobile and desktop in light and dark, the axe scan, and the `design-critic` review against `DESIGN.md`. Fix what it finds before saying the UI is done.

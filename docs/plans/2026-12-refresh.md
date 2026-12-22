@@ -1,6 +1,6 @@
 # Plan: year-end refresh, onboarding fix, MCP guards and version support
 
-- **Status:** In progress. R1 and R2 are done.
+- **Status:** In progress. R1 to R5 are done; §5 lists what to watch.
 - **Date:** 2026-12-22
 - **Audience:** the owner, and a Claude Code session that implements one work package
 - **Scope:** what a review of all 13 plugins on 2026-12-22 found: Claude Code 2.1.347–2.1.355, the Claude 5.6 models,
@@ -26,7 +26,7 @@
 | 7 | CI templates pin Node 22 (npm 10, which ignores `allowScripts`). Node 24 and 26 are LTS. | templates; `shared/rules/npm-dependencies.md` | R4 |
 | 8 | The rule "TypeScript 7 ships no JS API" is out of date: 7.1 (2026-12-17) exports one. The advice still holds: `typescript-eslint` 8.77.0 accepts `<6.1.0`, and `typescript-language-server` 6.1.0 uses `tsserver`. | npm; TypeScript 7.1 announcement | R4 |
 | 9 | npm's `latest` tag for `prisma` is a release candidate (8.0.0-rc.45); 7.10.1 is under `prev`. A plain install or an upgrade to `latest` takes a pre-release. | npm dist-tags | R4 |
-| 10 | Appium 4 is out. The current UiAutomator2 and XCUITest drivers require it, and it needs Node 22.22.2, 24.15 or 26. ui-audit says "Appium 2 or newer"; its client calls none of the removed endpoints we checked, but it has not run on Appium 4. | npm; Appium migration guide; `drivers/appium.mjs.tmpl` | R5 |
+| 10 | ui-audit's docs and `doctor` accept "Appium 2 or newer", but the current UiAutomator2 (9 on) and XCUITest (13 on) drivers need Appium 4, and Appium 4 needs Node 22.22.2, 24.15 or 26. Corrected on 2026-12-22: the first version of this row said ui-audit had not run on Appium 4; it was built and accepted on 4.0.2 (ui-audit plan, U6 and U7). | npm `peerDependencies`; ui-audit plan §10 | R5 |
 | 11 | Expo SDK 59 (React Native 0.89) is in beta. | npm `next` tag; Expo changelog | §5 |
 
 ## 2. Work packages
@@ -74,11 +74,10 @@ Every package: branch from `main`, `npm run check` green, version bumps with CHA
   already skips pre-releases and has a test for it; only the rule's text is missing.
 - `stack-dotnet:scaffold` stays on .NET 10 (LTS); .NET 11 is not an LTS release.
 
-### R5: ui-audit on Appium 4 (ui-audit minor)
+### R5: ui-audit and Appium 4 (ui-audit patch)
 
-- Run the Android and iOS fixtures on Appium 4 with the current drivers. Fix what breaks, and state the tested versions
-  in the README and `doctor`, including the Node requirement.
-- Needs a simulator and an emulator, and the owner's yes before anything is installed.
+- `doctor` reports a driver that the installed Appium cannot load, and the docs name the tested versions.
+- Smoke-test the client on Appium 4 with an iOS simulator and an Android emulator.
 
 ## 3. Order
 
@@ -118,6 +117,24 @@ Kubernetes and Gradle support).
   its first answer, with core it does not. In a folder that was never trusted, `claude -p` did not load `CLAUDE.md`, so
   the warning did not appear there.
 - [x] R2 MCP guards (core 1.12.0, [ADR-0029](../adr/0029-mcp-guard.md))
-- [ ] R3 platform alignment 4
-- [ ] R4 version support
-- [ ] R5 Appium 4
+- [x] R3 platform alignment 4: PR #83 synced; CI pinned to 2.1.355; the floor stays 2.1.332. Decisions:
+  - 2.1.349, plugins of a project load only when installed: R1.
+  - 2.1.352, permission rules on one parameter of an MCP tool: named in ADR-0029 for projects that need more; not
+    scaffolded, because rules need exact server names.
+  - 2.1.352, auto mode blocks a flagged recursive delete even when an ask rule covers it: stricter than shell-guard, no
+    change.
+  - 2.1.353, skills from MCP servers are generally available: rejected, the marketplace ships no MCP server.
+  - 2.1.354, `sandbox.filesystem.ask`: not adopted; core's read-guard already blocks secret files.
+  - 2.1.347 and 2.1.348, `$N` arguments and piped arguments in skills: not used here.
+  - 2.1.354, Opus 5.6 and Sonnet 5.6: `architect` and `test-engineer` follow the family names, no change.
+  - `/doctor prompt-audit plugins` (2.1.355, Opus 5.6, 2026-12-22): 9 findings, all real and fixed. Of the 8 it only
+    flagged, 4 are fixed (asking before `fast-check`, the plan comment in `take-issue`, Flyway next to a migration Job, a
+    wording slip) and 4 stay: "large or risky change" in the constitution is deliberately broad, `pre-pr`'s two passes
+    are the gate, "ideally in a fresh session" is a preference, and ADR numbers in setup skills are harmless.
+- [x] R4 version support: `shared/support.mjs` and the `support` key of the stack contract (.NET, Spring Boot, Node.js);
+  Node 24 in the CI templates and this repository's workflows; the TypeScript 7 and Prisma rules
+- [x] R5 Appium 4 (ui-audit 0.15.1): `doctor` and the docs. Device check on 2026-12-22, Appium 4.0.2: the client ran its
+  session, tree, screenshot, settings, element and log calls against the Settings app on an iOS 27.0 simulator
+  (XCUITest 13.8.5, with `performAccessibilityAudit`) and an Android emulator (UiAutomator2 10.4.1). This was a check of
+  the client, not a full audit run; the full runs are U6 and U7. Appium 4.1.0 and newer drivers were inside the 14-day
+  cooldown and were not installed.

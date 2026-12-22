@@ -1,5 +1,9 @@
 # Changelog — governance
 
+## 1.2.3
+
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22.
+
 ## 1.2.2
 
 - The personal-data rules that `compliance-gate.mjs` embeds no longer trip oxlint's default `unicorn/no-new-array`

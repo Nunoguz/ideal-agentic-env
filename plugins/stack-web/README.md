@@ -18,7 +18,7 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
   - `nuxt.md`: the server/client boundary, `useFetch`/`useAsyncData`, module-level state that leaks data between
     requests, validation and authorization in Nitro routes, `runtimeConfig.public`.
   - `npm-dependencies.md`: loads when `package.json` is edited. Cooldown, lockfile, npm 11 `allowScripts`, and keeping
-    TypeScript on 6.0.x (TypeScript 7 has no JS API).
+    TypeScript on 6.0.x (the lint and Vue tools do not support TypeScript 7 yet).
 - **Bundle budget:** `.github/scripts/bundle-budget.mjs` runs after the build in `verify --full`. It turns red when the
   gzipped JS exceeds the budget. Default budget: 200 KB for the largest chunk, 600 KB in total. The budget lives in
   `web.budget`; changing it is a reviewed decision. Chunks that load on demand (a 3D scene, an editor) can get a

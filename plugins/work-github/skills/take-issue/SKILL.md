@@ -32,7 +32,7 @@ Claiming changes shared state.
 
 ## 5. Plan
 
-Use the core `plan` skill with this item as its source. When the plan is approved, record it:
+Use the core `plan` skill with this item as its source. Say in the approval question that a yes also links the plan on the item. When the plan is approved, record it:
 - **GitHub:** comment on the issue: `gh issue comment <N> --body "Plan: docs/plans/<file>"`.
 - **PBI:** `pbi.mjs set <id> --plan docs/plans/<file>`.
 

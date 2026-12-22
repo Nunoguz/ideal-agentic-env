@@ -5,7 +5,7 @@ description: Write the rules engine of a turn-based game (chess, Uno, other card
 
 # Write a turn-based game engine
 
-The engine is the single place the game's rules live. The app renders it, the server enforces it (server-authoritative multiplayer, ADR-0018), and tests prove it. Follow the `game.md` rule; read `references/engine-patterns.md` before writing code.
+The engine is the single place the game's rules live. The app renders it, the server enforces it (server-authoritative multiplayer), and tests prove it. Follow the `game.md` rule; read `references/engine-patterns.md` before writing code.
 
 ## 1. Find or create the engine
 
@@ -26,7 +26,7 @@ Implement the API from `references/engine-patterns.md`: `initialState(config, se
 
 Use the project's test runner (jest-expo in the app, or the runner the workspace already has).
 
-- **Property tests** with `fast-check`. If it is missing, add it as a dev dependency following `npm-dependencies.md` (cooldown, lockfile, exact version) and say so. Generate random seeds and random sequences of moves picked from `legalMoves`, and check invariants: cards or pieces are conserved; every move from `legalMoves` is accepted and every other move is rejected; the state survives a JSON round trip; the same seed and moves give the same state; the game always terminates within a bound; `viewFor` never contains another player's hidden cards.
+- **Property tests** with `fast-check`. If it is missing, ask before adding it as a dev dependency (`npm-dependencies.md`: cooldown, lockfile, exact version). Generate random seeds and random sequences of moves picked from `legalMoves`, and check invariants: cards or pieces are conserved; every move from `legalMoves` is accepted and every other move is rejected; the state survives a JSON round trip; the same seed and moves give the same state; the game always terminates within a bound; `viewFor` never contains another player's hidden cards.
 - **Replay tests**: recorded games as JSON (`{ config, seed, moves, final }`) under `__fixtures__/replays/`. Each must reproduce `final` exactly. Add one for every bug fixed, and cover each special rule.
 - **Example tests** for the rules a player would argue about (castling, en passant, a reverse with two players).
 

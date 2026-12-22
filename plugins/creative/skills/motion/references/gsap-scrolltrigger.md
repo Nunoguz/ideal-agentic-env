@@ -12,7 +12,7 @@ Facts checked on 2026-12-13; re-check before relying on them.
 - **The governance licence gate blocks it.** `npm view gsap license` reports "Standard 'no charge' license" and
   `@gsap/react` "SEE LICENSE AT …": neither is an SPDX id, so governance's dependency gate (installed in every project
   by `/core:init`) fails CI on them. That is right: accepting a custom licence is the project owner's decision, made
-  once per project (ADR-0025, C7 amendment). Before proposing GSAP, say so. When the owner accepts it, add one entry
+  once per project. Before proposing GSAP, say so. When the owner accepts it, add one entry
   per package to `osv-scanner.toml`, reviewed in a pull request:
 
   ```toml

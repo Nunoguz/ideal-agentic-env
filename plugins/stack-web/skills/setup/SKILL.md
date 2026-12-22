@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Wire stack-web into the current project - path-scoped web, React and Next.js rules for the frontend packages it detects, formatter and verify steps, the bundle budget, the npm Dependabot entry and an LSP check. Add-only. Use only when the user runs /stack-web:setup or explicitly asks to set up the web frontend stack.
+description: Wire stack-web into the current project - path-scoped web, React, Next.js, Vue and Nuxt rules for the frontend packages it detects, formatter and verify steps, the bundle budget, the npm Dependabot entry and an LSP check. Add-only. Use only when the user runs /stack-web:setup or explicitly asks to set up the web frontend stack.
 disable-model-invocation: true
-argument-hint: "[--profiles web,react,next] [--refresh] [--adopt a,b]"
+argument-hint: "[--profiles web,react,next,vue,nuxt] [--refresh] [--adopt a,b]"
 ---
 
 # Set up the web frontend stack

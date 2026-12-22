@@ -44,7 +44,7 @@ Expo app so the version matches the SDK (stack-mobile pins these per SDK; never 
 
 **Read and write shared values with `.get()` and `.set()`.** Expo SDK 58 turns the React Compiler on by default, and
 its lint (`eslint-config-expo`, `react-hooks/immutability`) rejects `x.value = …` with "This value cannot be
-modified". `.get()` and `.set()` do the same thing and pass (checked in the C7 Expo trial). Use them in new code; in a
+modified". `.get()` and `.set()` do the same thing and pass. Use them in new code; in a
 project without the compiler, follow what its code already does.
 
 ```tsx
@@ -91,7 +91,7 @@ const stem = useDerivedValue(() => {
 // <Path path={stem} style="stroke" strokeWidth={theme.stroke.stem} color={theme.color.stem} />
 ```
 
-**After a reload in Expo Go, Skia may not redraw.** In the C7 trial Skia canvases stayed blank after an in-app
+**After a reload in Expo Go, Skia may not redraw.** In testing, Skia canvases stayed blank after an in-app
 JavaScript reload and rendered again on a cold start. Before capturing evidence, cold-start the app
 (`xcrun simctl terminate booted host.exp.Exponent`, then open the project URL again) instead of treating a blank
 canvas after a reload as a code bug.

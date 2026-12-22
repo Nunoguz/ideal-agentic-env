@@ -1,5 +1,10 @@
 # Changelog — devops-selfhosted
 
+## 1.0.6
+
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22. The Dockerfile rule's example uses Node 24.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.0.5
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

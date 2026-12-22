@@ -177,6 +177,7 @@
       }
     ]
   },
+  "support": ["node"],
   "dependabot": {
     "ecosystem": "npm",
     "lockfiles": [

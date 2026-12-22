@@ -25,7 +25,7 @@ const { resolveConfig, androidCombos, ConfigError } = await load("core/config.mj
 const { runAudit } = await load("core/run.mjs");
 const { encodePng, decodePng } = await load("core/png.mjs");
 const { sampleTextColors, paintRects, dominantColor } = await load("core/sample.mjs");
-const { androidDoctor } = await load("core/doctor.mjs");
+const { androidDoctor, driverMismatch } = await load("core/doctor.mjs");
 const { main } = await load("cli.mjs");
 const { grownTextBreaks } = await load("rules/layout.mjs");
 
@@ -441,6 +441,14 @@ test("doctor android names what is missing and reads only", async () => {
   const items = await androidDoctor({ run: all, env: { ANDROID_HOME: "/sdk" }, platform: "linux", exists });
   assert.ok(items.every((i) => i.ok), JSON.stringify(items.filter((i) => !i.ok)));
   assert.equal(items.find((i) => i.key === "avd").detail, "Pixel_8_API_35", "emulator log lines are not AVDs");
+  // Drivers from UiAutomator2 9 and XCUITest 13 on do not load in Appium 3 or older.
+  const old = await androidDoctor({ run: (f, args) => (/appium/.test(f) && args[0] === "-v" ? Promise.resolve("3.1.0") : all(f, args)), env: { ANDROID_HOME: "/sdk" }, platform: "linux", exists });
+  const bad = old.filter((i) => !i.ok);
+  assert.deepEqual(bad.map((i) => i.key), ["uiautomator2"]);
+  assert.match(bad[0].detail, /10\.4\.1: needs Appium 4, found 3\.1\.0/);
+  assert.match(bad[0].fix, /4\.x/);
+  for (const [k, d, a, ok] of [["uiautomator2", "8.1.0", "3.1.0", true], ["xcuitest", "12.22.3", "3.1.0", true], ["xcuitest", "13.8.5", "3.1.0", false], ["xcuitest", "13.8.5", "4.0.2", true], ["xcuitest", "installed", "3.1.0", true], ["xcuitest", null, null, true]])
+    assert.equal(driverMismatch(k, d, a) === null, ok, `${k} ${d} on ${a}`);
   const none = await androidDoctor({ run: async () => { throw new Error("ENOENT"); }, env: {}, platform: "linux", exists: () => false });
   assert.deepEqual(none.filter((i) => !i.ok).map((i) => i.key), ["appium", "uiautomator2", "java", "android-sdk", "adb", "emulator", "avd"]);
   assert.match(none.find((i) => i.key === "avd").fix, /never creates one/);

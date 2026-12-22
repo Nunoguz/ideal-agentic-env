@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.15.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.15.1. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -167,7 +167,7 @@ the gate.
 "screens": [{ "key": "settings", "deepLink": "myapp://settings" }, { "key": "cart", "steps": [{ "tap": "id:open_cart" }] }]
 ```
 
-- `node .github/scripts/ui-audit/cli.mjs run --platform android` drives the app with the project's Appium (2 or newer)
+- `node .github/scripts/ui-audit/cli.mjs run --platform android` drives the app with the project's Appium (checked with 4.0.2, UiAutomator2 10.4.1 and XCUITest 13.8.5; drivers from the last months need Appium 4)
   and the UiAutomator2 driver over W3C WebDriver; the client is plain `fetch`, with no dependency. `--boot` starts the
   AVD when no device is attached. `cli.mjs doctor android` checks Appium, the driver, a JDK, the SDK, adb, the emulator
   and an AVD and prints the fix for each missing one; ui-audit installs none of them.
