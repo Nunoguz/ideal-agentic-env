@@ -602,3 +602,6 @@ real-world trials that only a person can run (§6) and the watch list (§8). Ear
 [plans/2026-12-creative.md](plans/2026-12-creative.md). The planned `ui-audit` plugin (a whole-app UI and UX auditor
 with evidence, web and native) is in [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md), decided in
 [ADR-0028](adr/0028-ui-audit-plugin.md).
+
+The gaps found in a review of all 14 plugins on 2026-12-23, and the order to close them, are in
+[plans/2026-12-coverage.md](plans/2026-12-coverage.md).
