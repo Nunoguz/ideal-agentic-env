@@ -29,18 +29,21 @@ const settle = (start) =>
     socket.on("error", (e) => done({ error: e.code ?? e.message }));
   });
 
-/** { days } left on a certificate the system trusts for this name, or { error }. */
+/** { from, to } of a certificate the system trusts for this name, or { error }. */
 export const certificate = (host, port, ca) =>
   settle((done) => {
-    const socket = tlsConnect({ host, port, servername: isIP(host) ? undefined : host, ca }, () => done({ days: (Date.parse(socket.getPeerCertificate().valid_to) - Date.now()) / 86_400_000 }));
+    const socket = tlsConnect({ host, port, servername: isIP(host) ? undefined : host, ca }, () => {
+      const { valid_from, valid_to } = socket.getPeerCertificate();
+      done({ from: Date.parse(valid_from), to: Date.parse(valid_to) });
+    });
     return socket;
   });
 
 /** Does the server still speak TLS 1.0 or 1.1? */
-export const oldTls = (host, port) =>
+export const oldTls = (host, port, ca) =>
   settle((done) => {
     const socket = tlsConnect(
-      { host, port, servername: isIP(host) ? undefined : host, rejectUnauthorized: false, minVersion: "TLSv1", maxVersion: "TLSv1.1", ciphers: "DEFAULT@SECLEVEL=0" },
+      { host, port, servername: isIP(host) ? undefined : host, ca, minVersion: "TLSv1", maxVersion: "TLSv1.1", ciphers: "DEFAULT@SECLEVEL=0" },
       () => done({ protocol: socket.getProtocol() }),
     );
     return socket;
@@ -59,19 +62,24 @@ const get = (request, options) =>
     outgoing.end();
   });
 
-/** [{ level: PASS|WARN|FAIL, text }]. `ports` and `ca` are for tests. */
-export async function check(host, { https = 443, http = 80, privatePorts = Object.keys(PRIVATE_PORTS).map(Number), ca } = {}) {
+/** [{ level: PASS|WARN|FAIL, text }]. The options are for tests. */
+export async function check(host, { https = 443, http = 80, privatePorts = Object.keys(PRIVATE_PORTS).map(Number), ca, now = Date.now() } = {}) {
   const found = [];
   const say = (level, text) => found.push({ level, text });
 
   const cert = await certificate(host, https, ca);
   if (cert.error) say("FAIL", `https: no trusted certificate for ${host} (${cert.error})`);
-  else if (cert.days < 7) say("FAIL", `https: the certificate ends in ${Math.floor(cert.days)} day(s); the renewal does not work`);
-  else if (cert.days < 21) say("WARN", `https: the certificate ends in ${Math.floor(cert.days)} days; look at the renewal`);
-  else say("PASS", `https: a trusted certificate, ${Math.floor(cert.days)} days left`);
+  else {
+    // Certificates live between 6 and 90 days; Caddy renews when a third is left. So the share counts, not the days.
+    const share = (cert.to - now) / (cert.to - cert.from);
+    const left = cert.to - now < 2 * 86_400_000 ? `${Math.floor((cert.to - now) / 3_600_000)} hours` : `${Math.floor((cert.to - now) / 86_400_000)} days`;
+    if (share < 1 / 6) say("FAIL", `https: the certificate ends in ${left}; the renewal does not work`);
+    else if (share < 1 / 4) say("WARN", `https: the certificate ends in ${left}; look at the renewal`);
+    else say("PASS", `https: a trusted certificate, ${left} left`);
+  }
 
   if (!cert.error) {
-    const old = await oldTls(host, https);
+    const old = await oldTls(host, https, ca);
     if (old.protocol) say("FAIL", `https: ${old.protocol} still works; allow only TLS 1.2 and 1.3`);
     else say("PASS", "https: TLS 1.0 and 1.1 are refused");
 

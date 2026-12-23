@@ -64,7 +64,7 @@ echo "$headers"
 grep -qi '^strict-transport-security: max-age=86400' <<< "$headers"
 grep -qi '^x-content-type-options: nosniff' <<< "$headers"
 grep -q 'hello' <<< "$headers"
-if grep -qi '^server:' <<< "$headers"; then echo "::error::the Server header is still there"; exit 1; fi
+if grep -qiE '^(server|via):' <<< "$headers"; then echo "::error::the Server or Via header is still there"; exit 1; fi
 [ "$(head -c 26000000 /dev/zero | curl -s -o /dev/null -w '%{http_code}' --cacert root.crt --data-binary @- https://localhost/)" = 413 ] || echo "::warning::a body over the limit was not answered with 413"
 
 echo "== after"

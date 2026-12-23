@@ -21,6 +21,7 @@
 		# Allows no frame of another site. The application may send its own, stricter policy.
 		?Content-Security-Policy "frame-ancestors 'none'"
 		-Server
+		-Via
 	}
 
 	# Larger than the largest upload the application accepts.
