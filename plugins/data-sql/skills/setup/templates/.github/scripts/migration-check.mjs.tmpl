@@ -15,7 +15,8 @@
 //
 // Base: --base, else origin/$GITHUB_BASE_REF on a pull request, else the merge base with the remote default
 // branch. On a push to the default branch it skips: the pull request already ran it.
-// Settings come from .claude/ideal-agentic-env.json: migrations, migrationsMutable, dataSql.dialect.
+// Settings come from .claude/ideal-agentic-env.json: migrations, migrationsMutable, dataSql.dialect. Without a
+// dialect there, Prisma's migration_lock.toml or Drizzle's meta/_journal.json names it; else PostgreSQL.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -56,8 +57,26 @@ export function loadSettings(root) {
   return {
     migrations: list("migrations", DEFAULT_MIGRATIONS),
     mutable: list("migrationsMutable", DEFAULT_MUTABLE),
-    dialect: String(cfg.dataSql?.dialect ?? "postgres").toLowerCase(),
+    dialect: normalDialect(cfg.dataSql?.dialect ?? toolDialect(root) ?? "postgres"),
   };
+}
+
+const DIALECT_NAMES = { postgresql: "postgres", cockroachdb: "postgres", mariadb: "mysql", mssql: "sqlserver" };
+const normalDialect = (name) => {
+  const n = String(name).toLowerCase();
+  return DIALECT_NAMES[n] ?? n;
+};
+
+/** The database the migration tool recorded next to its migrations, or null. */
+function toolDialect(root) {
+  const tracked = (git(root, ["ls-files", "--cached", "--others", "--exclude-standard"]) ?? "").split("\n");
+  for (const path of tracked) {
+    const re = path.endsWith("migration_lock.toml") ? /^\s*provider\s*=\s*"(\w+)"/m : path.endsWith("meta/_journal.json") ? /"dialect"\s*:\s*"(\w+)"/ : null;
+    if (!re || !existsSync(join(root, path))) continue;
+    const m = re.exec(readFileSync(join(root, path), "utf8"));
+    if (m) return m[1];
+  }
+  return null;
 }
 
 function git(root, args) {
@@ -111,6 +130,42 @@ export function immutabilityViolations(list, settings) {
 
 // ---------- lint ----------
 
+// MySQL and MariaDB. A server that is told ALGORITHM=INSTANT, or INPLACE (MariaDB: NOCOPY) with LOCK=NONE, refuses
+// the statement instead of quietly copying the table, so a statement that says so needs no finding. The repository's
+// mysql-ddl-check runs these rules against a real MySQL.
+const statesOnline = (s) => /\balgorithm\s*=?\s*instant\b/.test(s) || (/\balgorithm\s*=?\s*(inplace|nocopy)\b/.test(s) && /\block\s*=?\s*none\b/.test(s));
+
+const ALTER_TABLE = /^alter\s+(?:ignore\s+)?table\s+(?:if\s+exists\s+)?(?:only\s+)?/;
+
+/** The comma-separated clauses of an ALTER TABLE, without `alter table <name>`. Commas in (...) and '...' do not split. */
+function alterClauses(s) {
+  if (!ALTER_TABLE.test(s)) return [];
+  const rest = s.replace(ALTER_TABLE, "").replace(/^\S+\s*/, "");
+  const out = [""];
+  let depth = 0;
+  let quote = null;
+  for (const c of rest) {
+    if (quote) quote = c === quote ? null : quote;
+    else if (c === "'" || c === '"' || c === "`") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === "," && depth === 0) {
+      out.push("");
+      continue;
+    }
+    out[out.length - 1] += c;
+  }
+  return out.map((c) => c.trim());
+}
+
+/** `change [column] a b int` with a different new name. */
+const changeRenames = (clause) => {
+  const m = /^change\s+(?:column\s+)?(\S+)\s+(\S+)/.exec(clause);
+  return Boolean(m) && m[1].replace(/`/g, "") !== m[2].replace(/`/g, "");
+};
+
+const onExisting = (s, ctx) => !ctx.createdHere(tableAfter(s, ALTER_TABLE));
+
 const RULES = [
   {
     id: "index-concurrently",
@@ -126,8 +181,15 @@ const RULES = [
   },
   {
     id: "add-column-not-null",
+    except: ["mysql"],
     test: (s, ctx) => /^alter\s+table\b/.test(s) && /\badd\s+(column\s+)?[^,]*\bnot\s+null\b/.test(s) && !/\bdefault\b/.test(s) && !ctx.createdHere(tableAfter(s, /^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?/)),
     message: "ADD COLUMN ... NOT NULL without a DEFAULT fails on a table that has rows. Add it nullable, backfill, then add the constraint (expand/contract).",
+  },
+  {
+    id: "add-column-not-null",
+    dialects: ["mysql"],
+    test: (s, ctx) => onExisting(s, ctx) && alterClauses(s).some((c) => /^add\b(?!\s+(constraint|primary|unique|index|key|foreign|check)\b).*\bnot\s+null\b/.test(c) && !/\b(default|auto_increment|as\s*\()/.test(c)),
+    message: "ADD COLUMN ... NOT NULL without a DEFAULT does not fail on MySQL: existing rows silently get 0 or an empty string (dates fail in strict mode). Give a DEFAULT that is true for old rows, or add it nullable, backfill, then make it NOT NULL.",
   },
   {
     id: "set-not-null",
@@ -137,8 +199,38 @@ const RULES = [
   },
   {
     id: "alter-column-type",
+    except: ["mysql"],
     test: (s) => /\balter\s+column\s+\S+\s+(set\s+data\s+)?type\b/.test(s) || /^alter\s+table\b.*\bmodify\s+(column\s+)?\S+\s+\w+/.test(s),
     message: "Changing a column type usually rewrites the table under an exclusive lock. Add a new column, backfill in batches, switch the code, then drop the old one.",
+  },
+  {
+    id: "alter-column-type",
+    dialects: ["mysql"],
+    test: (s, ctx) => onExisting(s, ctx) && !statesOnline(s) && alterClauses(s).some((c) => /^(modify|change)\b/.test(c)),
+    message: "MODIFY and CHANGE copy the table and block writes when the column type changes. Add a new column, backfill in batches, switch the code, then drop the old one. If only the name, the nullability or a VARCHAR length changes, say ALGORITHM=INPLACE, LOCK=NONE: MySQL then refuses the statement instead of copying the table.",
+  },
+  {
+    id: "table-copy",
+    dialects: ["mysql"],
+    test: (s, ctx) =>
+      !statesOnline(s) &&
+      ((onExisting(s, ctx) &&
+        alterClauses(s).some(
+          (c, _, all) =>
+            /^add\s+(constraint\s+(\S+\s+)?)?(foreign\s+key|check)\b/.test(c) ||
+            /^add\s+(fulltext|spatial)\b/.test(c) ||
+            /^add\b.*\)\s*stored\b/.test(c) ||
+            /^convert\s+to\s+character\s+set\b/.test(c) ||
+            (/^drop\s+primary\s+key\b/.test(c) && !all.some((o) => /^add\s+(constraint\s+(\S+\s+)?)?primary\s+key\b/.test(o))),
+        )) ||
+        (/^create\s+(fulltext|spatial)\s+index\b/.test(s) && !ctx.createdHere(tableAfter(s, /\bon\s+/)))),
+    message: "MySQL copies the table or blocks writes for this change (foreign key, CHECK, stored column, FULLTEXT or SPATIAL index, character set, dropped primary key). Use an online schema change tool (gh-ost, pt-online-schema-change) or a maintenance window, and say which in an allow annotation. The mysql.md rule has the options per case.",
+  },
+  {
+    id: "drop-or-rename",
+    dialects: ["mysql"],
+    test: (s) => /^rename\s+table\b/.test(s) || alterClauses(s).some((c) => changeRenames(c) || /^rename\s+(as\s+)?(?!(column|index|key|to|as)\b)\S+$/.test(c)),
+    message: "This renames a table or column, which breaks code that is still running against the old name. Expand/contract: add the new one, write both, switch the code, then drop the old one in a later migration, and say so in an allow annotation.",
   },
   {
     id: "constraint-not-valid",
@@ -161,6 +253,8 @@ const RULES = [
   },
 ];
 
+const appliesTo = (rule, dialect) => (!rule.dialects || rule.dialects.includes(dialect)) && !rule.except?.includes(dialect);
+
 /** `alter table if exists "app"."users" add ...` → `users` */
 function tableAfter(statement, prefix) {
   const rest = statement.replace(prefix, "\u0000").split("\u0000")[1] ?? "";
@@ -169,7 +263,9 @@ function tableAfter(statement, prefix) {
 }
 
 /** Statements in lower case with comments removed; the allow annotations are returned separately. */
-export function parseSql(text) {
+export function parseSql(source, dialect = "postgres") {
+  // MySQL runs the text of /*!40101 ... */ comments, and "#" starts a comment.
+  const text = dialect === "mysql" ? source.replace(/\/\*M?!\d*([\s\S]*?)\*\//g, " $1 ").replace(/^\s*#.*$/gm, " ") : source;
   const allow = new Map();
   for (const m of text.matchAll(/--\s*migration-check:\s*allow\s+([\w-]+)\s+(.+)$/gim)) allow.set(m[1].toLowerCase(), m[2].trim());
   const body = text
@@ -184,13 +280,13 @@ export function parseSql(text) {
 }
 
 export function lintSql(text, dialect = "postgres") {
-  const { statements, allow } = parseSql(text);
+  const { statements, allow } = parseSql(text, dialect);
   const created = new Set(statements.map((s) => /^create\s+table\s+(?:if\s+not\s+exists\s+)?(\S+)/.exec(s)?.[1]).filter(Boolean).map((n) => n.split(".").pop().replace(/["`[\]()]/g, "")));
   const ctx = { createdHere: (name) => Boolean(name) && created.has(name) };
   const findings = [];
   for (const s of statements) {
     for (const rule of RULES) {
-      if (rule.dialects && !rule.dialects.includes(dialect)) continue;
+      if (!appliesTo(rule, dialect)) continue;
       if (!rule.test(s, ctx)) continue;
       if (allow.has(rule.id)) continue;
       findings.push({ rule: rule.id, statement: s.slice(0, 120), message: rule.message });
@@ -203,7 +299,22 @@ export function lintSql(text, dialect = "postgres") {
   if (dialect === "sqlserver" && !allow.has("index-online"))
     for (const s of statements)
       if (/^create\s+(unique\s+)?((non)?clustered\s+)?index\b/.test(s) && !/\bonline\s*=\s*on\b/.test(s) && !ctx.createdHere(tableAfter(s, /\bon\s+/))) warnings.push(SQLSERVER_ONLINE);
+  if (dialect === "mysql") warnings.push(...mysqlWarnings(statements, ctx, findings));
   return { findings, warnings };
+}
+
+function mysqlWarnings(statements, ctx, findings) {
+  const index = /^(create|drop)\s+(unique\s+|fulltext\s+|spatial\s+)?index\b/;
+  const existing = statements.filter((s) => (ALTER_TABLE.test(s) && onExisting(s, ctx)) || (index.test(s) && !ctx.createdHere(tableAfter(s, /\bon\s+/))));
+  if (!existing.length) return [];
+  const out = [];
+  if (!statements.some((s) => /^set\s+(session\s+|@@(session\.)?)?lock_wait_timeout\b/.test(s)))
+    out.push("Changing an existing table without SET lock_wait_timeout: MySQL waits up to a year for the metadata lock, and every query on the table queues behind it. Consider SET lock_wait_timeout = 5.");
+  if (existing.some((s) => !statesOnline(s)) && !findings.length)
+    out.push("State ALGORITHM=INSTANT, or ALGORITHM=INPLACE, LOCK=NONE, on changes to existing tables: MySQL then refuses the statement instead of quietly copying the table.");
+  if (statements.filter((s) => /^(create|alter|drop|rename|truncate)\b/.test(s)).length > 1)
+    out.push("MySQL commits every schema statement on its own, so a failure in the middle leaves this migration half applied. Put each change to an existing table in its own migration.");
+  return out;
 }
 
 const SQLSERVER_ONLINE = "CREATE INDEX without ONLINE = ON blocks writes to the table while the index builds. Use WITH (ONLINE = ON) where the edition supports it (Enterprise, Azure SQL), or schedule the migration.";
@@ -290,7 +401,7 @@ export function csString(args) {
   return plain[1].replace(/\\(.)/g, (_, c) => ({ n: "\n", t: "\t", r: "" })[c] ?? c);
 }
 
-const RULE_MESSAGE = Object.fromEntries(RULES.map((r) => [r.id, r.message]));
+const ruleMessage = (id, dialect) => RULES.find((r) => r.id === id && appliesTo(r, dialect))?.message;
 
 export function lintEf(text, dialect = "postgres") {
   const allow = new Map();
@@ -300,7 +411,7 @@ export function lintEf(text, dialect = "postgres") {
   const existing = (c) => !created.has(unquote(arg(c.args, "table") ?? arg(c.args, "name")));
   const findings = [];
   const warnings = [];
-  const add = (rule, call, message = RULE_MESSAGE[rule]) => {
+  const add = (rule, call, message = ruleMessage(rule, dialect)) => {
     if (!allow.has(rule)) findings.push({ rule, statement: `migrationBuilder.${call.op}(${call.args.replace(/\s+/g, " ").trim().slice(0, 100)})`, message });
   };
   for (const c of calls) {
@@ -321,6 +432,7 @@ export function lintEf(text, dialect = "postgres") {
     } else if (["AddForeignKey", "AddCheckConstraint"].includes(c.op)) {
       if (dialect === "postgres" && existing(c))
         add("constraint-not-valid", c, 'Adding a foreign key or check constraint to an existing table validates every row under lock. EF Core cannot emit NOT VALID: add it with migrationBuilder.Sql("... NOT VALID"), then VALIDATE CONSTRAINT in a later migration.');
+      if (dialect === "mysql" && existing(c)) add("table-copy", c);
     } else if (c.op === "Sql") {
       const sql = csString(c.args);
       if (sql === null) continue;

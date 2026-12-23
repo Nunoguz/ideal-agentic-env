@@ -1,5 +1,24 @@
 # Changelog — data-sql
 
+## 1.2.0
+
+- **MySQL gets what the plugin promised.** Until now the `mysql` profile only set the dialect: no rule was installed and
+  `migration-check` had no MySQL lock checks.
+  - New rule `mysql.md`: online and offline schema changes, metadata locks, implicit commits, types and collations,
+    locking and deadlocks, and where MariaDB differs.
+  - `migration-check` on MySQL and MariaDB: `table-copy` (foreign key, `CHECK`, stored column, `FULLTEXT` or `SPATIAL`
+    index, character set conversion, dropped primary key); `CHANGE`, `RENAME TABLE` and `ALTER ... RENAME` as renames;
+    `CHANGE` as a type change; every clause of an `ALTER TABLE` is read. `ALGORITHM=INSTANT`, or
+    `ALGORITHM=INPLACE, LOCK=NONE`, is accepted. Warnings for a missing `lock_wait_timeout`, a missing algorithm and
+    several schema changes in one migration.
+  - A MySQL job service for CI, pinned by digest, for Node and .NET drivers. MySqlConnector, MySql.Data, Pomelo and
+    Oracle's EF Core provider are detected.
+  - This repository's CI runs the rule's claims against a real MySQL (`scripts/mysql-ddl-check.mjs`).
+- Without `dataSql.dialect`, `migration-check` takes the database from Prisma's `migration_lock.toml` or Drizzle's
+  `meta/_journal.json`. A Prisma project on MySQL, SQL Server or SQLite was checked with PostgreSQL's rules before.
+- After the update, run `/data-sql:setup --refresh`. New findings can appear on MySQL projects, only for migrations that
+  are not merged yet.
+
 ## 1.1.5
 
 - `setup`'s argument hint lists every profile. The Flyway rule says to turn migration at startup off where the deployment runs migrations in their own step.

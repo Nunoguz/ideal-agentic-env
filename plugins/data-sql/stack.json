@@ -10,6 +10,8 @@
             "postgres",
             "@neondatabase/serverless",
             "mysql2",
+            "mysql",
+            "mariadb",
             "mssql",
             "tedious",
             "@prisma/client",
@@ -28,6 +30,9 @@
             "Npgsql.EntityFrameworkCore.PostgreSQL",
             "Microsoft.EntityFrameworkCore.Sqlite",
             "Pomelo.EntityFrameworkCore.MySql",
+            "MySql.EntityFrameworkCore",
+            "MySqlConnector",
+            "MySql.Data",
             "org.flywaydb:flyway-core",
             "org.springframework.boot:spring-boot-starter-flyway",
             "org.springframework.boot:spring-boot-starter-jdbc",
@@ -98,17 +103,36 @@
     },
     "mysql": {
       "scope": "repo",
-      "detect": {
-        "dependencies": [
-          "mysql2",
-          "mysql",
-          "mariadb",
-          "com.mysql:mysql-connector-j",
-          "org.mariadb.jdbc:mariadb-java-client"
-        ]
-      },
-      "paths": [],
-      "rules": [],
+      "detect": [
+        {
+          "dependencies": [
+            "mysql2",
+            "mysql",
+            "mariadb",
+            "MySqlConnector",
+            "MySql.Data",
+            "Pomelo.EntityFrameworkCore.MySql",
+            "MySql.EntityFrameworkCore",
+            "com.mysql:mysql-connector-j",
+            "org.mariadb.jdbc:mariadb-java-client"
+          ]
+        },
+        {
+          "fileContains": {
+            "prisma/migrations/migration_lock.toml": "provider = \"mysql\""
+          }
+        }
+      ],
+      "paths": [
+        "**/*.sql",
+        "**/migrations/**",
+        "**/db/migration/**",
+        "**/drizzle/**",
+        "**/Migrations/**"
+      ],
+      "rules": [
+        "mysql.md"
+      ],
       "config": {
         "dataSql": {
           "dialect": "mysql"
@@ -195,7 +219,8 @@
             "Microsoft.EntityFrameworkCore.SqlServer",
             "Npgsql.EntityFrameworkCore.PostgreSQL",
             "Microsoft.EntityFrameworkCore.Sqlite",
-            "Pomelo.EntityFrameworkCore.MySql"
+            "Pomelo.EntityFrameworkCore.MySql",
+            "MySql.EntityFrameworkCore"
           ]
         },
         {
@@ -262,6 +287,21 @@
           ]
         },
         "note": "PostgreSQL runs as a job service on 127.0.0.1:5432 (user postgres, database app, no password); point the test connection string at it in the job env, for example DATABASE_URL=postgres://postgres@127.0.0.1:5432/app or ConnectionStrings__Default=Host=127.0.0.1;Database=app;Username=postgres"
+      },
+      {
+        "file": "ci/mysql.yml",
+        "when": {
+          "dependencies": [
+            "mysql2",
+            "mysql",
+            "mariadb",
+            "MySqlConnector",
+            "MySql.Data",
+            "Pomelo.EntityFrameworkCore.MySql",
+            "MySql.EntityFrameworkCore"
+          ]
+        },
+        "note": "MySQL runs as a job service on 127.0.0.1:3306 (user root, database app, no password); point the test connection string at it in the job env, for example DATABASE_URL=mysql://root@127.0.0.1:3306/app or ConnectionStrings__Default=Server=127.0.0.1;Database=app;User ID=root. For MariaDB, change the image in ci.yml to the version production runs"
       },
       {
         "file": "ci/sqlserver.yml",

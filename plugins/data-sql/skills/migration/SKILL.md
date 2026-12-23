@@ -20,7 +20,8 @@ Read `.claude/rules/data-sql/migrations.md` first. It loads automatically when y
 
 - Use the project's tool (Drizzle, Prisma, Flyway, EF Core, Alembic, or plain SQL) and read the generated SQL.
 - For PostgreSQL, put `set lock_timeout = '5s';` at the top of a migration that touches existing tables.
-- Build indexes on existing tables with `concurrently`. Add constraints `not valid` and validate them in the next migration.
+- PostgreSQL: build indexes on existing tables with `concurrently`. Add constraints `not valid` and validate them in the next migration.
+- MySQL: `set lock_wait_timeout = 5;`, one change to an existing table per migration, and `algorithm=instant` or `algorithm=inplace, lock=none` on it, so the server refuses to copy the table. The `mysql.md` rule lists what cannot run online.
 - Never edit a migration that is already on the default branch. Write a new one.
 
 ## 3. Check it
