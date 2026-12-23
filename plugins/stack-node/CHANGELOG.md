@@ -7,6 +7,8 @@
   graceful shutdown and a generated OpenAPI document. `fixtures/nest` compiles and tests the files over HTTP in CI.
 - `nest.md`: how NestJS 12 validates, and two mistakes that give no error (a `schema` without the pipe, `import type` of an injected class). Run
   `/stack-node:setup --refresh` to get it.
+- **Fix:** a NestJS package that also lists `fastify` no longer gets Fastify's own rules, which ask for hooks and plugins instead of guards and
+  modules. In a project that already has both, delete `.claude/rules/stack-node/fastify.md`.
 
 ## 1.9.0
 

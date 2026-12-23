@@ -58,6 +58,9 @@
       "detect": {
         "dependencies": [
           "fastify"
+        ],
+        "notDependencies": [
+          "@nestjs/core"
         ]
       },
       "paths": [

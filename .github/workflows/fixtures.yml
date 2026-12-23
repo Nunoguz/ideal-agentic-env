@@ -71,7 +71,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: cd fixtures/nest && npm ci --ignore-scripts --no-audit --no-fund && npm run openapi:generate && cat openapi.json # TEMPORARY
       - run: node scripts/fixture-run.mjs nest
 
   web-vitals:
