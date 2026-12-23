@@ -10,6 +10,8 @@
 // - A top-level navigation may only go to a host in safety.allowHosts, and a host that looks like production is
 //   refused even when it is listed.
 // - A control whose label matches safety.neverClick is never clicked, and neither is one whose label cannot be read.
+// - screens[].answers lets the auditor itself answer a write of the open screen, so that a wizard goes on. The write is
+//   still reported and still never reaches the network.
 
 import { tooBroad, urlMatches } from "./glob.mjs";
 
@@ -21,6 +23,7 @@ export class SafetyError extends Error {
 }
 
 export const BLOCKED = "blocked by the auditor";
+export const ANSWERED = "answered by the auditor: the write did not reach the network";
 const READ_METHODS = new Set(["GET", "HEAD"]);
 // Always refused, whatever safety.neverClick says; the config adds to this list.
 export const BUILTIN_NEVER_CLICK = ["Delete", "Remove", "Submit", "Send", "Pay", "Confirm", "Buy", "Purchase", "Sign out", "Log out", "Sil", "Kaldır", "Gönder", "Onayla", "Öde", "Satın al", "Çıkış yap"];
@@ -123,15 +126,19 @@ export function readOnlyPost(url, body, safety) {
 
 /**
  * Install the shield on a Playwright browser context. `record(entry)` receives every blocked request. Any error while
- * deciding aborts the request (fail closed). Returns once the routes are in place; a failure to install throws.
+ * deciding aborts the request (fail closed). `answer(req)` may give the auditor's own answer to a refused write
+ * ({ status, body, contentType }, from screens[].answers). Returns once the routes are in place; a failure to install throws.
  */
-export async function installShield(context, safety, record = () => {}) {
+export async function installShield(context, safety, record = () => {}, answer = () => null) {
   await context.route("**/*", async (route) => {
     let verdict;
+    let own = null;
     const request = route.request();
     try {
       const navigation = request.isNavigationRequest() && request.frame() === request.frame().page().mainFrame();
       verdict = requestVerdict({ method: request.method(), url: request.url(), navigation, postData: request.method() === "POST" ? request.postData() : null }, safety);
+      // Any page load is left out here (a form in a frame too), not only the main frame's.
+      if (verdict.action !== "continue") own = answer({ method: request.method(), url: request.url(), navigation: request.isNavigationRequest() });
     } catch (err) {
       verdict = { action: "abort", reason: `${BLOCKED}: the shield could not decide (${err.message})` };
     }
@@ -142,6 +149,11 @@ export async function installShield(context, safety, record = () => {}) {
       } catch {
         return; // the page went away; nothing was sent by us
       }
+    }
+    if (own) {
+      record({ method: request.method(), url: request.url(), blocked: ANSWERED, answered: own.status });
+      await route.fulfill(own).catch(() => {});
+      return;
     }
     record({ method: safeCall(() => request.method(), "?"), url: safeCall(() => request.url(), "?"), blocked: verdict.reason });
     await route.abort("blockedbyclient").catch(() => {});
@@ -181,9 +193,9 @@ export function neverClickMatch(label, neverClick = []) {
 
 /**
  * Click `locator` only when its label is readable and matches no neverClick entry. `readLabel` returns the visible
- * text, accessible label, value and title of the element.
+ * text, accessible label, value and title of the element. `act` replaces the click (ticking a box) under the same check.
  */
-export async function guardedClick(locator, safety, readLabel) {
+export async function guardedClick(locator, safety, readLabel, { timeout, act = null } = {}) {
   let label;
   try {
     label = await readLabel(locator);
@@ -193,5 +205,6 @@ export async function guardedClick(locator, safety, readLabel) {
   if (typeof label !== "string") throw new SafetyError("could not read the control's label; not clicking");
   const hit = neverClickMatch(label, safety?.neverClick);
   if (hit) throw new SafetyError(`"${label.trim().slice(0, 60)}" matches safety.neverClick "${hit}"; not clicking`);
-  await locator.click();
+  if (act) await act(locator);
+  else await (timeout ? locator.click({ timeout }) : locator.click());
 }

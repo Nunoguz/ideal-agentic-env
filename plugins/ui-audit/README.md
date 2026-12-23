@@ -1,6 +1,6 @@
 # ui-audit
 
-> **Status:** Experimental, 0.15.2. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
+> **Status:** Experimental, 0.16.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
 > emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
 > (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
 > state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
@@ -131,6 +131,33 @@ before the user's yes. A finding whose fingerprint is already in an issue (`--ex
   Chromedriver for the emulator's Chrome: `targets.web.appium.chromedriverAutodownload: true` lets Appium download one
   (the Appium server must allow `chromedriver_autodownload`).
 
+## Screens without an address (web steps)
+
+The later steps of a wizard, or a result that shows only after a form, have no route of their own. `steps` lead there:
+
+```json
+{ "key": "checkout-review", "route": "/checkout",
+  "steps": [
+    { "fill": "#name", "value": "Ada Example" }, { "select": "#country", "value": "nl" }, { "check": "#terms" },
+    { "click": "text=Next" }, { "waitFor": "h1:has-text('Delivery')" },
+    { "click": "text=Continue" }, { "waitFor": "h1:has-text('Review')" }],
+  "answers": [{ "url": "**/api/checkout/address", "status": 201, "body": { "id": 7 } }] }
+```
+
+- One action per step: `click`, `fill` and `select` (with `value`), `check`, `waitFor` or `waitMs`, with Playwright
+  selectors. There is no key press, so Enter never submits a form. Use made-up values: the file is committed.
+- **The shield stays on.** Before a click or a tick the label is checked against `neverClick`, and a control without a
+  readable label is left alone. A write is still blocked. When the wizard goes on only after a write, `answers` lets the
+  auditor answer it itself; the request never reaches the network, and the report lists it as answered.
+- **The list ends with proof.** The last action must be a `waitFor` that only this screen satisfies. If it does not
+  appear, or was already there before the click, the run is an audit error (exit 2) and names the write that was
+  blocked on the way. So a form that refused to go on is never measured as the step after it.
+- Give every step of the wizard its own screen with its own `key`. A screen with steps starts in a fresh browser
+  session, and so does the one after it, so a draft kept in the browser changes nothing. Console errors count from the
+  last click on, and `slow-first-content` is left to the route's own screen.
+- `record` takes the same steps. In a replay with edge cases, a screen that an empty list or an API error closes off is
+  listed as "not reached" instead of failing the run.
+
 ## Fixtures, replay and the CI gate
 
 1. **Record.** `node .github/scripts/ui-audit/cli.mjs record` opens every screen of the running app (a local or
@@ -228,7 +255,8 @@ The auditor is read-only, enforced in code and tested on both paths:
   `.test`/`.localhost` name or staging, dev, qa, preview label) is refused even when listed. A server redirect to
   another host is refused after the fact;
 - a control whose label matches `safety.neverClick` or the built-in list (`Delete`, `Submit`, `Pay`, `Sil`, `Gönder`,
-  `Onayla`, `Öde` and more) is never clicked, and neither is one whose label cannot be read;
+  `Onayla`, `Öde` and more) is never clicked, and neither is one whose label cannot be read or that has none;
+- `answers` of a screen never let a write through: the auditor answers it in the browser, for the listed endpoint only;
 - `safety.readOnlyPosts` lets through POSTs to listed search or GraphQL endpoints that only read; a GraphQL mutation or
   subscription, a body that cannot be checked (a persisted query) and a catch-all glob are still blocked. In replay
   those POSTs come from the fixture;
@@ -464,8 +492,8 @@ Chromium.
 
 ## What it does not cover
 
-- **Multi-step web flows:** a web screen needs its own route or a discovered one, so the later steps of a wizard are
-  missed. Native screens can have `steps`.
+- **Steps in a real Safari or Chrome** (`ios-simulator`, `android-emulator`): they run only in Playwright's engines,
+  where the shield is. A step that opens only after a control on the `neverClick` list cannot be reached either.
 - **Right-to-left layouts in native apps.**
 - **Backend, security and SEO defects:** see `governance` and `growth`.
 - **Proof that a UI is good:** it finds measurable defects. People with disabilities and real users still have to try it.

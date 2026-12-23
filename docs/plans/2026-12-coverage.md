@@ -227,4 +227,6 @@ The owner accepted all three recommendations on 2026-12-23.
     adapter's field names come from the documentation), a budget reached in use, an approval in a real interface, the
     `off-topic` and trigger evals (billed, not run). .NET, Java and Python are guidance.
 - [ ] Wave 6: M1, M2, M3, X5, X6
+  - [x] X5: ui-audit 0.16.0. Proven on a fixture wizard in Chromium, WebKit and Firefox; not yet on a real application, and not in a real
+    Safari or Chrome, where steps are refused.
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

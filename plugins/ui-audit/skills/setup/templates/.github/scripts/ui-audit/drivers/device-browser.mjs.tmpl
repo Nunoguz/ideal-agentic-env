@@ -13,6 +13,7 @@ import { axeSource, blurActive, callSync, cropShot, focusState, measureWeb, runA
 import { assertWriteProtection } from "../core/native-guard.mjs";
 import { SafetyError, assertHostAllowed } from "../core/safety.mjs";
 import { sizeClass } from "../core/snapshot.mjs";
+import { isWebSteps } from "../core/steps.mjs";
 
 export const DEVICE_ENGINES = ["ios-simulator", "android-emulator"];
 const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
@@ -137,6 +138,7 @@ export function createDeviceBrowserDriver({ root = ".", config, engine, client =
 
     async navigate(s) {
       screen = s;
+      if (isWebSteps(s.steps)) throw new SafetyError(`steps are not supported on ${engine} (the shield is not in a real browser); audit ${s.key} on an emulated engine`);
       const url = new URL(s.route, target.baseUrl).href;
       assertHostAllowed(url, config.safety);
       await appium.navigateTo(url);

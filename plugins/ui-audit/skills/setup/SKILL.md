@@ -55,7 +55,10 @@ silently.
    without signing in. Missing items are advice, not blockers.
 3. Help the user list the screens in `ui-audit/config.json`: a stable `key`, a `route` (or `discover` to take a few
    detail pages from a list), `primary` for the element that must be in the first screen, and `state.click` for a
-   dialog or tab. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
+   dialog or tab. A screen with no address (a wizard's later step) takes `steps` from its route: `click`, `fill`,
+   `select`, `check`, each move followed by a `waitFor` on something only the next screen shows, and `answers` for a
+   write the wizard waits for (read the plugin README, "Screens without an address"). Read the page's code for the
+   selectors, use made-up values, and give each step its own `key`. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
    `http://localhost:3000`. Only local, preview and staging hosts are allowed.
 
 4. For the CI gate: set `targets.web.start` (and `targets.web.build`) to the commands that serve a production-like

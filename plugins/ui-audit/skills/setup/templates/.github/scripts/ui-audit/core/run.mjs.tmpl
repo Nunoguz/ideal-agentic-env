@@ -7,6 +7,7 @@ import { baselineOf, buildFindings, clusters, gateFailures, minConfidence, resol
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
 import { mergePerf, normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
+import { StepError } from "./steps.mjs";
 import { applySuppressions, loadSuppressions } from "./suppressions.mjs";
 import { RULES, inventory, runRules } from "../rules/index.mjs";
 import { colorKey, controlsOf } from "../rules/design.mjs";
@@ -40,7 +41,12 @@ export const aiExcluded = (screen, config) => (config.safety?.aiExcludeScreens ?
  */
 export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [], edgeCases = [], platform = "web" }) {
   const native = platform === "android" || platform === "ios";
-  const need = missing.filter((m) => m.path.startsWith(native ? `targets.${platform}` : "targets.web"));
+  // A variable that a selected screen's steps or answers need: null would be typed into the page as an empty field.
+  const inSteps = (path) => {
+    const m = /^screens\[(\d+)\]\.(steps|answers)/.exec(path);
+    return Boolean(m) && !native && (!only || only.includes(config.screens[Number(m[1])]?.key));
+  };
+  const need = missing.filter((m) => m.path.startsWith(native ? `targets.${platform}` : "targets.web") || inSteps(m.path));
   if (need.length) throw new ConfigError(`set ${[...new Set(need.map((m) => m.name))].join(", ")} (used by ${need.map((m) => m.path).join(", ")})`);
   if (platform === "android" && !config.targets?.android?.package) throw new ConfigError("targets.android.package is required for an android audit");
   if (platform === "ios" && !config.targets?.ios?.bundleId) throw new ConfigError("targets.ios.bundleId is required for an ios audit");
@@ -82,6 +88,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   const metrics = {};
   const audited = new Set();
   const notRecorded = new Map();
+  const notReached = [];
   let discovered = false;
   try {
     for (const combo of combos) {
@@ -149,7 +156,10 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
             (inv[screen.key] ??= {})[wc.id] = inventory(ws);
           }
         } catch (err) {
-          errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+          // An edge case (an empty list, an API error) may well close the way to a later step: that is no audit error,
+          // but the report says that the screen was not measured there.
+          if (combo.edge && err instanceof StepError) notReached.push({ screen: screen.key, combo: combo.id, message: err.message });
+          else errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
         } finally {
           for (const m of driver.takeMissing?.() ?? []) {
             const k = `${m.method} ${m.url}`;
@@ -216,6 +226,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
     customRules: custom.map((r) => ({ id: r.id, file: r.file, gate: r.gate, fixtures: fixtureResults.filter((x) => x.rule === r.id).every((x) => x.ok) ? "pass" : "fail" })),
     blocked,
     errors,
+    ...(notReached.length ? { notReached } : {}),
     engines: driver.engines?.() ?? {},
   };
   writeFileSync(join(outDir, "results.json"), `${JSON.stringify(results, null, 2)}\n`);

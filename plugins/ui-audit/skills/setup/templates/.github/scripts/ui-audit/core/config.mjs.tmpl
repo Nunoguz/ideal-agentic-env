@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { tooBroad } from "./glob.mjs";
 import { CONFIG_SCHEMA, validate } from "./schema.mjs";
 import { sizeClass } from "./snapshot.mjs";
+import { isNativeSteps, stepProblems } from "./steps.mjs";
 
 /** Real mobile browsers through Appium (U7): Safari in the iOS Simulator, Chrome in the Android emulator. */
 export const DEVICE_ENGINES = ["ios-simulator", "android-emulator"];
@@ -81,6 +82,8 @@ export function resolveConfig(raw, env = process.env) {
     if (keys.has(s.key)) throw new ConfigError(`screens: duplicate key ${s.key}`);
     keys.add(s.key);
     if (!s.route && !s.discover && !isNativeScreen(s, config)) throw new ConfigError(`screens.${s.key}: give a route or discover (web), or a deep link or steps (native)`);
+    const bad = stepProblems(s, { native: Boolean(config.targets?.android || config.targets?.ios) });
+    if (bad.length) throw new ConfigError(`screens.${s.key}: ${bad.join("; ")}`);
   }
   for (const m of config.matrix.web ?? []) parseSize(m.size);
   if ((config.matrix["mobile-web"] ?? []).length && !config.targets?.web) throw new ConfigError('matrix["mobile-web"] audits targets.web (the same app in a mobile browser); set targets.web.baseUrl');
@@ -197,11 +200,11 @@ export function browsersFor(config, devices = null) {
 }
 
 /** Whether a screen is reachable in a native app: its own deepLink, intent or steps, or a targets.<platform>.deepLinks entry. */
-export const isNativeScreen = (s, config) => Boolean(s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key] || config.targets?.ios?.deepLinks?.[s.key]);
+export const isNativeScreen = (s, config) => Boolean(s.deepLink || s.intent || isNativeSteps(s.steps) || config.targets?.android?.deepLinks?.[s.key] || config.targets?.ios?.deepLinks?.[s.key]);
 /** The screens a web run visits (a route or discover) and the ones an android or ios run visits. */
 export const webScreens = (config) => config.screens.filter((s) => s.route || s.discover);
-export const androidScreens = (config) => config.screens.filter((s) => s.deepLink || s.intent || s.steps?.length || config.targets?.android?.deepLinks?.[s.key]);
-export const iosScreens = (config) => config.screens.filter((s) => !s.intent && (s.deepLink || s.steps?.length || config.targets?.ios?.deepLinks?.[s.key]));
+export const androidScreens = (config) => config.screens.filter((s) => s.deepLink || s.intent || isNativeSteps(s.steps) || config.targets?.android?.deepLinks?.[s.key]);
+export const iosScreens = (config) => config.screens.filter((s) => !s.intent && (s.deepLink || isNativeSteps(s.steps) || config.targets?.ios?.deepLinks?.[s.key]));
 /** Whether the matrix asks for a real device browser (engine ios-simulator or android-emulator). */
 export const usesDeviceEngines = (config) => (config.matrix["mobile-web"] ?? []).some((m) => (m.engine ?? []).some(isDeviceEngine));
 

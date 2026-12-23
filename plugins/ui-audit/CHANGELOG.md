@@ -1,5 +1,23 @@
 # Changelog: ui-audit
 
+## 0.16.0
+
+Web screens that have no address of their own (X5 of [the coverage plan](../../docs/plans/2026-12-coverage.md)). Run
+`/ui-audit:setup --refresh`.
+
+- **`steps` for web screens:** `click`, `fill`, `select`, `check`, `waitFor` and `waitMs` lead from a route to the later
+  steps of a wizard, under the same shield. A list must end with a `waitFor` that only the target screen satisfies, so a
+  form that refused to go on is an audit error and never measured as the next step.
+- **`answers`:** the auditor's own answer to a write that a wizard waits for. The write is still blocked and reported; it
+  never reaches the network.
+- A screen with steps, and the one after it, start in a fresh browser session. `record` takes the steps too.
+- In a replay with edge cases, a screen the edge case closed off is listed as "not reached" (`results.json`
+  `notReached`).
+- **Changed:** `state.click` on a web control without any text, accessible name, title or image description is now
+  refused (exit 3), as the README always said. Before, a nameless control was clicked. Give it an accessible name.
+- **Changed:** a screen with a `route` and only `tap` or `back` steps is a config error when the configuration has no
+  Android or iOS target; those steps never did anything there.
+
 ## 0.15.2
 
 - The managed engine passes governance's Semgrep gate again: the two calls that run `targets.web.build` and

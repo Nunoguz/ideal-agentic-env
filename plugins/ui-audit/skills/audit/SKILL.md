@@ -43,7 +43,9 @@ remove `writeProtection` to get past it.
 
 Exit codes: 0 pass, 1 a new finding whose rule is an error, 2 an audit or config error, 3 the shield refused a host
 or a control. Exit 1 is a result, not a failure of the tool. On exit 2 or 3 read the message, fix the configuration
-(a missing variable, a screen that does not load, a `state.click` on a `neverClick` control) and run again. "Refresh
+(a missing variable, a screen that does not load, a `state.click` on a `neverClick` control, a step whose `waitFor` did
+not appear) and run again. When the message names a blocked write that a wizard waits for, propose an `answers` entry
+for that endpoint, shaped like the API's real answer. "Refresh
 the fixture" means the app asks for data the recording lacks: offer to run `cli.mjs record` against a running local or
 staging build, then show the user the fixture diff before it is committed.
 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout (wizard fixture)</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; background: #fff; color: #111; }
+  form { display: grid; gap: 16px; max-width: 420px; }
+  label { display: block; }
+  input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; min-height: 44px; font: inherit; padding: 8px; border: 1px solid #555; }
+  input[type=checkbox] { width: 24px; height: 24px; vertical-align: middle; }
+  button { min-height: 44px; padding: 8px 16px; font: inherit; background: #0b5394; color: #fff; border: 1px solid #0b5394; }
+  .error { color: #a30000; }
+  .total { width: 90px; white-space: nowrap; overflow: visible; border: 1px solid #555; padding: 4px; }
+</style>
+</head>
+<body>
+<main></main>
+<script>
+  // One address for four screens. The first step is saved with a POST and goes on only after a good answer; the draft is
+  // kept in the browser, so a second visit starts where the first one stopped. Only the last step has a defect.
+  const main = document.querySelector("main");
+  const screens = {
+    address: `<h1>Address</h1><form novalidate>
+      <label>Full name <input id="name" autocomplete="name"></label>
+      <label>Country <select id="country"><option value="">Choose a country</option><option value="nl">Netherlands</option><option value="tr">Turkey</option></select></label>
+      <label><input type="checkbox" id="terms"> I have read the terms</label>
+      <p class="error" role="alert"></p>
+      <button data-testid="next">Next</button></form>`,
+    delivery: `<h1>Delivery</h1><form><p>Your parcel arrives in two working days.</p><button data-testid="next">Continue</button></form>`,
+    review: `<h1>Review</h1><p>Total</p><p class="total" data-testid="total">1,249.00 EUR including taxes and duties</p>`,
+  };
+  const show = (name) => {
+    localStorage.setItem("draft", name);
+    main.innerHTML = screens[name];
+    const next = document.querySelector("[data-testid=next]");
+    next?.addEventListener("click", async (e) => {
+      e.preventDefault();
+      if (name === "delivery") return show("review");
+      const error = document.querySelector(".error");
+      const [who, country] = [document.getElementById("name").value, document.getElementById("country").value];
+      if (!who || !country || !document.getElementById("terms").checked) return void (error.textContent = "Fill in every field.");
+      const res = await fetch("/api/checkout/address", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ who, country }) }).catch(() => null);
+      const saved = res?.ok ? await res.json() : null;
+      if (!saved?.id) return void (error.textContent = "The address could not be saved.");
+      show("delivery");
+    });
+  };
+  show(localStorage.getItem("draft") || "address");
+</script>
+</body>
+</html>

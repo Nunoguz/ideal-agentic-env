@@ -1,0 +1,129 @@
+// Steps of a web screen (ideal-agentic-env/ui-audit): how the auditor reaches a screen that has no address of its own,
+// such as the third step of a wizard. The mutation shield stays on for every step:
+// - a click, a check or a selection reads the control's label first, and safety.neverClick refuses it (SafetyError);
+// - no key is pressed, so a filled form is never submitted by Enter;
+// - a write the app sends is aborted, or answered by the auditor from screens[].answers. It never reaches the network.
+//
+// A step list must end by proving that the screen is there (waitFor), and the proof must not have been true before the
+// click that leads to it. Otherwise a wizard that refused to go on would be audited as the step it never reached.
+import { urlMatches, tooBroad } from "./glob.mjs";
+import { SafetyError, guardedClick } from "./safety.mjs";
+
+export const WEB_ACTIONS = ["click", "fill", "select", "check", "waitFor"];
+export const NATIVE_ACTIONS = ["tap", "back"];
+const has = (step, keys) => keys.some((k) => step?.[k] !== undefined);
+
+/** Whether a step list drives a web page, or a native app. A list with only waitMs is native, as before. */
+export const isWebSteps = (steps) => (steps ?? []).some((s) => has(s, WEB_ACTIONS));
+export const isNativeSteps = (steps) => Boolean(steps?.length) && !isWebSteps(steps);
+
+/** The problems of one screen's steps and answers, as text (config.mjs reports them). `native`: the config has a native target. */
+export function stepProblems(screen, { native = false } = {}) {
+  const out = [];
+  const steps = screen.steps ?? [];
+  const web = isWebSteps(steps);
+  if (web && steps.some((s) => has(s, NATIVE_ACTIONS))) out.push("steps mix web actions (click, fill, select, check, waitFor) and native ones (tap, back); give each platform its own screen");
+  else if (web) {
+    if (!screen.route && !screen.discover) out.push("web steps start from a page: give a route or discover");
+    steps.forEach((s, i) => {
+      const n = WEB_ACTIONS.filter((k) => s[k] !== undefined).length;
+      if (n > 1) out.push(`steps[${i}]: one action per step`);
+      if (!n && s.waitMs === undefined) out.push(`steps[${i}]: give an action (${WEB_ACTIONS.join(", ")}) or waitMs`);
+      if ((s.fill !== undefined || s.select !== undefined) && s.value === undefined) out.push(`steps[${i}]: ${s.fill !== undefined ? "fill" : "select"} needs a value`);
+      if (s.value !== undefined && s.fill === undefined && s.select === undefined) out.push(`steps[${i}]: value belongs to fill or select`);
+    });
+    const last = steps.filter((s) => has(s, WEB_ACTIONS)).at(-1);
+    if (last && last.waitFor === undefined) out.push('steps must end with { "waitFor": "<selector of something only this screen shows>" }, so that a page that refused to go on is not audited in its place');
+  } else if (steps.length && (screen.route || screen.discover) && !native) out.push("steps with tap or back are for native apps; a web screen uses click, fill, select, check and waitFor");
+  if ((screen.answers ?? []).length && !screen.route && !screen.discover) out.push("answers are for web screens (a route or discover)");
+  (screen.answers ?? []).forEach((a, i) => {
+    if (tooBroad(a.url)) out.push(`answers[${i}]: ${a.url} is too broad; name the endpoint, for example **/api/checkout/address`);
+  });
+  return out;
+}
+
+/** The answer a screen gives to a write, or null: { status, body, contentType }. A read or a page load is never answered. */
+export function answerFor(req, answers = []) {
+  const method = String(req?.method ?? "").toUpperCase();
+  if (!method || ["GET", "HEAD"].includes(method) || req.navigation) return null;
+  const a = (answers ?? []).find((x) => (x.method ?? "POST") === method && urlMatches(String(req.url), [x.url]));
+  if (!a) return null;
+  const text = a.body === undefined ? "" : typeof a.body === "string" ? a.body : JSON.stringify(a.body);
+  return { status: a.status ?? 200, body: text, contentType: typeof a.body === "string" ? "text/plain; charset=utf-8" : "application/json" };
+}
+
+/** A step that did not lead where it should. `step` is its place in the list, counted from 1. */
+export class StepError extends Error {
+  constructor(step, message) {
+    super(`steps[${step - 1}]: ${message}`);
+    this.name = "StepError";
+    this.step = step;
+  }
+}
+
+/** What a person would call the control: its text, accessible name, value, title, label and the names of its images. */
+export function readControlLabel(el) {
+  const refs = (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent);
+  const labels = el.labels ? [...el.labels].map((l) => l.innerText) : [];
+  const images = [...el.querySelectorAll("img[alt], svg title, [aria-label]")].map((x) => x.getAttribute("alt") || x.getAttribute("aria-label") || x.textContent);
+  const typed = ["INPUT", "TEXTAREA"].includes(el.tagName) && !["button", "submit", "reset", "image"].includes(el.type);
+  return [el.innerText, el.getAttribute("aria-label"), typed ? null : el.value, el.getAttribute("title"), el.getAttribute("alt"), ...refs, ...labels, ...images].filter((v) => typeof v === "string" && v.trim()).join(" ");
+}
+
+/** The label for the neverClick check. No readable label means no click (fail closed). */
+export async function labelOf(locator) {
+  const label = await locator.evaluate(readControlLabel, undefined, { timeout: 5000 });
+  if (typeof label === "string" && !label.trim()) throw new Error("it has no text, accessible name or title");
+  return label;
+}
+
+/**
+ * Run a screen's web steps on a Playwright page. `settle` waits until the page rests, `afterStep` checks where the page
+ * is (the host), `writes` returns the writes blocked so far on this screen, and `onLastClick` runs right before the
+ * click that opens the screen, so that the errors of earlier steps are not counted for it. Throws SafetyError or StepError.
+ */
+export async function runWebSteps(page, steps, { safety, settle = async () => {}, afterStep = () => {}, onLastClick = () => {}, writes = () => [], timeout = 8000 } = {}) {
+  const before = writes().length;
+  const lastClick = steps.findLastIndex((s) => s.click !== undefined);
+  // A write the shield stopped is the usual reason why a wizard stays where it is.
+  const why = () => {
+    const w = writes().slice(before).filter((b) => !b.answered).at(-1);
+    return w ? ` The auditor blocked ${w.method} ${w.url}: when the page goes on only after that write, give the screen an answer for it (screens[].answers).` : "";
+  };
+  const visible = async (selector) => (await page.locator(selector).first().isVisible().catch(() => false)) === true;
+  for (const [i, s] of steps.entries()) {
+    const n = i + 1;
+    const target = s.click ?? s.fill ?? s.select ?? s.check;
+    if (target !== undefined) {
+      const loc = page.locator(target).first();
+      try {
+        await loc.waitFor({ state: "attached", timeout });
+      } catch {
+        throw new StepError(n, `${target} matched nothing.${why()}`);
+      }
+      if (s.click !== undefined) {
+        const proof = steps.slice(i + 1).find((x) => x.click !== undefined || x.waitFor !== undefined)?.waitFor;
+        if (proof !== undefined && (await visible(proof))) throw new StepError(n, `${proof} is on the page before the click, so waiting for it afterwards proves nothing; wait for something only the next screen shows`);
+        if (i === lastClick) onLastClick();
+      }
+      try {
+        if (s.click !== undefined) await guardedClick(loc, safety, labelOf, { timeout });
+        else if (s.check !== undefined) await guardedClick(loc, safety, labelOf, { timeout, act: (l) => l.check({ timeout }) });
+        else if (s.select !== undefined) await loc.selectOption(s.value, { timeout });
+        else await loc.fill(s.value, { timeout });
+      } catch (err) {
+        if (err instanceof SafetyError) throw err;
+        throw new StepError(n, `${Object.keys(s)[0]} ${target} failed: ${String(err.message).split("\n")[0]}.${why()}`);
+      }
+      if (s.click !== undefined) await settle();
+    } else if (s.waitFor !== undefined) {
+      try {
+        await page.locator(s.waitFor).first().waitFor({ state: "visible", timeout });
+      } catch {
+        throw new StepError(n, `${s.waitFor} did not appear, so the screen was not reached.${why()}`);
+      }
+    }
+    if (s.waitMs) await page.waitForTimeout(s.waitMs);
+    await afterStep();
+  }
+}

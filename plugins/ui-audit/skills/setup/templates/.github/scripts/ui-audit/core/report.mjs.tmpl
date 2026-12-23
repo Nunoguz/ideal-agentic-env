@@ -38,6 +38,7 @@ export function findingsMarkdown(results) {
     "",
   ];
   if (errors.length) out.push("## Audit errors", "", ...errors.map((e) => `- ${esc(e.screen ?? "")} ${esc(e.combo ?? "")}: ${esc(e.message)}`), "");
+  if (results.notReached?.length) out.push("## Not reached (an edge case closed the way to the screen)", "", ...results.notReached.map((e) => `- ${esc(e.screen)} ${esc(e.combo)}: ${esc(e.message)}`), "");
   out.push("## New", "", ...table(fresh), "## Resolved", "");
   out.push(...(resolved.length ? resolved.map((r) => `- \`${r.rule}\` on ${r.screen}: ${esc(r.title)} (\`${r.fingerprint}\`)`) : ["None."]), "");
   out.push("## Open (known from the baseline)", "", ...table(open));
@@ -45,7 +46,7 @@ export function findingsMarkdown(results) {
   if (suppressed.length) out.push("## Suppressed", "", ...suppressed.map((f) => `- ${f.id} \`${f.rule}\` on ${esc(f.screens.join(", "))}: ${esc(f.title)} (owner ${esc(f.suppression.owner)}, until ${f.suppression.expires}: ${esc(f.suppression.reason)})`), "");
   if (clusters.length) out.push("## Clusters (one component, several findings)", "", ...clusters.map((c) => `- \`${c.rule}\` on \`${esc(c.signature)}\`: ${c.findings.join(", ")} (${c.screens.join(", ")})`), "");
   if (results.aiExcludedScreens?.length) out.push("## Kept from the AI pass (safety.aiExcludeScreens)", "", ...results.aiExcludedScreens.map((k) => `- ${esc(k)}`), "");
-  if (blocked.length) out.push("## Requests blocked by the auditor", "", ...blocked.slice(0, 50).map((b) => `- ${b.method} ${esc(b.url)}`), "");
+  if (blocked.length) out.push("## Requests blocked by the auditor", "", ...blocked.slice(0, 50).map((b) => `- ${b.method} ${esc(b.url)}${b.answered ? ` (answered by the auditor with ${b.answered}, from the screen's answers)` : ""}`), "");
   if (results.ai) {
     const v = results.ai.verifier;
     out.push(

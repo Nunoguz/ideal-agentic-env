@@ -17,6 +17,7 @@
 //   - on every engine (U3):
 //     the mutation shield: no write reaches the server, every write is reported as blocked, a neverClick control is
 //     not clicked (exit 3), an allowed control is, and a production host is refused before a browser starts;
+//     a wizard (X5): its later steps are measured with the write between them answered by the auditor;
 //   - U8: off-token, component-drift, states, line-length, forced-colors, rtl, slow-first-content and long-task through
 //     their HTML fixtures (rtl with app.rtl; the Chromium-only measurements on Chromium), and visual regression: a
 //     baseline image kept by `baseline update --images`, the same page again without a change, a changed price found
@@ -127,7 +128,10 @@ async function main() {
     const { config, missing } = resolveConfig({ targets: { web: { baseUrl: base } }, matrix, screens, ...extra });
     return runAudit({ root: project, config, missing, driver: createWebDriver({ root: project, config, playwright, axe }), now: "2026-01-15", generatedAt: "fixed" });
   };
-  const ENGINES = ["chromium", "webkit", "firefox"];
+  // --engines a,b narrows the per-engine checks of --part rest, so that they can run side by side on one machine.
+  const only = process.argv.indexOf("--engines");
+  const ENGINES = ["chromium", "webkit", "firefox"].filter((e) => only < 0 || (process.argv[only + 1] ?? "").split(",").includes(e));
+  if (!ENGINES.length) throw new Error("--engines takes chromium, webkit and firefox");
   // --part clean|rules|rest runs one third, so CI runs the three in parallel jobs; the default runs all.
   const part = (() => {
     const i = process.argv.indexOf("--part");
@@ -346,6 +350,29 @@ async function main() {
     check(!writes.includes("POST /api/delete"), "the refused control sent nothing");
     const allowed = await audit([{ key: "filters", route: "/shield/write.html", state: { click: "[data-testid=filters]" } }], {}, WEB(engine));
     check(allowed.results.errors.length === 0, "an allowed control is clicked");
+
+    // ---------- X5: a wizard's later steps, under the shield ----------
+    // Three screens at one address. The first step is saved with a POST; only the last screen has a defect.
+    {
+      writes.length = 0;
+      const at = "/wizard/checkout.html";
+      const next = { click: "[data-testid=next]" };
+      const toDelivery = [{ fill: "#name", value: "Ada Example" }, { select: "#country", value: "nl" }, { check: "#terms" }, next, { waitFor: "h1:has-text('Delivery')" }];
+      const toReview = [...toDelivery, next, { waitFor: "h1:has-text('Review')" }];
+      const answers = [{ url: "**/api/checkout/address", status: 201, body: { id: 7 } }];
+      const wizard = await audit([{ key: "review", route: at, steps: toReview, answers }, { key: "address", route: at }, { key: "delivery", route: at, steps: toDelivery, answers }], {}, WEB(engine));
+      check(wizard.results.errors.length === 0, `wizard: every step was reached ${JSON.stringify(wizard.results.errors)}`);
+      const h1 = (key) => JSON.parse(readFileSync(join(project, "ui-audit/out/snapshots", `${key}--web-1280x800-light${engine === "chromium" ? "" : `-${engine}`}.json`), "utf8")).nodes.find((n) => n.tag === "h1")?.text;
+      check(["review", "address", "delivery"].map(h1).join() === "Review,Address,Delivery", `wizard: each screen was measured on its own step, whatever the order (${["review", "address", "delivery"].map(h1).join()})`);
+      const spill = wizard.results.findings.filter((f) => f.rule === "text-spill");
+      check(spill.length === 1 && spill[0].screens.join() === "review", `wizard: the last step's defect is found, and only there (${spill.map((f) => f.screens.join()).join("; ") || "none"})`);
+      check(!wizard.results.findings.some((f) => ["console-error", "failed-request"].includes(f.rule)), "wizard: the answered write is not blamed on the app");
+      check(writes.length === 0 && wizard.results.blocked.some((b) => b.answered === 201), `wizard: the address was answered by the auditor and never reached the server (${writes.join(", ") || "none"})`);
+      const stuck = await audit([{ key: "delivery", route: at, steps: toDelivery }], {}, WEB(engine));
+      check(stuck.exitCode === EXIT.error && !stuck.results.findings.length && /did not appear.*blocked POST .*\/api\/checkout\/address/.test(stuck.results.errors[0]?.message ?? ""), `wizard: without an answer the run says which write stopped it and measures nothing (${stuck.results.errors[0]?.message})`);
+      const skipped = await audit([{ key: "delivery", route: at, steps: [next, { waitFor: "h1:has-text('Delivery')" }], answers }], {}, WEB(engine));
+      check(skipped.exitCode === EXIT.error && !skipped.results.findings.length, "wizard: a form that refuses to go on is an audit error, not a screen");
+    }
 
     let refused = null;
     try {

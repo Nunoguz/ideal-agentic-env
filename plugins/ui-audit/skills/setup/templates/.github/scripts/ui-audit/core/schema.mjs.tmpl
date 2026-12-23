@@ -214,8 +214,23 @@ export const CONFIG_SCHEMA = {
           },
           steps: {
             type: "array",
-            description: 'Native: steps after the deep link or launch, for example [{ "tap": "id:new" }, { "waitMs": 300 }]; a tap target is "id:<resource-id or accessibilityIdentifier>", "text:<text>", "textContains:<text>" or "desc:<content-desc or label>"',
-            items: { type: "object", additionalProperties: false, properties: { tap: str, back: { type: "boolean" }, waitMs: { type: "integer", minimum: 0 } } },
+            description: 'Web: steps after the route opens, for a screen with no address of its own (the later steps of a wizard): [{ "fill": "#name", "value": "Ada" }, { "click": "text=Next" }, { "waitFor": "h1:has-text(\\"Payment\\")" }], one action each, selectors as in Playwright, ending in a waitFor that only this screen satisfies. Native: steps after the deep link or launch, for example [{ "tap": "id:new" }, { "waitMs": 300 }]; a tap target is "id:<resource-id or accessibilityIdentifier>", "text:<text>", "textContains:<text>" or "desc:<content-desc or label>"',
+            items: { type: "object", additionalProperties: false, properties: { tap: str, back: { type: "boolean" }, waitMs: { type: "integer", minimum: 0 }, click: str, fill: str, select: str, check: str, waitFor: str, value: str } },
+          },
+          answers: {
+            type: "array",
+            description: "Web: the auditor's own answers to writes this screen sends, so that a wizard which saves each step goes on. The write is still blocked: it never reaches the network",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["url"],
+              properties: {
+                url: { type: "string", description: "URL glob of the endpoint, for example **/api/checkout/address" },
+                method: { enum: ["POST", "PUT", "PATCH", "DELETE"], description: "Default POST" },
+                status: { type: "integer", minimum: 200, maximum: 599, description: "Default 200" },
+                body: { type: ["object", "array", "string"], description: "The answer's body; an object or a list is sent as JSON" },
+              },
+            },
           },
           discover: {
             type: "object",
