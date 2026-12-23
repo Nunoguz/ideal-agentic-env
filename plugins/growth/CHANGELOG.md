@@ -1,5 +1,9 @@
 # Changelog: growth
 
+## 0.9.0
+
+- **New skill `site-migration`:** a move to another domain, URL structure or framework, from the list of old URLs to the watch plan after the switch. Its `redirect-check.mjs` compares a redirect map with the running site: one permanent step to the right target, no loop, a target that answers 200, is indexable and names itself as canonical, pages that are really gone, and old URLs that nobody mapped. It can ask a test server before the DNS changes. Tested against local servers; no real site was moved with it yet.
+
 ## 0.8.0
 
 `seo-check` looks deeper. Run `/growth:setup --refresh` (or `/core:update`) to update the managed script. A check that was

@@ -1,6 +1,6 @@
 # growth
 
-> **Status:** Experimental, 0.8.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
+> **Status:** Experimental, 0.9.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
 > (ADR-0012, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). The store, deep link and Search Console API parts have
 > not been tried.
 
@@ -59,6 +59,8 @@ Then run `/growth:setup` in Claude Code.
   one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
   rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
   below has no such limit).
+- **`site-migration`** skill: a move to another domain, URL structure or framework. A redirect map, a check of every
+  redirect before and after the switch (`redirect-check.mjs`), and a watch plan.
 - **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
@@ -189,8 +191,7 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
 
 ## What it does not cover or promise
 
-- **Moving a site** to another domain, URL structure or framework, and **writing content** from a query to a finished
-  page: no skill yet.
+- **Writing content** from a query to a finished page: no skill yet.
 - **Server log analysis, sending IndexNow pings, Bing exports,** and local, product, video, news or image search.
 - **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
