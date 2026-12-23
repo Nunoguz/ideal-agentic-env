@@ -222,3 +222,32 @@ test("node: webhooks are never sent to an address inside the network", { skip },
   for (const url of ["http://example.com/", "https://127.0.0.1/", "https://2130706433/", "https://0x7f.1/", "https://[::1]/", "https://[::ffff:10.0.0.1]/", "https://localhost/", "https://user:pw@example.com/"])
     await assert.rejects(sendWebhook(url, {}, Buffer.from("{}")), /not (a public|an https) address/, url);
 });
+
+test("node: an upload is limited, typed by content, stored under an id, and leaves nothing when refused", { skip }, async () => {
+  const { storeUpload, downloadHeaders } = await load("uploads.ts");
+  const folder = mkdtempSync(join(tmpdir(), "iae-uploads-"));
+  const png = Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), Buffer.alloc(200_000)]);
+  // A few bytes at a time, as a network gives them.
+  const stream = async function* (bytes) {
+    for (let at = 0; at < bytes.length; at += at < 20 ? 5 : 4096) yield bytes.subarray(at, at + (at < 20 ? 5 : 4096));
+  };
+  const types = ["image/png", "image/webp", "application/pdf"];
+  const store = (bytes, limits = {}) => storeUpload(stream(bytes), folder, { maxBytes: 1_000_000, types, ...limits });
+  const { createHash } = await import("node:crypto");
+  const file = await store(png, { maxBytes: png.length });
+  assert.deepEqual({ ...file, id: 0 }, { id: 0, type: "image/png", size: png.length, sha256: createHash("sha256").update(png).digest("hex") });
+  assert.deepEqual(readdirSync(folder), [file.id]);
+  assert.ok(readFileSync(join(folder, file.id)).equals(png));
+  for (const text of ["<html><script>1</script>", "<svg xmlns='http://www.w3.org/2000/svg'/>", "RIFF1234WAVEfmt ", "%PD", ""]) await assert.rejects(store(Buffer.from(text)), { status: 415 }, text);
+  await assert.rejects(store(png, { types: ["application/pdf"] }), { status: 415 });
+  await assert.rejects(store(png, { maxBytes: png.length - 1 }), { status: 413 });
+  await assert.rejects(storeUpload((async function* () { yield png; throw new Error("gone"); })(), folder, { maxBytes: 1e6, types }), /gone/);
+  assert.deepEqual(readdirSync(folder), [file.id], "nothing else stays");
+  for (const name of ["a\r\nSet-Cookie: x=1.pdf", 'x".html', "fatura şubat.pdf", "\ud800.pdf", "../../etc/passwd"]) {
+    const headers = new Headers(downloadHeaders(file, name));
+    const value = headers.get("content-disposition");
+    assert.match(value, /^attachment; filename="[\w. -]*"; filename\*=UTF-8''[\w.%~!-]*$/);
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+  }
+  assert.match(downloadHeaders(file, "fatura şubat.pdf")["content-disposition"], /fatura%20%C5%9Fubat\.pdf$/);
+});

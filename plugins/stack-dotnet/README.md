@@ -45,7 +45,7 @@ database rules are in `data-sql`.
 | `upgrade-deps` | `/stack-dotnet:upgrade-deps` | Upgrades NuGet packages with a 14-day cooldown, majors one at a time (`nuget-cooldown.mjs`). |
 | `test` | Automatically | xUnit unit tests and `WebApplicationFactory` integration tests. |
 | `api-endpoint` | Automatically | Adds an endpoint with its DTOs, validation, authorization, ProblemDetails, audit log and tests. |
-| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks and idempotency with reviewed code and attack tests. |
+| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency and file uploads with reviewed code and attack tests. |
 
 ## Installation
 
@@ -59,7 +59,7 @@ Then run `/stack-dotnet:setup` in the project.
 
 ## What it does not cover
 
-- **File uploads, background jobs, caching, e-mail and realtime.**
+- **Background jobs, caching, e-mail and realtime.**
 - **Module boundary tests,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
 - **Desktop and mobile .NET** (WPF, WinForms, MAUI) and Blazor.
 - **Load testing. Migrations and queries** are in `data-sql`.
