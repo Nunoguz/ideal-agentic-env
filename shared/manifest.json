@@ -18,6 +18,7 @@
       "plugins/governance/hooks/lib/state.mjs"
     ],
     "scaffold-lib.mjs": [
+      "plugins/ai-features/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/creative/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/data-sql/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/design/skills/setup/scripts/scaffold-lib.mjs",
@@ -33,6 +34,7 @@
       "plugins/work-github/skills/setup/scripts/scaffold-lib.mjs"
     ],
     "stack-lib.mjs": [
+      "plugins/ai-features/skills/setup/scripts/stack-lib.mjs",
       "plugins/creative/skills/setup/scripts/stack-lib.mjs",
       "plugins/data-sql/skills/setup/scripts/stack-lib.mjs",
       "plugins/design/skills/setup/scripts/stack-lib.mjs",
@@ -46,6 +48,7 @@
       "plugins/ui-audit/skills/setup/scripts/stack-lib.mjs"
     ],
     "support.mjs": [
+      "plugins/ai-features/skills/setup/scripts/support.mjs",
       "plugins/creative/skills/setup/scripts/support.mjs",
       "plugins/data-sql/skills/setup/scripts/support.mjs",
       "plugins/design/skills/setup/scripts/support.mjs",
@@ -59,6 +62,7 @@
       "plugins/ui-audit/skills/setup/scripts/support.mjs"
     ],
     "stack-setup.mjs": [
+      "plugins/ai-features/skills/setup/scripts/setup.mjs",
       "plugins/creative/skills/setup/scripts/setup.mjs",
       "plugins/data-sql/skills/setup/scripts/setup.mjs",
       "plugins/design/skills/setup/scripts/setup.mjs",
