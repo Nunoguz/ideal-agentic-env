@@ -119,6 +119,8 @@ export async function receiptRoutes(app: FastifyInstance, { folder, store }: { f
     try {
       file = await storeUpload(part.file, folder, { maxBytes: MAX_BYTES, types: TYPES });
     } catch (error) {
+      // Read the rest and throw it away: a client that is still sending would otherwise never see the answer.
+      request.raw.unpipe().resume();
       if (error instanceof UploadRefused) return reply.code(error.status).send({ title: error.message });
       throw error;
     }
@@ -142,4 +144,6 @@ export async function receiptRoutes(app: FastifyInstance, { folder, store }: { f
 
 - **`request.file()` does not tell you that the parser cut the file:** `throwFileSizeLimit` acts only in `toBuffer()` and
   `saveRequestFiles()`. Keep the parser's `fileSize` above `maxBytes`, as here.
+- Set Fastify's `requestTimeout` (its default is none): it also limits how long the rest of a refused body is read. The proxy's body
+  limit stops the really large ones earlier.
 - `request.session` comes from `auth-stack.md`.

@@ -11,6 +11,8 @@
     are read.
   - `@fastify/multipart` does not report a file that it cut at its own limit when `request.file()` is streamed. The parser's
     limit now sits one byte above ours, so a cut file is always refused.
+  - After a refusal the rest of the body has to be read. Without that a client that was still sending waited 72 seconds and
+    then saw a broken connection instead of the 413.
 - The fixture does not cover the OpenID Connect part, NestJS and the rate limits.
 
 ## 1.8.0

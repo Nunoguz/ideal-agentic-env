@@ -167,7 +167,7 @@ const address = () => `http://127.0.0.1:${(app.server.address() as { port: numbe
 async function upload(bytes: Buffer, name = "receipt.png", cookie = ada) {
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(bytes)], { type: "image/png" }), name);
-  const response = await fetch(`${address()}/receipts`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: form });
+  const response = await fetch(`${address()}/receipts`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: form, signal: AbortSignal.timeout(20_000) });
   return { status: response.status, body: (await response.json()) as { id: string; title: string } };
 }
 
@@ -191,7 +191,8 @@ test("the size limit holds to the byte, and a refused or broken upload leaves no
   const before = readdirSync(uploadDir).length;
   const limit = 10_000_000;
   assert.equal((await upload(Buffer.concat([PNG, Buffer.alloc(limit - PNG.length)]))).status, 201);
-  for (const extra of [1, 2, 3_000_000]) assert.equal((await upload(Buffer.concat([PNG, Buffer.alloc(limit - PNG.length + extra)]))).status, 413, `${extra} too many`);
+  // The last one is still being sent when the answer comes.
+  for (const extra of [1, 2, 20_000_000]) assert.equal((await upload(Buffer.concat([PNG, Buffer.alloc(limit - PNG.length + extra)]))).status, 413, `${extra} too many`);
   const html = await upload(Buffer.from("<html><script>1</script></html>"));
   assert.deepEqual([html.status, html.body.title], [415, "This type of file is not accepted."]);
   const none = await fetch(`${address()}/receipts`, { method: "POST", headers: { cookie: ada, origin: ORIGIN }, body: (() => { const f = new FormData(); f.append("note", "no file"); return f; })() });
