@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -211,6 +211,30 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/data-sql-check.mjs ${{ matrix.database }} ${{ matrix.image }}
+
+  load-test:
+    name: load-test skill with a real k6 (backend stacks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Dependabot does not see it.
+      K6_IMAGE: grafana/k6:1.8.3@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Take the k6 binary out of its pinned image
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          id=$(docker create "$K6_IMAGE")
+          docker cp "$id:/usr/bin/k6" "$RUNNER_TEMP/bin/k6"
+          docker rm "$id"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: node --test scripts/load-test.test.mjs
+        env:
+          K6_REQUIRED: "1"
 
   spring-postgres:
     name: fixture spring-postgres (stack-java-spring, data-sql)
