@@ -87,6 +87,7 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 | `plan` | An approved plan before code (`docs/plans/`) |
 | `implement` | Executing an approved plan slice by slice, test first |
 | `verify` | Running the checks and finding the root cause of a red one |
+| `debug` | From a bug report to a proven cause, a fix and a regression test |
 | `pre-pr` | The last gate before a pull request |
 | `adr` | Recording a hard-to-reverse decision |
 | `guardrail` | Turning a recurring trap into a path-scoped rule, enforced by a test or lint where possible |
@@ -121,6 +122,5 @@ The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add*
 
 ## What it does not cover
 
-- **Finding a bug's root cause:** `verify` explains a failing check; no skill leads from a bug report to its cause.
 - **Releases:** `pre-pr` and `work-github:pr` end at the pull request. Versioning, release notes and tags are yours.
 - **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

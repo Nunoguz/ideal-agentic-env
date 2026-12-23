@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turn a task, GitHub issue or local PBI into an approved implementation plan in docs/plans/ before any code is written. Use when the user says "plan X", "how should we build X", or asks for a non-trivial feature, refactor or fix that touches more than a couple of files. The work-github take-issue skill calls it after claiming an issue.
+description: Turn a task, GitHub issue or local PBI into an approved implementation plan in docs/plans/ before any code is written. Use when the user says "plan X", "how should we build X", or asks for a non-trivial feature, refactor or fix that touches more than a couple of files.
 argument-hint: "[issue number | path to PBI file | short description]"
 ---
 
