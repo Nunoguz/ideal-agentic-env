@@ -1,6 +1,6 @@
 # ai-features
 
-> **Status:** Experimental, 0.1.0. It becomes stable after a product, or a demo against a real provider, has used it through a release (ADR-0012, ADR-0030).
+> **Status:** Experimental, 0.2.0. It becomes stable after a product, or a demo against a real provider, has used it through a release (ADR-0012, ADR-0030).
 
 For products that call a language model: a summary, a classification, an assistant that acts. It is not about using Claude Code itself. It works with any
 provider and with TypeScript, JavaScript, C#, Java, Kotlin and Python code.
@@ -26,6 +26,11 @@ provider and with TypeScript, JavaScript, C#, Java, Kotlin and Python code.
 | `stale-price`, `model-id` | *(warnings)* a price older than 90 days; a model id outside the register |
 
 A line that is really safe is accepted next to it: `ai-check: allow <rule> <reason>`.
+
+- **Law layer: `ai-eval`** in `verify.full`. It runs the real feature on a golden set, and a small server on this machine answers from recordings: no key, no network, no billed call. It fails
+  when a feature has no golden set, when an attack case fails, when too few cases pass, when a request changed and has no recording, and when a request has no output limit, a higher one than the
+  register, or another model. It works on HTTP, so the language and the SDK do not matter.
+- **Live runs only with a yes and a cap:** `ai-eval.mjs --live --max-usd <n>`. The worst case is reserved before every call. It is refused in a CI job that starts by itself, and core asks before Claude runs it.
 
 ### The register
 
@@ -68,7 +73,9 @@ A line that is really safe is accepted next to it: `ai-check: allow <rule> <reas
 
 | Component | How it runs | What it does |
 | --- | --- | --- |
-| `setup` | `/ai-features:setup` | Installs the rule, the register and the check, add-only. |
+| `setup` | `/ai-features:setup` | Installs the rule, the register and the two checks, add-only. |
+| `ai-feature` | when you ask for such a feature | Decisions, limits, a gateway with a budget, validated answers, tools with approval, masking, and the way without the model. TypeScript tested in CI against a local server and PostgreSQL. |
+| `ai-eval` | when a prompt, tool or model changes | Golden set, attack cases, recorded answers, estimate and capped live runs. |
 
 ## Installation
 
@@ -82,7 +89,10 @@ Then run `/ai-features:setup` in Claude Code. The reasons behind the decisions: 
 
 ## What it does not cover
 
-- **Building and testing the feature step by step.** The rules say what must hold. Skills with tested code and an eval runner come with the next release.
+- **A proof against a real provider.** The code and the runner were tested with local servers that speak like one. The field names come from the documentation (checked 2026-12-23).
+- **Tested code for .NET, Java and Python.** The behaviour and the tests are described; the code is TypeScript. The two checks work with every language.
+- **Judging style or tone.** Expectations are ones a program can check. There is no second model as a judge, because it would cost money and needs a test of its own.
+- **Streaming to the page.** Described, without code.
 - **Following data through the code.** `ai-check` matches text: an answer that passes through three functions before it reaches the database is not seen.
 - **How a provider's API works.** For Claude use Claude Code's `/claude-api`; for others the provider's documentation.
 - **Search over your own documents (RAG),** embeddings, fine-tuning, voice, image generation, agent frameworks, and hosting a model.

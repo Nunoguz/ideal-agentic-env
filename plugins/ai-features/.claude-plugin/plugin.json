@@ -1,7 +1,7 @@
 {
   "name": "ai-features",
-  "version": "0.1.0",
-  "description": "AI features inside your own product: rules and a CI check for prompt injection, output validation, tool permissions, personal data, timeouts and cost limits, for any model provider.",
+  "version": "0.2.0",
+  "description": "AI features inside your own product: rules, tested code and CI checks for prompt injection, output validation, tool approval, personal data, timeouts and cost limits, and evals with recorded answers, for any model provider.",
   "author": {
     "name": "Nunoguz"
   },
@@ -10,7 +10,8 @@
     "llm",
     "ai",
     "prompt-injection",
-    "cost-limits"
+    "cost-limits",
+    "evals"
   ],
   "engines": {
     "claude-code": ">=2.1.332"

@@ -221,7 +221,10 @@ The owner accepted all three recommendations on 2026-12-23.
     updates, and MySQL (guidance only). WebSocket has rules, no code.
   - [x] S6: stack-node 1.10.0, stack-dotnet 1.6.0, stack-java-spring 1.6.0. `nest new` itself was not run, and the Nest fixture has no database.
   - [x] W2, W3: stack-web 1.5.0. The tested code is React; Vue, Nuxt and Server Actions have guidance only, and no real browser or API ran it.
-- [ ] Wave 5: A1, A2
+- [x] Wave 5: A1, A2
   - [x] A1: ai-features 0.1.0, core 1.15.0. Not proven: a product with real provider calls; `ai-check` matches text and does not follow data.
+  - [x] A2: ai-features 0.2.0. Not proven: a real provider (the recordings come from an invented one on this machine; the
+    adapter's field names come from the documentation), a budget reached in use, an approval in a real interface, the
+    `off-topic` and trigger evals (billed, not run). .NET, Java and Python are guidance.
 - [ ] Wave 6: M1, M2, M3, X5, X6
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

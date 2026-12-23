@@ -38,9 +38,26 @@ test("setup installs the rule, the register and the check once, in a project tha
   assert.deepEqual(again.filter((a) => a.action !== "skip").map((a) => a.rel), []);
   const config = JSON.parse(readFileSync(join(installed.root, ".claude/ideal-agentic-env.json"), "utf8"));
   assert.deepEqual(config.verify.fast, [{ name: "ai features", run: "node .github/scripts/ai-check.mjs" }]);
+  assert.deepEqual(config.verify.full, [{ name: "ai evals", run: "node .github/scripts/ai-eval.mjs" }]);
   assert.equal(config.aiFeatures.register, "ai-features.json");
+  assert.deepEqual([config.aiFeatures.eval.dir, config.aiFeatures.eval.command], ["evals/ai", ""]);
+  assert.equal(spawnSync(process.execPath, [".github/scripts/ai-eval.mjs"], { cwd: installed.root }).status, 0, "nothing to test yet");
   assert.match(readFileSync(join(installed.root, ".claude/rules/ai-features/ai-features.md"), "utf8"), /- "\*\*\/ai\/\*\*"/);
   assert.deepEqual(run(installed.root, { env: {}, today }).code, 0);
+});
+
+test("Claude asks before a live run, not before a replay or an estimate", () => {
+  const { guardedCommands } = JSON.parse(readFileSync(join(installed.root, ".claude/ideal-agentic-env.json"), "utf8"));
+  const asks = (command) => guardedCommands.some((g) => g.decision === "ask" && new RegExp(g.pattern, "i").test(command)); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- the pattern of this plugin's own stack.json
+  for (const live of ["node .github/scripts/ai-eval.mjs --live --max-usd 1", "node ./.github/scripts/ai-eval.mjs --feature x --max-usd 1 --live"]) assert.ok(asks(live), live);
+  for (const free of ["node .github/scripts/ai-eval.mjs", "node .github/scripts/ai-eval.mjs --estimate"]) assert.ok(!asks(free), free);
+});
+
+test("a project with 0.1.0 gets the eval settings, and keeps its own", () => {
+  const { root } = project({ ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] }, aiFeatures: { register: "x.json", eval: { command: "npm run evals" } } } });
+  apply(root, planFor(root));
+  const { aiFeatures } = JSON.parse(readFileSync(join(root, ".claude/ideal-agentic-env.json"), "utf8"));
+  assert.deepEqual([aiFeatures.register, aiFeatures.eval.command, aiFeatures.eval.dir], ["x.json", "npm run evals", "evals/ai"]);
 });
 
 test("a complete register passes", () => {

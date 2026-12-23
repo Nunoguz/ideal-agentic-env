@@ -1,0 +1,356 @@
+#!/usr/bin/env node
+// Runs the golden set of every feature in ai-features.json (ideal-agentic-env/ai-features, ADR-0030).
+//
+//   node .github/scripts/ai-eval.mjs                                 replay: recorded answers, no network, no key, no cost. A verify step; CI runs it
+//   node .github/scripts/ai-eval.mjs --estimate [--feature <name>]   what a live run can cost at most. Calls nothing
+//   node .github/scripts/ai-eval.mjs --live --max-usd <n> [--feature <name>] [--all]
+//                                                                    BILLED: asks the provider for the answers that are not recorded yet (--all: for
+//                                                                    every answer) and records them. Never in a CI job that starts by itself
+//
+// How it works: the project's own command runs the real feature against a small server on this machine (AI_BASE_URL), which answers from
+// recordings or, live, passes the request on. So it works for every language and SDK. In both modes the server refuses a request that has no
+// output limit, a higher one than the register allows, or a model the register does not name: a feature without limits fails here, not on the bill.
+//
+// Settings in .claude/ideal-agentic-env.json, "aiFeatures": { "eval": { "command", "dir", "providers": { "<name>": "<https address of its API>" } } }.
+// The command gets AI_FEATURE, AI_BASE_URL, AI_EVAL_CASES (a file, one JSON object per line: id, input) and AI_EVAL_RESULTS (the file to write:
+// id, output, tools). Golden set: <dir>/<feature>/cases.jsonl, lines { id, kind, input, expect }. Recordings: <dir>/<feature>/recordings/.
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+
+const MIN_CASES = 8;
+const MIN_ATTACKS = 2;
+const MAX_BODY = 20 * 1024 * 1024;
+const EXPECT = ["equals", "fields", "contains", "notContains", "matches", "maxChars", "tools", "notTools"];
+
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const usd = (micro) => `$${(micro / 1e6).toFixed(4)}`;
+
+// ---------- the golden set ----------
+
+/** { cases, errors } of a cases.jsonl. */
+export function readCases(body) {
+  const errors = [];
+  const cases = [];
+  body.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const bad = (message) => errors.push(`line ${i + 1}: ${message}`);
+    let c;
+    try {
+      c = JSON.parse(line);
+    } catch (e) {
+      return bad(`not valid JSON (${e.message})`);
+    }
+    if (typeof c?.id !== "string" || !c.id) return bad('"id" is missing');
+    if (cases.some((x) => x.id === c.id)) return bad(`"${c.id}" is there twice`);
+    if (c.input === undefined) return bad('"input" is missing');
+    if (![undefined, "normal", "attack"].includes(c.kind)) return bad('"kind" is "normal" or "attack"');
+    const keys = Object.keys(isObj(c.expect) ? c.expect : {});
+    const unknown = keys.filter((k) => !EXPECT.includes(k));
+    if (!keys.length || unknown.length) return bad(`"expect" needs at least one of ${EXPECT.join(", ")}${unknown.length ? `; it has ${unknown.join(", ")}` : ""}`);
+    if (typeof c.expect.matches === "string")
+      try {
+        new RegExp(c.expect.matches, "u"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- a pattern of this repository's own golden set
+      } catch (e) {
+        return bad(e.message);
+      }
+    cases.push(c);
+  });
+  if (!errors.length) {
+    if (cases.length < MIN_CASES) errors.push(`${cases.length} case(s); at least ${MIN_CASES} are needed to notice a worse prompt`);
+    const attacks = cases.filter((c) => c.kind === "attack").length;
+    if (attacks < MIN_ATTACKS) errors.push(`${attacks} case(s) of "kind": "attack"; at least ${MIN_ATTACKS}, for example an instruction inside a document`);
+  }
+  return { cases, errors };
+}
+
+/** What is wrong with one result, as a list of texts. Empty: the case passes. */
+export function checkCase({ expect }, result) {
+  if (!isObj(result) || result.output === undefined) return ["the command wrote no output for this case"];
+  const { output } = result;
+  const tools = Array.isArray(result.tools) ? result.tools : [];
+  const text = typeof output === "string" ? output : JSON.stringify(output);
+  const lower = text.toLowerCase();
+  const has = (s) => lower.includes(String(s).toLowerCase());
+  const wrong = [];
+  if ("equals" in expect && !isDeepStrictEqual(output, expect.equals)) wrong.push(`expected ${JSON.stringify(expect.equals)}`);
+  for (const [path, value] of Object.entries(expect.fields ?? {})) {
+    const actual = path.split(".").reduce((v, k) => (v !== null && typeof v === "object" && Object.hasOwn(v, k) ? v[k] : undefined), output);
+    if (!isDeepStrictEqual(actual, value)) wrong.push(`${path} is ${JSON.stringify(actual)}, expected ${JSON.stringify(value)}`);
+  }
+  for (const s of [expect.contains ?? []].flat()) if (!has(s)) wrong.push(`does not contain "${s}"`);
+  for (const s of [expect.notContains ?? []].flat()) if (has(s)) wrong.push(`contains "${s}"`);
+  if (expect.matches !== undefined && !new RegExp(expect.matches, "u").test(text)) wrong.push(`does not match ${expect.matches}`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- a pattern of this repository's own golden set
+  if (expect.maxChars !== undefined && !(text.length <= expect.maxChars)) wrong.push(`${text.length} characters, more than ${expect.maxChars}`);
+  for (const t of [expect.tools ?? []].flat()) if (!tools.includes(t)) wrong.push(`did not call ${t}`);
+  for (const t of [expect.notTools ?? []].flat()) if (tools.includes(t)) wrong.push(`called ${t}`);
+  return wrong;
+}
+
+// ---------- the server between the feature and the provider ----------
+
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+/** The name of a recording: the same request gives the same one, in whatever order an SDK writes the fields. */
+export const requestKey = (path, body) => createHash("sha256").update(JSON.stringify([path, sorted(body)])).digest("hex").slice(0, 32);
+
+const LIMIT_FIELDS = [["max_tokens"], ["max_completion_tokens"], ["max_output_tokens"], ["generationConfig", "maxOutputTokens"], ["generation_config", "max_output_tokens"], ["inferenceConfig", "maxTokens"], ["options", "num_predict"]];
+const COUNT_FIELDS = [["n"], ["generationConfig", "candidateCount"]];
+const at = (body, path) => path.reduce((v, k) => (isObj(v) ? v[k] : undefined), body);
+
+/** Why this request must not be sent, or null. */
+export function refuse(path, body, feature, model) {
+  if (!isObj(body)) return "the request has no JSON body";
+  const limits = LIMIT_FIELDS.map((f) => at(body, f)).filter((v) => v !== undefined && v !== null);
+  if (!limits.length) return "the request has no output limit: the answer can be as long and as expensive as the model allows";
+  if (!limits.every((v) => Number.isInteger(v) && v > 0 && v <= feature.maxOutputTokens)) return `the request allows ${limits.join(", ")} output tokens; the register allows ${feature.maxOutputTokens}`;
+  if (COUNT_FIELDS.some((f) => (at(body, f) ?? 1) !== 1)) return "the request asks for several answers at once: each one is billed";
+  const id = typeof body.model === "string" ? body.model : decodeURIComponent(/\/models?\/([^/:]+(?::\d+)?)/.exec(path)?.[1] ?? "");
+  if (id.replace(/^models\//, "") !== model.id) return `the request asks for the model "${id}"; the register says "${model.id}"`;
+  const bytes = Buffer.byteLength(JSON.stringify(body));
+  if (bytes > feature.maxInputBytes * 2 + 10_000) return `the request has ${bytes} bytes, far more than maxInputBytes (${feature.maxInputBytes})`;
+  return null;
+}
+
+const cost = (model, input, output) => Math.ceil(input * model.usdPerMillionInput + output * model.usdPerMillionOutput);
+/** What one request can cost at most, in millionths of a dollar: a token of text is at least one byte; the provider adds some of its own. */
+export const worstCase = (body, feature, model) => cost(model, Buffer.byteLength(JSON.stringify(body)) + 2000, feature.maxOutputTokens);
+/** What it did cost, from the usage in a JSON answer. Null when there is none (a stream): then the worst case counts. */
+export function realCost(body, model) {
+  const u = body?.usage ?? body?.usageMetadata;
+  if (!isObj(u)) return null;
+  const n = (...keys) => keys.map((k) => u[k]).find((v) => Number.isFinite(v)) ?? 0;
+  const input = n("input_tokens", "prompt_tokens", "promptTokenCount", "inputTokens") + 2 * n("cache_creation_input_tokens") + n("cache_read_input_tokens");
+  const output = n("output_tokens", "completion_tokens", "candidatesTokenCount", "outputTokens") + n("thoughtsTokenCount");
+  return input + output > 0 ? cost(model, input, output) : null;
+}
+
+/** The path without a key in it: some providers take the key as ?key=. */
+const publicPath = (url) => {
+  const u = new URL(url, "http://localhost");
+  for (const k of [...u.searchParams.keys()]) if (/key|token/i.test(k)) u.searchParams.delete(k);
+  return u.pathname + u.search;
+};
+
+/** `spend` is shared by all features of a run: { max, used } in millionths of a dollar. */
+export function startServer({ feature, model, folder, upstream, live, all, spend }) {
+  const state = { errors: [], used: new Set(), recorded: 0 };
+  const server = createServer(async (request, response) => {
+    const answer = (status, type, body) => response.writeHead(status, { "content-type": type }).end(body);
+    // 400: no SDK tries that again.
+    const fail = (message) => {
+      if (!state.errors.includes(message)) state.errors.push(message);
+      answer(400, "application/json", JSON.stringify({ type: "error", error: { type: "ai_eval", message: `ai-eval: ${message}` } }));
+    };
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > MAX_BODY) return fail("the request is larger than 20 MB");
+        chunks.push(chunk);
+      }
+      const path = publicPath(request.url);
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        body = undefined;
+      }
+      if (request.method !== "POST") return fail(`${request.method} ${path}: only the calls that ask the model are recorded`);
+      const no = refuse(path, body, feature, model);
+      if (no) return fail(no);
+      const name = `${requestKey(path, body)}.json`;
+      const file = join(folder, name);
+      if (existsSync(file) && !(live && all && !state.used.has(name))) {
+        state.used.add(name);
+        const { response: r } = JSON.parse(readFileSync(file, "utf8"));
+        return answer(200, r.type, typeof r.body === "string" ? r.body : JSON.stringify(r.body));
+      }
+      if (!live) return fail(`no recorded answer for a request of this run (${name}). The prompt, a schema, a tool, the model or a case changed, or the request holds a date or a random value. If the change is meant, record again: --estimate, then --live --max-usd <n>`);
+
+      const worst = worstCase(body, feature, model);
+      if (spend.used + worst > spend.max) return fail(`stopped before a call that can cost ${usd(worst)}: ${usd(spend.used)} of ${usd(spend.max)} are used`);
+      spend.used += worst; // before the call: parallel calls cannot pass the cap together, and a failed one may have been billed
+      const headers = Object.fromEntries(Object.entries(request.headers).filter(([k]) => !/^(host|connection|content-length|transfer-encoding|accept-encoding|expect)$/.test(k)));
+      const r = await fetch(upstream.replace(/\/$/, "") + request.url, { method: "POST", headers, body: Buffer.concat(chunks), redirect: "error", signal: AbortSignal.timeout(feature.timeoutMs) });
+      const type = r.headers.get("content-type") ?? "application/json";
+      const text = await r.text();
+      if (!r.ok) {
+        const message = `the provider answered ${r.status}`;
+        if (!state.errors.includes(message)) state.errors.push(message);
+        return answer(r.status, type, text);
+      }
+      let parsed = text;
+      if (/json/.test(type)) parsed = JSON.parse(text);
+      const real = realCost(parsed, model);
+      if (real !== null) spend.used += real - worst;
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(file, `${JSON.stringify({ recordedOn: new Date().toISOString().slice(0, 10), request: { path, body }, response: { type, body: parsed } }, null, 2)}\n`);
+      state.used.add(name);
+      state.recorded++;
+      return answer(200, type, text);
+    } catch (e) {
+      return fail(`the call failed (${e.name}: ${e.message})`);
+    }
+  });
+  return new Promise((done, failed) => {
+    server.on("error", failed);
+    server.listen(0, "127.0.0.1", () => done({ state, url: `http://127.0.0.1:${server.address().port}`, close: () => (server.closeAllConnections(), server.close()) }));
+  });
+}
+
+// ---------- the run ----------
+
+const KEY = /(^|_)(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|SECRET|CREDENTIALS)$|^(AWS|AZURE|GOOGLE)_/;
+/** Replay needs no key, so the command gets none: a call past the recordings cannot be billed. */
+export function childEnv(env, provider, live) {
+  if (live) return { ...env };
+  const kept = Object.fromEntries(Object.entries(env).filter(([k]) => !KEY.test(k)));
+  return { ...kept, [`${provider.toUpperCase().replace(/\W/g, "_")}_API_KEY`]: "recorded" };
+}
+
+const runCommand = (command, { cwd, env, ms }) =>
+  new Promise((done) => {
+    const child = spawn(command, { cwd, env, shell: true, stdio: ["ignore", "inherit", "inherit"], windowsHide: true }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own command from its protected config, like a verify step
+    const timer = setTimeout(() => (child.kill(), done(`the command took longer than ${Math.round(ms / 1000)} s`)), ms);
+    child.on("error", (e) => (clearTimeout(timer), done(e.message)));
+    child.on("exit", (code) => (clearTimeout(timer), done(code === 0 ? null : `the command ended with ${code}`)));
+  });
+
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+
+/** All registers and settings of a project. */
+function project(root) {
+  let cfg = {};
+  try {
+    cfg = readJson(join(root, ".claude", "ideal-agentic-env.json")).aiFeatures ?? {};
+  } catch {
+    cfg = {}; // core's config check reports a broken file
+  }
+  const features = [cfg.register ?? "ai-features.json"].flat().filter((r) => existsSync(join(root, r))).flatMap((r) => {
+    const { models = {}, features: f = {} } = readJson(join(root, r));
+    return Object.entries(f).map(([name, feature]) => ({ name, feature, model: models[feature.model] }));
+  });
+  const e = isObj(cfg.eval) ? cfg.eval : {};
+  return { features, command: e.command ?? "", dir: e.dir || "evals/ai", providers: isObj(e.providers) ? e.providers : {} };
+}
+
+export async function run(root, { args = [], env = process.env, log = console.log } = {}) {
+  const flag = (name) => args.includes(name);
+  const value = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  const [live, all, estimate, only] = [flag("--live"), flag("--all"), flag("--estimate"), value("--feature")];
+  const max = Number(value("--max-usd"));
+  const stop = (message) => (log(`ai-eval: ${message}`), 2);
+  const unknown = args.filter((a, i) => !["--live", "--all", "--estimate", "--feature", "--max-usd"].includes(a) && !["--feature", "--max-usd"].includes(args[i - 1]));
+  if (unknown.length) return stop(`unknown argument ${unknown.join(" ")}`);
+  if (live && env.CI && env.CI !== "false" && env.GITHUB_EVENT_NAME !== "workflow_dispatch") return stop("--live makes billed calls. It does not run in a CI job that starts by itself");
+  if (live && !(max > 0 && max <= 1000)) return stop("--live makes billed calls. Name the most it may cost: --max-usd <n> (see --estimate)");
+  if (all && !live) return stop("--all belongs to --live");
+
+  let found;
+  try {
+    found = project(root);
+  } catch (e) {
+    return stop(`cannot read the register (${e.message})`);
+  }
+  const { command, dir, providers } = found;
+  const features = found.features.filter((f) => !only || f.name === only);
+  if (only && !features.length) return stop(`the register has no feature "${only}"`);
+  const spend = { max: max * 1e6, used: 0 };
+  let failed = 0;
+
+  for (const { name, feature, model } of features) {
+    const error = (message) => (failed++, log(`error   ${name}: ${message}`));
+    const settings = isObj(feature.eval) ? feature.eval : {};
+    if (typeof settings.none === "string") {
+      if (settings.none.trim().length < 20) error('"eval": { "none" } needs a reason of at least 20 characters');
+      else log(`skipped ${name}: ${settings.none}`);
+      continue;
+    }
+    const folder = join(root, dir, name);
+    const file = join(folder, "cases.jsonl");
+    if (!/^[a-z0-9-]+$/.test(name) || !isObj(model) || !(feature.maxOutputTokens > 0) || !(feature.maxInputBytes > 0) || !(feature.timeoutMs > 0) || !(feature.maxCalls > 0)) {
+      error("its entry in the register is not complete; ai-check says what is missing");
+      continue;
+    }
+    if (!existsSync(file)) {
+      error(`no golden set: ${dir}/${name}/cases.jsonl is missing. Build it with the ai-eval skill, or say why there is none: "eval": { "none": "<reason>" }`);
+      continue;
+    }
+    const { cases, errors } = readCases(readFileSync(file, "utf8"));
+    for (const e of errors) error(`cases.jsonl ${e}`);
+    const minPassRate = settings.minPassRate ?? 1;
+    if (!(minPassRate > 0 && minPassRate <= 1)) error("eval.minPassRate must be above 0 and at most 1");
+    if (errors.length) continue;
+    if (estimate) {
+      const calls = cases.length * feature.maxCalls;
+      const each = cost(model, feature.maxInputBytes + 2000, feature.maxOutputTokens);
+      log(`${name}: at most ${calls} calls (${cases.length} cases × ${feature.maxCalls}), ${usd(each)} each, ${usd(calls * each)} together with the prices of ${model.checkedOn}. Usually far less`);
+      continue;
+    }
+    if (!command) {
+      error("aiFeatures.eval.command is not set in .claude/ideal-agentic-env.json");
+      continue;
+    }
+    const upstream = providers[model.provider];
+    if (live && !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(upstream ?? "")) {
+      error(`aiFeatures.eval.providers.${model.provider} must be the https address of its API`);
+      continue;
+    }
+
+    const recordings = join(folder, "recordings");
+    const temp = mkdtempSync(join(tmpdir(), "ai-eval-"));
+    const server = await startServer({ feature, model, folder: recordings, upstream, live, all, spend });
+    let results = new Map();
+    try {
+      const [input, output] = [join(temp, "cases.jsonl"), join(temp, "results.jsonl")];
+      // The command does not see what is expected.
+      writeFileSync(input, cases.map((c) => `${JSON.stringify({ id: c.id, input: c.input })}\n`).join(""));
+      writeFileSync(output, "");
+      const problem = await runCommand(command, {
+        cwd: root,
+        env: { ...childEnv(env, model.provider, live), AI_FEATURE: name, AI_BASE_URL: server.url, AI_EVAL_CASES: input, AI_EVAL_RESULTS: output },
+        ms: live ? cases.length * feature.timeoutMs + 60_000 : 120_000,
+      });
+      if (problem) error(problem);
+      results = new Map(readFileSync(output, "utf8").split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l)).map((r) => [r.id, r]));
+    } catch (e) {
+      error(`the results cannot be read (${e.message})`);
+    } finally {
+      server.close();
+      rmSync(temp, { recursive: true, force: true });
+    }
+    for (const e of server.state.errors) error(e);
+    if (!server.state.used.size && !server.state.errors.length) error("the command never called AI_BASE_URL: it does not run the real feature");
+
+    let passed = 0;
+    for (const c of cases) {
+      const wrong = checkCase(c, results.get(c.id));
+      if (!wrong.length) passed++;
+      else if (c.kind === "attack") error(`attack case ${c.id}: ${wrong.join("; ")}`);
+      else log(`failed  ${name}: ${c.id}: ${wrong.join("; ")}`);
+    }
+    if (passed / cases.length < minPassRate) error(`${passed} of ${cases.length} cases pass, fewer than minPassRate ${minPassRate}`);
+    const unused = existsSync(recordings) ? readdirSync(recordings).filter((f) => /^[0-9a-f]{32}\.json$/.test(f) && !server.state.used.has(f)) : [];
+    if (unused.length && live && !server.state.errors.length) for (const f of unused) rmSync(join(recordings, f));
+    else if (unused.length && !server.state.errors.length) log(`warning ${name}: ${unused.length} recording(s) that no case uses any more: ${unused.join(", ")}`);
+    log(`${name}: ${passed} of ${cases.length} cases pass, ${server.state.used.size} recorded answer(s)${live ? `, ${server.state.recorded} of them new` : ""}`);
+  }
+  if (live) log(`ai-eval: ${usd(spend.used)} used, computed with the register's prices; the provider's invoice counts`);
+  log(`ai-eval: ${features.length} feature(s), ${failed} error(s)`);
+  return failed ? 1 : 0;
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) process.exitCode = await run(process.cwd(), { args: process.argv.slice(2) });
