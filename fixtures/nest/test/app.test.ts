@@ -99,7 +99,7 @@ test("an unknown error says nothing about itself", async () => {
 });
 
 test("the rate limit counts per client address and answers 429", async () => {
-  const from = (address: string) => call("GET", "/items", "gabriella-of-many", undefined, { "x-forwarded-for": address });
+  const from = (address: string) => call("GET", "/items", "gabriella", undefined, { "x-forwarded-for": address });
   const statuses = await Promise.all(Array.from({ length: 101 }, () => from("203.0.113.7").then((r) => r.status)));
   assert.equal(statuses.filter((s) => s === 200).length, 100);
   assert.equal(statuses.filter((s) => s === 429).length, 1);
