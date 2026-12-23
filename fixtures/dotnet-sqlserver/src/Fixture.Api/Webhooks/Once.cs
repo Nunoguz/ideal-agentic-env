@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using Fixture.Api.Items;
+using Fixture.Api.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 

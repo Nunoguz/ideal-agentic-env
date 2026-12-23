@@ -12,6 +12,7 @@ src/<Name>.Api/
     LoanEndpoints.cs            MapGroup("/api/loans").RequireAuthorization()
     LoanService.cs              business rules; no HttpContext here
     LoanDtos.cs                 request and response records
+    Internal/                   what no other feature may use (see module-boundaries.md)
   Infrastructure/               DbContext, external clients
   appsettings.json              non-secret defaults only
 tests/<Name>.Api.Tests/

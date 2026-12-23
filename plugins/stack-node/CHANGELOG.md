@@ -1,5 +1,15 @@
 # Changelog — stack-node
 
+## 1.10.0
+
+- **NestJS has a scaffold reference** (coverage plan S6): `nest-service.md` with the complete files of a NestJS 12 service on Fastify. Closed by
+  default, zod schemas on every parameter, problem details for every failure, only documented fields in answers, a rate limit per client,
+  graceful shutdown and a generated OpenAPI document. `fixtures/nest` compiles and tests the files over HTTP in CI.
+- `nest.md`: how NestJS 12 validates, and two mistakes that give no error (a `schema` without the pipe, `import type` of an injected class). Run
+  `/stack-node:setup --refresh` to get it.
+- **Fix:** a NestJS package that also lists `fastify` no longer gets Fastify's own rules, which ask for hooks and plugins instead of guards and
+  modules. In a project that already has both, delete `.claude/rules/stack-node/fastify.md`.
+
 ## 1.9.0
 
 - **`service-feature`: the Fastify wiring is complete code now,** not a sketch: `requireSessions` (cookie, session hook,

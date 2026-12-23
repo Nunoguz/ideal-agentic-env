@@ -7,7 +7,7 @@ this plugin's CI (.NET 10, EF Core, SQL Server).
 
 ```csharp file=dotnet-sqlserver/src/Fixture.Api/Webhooks/Once.cs
 using System.Security.Cryptography;
-using Fixture.Api.Items;
+using Fixture.Api.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 

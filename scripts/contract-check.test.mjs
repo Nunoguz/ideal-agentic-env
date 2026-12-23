@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -179,3 +179,27 @@ test("run: generate refreshes the document and fails when it was out of date; wi
   assert.equal(ci.code, 1);
   assert.match(out(ci), /different document/);
 });
+
+// What the generators of the stacks really write (committed fixture documents), not only the hand-written one above.
+for (const [fixture, path, name] of [
+  ["spring-postgres", "/api/reservations", "springdoc"],
+  ["dotnet-sqlserver", null, "ASP.NET Core"],
+])
+  test(`documents written by ${name} are compared, and a real break in them is found`, () => {
+    const base = JSON.parse(readFileSync(join(REPO, "fixtures", fixture, "openapi.json"), "utf8"));
+    assert.deepEqual(compareDocuments(base, structuredClone(base)).breaking, []);
+    // The first operation that answers with an object loses one of its fields.
+    const next = structuredClone(base);
+    const [at, operations] = Object.entries(next.paths).find(([p, o]) => (path ? p === path : true) && Object.values(o).some((op) => op.requestBody));
+    const [method, operation] = Object.entries(operations).find(([, op]) => op.requestBody);
+    const schemaOf = (media) => { const s = Object.values(media.content)[0].schema; return s.$ref ? next.components.schemas[s.$ref.split("/").pop()] : s; };
+    const request = schemaOf(operation.requestBody);
+    request.required = [...(request.required ?? []), "added"];
+    request.properties.added = { type: "string" };
+    const [status, answer] = Object.entries(operation.responses).find(([s, r]) => s.startsWith("2") && r.content);
+    delete schemaOf(answer).properties.id;
+    const ids = compareDocuments(base, next).breaking.map((b) => b.id);
+    const operationId = `${method.toUpperCase()} ${at}`;
+    assert.ok(ids.some((i) => i.includes(operationId) && i.includes("added")), ids.join("\n"));
+    assert.ok(ids.some((i) => i.includes(`${operationId} ${status}`) && /\bid\b/.test(i)), ids.join("\n"));
+  });

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Fixture.Api.Infrastructure;
 using Fixture.Api.Items;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

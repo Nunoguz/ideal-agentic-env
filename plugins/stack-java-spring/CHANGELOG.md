@@ -1,5 +1,13 @@
 # Changelog — stack-java-spring
 
+## 1.6.0
+
+- **New skill `api-endpoint`** (coverage plan S6), as in the other two backend stacks. Its reference is a complete feature: a controller, a
+  service, a repository whose every query names the owner, field errors, paging and a conflict. `fixtures/spring-postgres` compiles and tests it.
+- **The OpenAPI document of springdoc is proven:** a test writes `openapi.json`, and the contract check reads it. Found on the way and in the
+  reference now: springdoc numbers equal method names (`get_1`), says 200 for `ResponseEntity.created`, and an exception of another module
+  needs an advice, not a handler in one controller.
+
 ## 1.5.0
 
 - **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.

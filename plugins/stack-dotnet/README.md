@@ -41,7 +41,7 @@ database rules are in `data-sql`.
 | Skill | How it is called | What it does |
 | --- | --- | --- |
 | `setup` | `/stack-dotnet:setup` | Applies the contract to the project, add-only. |
-| `scaffold` | `/stack-dotnet:scaffold` | Creates and hardens a .NET 10 Web API + xUnit test project from the SDK templates. |
+| `scaffold` | `/stack-dotnet:scaffold` | Creates and hardens a .NET 10 Web API + xUnit test project from the SDK templates. Its reference has a module boundary test for new and existing projects. |
 | `upgrade-deps` | `/stack-dotnet:upgrade-deps` | Upgrades NuGet packages with a 14-day cooldown, majors one at a time (`nuget-cooldown.mjs`). |
 | `test` | Automatically | xUnit unit tests and `WebApplicationFactory` integration tests. |
 | `api-endpoint` | Automatically | Adds an endpoint with its DTOs, validation, authorization, ProblemDetails, audit log and tests. |
@@ -60,6 +60,6 @@ Then run `/stack-dotnet:setup` in the project.
 ## What it does not cover
 
 - **Background jobs, caching, e-mail and realtime.**
-- **Module boundary tests,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
+- **API contracts that are not OpenAPI 3.x JSON** (gRPC, GraphQL).
 - **Desktop and mobile .NET** (WPF, WinForms, MAUI) and Blazor.
 - **Load testing. Migrations and queries** are in `data-sql`.
