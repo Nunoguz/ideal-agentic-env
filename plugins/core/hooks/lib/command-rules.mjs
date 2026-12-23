@@ -10,6 +10,8 @@ const ROOT_OR_HOME = new Set([
 ]);
 const WHOLE_TREE = new Set([".", "./*", "*", ".\\*"]);
 export const PROTECTED_BRANCH = /^(\+)?(refs\/heads\/)?(main|master|develop|trunk|release[\w./-]*|prod(uction)?)$/i;
+/** v1.2.3, 1.2, core-v1.2.3-rc.1 or refs/tags/anything; not a branch such as feat/v1.2 or fix/1.2.3-crash. */
+const RELEASE_TAG = /^(refs\/tags\/.+|([\w.@-]+-)?v?\d+\.\d+[\w.+-]*)$/i;
 
 const deny = (reason) => ({ decision: "deny", reason });
 const ask = (reason) => ({ decision: "ask", reason });
@@ -123,6 +125,9 @@ function checkGit(args, ctx) {
         return ask(
           `direct push to protected branch ${toProtected[0].target} bypasses pull-request review and CI; open a PR instead unless the user explicitly asked for this push`,
         );
+      // A pushed tag cannot be taken back from those who fetched it, and in many projects it deploys or publishes.
+      if (has("--tags", "--follow-tags") || pushes.some((p) => p.target && RELEASE_TAG.test(p.target)) || refspecs.some((r, i) => refspecs[i - 1] === "tag"))
+        return ask("pushing a release tag, which cannot be taken back and may deploy or publish");
       if (has("--no-verify")) return ask("git push --no-verify skips the repository's checks");
       return null;
     }

@@ -1,6 +1,6 @@
 ---
 name: env-request
-description: Record a requested change to the agent environment (protected paths such as .claude/, CI workflows, scripts/verify.mjs, CLAUDE.md, verify config) instead of making it. Use when a task seems to need a protected-path change the user did not explicitly ask for, or when a rule or check appears wrong.
+description: Record a requested change to the agent environment (protected paths such as .claude/, CI workflows, scripts/verify.mjs, CLAUDE.md, verify config) instead of making it. Use when a task seems to need such a change without the user asking for it, or when a rule or check appears wrong.
 ---
 
 # Environment change request
