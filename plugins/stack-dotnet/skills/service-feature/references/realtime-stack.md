@@ -32,14 +32,24 @@ public sealed class UserChange
         e.HasIndex(c => c.Version);
     });
 
-    /// <summary>In the transaction that changes the data. No content: the page loads it with a normal request that checks its rights.</summary>
+    /// <summary>
+    /// In the transaction that changes the data. No content: the page loads it with a normal request that checks its rights.
+    /// Not MERGE WITH (HOLDLOCK): for a new row that locks the gap around it, and other users' changes wait for this transaction.
+    /// </summary>
     public static Task PublishAsync(FixtureDbContext db, string userId, string topic, CancellationToken ct) =>
         db.Database.CurrentTransaction is null
             ? throw new InvalidOperationException("Publish a change in the transaction that makes it.")
             : db.Database.ExecuteSqlAsync(
                 $"""
-                MERGE UserChanges WITH (HOLDLOCK) AS c USING (SELECT {userId} AS UserId, {topic} AS Topic) AS n ON c.UserId = n.UserId AND c.Topic = n.Topic
-                WHEN MATCHED THEN UPDATE SET Topic = n.Topic WHEN NOT MATCHED THEN INSERT (UserId, Topic) VALUES (n.UserId, n.Topic);
+                UPDATE UserChanges SET Topic = {topic} WHERE UserId = {userId} AND Topic = {topic};
+                IF @@ROWCOUNT = 0
+                BEGIN TRY
+                    INSERT INTO UserChanges (UserId, Topic) VALUES ({userId}, {topic});
+                END TRY
+                BEGIN CATCH
+                    IF ERROR_NUMBER() NOT IN (2601, 2627) THROW; -- another transaction was first
+                    UPDATE UserChanges SET Topic = {topic} WHERE UserId = {userId} AND Topic = {topic};
+                END CATCH;
                 """, ct);
 }
 

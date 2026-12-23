@@ -1,8 +1,8 @@
 # Cache in ASP.NET Core
 
 Read `cache.md` first: it holds the decisions, the rules and the test list. `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) keeps most of them by
-itself: one load per key, memory first and Redis behind it, and a Redis that fails is only logged. The settings below add the rest; this plugin's CI compiles
-and tests them.
+itself: one load per key, memory first and Redis behind it, and a Redis that fails while reading is only logged. A removal does throw then. The code below adds
+the rest; this plugin's CI compiles and tests it.
 
 ```csharp file=dotnet-sqlserver/src/Fixture.Api/Caching/CacheSetup.cs
 using Microsoft.Extensions.Caching.Hybrid;
@@ -10,7 +10,7 @@ using StackExchange.Redis;
 
 namespace Fixture.Api.Caching;
 
-public static class CacheSetup
+public static partial class CacheSetup
 {
     /// <summary>In memory, and in Redis when there is an address. One load per key and instance, and Redis may be away.</summary>
     public static IServiceCollection AddAppCache(this IServiceCollection services, string? redis)
@@ -34,17 +34,36 @@ public static class CacheSetup
         });
         return services;
     }
+
+    /// <summary>
+    /// After the commit. HybridCache hides a Redis that fails while it reads, but RemoveAsync throws: the user would see an error for a change that
+    /// is stored. No CancellationToken: a user who has left must not leave the old value behind.
+    /// </summary>
+    public static async Task ForgetAsync(this HybridCache cache, string key, ILogger log)
+    {
+        try
+        {
+            await cache.RemoveAsync(key);
+        }
+        catch (Exception e) when (e is RedisException or TimeoutException)
+        {
+            NotRemoved(log, e); // the lifetime ends the old value
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "The cache could not remove a value")]
+    private static partial void NotRemoved(ILogger log, Exception e);
 }
 ```
 
 ## Use
 
 `cache.GetOrCreateAsync($"orders:v1:{userId}:{status}", ct => Load(userId, status, ct), cancellationToken: ct)`, and after the commit
-`cache.RemoveAsync(key)`.
+`cache.ForgetAsync(key, log)`.
 
 - **The other instances keep their copy in memory** for `LocalCacheExpiration` after a removal. Where that is too long, set
   `HybridCacheEntryFlags.DisableLocalCache` for that value.
-- `RemoveAsync` belongs after `CommitAsync`. After a `SaveChangesAsync` inside a transaction of your own it is too early.
+- `ForgetAsync` belongs after `CommitAsync`. After a `SaveChangesAsync` inside a transaction of your own it is too early.
 - A removal does not stop a load that is running. The lifetime ends such a rare old value.
 - Text from a user in a key can contain your separator: use an id, or `Uri.EscapeDataString`.
 - `IMemoryCache` alone has no limit on its size and no protection against parallel loads. `IDistributedCache` alone has no protection either.

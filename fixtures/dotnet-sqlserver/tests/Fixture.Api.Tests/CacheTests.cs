@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Fixture.Api.Caching;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Fixture.Api.Tests;
 
@@ -26,7 +27,7 @@ public sealed class CacheTests
         }
         await Task.WhenAll(Enumerable.Range(0, 100).Select(_ => cache.GetOrCreateAsync("book:v1:1", Load, cancellationToken: Ct).AsTask()));
         Assert.Equal(1, loads);
-        await cache.RemoveAsync("book:v1:1", Ct);
+        await cache.ForgetAsync("book:v1:1", NullLogger.Instance);
         await cache.GetOrCreateAsync("book:v1:1", Load, cancellationToken: Ct);
         Assert.Equal(2, loads);
     }
@@ -38,7 +39,8 @@ public sealed class CacheTests
         var cache = services.GetRequiredService<HybridCache>();
         var clock = Stopwatch.StartNew();
         Assert.Equal("x", await cache.GetOrCreateAsync("book:v1:1", _ => ValueTask.FromResult("x"), cancellationToken: Ct));
-        await cache.RemoveAsync("book:v1:1", Ct);
+        await cache.ForgetAsync("book:v1:1", NullLogger.Instance);
+        Assert.Equal("y", await cache.GetOrCreateAsync("book:v1:1", _ => ValueTask.FromResult("y"), cancellationToken: Ct));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), clock.Elapsed.ToString());
     }
 

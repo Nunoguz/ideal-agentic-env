@@ -30,8 +30,18 @@ import org.testcontainers.utility.DockerImageName;
 class RedisCacheTests {
 
   static class Books {
-    final AtomicInteger loads = new AtomicInteger();
-    volatile String title = "old";
+    private final AtomicInteger loads = new AtomicInteger();
+    private volatile String title = "old";
+
+    // The bean is a proxy: its own fields are null, only its methods reach the object.
+    public int loads() {
+      return loads.get();
+    }
+
+    public void reset() {
+      loads.set(0);
+      title = "old";
+    }
 
     @Cacheable(cacheNames = "book:v1", key = "#id", sync = true)
     public Book find(long id) {
@@ -72,14 +82,13 @@ class RedisCacheTests {
   @BeforeEach
   void empty() {
     redis.delete("book:v1::1");
-    books.loads.set(0);
-    books.title = "old";
+    books.reset();
   }
 
   @Test
   void storesJsonWithAnEndAndEvictsAfterTheCommit() {
     assertThat(books.find(1)).isEqualTo(books.find(1));
-    assertThat(books.loads).hasValue(1);
+    assertThat(books.loads()).isEqualTo(1);
     assertThat(redis.opsForValue().get("book:v1::1")).startsWith("{").contains("\"title\":\"old\"");
     assertThat(redis.getExpire("book:v1::1")).isBetween(470L, 600L);
 

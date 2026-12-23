@@ -56,7 +56,10 @@ public sealed class JobPlanner(FixtureDbContext db, TimeProvider clock)
     public void Add(string kind, object payload) =>
         db.Add(new Job { Kind = kind, Payload = JsonSerializer.Serialize(payload), RunAt = clock.GetUtcNow() });
 
-    /// <summary>At once, for a schedule. Every instance of the service may plan the same report: the first one wins.</summary>
+    /// <summary>
+    /// At once, for a schedule. Every instance of the service may plan the same report: the first one wins. Not inside a longer transaction: HOLDLOCK
+    /// also covers the keys next to this one, and others would wait for them.
+    /// </summary>
     public Task ScheduleAsync(string kind, object payload, DateTimeOffset runAt, string uniqueKey, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync(
             $"""
