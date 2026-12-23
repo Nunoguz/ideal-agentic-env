@@ -60,6 +60,7 @@ reviewed PR; vulnerability scanning continues. Example:
 | `api-endpoint` | Automatically | Adds an endpoint with its records, validation, owner check, ProblemDetails, paging, OpenAPI document and tests. |
 | `new-module` | Automatically | Adds a new Spring Modulith module with its API, migration, events and tests. |
 | `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency, file uploads, background jobs with an outbox, cache, transactional e-mail and live updates, with reviewed code and tests for attacks and failures. |
+| `load-test` | Automatically | Measures how much traffic the service carries, with k6: a scenario, thresholds, and a runner that refuses every target except this machine and listed staging hosts. |
 
 ## Installation
 
@@ -75,4 +76,4 @@ Then run `/stack-java-spring:setup` in the project.
 
 - **Message brokers** (Kafka, RabbitMQ) and code for a WebSocket service; the live updates use server-sent events.
 - **Kotlin, Quarkus and Micronaut,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
-- **Load testing. Migrations and queries** are in `data-sql`.
+- **Migrations and queries** are in `data-sql`.
