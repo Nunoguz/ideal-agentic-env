@@ -110,6 +110,26 @@
       "plugins/ui-audit/evals/audit-trigger/scaffold.sh",
       "plugins/ui-audit/evals/audit-trigger-tr/scaffold.sh"
     ],
+    "service-feature/jobs.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/jobs.md",
+      "plugins/stack-java-spring/skills/service-feature/references/jobs.md",
+      "plugins/stack-node/skills/service-feature/references/jobs.md"
+    ],
+    "service-feature/cache.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/cache.md",
+      "plugins/stack-java-spring/skills/service-feature/references/cache.md",
+      "plugins/stack-node/skills/service-feature/references/cache.md"
+    ],
+    "service-feature/email.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/email.md",
+      "plugins/stack-java-spring/skills/service-feature/references/email.md",
+      "plugins/stack-node/skills/service-feature/references/email.md"
+    ],
+    "service-feature/realtime.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/realtime.md",
+      "plugins/stack-java-spring/skills/service-feature/references/realtime.md",
+      "plugins/stack-node/skills/service-feature/references/realtime.md"
+    ],
     "service-feature/auth.md": [
       "plugins/stack-dotnet/skills/service-feature/references/auth.md",
       "plugins/stack-java-spring/skills/service-feature/references/auth.md",

@@ -1,4 +1,6 @@
 using Fixture.Api.Items;
+using Fixture.Api.Jobs;
+using Fixture.Api.Live;
 using Fixture.Api.Webhooks;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,5 +19,7 @@ public sealed class FixtureDbContext(DbContextOptions<FixtureDbContext> options)
             e.HasIndex(i => i.Name);
         });
         OnceKey.Configure(modelBuilder);
+        Job.Configure(modelBuilder);
+        UserChange.Configure(modelBuilder);
     }
 }
