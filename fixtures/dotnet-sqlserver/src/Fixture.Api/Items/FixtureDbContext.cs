@@ -1,3 +1,4 @@
+using Fixture.Api.Webhooks;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fixture.Api.Items;
@@ -14,5 +15,6 @@ public sealed class FixtureDbContext(DbContextOptions<FixtureDbContext> options)
             e.Property(i => i.Name).HasMaxLength(120);
             e.HasIndex(i => i.Name);
         });
+        OnceKey.Configure(modelBuilder);
     }
 }

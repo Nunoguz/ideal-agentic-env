@@ -197,6 +197,7 @@ The owner accepted all three recommendations on 2026-12-23.
 - [ ] Wave 2: S1, S2, S3, O1, O2, G2
   - [x] S1: stack-node 1.6.0, stack-dotnet 1.3.0, stack-java-spring 1.3.0. The OpenID Connect parts were not run against a
     provider.
+  - [x] S2: stack-node 1.7.0, stack-dotnet 1.4.0, stack-java-spring 1.4.0.
 - [ ] Wave 3: G3, G7, Q2
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
 - [ ] Wave 5: A1, A2
