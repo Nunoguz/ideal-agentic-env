@@ -94,6 +94,14 @@ and ask "how are our keywords doing": it compares each target query's average po
 optional Search Console API fetch replaces the download and lifts the export's 1,000-row limit (growth README). See the
 [growth README](../plugins/growth/README.md).
 
+## Features that call a language model
+
+A summary, a classification or an assistant inside your product: tick `ai-features` (experimental) in `/core:plugins`, then run
+`/ai-features:setup`. It adds a rule that loads with AI code, the register `ai-features.json` (models, limits, budgets, tools) and
+`ai-check`, which fails CI on a call without limits, a tool that acts without the user's approval, or a provider key in a browser
+or in an automatic CI job. It works with any provider and makes no billed call. See the
+[ai-features README](../plugins/ai-features/README.md).
+
 ## Optional extras
 
 **Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).

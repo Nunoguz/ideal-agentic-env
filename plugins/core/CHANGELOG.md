@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.15.0
+
+- `/core:init` and `/core:plugins` offer the new experimental `ai-features` plugin, for products that call a language model
+  ([ADR-0030](../../docs/adr/0030-ai-features-plugin.md)). It is never detected, only picked. `/core:update` refreshes its setup like the others'.
+
 ## 1.14.0
 
 - **shell-guard asks before a release tag is pushed** (`git push origin v1.2.3`, `--tags`, `--follow-tags`, `refs/tags/...`): others keep a pushed tag, and in many projects it

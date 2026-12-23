@@ -49,6 +49,12 @@
       "category": "marketing"
     },
     {
+      "name": "ai-features",
+      "source": "./plugins/ai-features",
+      "description": "[experimental] AI features inside your own product: rules and a CI check for prompt injection, output validation, tool permissions, personal data, timeouts and cost limits, for any model provider.",
+      "category": "ai"
+    },
+    {
       "name": "data-sql",
       "source": "./plugins/data-sql",
       "description": "Relational database discipline: safe migrations (SQL and EF Core), indexing, row-level security, query review (PostgreSQL, SQL Server, MySQL).",

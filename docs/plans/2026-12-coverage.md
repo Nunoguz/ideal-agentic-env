@@ -39,7 +39,7 @@ the reason, so nobody assumes it is there.
 | data-sql 1.1.5 | Partial | MySQL is promised without a rule or lock checks; no schema design or seed skill |
 | devops-selfhosted 1.0.6 | Partial | No TLS and proxy, server hardening, alert rules, backup script or image publishing |
 | growth 0.7.0 | Partial, experimental | Structured data, broken links, site moves, content briefs, log analysis |
-| (none) | Missing | AI features in products; load testing |
+| (none) | Missing | AI features in products (now `ai-features`, wave 5); load testing (now a skill of the backend stacks, wave 4) |
 
 ## 3. Gaps and work packages
 
@@ -222,5 +222,6 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] S6: stack-node 1.10.0, stack-dotnet 1.6.0, stack-java-spring 1.6.0. `nest new` itself was not run, and the Nest fixture has no database.
   - [x] W2, W3: stack-web 1.5.0. The tested code is React; Vue, Nuxt and Server Actions have guidance only, and no real browser or API ran it.
 - [ ] Wave 5: A1, A2
+  - [x] A1: ai-features 0.1.0, core 1.15.0. Not proven: a product with real provider calls; `ai-check` matches text and does not follow data.
 - [ ] Wave 6: M1, M2, M3, X5, X6
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

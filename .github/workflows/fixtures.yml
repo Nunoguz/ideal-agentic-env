@@ -35,7 +35,7 @@ jobs:
       - run: node scripts/fixture-run.mjs nuxt
 
   node-next:
-    name: fixture node-next (stack-node, stack-web, data-sql, design, growth)
+    name: fixture node-next (stack-node, stack-web, data-sql, design, growth, ai-features)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

@@ -56,6 +56,7 @@ ideal-agentic-env/
 │   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
 │   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web, mobile web, Android, iOS)
+│   ├── ai-features/                     # product features that call a language model: limits, injection, tools, personal data
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -235,6 +236,15 @@ A mutation shield in code blocks every write, refuses production hosts and never
 depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Web ships
 first; mobile web, Android and iOS (Appium), the AI review and the decision report follow
 ([ADR-0028](adr/0028-ui-audit-plugin.md), [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md)).
+
+### 4.10 `ai-features` (experimental)
+
+For products that call a language model, with any provider. The project keeps one register, `ai-features.json`: models with
+price and date, and every feature with its limits, budgets, personal data and tools. The product reads its limits from it
+and `ai-check` in `verify --fast` checks it, together with provider calls outside one folder, tools that write without
+approval, answers that become code, HTML or SQL, and provider keys in a browser or an automatic CI job. It depends only on
+`core`; the data inventory and the threat model stay with `governance`
+([ADR-0030](adr/0030-ai-features-plugin.md), [plans/2026-12-coverage.md](plans/2026-12-coverage.md) §3.9).
 
 ---
 
