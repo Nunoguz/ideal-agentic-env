@@ -52,7 +52,7 @@ test("config: Maven wrapper verify steps per platform; Spotless only when the po
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, project(BASE));
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.deepEqual(cfg.verify.fast, [{ name: "maven compile", run: { posix: "./mvnw -B -ntp -q test-compile", win32: "mvnw.cmd -B -ntp -q test-compile" } }]);
-  assert.deepEqual(cfg.verify.full.map((s) => s.name), ["maven verify"]);
+  assert.deepEqual(cfg.verify.full.map((s) => s.name), ["maven verify", "api contract"]);
   assert.deepEqual(cfg.format, []);
   assert.ok(plan.notes.some((n) => /no formatter: add the Spotless Maven plugin/.test(n)));
   assert.match(plan.actions.find((a) => a.rel === ".github/dependabot.yml").content, /package-ecosystem: maven\n    directory: "\/"/);
@@ -76,7 +76,8 @@ test("no wrapper: mvn from PATH with a note; Gradle without a wrapper gets no st
 
   const init = { verify: { fast: [{ name: "maven compile", run: { posix: "./mvnw -B -ntp -q test-compile", win32: "mvnw.cmd -B -ntp -q test-compile" } }], full: [{ name: "maven verify", run: { posix: "./mvnw -B -ntp verify", win32: "mvnw.cmd -B -ntp verify" } }] }, format: [] };
   const again = buildStackPlan(PLUGIN_ROOT, plugin, contract, project({ ...BASE, ".claude/ideal-agentic-env.json": init }));
-  assert.equal(again.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").action, "skip");
+  const merged = JSON.parse(again.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
+  assert.deepEqual([merged.verify.fast.map((s) => s.name), merged.verify.full.map((s) => s.name)], [["maven compile"], ["maven verify", "api contract"]]);
 });
 
 test("ci: setup-java at the pom's Java release with the Maven cache; idempotent", () => {

@@ -35,4 +35,4 @@ Use the `test` skill. At minimum write tests for:
 - the authorization failure,
 - the not-found case.
 
-Then run `node scripts/verify.mjs --fast`.
+Then run `node scripts/verify.mjs --fast`. When clients use the API, regenerate the OpenAPI document and run `node .github/scripts/contract-check.mjs`: it lists what the change breaks for them.

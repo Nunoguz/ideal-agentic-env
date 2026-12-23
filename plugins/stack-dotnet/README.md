@@ -23,6 +23,11 @@ database rules are in `data-sql`.
   ([ADR-0009](../../docs/adr/0009-dependency-gate-severity-policy.md)).
 - **Formatter:** CSharpier when `.config/dotnet-tools.json` includes it, otherwise `dotnet format whitespace --folder`
   (~0.6 s per file).
+- **API contract:** `.github/scripts/contract-check.mjs` runs in `verify --full`. It compares the committed OpenAPI
+  document (JSON, 3.x; `openapi.json`, or the globs in `apiContract.documents`) with the base branch and fails on a
+  change that breaks existing clients. New answers a client may not know (an enum value) are notes. It needs no other
+  tool. With `apiContract.generate` it also checks that the committed copy is up to date; an intended break is accepted
+  by id, with a reason, in `apiContract.accept`.
 - **Verify:** `dotnet build` and `dotnet format --verify-no-changes` in `fast`, `dotnet test` in `full`. All run with the
   solution file at the root (`.slnx` first). Without a solution the steps are not added, and setup says so in a note.
 - **CI:** a `setup-dotnet` step in `ci.yml` (from `global.json` when there is one, with the NuGet cache)

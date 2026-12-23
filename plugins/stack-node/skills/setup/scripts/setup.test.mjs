@@ -59,7 +59,7 @@ test("config is merged append-only: format added, existing verify steps kept, sc
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo());
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.deepEqual(cfg.verify.fast.map((s) => s.name), ["lint", "typecheck"]);
-  assert.deepEqual(cfg.verify.full.map((s) => s.name), ["test"]);
+  assert.deepEqual(cfg.verify.full.map((s) => s.name), ["test", "api contract"]);
   assert.equal(cfg.verify.full[0].run, "npm test");
   assert.equal(cfg.format.length, 1);
   assert.match(cfg.format[0].run, /prettier --write/);
@@ -180,7 +180,8 @@ test("billing is detected per package from a server billing SDK; client SDKs and
 test("node packages get the API contract rule; the contract step needs a contract:check script", () => {
   const api = { "apps/api/package.json": { name: "api", dependencies: { fastify: "5.6.1" } } };
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo(api));
-  assert.match(plan.actions.find((a) => a.rel === ".claude/rules/stack-node/api-contract.md").content, /oasdiff breaking/);
+  assert.match(plan.actions.find((a) => a.rel === ".claude/rules/stack-node/api-contract.md").content, /contract-check\.mjs/);
+  assert.ok(plan.actions.some((a) => a.rel === ".github/scripts/contract-check.mjs" && a.action === "create"));
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.ok(!(cfg.verify.full ?? []).some((s) => s.name === "contract"));
   const withScript = monorepo({ ...api, "package.json": { name: "root", private: true, workspaces: ["apps/*"], scripts: { "contract:check": "node scripts/contract-check.mjs" } } });

@@ -19,6 +19,12 @@ boundaries and tests. Flyway migrations and SQL rules are in `data-sql`.
     communication through events, each module owning its tables.
   - `testing.md` (test sources): Testcontainers with `@ServiceConnection`, no H2, slice tests, ArchUnit, a fixed
     `Clock`.
+- **API contract:** `.github/scripts/contract-check.mjs` runs in `verify --full`. It compares the committed OpenAPI
+  document (JSON, 3.x; `openapi.json`, or the globs in `apiContract.documents`) with the base branch and fails on a
+  change that breaks existing clients. New answers a client may not know (an enum value) are notes. It needs no other
+  tool. With `apiContract.generate` it also checks that the committed copy is up to date; an intended break is accepted
+  by id, with a reason, in `apiContract.accept`. The script is
+  proven with ASP.NET Core's document, not yet with one that springdoc wrote.
 - **Verify:** runs with the wrapper at the root (`mvnw.cmd` on Windows). With Maven, `test-compile` in `fast`, plus
   `spotless:check` when the pom has Spotless; `verify` in `full`. With Gradle, `testClasses`, `spotlessCheck` and
   `check`. `core:init` uses the same names, so steps are not added twice.

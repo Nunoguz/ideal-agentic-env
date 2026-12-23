@@ -29,7 +29,8 @@
       { "name": "dotnet format", "run": "dotnet format {solution} --verify-no-changes --no-restore", "when": { "files": ["**/*.csproj", "**/*.fsproj"] } }
     ],
     "full": [
-      { "name": "dotnet test", "run": "dotnet test {solution} --nologo", "when": { "files": ["**/*.csproj", "**/*.fsproj"] } }
+      { "name": "dotnet test", "run": "dotnet test {solution} --nologo", "when": { "files": ["**/*.csproj", "**/*.fsproj"] } },
+      { "name": "api contract", "run": "node .github/scripts/contract-check.mjs", "profiles": ["aspnetcore"] }
     ]
   },
   "ci": {
@@ -48,5 +49,6 @@
   "dependabot": { "ecosystem": "nuget", "lockfiles": ["packages.lock.json"] },
   "lockfileHint": "set RestorePackagesWithLockFile in Directory.Build.props (setup's template does), run dotnet restore and commit every packages.lock.json: CI restores in locked mode and OSV-Scanner reads them",
   "lsp": { "binary": "csharp-ls", "install": "dotnet tool install --global csharp-ls (a version published at least 14 days ago, for example --version 0.28.0)" },
-  "templates": true
+  "templates": true,
+  "templateProfiles": { ".github/scripts/contract-check.mjs": ["aspnetcore"] }
 }

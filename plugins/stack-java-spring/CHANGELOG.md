@@ -1,5 +1,10 @@
 # Changelog — stack-java-spring
 
+## 1.2.0
+
+- **API contract check.** For Spring Boot projects, setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document with the base branch and fails on a change that breaks existing clients. Without a document it says `NOTHING CHECKED` and passes. It was not run against a document springdoc wrote yet.
+- After the update, run `/stack-java-spring:setup` once: it adds the script and the step.
+
 ## 1.1.0
 
 - Setup says when the project declares a Spring Boot version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI.

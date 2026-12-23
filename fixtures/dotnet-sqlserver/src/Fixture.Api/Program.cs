@@ -7,6 +7,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 builder.Services.AddDbContext<FixtureDbContext>(o => o.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
 builder.Services.AddHealthChecks();
+builder.Services.AddOpenApi();
 builder.Services.AddSingleton(TimeProvider.System);
 
 var app = builder.Build();
@@ -14,6 +15,7 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.MapHealthChecks("/health/live");
 app.MapItemEndpoints();
+if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.Run();
 

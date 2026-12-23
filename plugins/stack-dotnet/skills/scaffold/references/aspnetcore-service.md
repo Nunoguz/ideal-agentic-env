@@ -95,4 +95,28 @@ public sealed class LoanEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
 }
 ```
 
+## The committed OpenAPI document
+
+A test writes what the API serves, so `openapi.json` cannot drift from the code, and the `api contract` step of `verify --full` can compare it with the base branch. It needs no database.
+
+```csharp
+public sealed class OpenApiDocumentTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    [Fact]
+    public async Task Writes_the_committed_document()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var json = await factory.CreateClient().GetStringAsync("/openapi/v1.json", ct);
+        await File.WriteAllTextAsync(Path.Combine(RepositoryRoot(), "openapi.json"), json.ReplaceLineEndings("\n") + "\n", ct);
+    }
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && dir.GetFiles("*.slnx").Length == 0) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("No solution file above the test output.");
+    }
+}
+```
+
 `ApiFactory` overrides the connection string with the test database (the CI service container from data-sql, or a local instance) and replaces authentication with a test scheme. It never uses the EF Core InMemory provider.
