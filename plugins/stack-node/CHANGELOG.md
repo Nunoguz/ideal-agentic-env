@@ -1,5 +1,20 @@
 # Changelog — stack-node
 
+## 1.9.0
+
+- **`service-feature`: the Fastify wiring is complete code now,** not a sketch: `requireSessions` (cookie, session hook,
+  sign-in and sign-out), `receiveWebhook`, `answerOnce` for `Idempotency-Key`, `pgTransaction`, and the upload and download
+  routes. The marketplace's new `node-next` fixture compiles all of it in strict mode and tests it over HTTP on PostgreSQL in
+  CI, with 30 parallel requests per key.
+- What the fixture settled:
+  - `await app.register(cookie)` before the session hook is required; without the `await` the hook runs before the cookies
+    are read.
+  - `@fastify/multipart` does not report a file that it cut at its own limit when `request.file()` is streamed. The parser's
+    limit now sits one byte above ours, so a cut file is always refused.
+  - After a refusal the rest of the body has to be read. Without that a client that was still sending waited 72 seconds and
+    then saw a broken connection instead of the 413.
+- The fixture does not cover the OpenID Connect part, NestJS and the rate limits.
+
 ## 1.8.0
 
 - **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.

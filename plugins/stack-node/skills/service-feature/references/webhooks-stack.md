@@ -1,11 +1,11 @@
 # Webhooks and repeated requests in Node
 
-Read `webhooks.md` first: it holds the decisions, the rules and the test list. The TypeScript below is run by this plugin's
-tests (Node 24). For payment events also follow the project's `billing` rule.
+Read `webhooks.md` first: it holds the decisions, the rules and the test list. The files below are compiled in
+strict mode and tested on Node 24, with parallel requests on PostgreSQL. For payment events also follow the project's `billing` rule.
 
 ## One effect per key
 
-```sql
+```sql file=node-next/apps/api/migrations/0003_once_keys.sql
 CREATE TABLE once_keys (
   scope       text NOT NULL,        -- 'stripe', or 'user:<id>:create-order'
   key         text NOT NULL,        -- the event id, or the Idempotency-Key
@@ -18,7 +18,7 @@ CREATE TABLE once_keys (
 CREATE INDEX once_keys_created_at_idx ON once_keys (created_at);
 ```
 
-```ts file=once.ts
+```ts file=node-next/apps/api/src/once.ts
 import { createHash } from "node:crypto";
 
 /** Runs SQL in the open transaction and returns the rows. With `pg`: (sql, params) => client.query(sql, params).then((r) => r.rows) */
@@ -55,12 +55,36 @@ export function once(
 }
 ```
 
+The transaction, with `pg`:
+
+```ts file=node-next/apps/api/src/pg-transaction.ts
+import type { Pool } from "pg";
+import type { Transaction } from "./once.ts";
+
+export const pgTransaction = (pool: Pool): Transaction => async (work) => {
+  const client = await pool.connect();
+  let broken: Error | undefined;
+  try {
+    await client.query("BEGIN");
+    const result = await work((sql, params) => client.query(sql, params).then((r) => r.rows));
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    // A connection that cannot roll back is closed, not given to the next request.
+    await client.query("ROLLBACK").catch((e: Error) => (broken = e));
+    throw error;
+  } finally {
+    client.release(broken);
+  }
+};
+```
+
 The isolation level is PostgreSQL's default, `READ COMMITTED`. MySQL: `INSERT IGNORE` and the affected-row count. With
 Prisma or Drizzle run the same statements through their raw query inside `$transaction` / `transaction`.
 
 ## Signatures
 
-```ts file=webhook-signature.ts
+```ts file=node-next/apps/api/src/webhook-signature.ts
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const TOLERANCE_SECONDS = 300;
@@ -91,33 +115,53 @@ export function verifyWebhook(
 }
 ```
 
-## Receiving in Fastify
+## Routes in Fastify
 
-```ts
-// Its own plugin: the buffer parser applies only to the routes registered here.
-app.register(async (hooks) => {
-  hooks.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 1_000_000 }, (_request, body, done) => done(null, body));
-  hooks.post("/webhooks/partner", { config: { public: true } }, async (request, reply) => {
-    const raw = request.body as Buffer;
-    const id = verifyWebhook(config.PARTNER_WEBHOOK_SECRETS, request.headers, raw);
-    if (!id) return reply.code(401).send();
-    await once(transaction, { scope: "partner", key: id, requestHash: hashBody(raw) }, async (query) => {
-      await saveForWorker(query, eventSchema.parse(JSON.parse(raw.toString("utf8"))));
-      return { status: 204, body: "" };
+```ts file=node-next/apps/api/src/once-routes.ts
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { type Answer, hashBody, once, type Query, type Transaction } from "./once.ts";
+import { verifyWebhook } from "./webhook-signature.ts";
+
+/** A webhook receiver. `save` parses the event with a schema and stores it for a worker. */
+export async function receiveWebhook(
+  app: FastifyInstance,
+  { path, scope, secrets, transaction, save }: { path: string; scope: string; secrets: string[]; transaction: Transaction; save: (query: Query, event: unknown) => Promise<void> },
+) {
+  // Its own plugin: the buffer parser applies only to the routes registered here.
+  await app.register(async (hooks) => {
+    hooks.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: 1_000_000 }, (_request, body, done) => done(null, body));
+    hooks.post(path, { config: { public: true } }, async (request, reply) => {
+      const raw = request.body;
+      const id = Buffer.isBuffer(raw) ? verifyWebhook(secrets, request.headers, raw) : null;
+      if (!id || !Buffer.isBuffer(raw)) return reply.code(401).send();
+      await once(transaction, { scope, key: id, requestHash: hashBody(raw) }, async (query) => {
+        await save(query, JSON.parse(raw.toString("utf8")));
+        return { status: 204, body: "" };
+      });
+      return reply.code(204).send();
     });
-    return reply.code(204).send();
   });
-});
+}
+
+/** Answers a signed-in request that carries an `Idempotency-Key`. The work's answer is JSON. */
+export async function answerOnce(request: FastifyRequest, reply: FastifyReply, transaction: Transaction, operation: string, work: (query: Query) => Promise<Answer>) {
+  const key = request.headers["idempotency-key"];
+  if (typeof key !== "string" || !/^[\x21-\x7e]{1,255}$/.test(key)) return reply.code(400).send({ title: "Send an Idempotency-Key header." });
+  // The raw bytes are gone here. The same body always parses to the same text.
+  const requestHash = hashBody(Buffer.from(JSON.stringify(request.body ?? null)));
+  const result = await once(transaction, { scope: `user:${request.session!.userId}:${operation}`, key, requestHash }, work);
+  if (result.kind === "mismatch") return reply.code(422).send({ title: "This Idempotency-Key was used for another request." });
+  return reply.code(result.answer.status).type("application/json; charset=utf-8").send(result.answer.body);
+}
 ```
+
+`request.session` comes from `auth-stack.md`.
 
 **NestJS:** `NestFactory.create(AppModule, { rawBody: true })`, then `request.rawBody`.
 
-For `Idempotency-Key` the scope is `user:<id>:<operation>`; `mismatch` becomes 422, and `repeat` sends the stored status and
-body.
-
 ## Sending to an address a customer gave
 
-```ts file=public-address.ts
+```ts file=node-next/apps/api/src/public-address.ts
 import { lookup } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
