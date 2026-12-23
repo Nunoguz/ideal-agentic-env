@@ -9,8 +9,8 @@
   "after": [["plugins/growth/skills/content-brief/scripts/content-check.mjs", "docs/growth/briefs/pause-a-streak.md"]],
   "expect": {
     "profiles": {
-      "stack-node": ["npm", "node", "fastify"],
-      "stack-web": ["npm", "web", "react", "next"],
+      "stack-node": ["node", "fastify", "npm"],
+      "stack-web": ["web", "react", "next", "npm"],
       "data-sql": ["sql", "postgres"],
       "design": ["ui"],
       "growth": ["site", "ux"]
