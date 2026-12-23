@@ -13,7 +13,7 @@ skill's `references/seo-facts.md`, not here. Appearing in AI Overviews and AI Mo
 - **Facets and parameters:** sort, filter and tracking parameters canonicalize to the base page or are `noindex`. Only
   curated combinations with their own value are indexable.
 - **Internal links:** every indexable page has at least one internal link to it (no orphans). Hub pages link to their
-  spokes, and spokes link back.
+  spokes, and spokes link back. A moved page gets one redirect to its new address, and links point there directly.
 - **AI crawlers:** search crawlers stay allowed. Training crawlers follow `growth.aiCrawlers.training` in
   `.claude/ideal-agentic-env.json`, the owner's decision. Blocking a training crawler must never block the same
   vendor's search crawler: give each its own `User-agent` group.

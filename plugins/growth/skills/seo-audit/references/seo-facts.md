@@ -14,6 +14,7 @@ Facts that change. Re-check any row older than 90 days before relying on it, and
 | Generating many query-variant pages to manipulate AI answers is scaled content abuse, whoever or whatever writes them. | 2026-12-02 | the AI optimization guide; Google spam policies |
 | Search Console's generative AI performance reports show clicks, CTR, AI query groups with impression share, and platform properties. Individual queries are not shown. | 2026-12-02 | developers.google.com/search/blog/2026/12/search-generative-ai-insights |
 | FAQ rich results are no longer shown (since 2026-05-07; documentation removed 2026-06-15). HowTo rich results were removed in September 2023. Practice problem was removed (documentation gone 2026-01-06); Dataset is being phased out of Search results. | 2026-12-02 | developers.google.com/search/updates; Search Central blog, Aug and Sep 2023 |
+| Required properties per structured data type (`FACTS.required` in `seo-check`): BreadcrumbList, Event, LocalBusiness, Product, SoftwareApplication, AggregateRating, Review, JobPosting, Recipe, VideoObject, Course, Dataset, QAPage, ProfilePage and DiscussionForumPosting have some; Article and Organization have none. | 2026-12-23 | developers.google.com/search/docs/appearance/structured-data (the page of each type) |
 | A Performance report export from the Search Console UI keeps at most 1,000 rows (totals are not truncated). Anonymized queries are left out of query rows. The Search Analytics API and the BigQuery bulk export return more rows. | 2026-12-03 | support.google.com/webmasters/answer/12919797; developers.google.com/search/blog/2022/10/performance-data-deep-dive |
 | The Search Analytics API returns up to 25,000 rows per request (`rowLimit`, paged with `startRow`) and at most about 50,000 rows per day per site and search type. Quotas: 1,200 queries per minute per site and per user, 40,000 per minute and 30,000,000 per day per project, plus short-term (10 minutes) and daily load limits; grouping by page and query and long date ranges cost the most. No charge. | 2026-12-03 | developers.google.com/webmaster-tools/limits; developers.google.com/webmaster-tools/v1/searchanalytics/query; developers.google.com/webmaster-tools/v1/how-tos/all-your-data |
 | Core Web Vitals "good" at the 75th percentile: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1. | 2026-12-02 | web.dev/articles/vitals |
@@ -60,5 +61,7 @@ Sitemap: https://example.com/sitemap.xml
 ## Heuristics used by seo-check (not vendor rules)
 
 - Title 10-60 characters and description 50-160 characters: common display ranges. Search engines may rewrite either.
+- Click depth 4: more clicks from the home page than that usually means weak internal linking. Set
+  `growth.site.maxClickDepth` for a large site.
 - Near-duplicate threshold 0.9: Jaccard similarity of five-word shingles of the main text. Tune it per site with
   `growth.site.duplicateThreshold`.

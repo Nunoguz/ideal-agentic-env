@@ -186,12 +186,13 @@ The owner accepted all three recommendations on 2026-12-23.
 
 ## 8. Progress
 
-- [ ] Wave 1: D1, S5, W1, X1, G1, Q3
+- [x] Wave 1: D1, S5, W1, X1, G1, Q3
   - [x] D1: data-sql 1.2.0. MariaDB gets the same checks but was not run against a server.
   - [x] S5: stack-node 1.5.0, stack-dotnet 1.2.0, stack-java-spring 1.2.0. Left for S6: a springdoc document in the Spring
     fixture.
   - [x] W1: stack-web 1.4.0.
   - [x] X1: design 1.3.0.
+  - [x] G1: growth 0.8.0.
   - [x] Q3: every README says what the plugin does not cover. Remove a line there when its package ships.
 - [ ] Wave 2: S1, S2, S3, O1, O2, G2
 - [ ] Wave 3: G3, G7, Q2
