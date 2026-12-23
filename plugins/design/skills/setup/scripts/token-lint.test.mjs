@@ -38,12 +38,13 @@ const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, uiProject);
 const LINT = join(mkdtempSync(join(tmpdir(), "iae-token-lint-")), "token-lint.mjs");
 writeFileSync(LINT, plan.actions.find((a) => a.rel === ".github/scripts/token-lint.mjs").content);
 const tl = await import(pathToFileURL(LINT).href);
+const STEPS = ["token-lint", "contrast-check"].map((name) => ({ name, run: `node .github/scripts/${name}.mjs` }));
 const LOCAL = { GITHUB_ACTIONS: "", GITHUB_BASE_REF: "" };
 
 test("design setup adds the ui rule, the token-lint step and the design settings", () => {
   assert.deepEqual(plan.profiles, ["ui"]);
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.verify.fast, [{ name: "token-lint", run: "node .github/scripts/token-lint.mjs" }]);
+  assert.deepEqual(cfg.verify.fast, STEPS);
   assert.deepEqual(cfg.design.tokenFiles, tl.DEFAULTS.tokenFiles);
   assert.ok(plan.actions.some((a) => a.rel === ".claude/rules/design/ui.md"));
 });
@@ -149,6 +150,6 @@ test("design setup gives a React Native app the native profile and token-lint", 
   const p = buildStackPlan(PLUGIN_ROOT, plugin, contract, app);
   assert.deepEqual(p.profiles, ["native"]);
   const cfg = JSON.parse(p.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.verify.fast, [{ name: "token-lint", run: "node .github/scripts/token-lint.mjs" }]);
+  assert.deepEqual(cfg.verify.fast, STEPS);
   assert.ok(p.actions.some((a) => a.rel === ".github/scripts/token-lint.mjs"));
 });

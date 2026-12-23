@@ -1,5 +1,15 @@
 # Changelog — design
 
+## 1.3.0
+
+- **`contrast-check`:** a new `verify.fast` step computes the contrast pairs in DESIGN.md from the token files, in every
+  theme, and fails under 4.5:1 or the row's `Minimum` (3, 4.5 or 7). Until now the table was filled in by hand and
+  nothing noticed a token that changed later. It reads CSS custom properties and TypeScript, JavaScript or JSON theme
+  modules, follows `var()` and `light-dark()`, and warns about outdated ratios and colors in no pair.
+- `DESIGN.template.md` lists more pairs and has a `Minimum` column.
+- After the update, run `/design:setup` once: it adds the script and the step. A row for a control outline or a focus
+  ring needs `3` in a fifth column, `Minimum`; without it 4.5 applies.
+
 ## 1.2.1
 
 - `ui-build` no longer asks for the `design-critic` review twice (`ui-verify` already runs it), and `design-critic` knows the newer generic style too.
