@@ -1,7 +1,7 @@
 # Coverage plan: every plugin is enough for its own topic
 
 - **Date:** 2026-12-23
-- **Status:** proposed; development starts after the owner agrees with the order (§5) and the decisions (§7)
+- **Status:** accepted by the owner on 2026-12-23, with the recommendations of §7; in development
 - **Owner's goal:** a teammate who installs a plugin finds everything its topic needs in it, and does not look for a
   third-party skill, plugin or service to fill a hole.
 - **Method:** the rules, skills, agents, verify steps and shipped scripts of all 14 plugins were compared with what each
@@ -175,6 +175,8 @@ the admission policy (review, pin, ADR).
 - A teammate's first-use trial. It finds what a review by the author cannot.
 
 ## 7. Decisions
+
+The owner accepted all three recommendations on 2026-12-23.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
