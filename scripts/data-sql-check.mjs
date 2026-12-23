@@ -185,7 +185,8 @@ try {
   assert.ok(indexes.some((r) => ["read-whole", "missing-index"].includes(r[0]) && r[1].endsWith("orders")), JSON.stringify(indexes));
   assert.ok(indexes.some((r) => r[0] === "unused-index" && r[1].endsWith("orders_nobody")), JSON.stringify(indexes));
   const connections = rows(must("app", sql(`query-review/sql/${name}-connections.sql`), d.readerClient));
-  assert.ok(connections.length > 0 && connections.every((r) => r.length >= 7 && Number(r[3]) > 0), JSON.stringify(connections));
+  const amount = name === "mysql" ? 2 : 3; // MySQL does not know the application
+  assert.ok(connections.length > 0 && connections.every((r) => r.length === 7 && Number(r[amount]) > 0), JSON.stringify(connections));
   must("app", "create index orders_placed on orders (placed_at);");
   const after = measure();
   assert.ok(after.perCall * 10 < before.perCall, `${before.perCall} before, ${after.perCall} after`);
