@@ -2,7 +2,7 @@
 
 ## 1.2.0
 
-- **`backup-restore` ships a script:** `db-backup.sh run` dumps a PostgreSQL or SQL Server container, checks the dump and stores it encrypted with restic; `db-backup.sh test-restore` restores the newest backup into a throwaway container without network, counts tables and rows, runs a question of your own, times it and records the result. It fails when the newest backup is too old, empty, unreadable or slower than the target. CI proves both databases and each failure with restic. An example config and systemd timers come with it. Point-in-time recovery stays guidance.
+- **`backup-restore` ships a script:** `db-backup.sh run` dumps a PostgreSQL or SQL Server container, checks the dump and stores it encrypted with restic; `db-backup.sh test-restore` restores the newest backup into a throwaway container without internet access, counts tables and rows, runs a question of your own, times it and records the result. It fails when the newest backup is too old, empty, unreadable or slower than the target. CI proves both databases and each failure with restic. An example config and systemd timers come with it. Point-in-time recovery stays guidance.
 
 ## 1.1.0
 

@@ -36,7 +36,10 @@ fi
 work="$(mktemp -d "$state/work.XXXXXX")"
 throwaway=""
 cleanup() {
-  [ -z "$throwaway" ] || docker rm -f -v "$throwaway" > /dev/null 2>&1 || true
+  if [ -n "$throwaway" ]; then
+    docker rm -f -v "$throwaway" > /dev/null 2>&1 || true
+    docker network rm "$throwaway" > /dev/null 2>&1 || true
+  fi
   [ -z "${inside:-}" ] || docker exec "$DB_CONTAINER" rm -f "$inside" > /dev/null 2>&1 || true
   rm -rf "${work:?}"
 }
@@ -104,11 +107,14 @@ test_restore() {
 
   local name="restore-test-$$" password
   password="Aa1-$(od -An -N 18 -tx1 /dev/urandom | tr -d ' \n')"
+  throwaway="$name"
+  # An internal network: the copy of the data cannot reach anything, and nothing outside reaches it.
+  docker network create --internal "$name" > /dev/null || die "could not create a network"
+  not_started() { docker logs --tail 25 "$name" >&2 || true; die "the throwaway server did not start"; }
   if [ "$DB_KIND" = postgres ]; then
-    POSTGRES_PASSWORD="$password" docker run -d --name "$name" --network none -e POSTGRES_PASSWORD "$image" > /dev/null || die "could not start $image"
-    throwaway="$name"
+    POSTGRES_PASSWORD="$password" docker run -d --name "$name" --network "$name" -e POSTGRES_PASSWORD "$image" > /dev/null || die "could not start $image"
     # Over TCP: during its first start the image runs a temporary server that listens only on the socket.
-    wait_for 120 docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres || die "the throwaway server did not start"
+    wait_for 120 docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres || not_started
     docker exec "$name" createdb -U postgres restored
     docker exec -i "$name" pg_restore -U postgres --no-owner --no-acl --exit-on-error -d restored < "$folder/database" || die "pg_restore failed"
     ask() { docker exec "$name" psql -U postgres -d restored -X -At -v ON_ERROR_STOP=1 -c "$1"; }
@@ -116,9 +122,8 @@ test_restore() {
     tables="$(ask "SELECT count(*) $list")"
     rows="$(ask "SELECT coalesce(sum((xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint), 0) $list")"
   else
-    MSSQL_SA_PASSWORD="$password" docker run -d --name "$name" --network none -e ACCEPT_EULA=Y -e MSSQL_PID="${MSSQL_PID:-Developer}" -e MSSQL_SA_PASSWORD "$image" > /dev/null || die "could not start $image"
-    throwaway="$name"
-    wait_for 180 sql_in "$name" sa "$password" master "SELECT 1" || die "the throwaway server did not start"
+    MSSQL_SA_PASSWORD="$password" docker run -d --name "$name" --network "$name" -e ACCEPT_EULA=Y -e MSSQL_PID="${MSSQL_PID:-Developer}" -e MSSQL_SA_PASSWORD "$image" > /dev/null || die "could not start $image"
+    wait_for 180 sql_in "$name" sa "$password" master "SELECT 1" || not_started
     docker cp -q "$folder/database" "$name:/var/opt/mssql/data/restore-test.bak"
     docker exec -u 0 "$name" chmod 644 /var/opt/mssql/data/restore-test.bak
     sql_in "$name" sa "$password" master "RESTORE DATABASE [$DB_NAME] FROM DISK = '/var/opt/mssql/data/restore-test.bak' WITH CHECKSUM; DBCC CHECKDB ([$DB_NAME]) WITH NO_INFOMSGS;" || die "RESTORE DATABASE failed"

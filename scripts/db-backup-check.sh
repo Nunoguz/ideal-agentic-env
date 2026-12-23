@@ -59,7 +59,7 @@ grep -q '"rows":1000' "$work/state/restore-tests.jsonl"
 echo "== it reads only, and leaves nothing behind"
 query "SELECT 1" > /dev/null
 [ -z "$(find "$work/state" -name 'work.*')" ]
-[ -z "$(docker ps -aq --filter name=restore-test-)" ]
+[ -z "$(docker ps -aq --filter name=restore-test-)$(docker network ls -q --filter name=restore-test-)" ]
 [ -z "$(docker exec "$db" sh -c 'ls /var/opt/mssql/data/*.bak 2> /dev/null' || true)" ]
 if grep -rqF "$password" "$work/repo" "$work/state"; then echo "::error::the password is in the output"; exit 1; fi
 

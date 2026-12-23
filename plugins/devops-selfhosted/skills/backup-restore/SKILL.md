@@ -30,7 +30,7 @@ day: when the RPO is shorter, use WAL or log backups instead.
    way to lose data.
 5. Files and volumes (uploads) go into the same repository with `restic backup <folder>`. They need their own restore test.
 
-The restore test starts a container without network from the same image, so the server needs free memory and disk for a second
+The restore test starts a container without a way out of its network from the same image, so the server needs free memory and disk for a second
 copy. On another machine set `RESTORE_IMAGE`; that also proves that the backup does not depend on this server.
 
 ## Test the restore
