@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { load } from "./engine.mjs";
 
 const { resolveConfig, ConfigError, webScreens, androidScreens, iosScreens } = await load("core/config.mjs");
@@ -198,7 +198,7 @@ test("driver: a screen with steps and the one after it start in a fresh session;
   assert.equal(snap.perf.lcp, null, "the first page's largest paint is not this screen's");
   await driver.navigate(plain);
   assert.equal(contexts.length, 3);
-  assert.deepEqual(contexts.map((c) => c.options.recordHar.path.split("/").at(-1)), ["web-800x600-light.har", "web-800x600-light.2.har", "web-800x600-light.3.har"]);
+  assert.deepEqual(contexts.map((c) => basename(c.options.recordHar.path)), ["web-800x600-light.har", "web-800x600-light.2.har", "web-800x600-light.3.har"]);
   assert.ok(contexts[0].closed && contexts[1].closed);
 });
 
