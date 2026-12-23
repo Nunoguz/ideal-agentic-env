@@ -1,5 +1,9 @@
 # Changelog — devops-selfhosted
 
+## 1.1.0
+
+- **New skill `server-setup`:** prepares an Ubuntu or Debian server before the first deployment. It has the steps for SSH, firewall, updates and Docker, a Caddy reverse proxy with automatic HTTPS (`Caddyfile`, `compose.proxy.yaml`), and two read-only checks: `server-check.sh` on the server and `outside-check.mjs` from outside. CI applies the settings to a fresh Ubuntu machine, starts the proxy and expects both checks to pass; then it publishes a port past ufw and expects both to fail. A public certificate from Let's Encrypt was not part of that test.
+
 ## 1.0.6
 
 - The managed CI workflows set up Node 24 (npm 11) instead of Node 22. The Dockerfile rule's example uses Node 24.
