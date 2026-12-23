@@ -210,6 +210,7 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] Q2: `fixtures/node-next`, a Fastify API on PostgreSQL and a Next.js site; stack-node 1.9.0. OpenID Connect, NestJS and
     rate limits are not in it.
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
+  - [x] W2, W3: stack-web 1.5.0. The tested code is React; Vue, Nuxt and Server Actions have guidance only, and no real browser or API ran it.
 - [ ] Wave 5: A1, A2
 - [ ] Wave 6: M1, M2, M3, X5, X6
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

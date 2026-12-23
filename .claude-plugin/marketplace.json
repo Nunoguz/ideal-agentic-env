@@ -57,7 +57,7 @@
     {
       "name": "stack-web",
       "source": "./plugins/stack-web",
-      "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, testing, performance budgets.",
+      "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, features end to end, testing, performance budgets.",
       "category": "stack"
     },
     {

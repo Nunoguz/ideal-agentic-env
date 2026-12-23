@@ -13,6 +13,7 @@
 ## Data and caching
 - Fetch on the server, close to where data is used. Run independent fetches in parallel (`Promise.all`), not as a waterfall.
 - Be explicit about caching for every fetch and route segment that depends on the user or changes often. Personalized data must never land in a shared cache.
+- A query client, store or cache at module level on the server is shared by all users. Create it per request (React's `cache`).
 - `loading.tsx`, `error.tsx` and `not-found.tsx` exist for routes that load data.
 
 ## Configuration
