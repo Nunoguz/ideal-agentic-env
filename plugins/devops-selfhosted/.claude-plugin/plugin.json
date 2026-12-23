@@ -1,6 +1,6 @@
 {
   "name": "devops-selfhosted",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "description": "Self-hosted DevOps: Dockerfile, Compose and Kubernetes (experimental)/Helm rules, container image and misconfiguration scanning, guarded deploy commands, deploy, secrets, observability and backup procedures.",
   "author": {
     "name": "Nunoguz"

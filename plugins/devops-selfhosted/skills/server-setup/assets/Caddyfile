@@ -1,0 +1,47 @@
+# Reverse proxy with automatic HTTPS (ideal-agentic-env, devops-selfhosted:server-setup). The project owns this file.
+{
+	# Receives a mail when a certificate cannot be renewed.
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# One day at first. Raise it to 31536000 (a year) when HTTPS works everywhere.
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# Allows no frame of another site. The application may send its own, stricter policy.
+		?Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+	}
+
+	# Larger than the largest upload the application accepts.
+	request_body {
+		max_size 25MB
+	}
+
+	reverse_proxy {$UPSTREAM} {
+		health_uri {$HEALTH_PATH:/health/live}
+		health_interval 10s
+		health_timeout 3s
+		# Waits for the new container during a deployment instead of answering 502.
+		lb_try_duration 10s
+	}
+
+	# Addresses of visitors are personal data: keep them for 30 days at most.
+	log {
+		output file /data/logs/access.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+	}
+}
