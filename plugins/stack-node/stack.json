@@ -195,6 +195,11 @@
       "yarn.lock"
     ]
   },
+  "config": {
+    "guardedCommands": [
+      { "pattern": "^k6\\s+(run|cloud)\\b", "decision": "ask", "reason": "a load test without the target check of the load-test skill's script; it could reach production" }
+    ]
+  },
   "templates": true,
   "lsp": {
     "binary": "typescript-language-server",

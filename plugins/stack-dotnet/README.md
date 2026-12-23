@@ -46,6 +46,7 @@ database rules are in `data-sql`.
 | `test` | Automatically | xUnit unit tests and `WebApplicationFactory` integration tests. |
 | `api-endpoint` | Automatically | Adds an endpoint with its DTOs, validation, authorization, ProblemDetails, audit log and tests. |
 | `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency, file uploads, background jobs with an outbox, cache, transactional e-mail and live updates, with reviewed code and tests for attacks and failures. |
+| `load-test` | Automatically | Measures how much traffic the service carries, with k6: a scenario, thresholds, and a runner that refuses every target except this machine and listed staging hosts. |
 
 ## Installation
 
@@ -62,4 +63,4 @@ Then run `/stack-dotnet:setup` in the project.
 - **Message brokers** (Kafka, RabbitMQ) and code for a WebSocket service; the live updates use server-sent events.
 - **API contracts that are not OpenAPI 3.x JSON** (gRPC, GraphQL).
 - **Desktop and mobile .NET** (WPF, WinForms, MAUI) and Blazor.
-- **Load testing. Migrations and queries** are in `data-sql`.
+- **Migrations and queries** are in `data-sql`.

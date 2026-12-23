@@ -49,6 +49,11 @@
   "dependabot": { "ecosystem": "nuget", "lockfiles": ["packages.lock.json"] },
   "lockfileHint": "set RestorePackagesWithLockFile in Directory.Build.props (setup's template does), run dotnet restore and commit every packages.lock.json: CI restores in locked mode and OSV-Scanner reads them",
   "lsp": { "binary": "csharp-ls", "install": "dotnet tool install --global csharp-ls (a version published at least 14 days ago, for example --version 0.28.0)" },
+  "config": {
+    "guardedCommands": [
+      { "pattern": "^k6\\s+(run|cloud)\\b", "decision": "ask", "reason": "a load test without the target check of the load-test skill's script; it could reach production" }
+    ]
+  },
   "templates": true,
   "templateProfiles": { ".github/scripts/contract-check.mjs": ["aspnetcore"] }
 }
