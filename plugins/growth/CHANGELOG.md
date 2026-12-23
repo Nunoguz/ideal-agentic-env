@@ -1,5 +1,13 @@
 # Changelog: growth
 
+## 0.10.0
+
+- **New skill `content-brief`:** one page or article from a search query to a finished text. The brief
+  (`docs/growth/briefs/<slug>.md`) holds intent, answer, evidence with source and date, links and structured data, and the
+  user agrees to it before anything is written. Its `content-check.mjs` compares the built page with the brief: open gaps,
+  evidence without source or date, percentages, prices and multiples that no evidence row or facts file holds, planned links in both
+  directions, and planned structured data. Whether a source really says what the page claims stays a person's check.
+
 ## 0.9.0
 
 - **New skill `site-migration`:** a move to another domain, URL structure or framework, from the list of old URLs to the watch plan after the switch. Its `redirect-check.mjs` compares a redirect map with the running site: one permanent step to the right target, no loop, a target that answers 200, is indexable and names itself as canonical, pages that are really gone, and old URLs that nobody mapped. It can ask a test server before the DNS changes. Tested against local servers; no real site was moved with it yet.
