@@ -161,9 +161,10 @@ try {
   must("app", "create index orders_nobody on orders (cancelled_at, id);");
   const parameters = name === "sqlserver";
   const slow = (i) => {
+    // With `status` no index holds all columns, so the server really reads the table.
     const day = `2026-0${1 + (i % 9)}-1${i % 10}`;
-    if (parameters) return `EXEC sp_executesql N'select count(*) as n from orders where placed_at >= @a and placed_at < dateadd(hour, 1, @a)', N'@a datetime2', @a = '${day}';`;
-    return `select count(*) as n from orders where placed_at >= '${day}' and placed_at < ${name === "mysql" ? "" : "timestamptz "}'${day} 01:00';`;
+    if (parameters) return `EXEC sp_executesql N'select count(*) as n from orders where status <> ''lost'' and placed_at >= @a and placed_at < dateadd(hour, 1, @a)', N'@a datetime2', @a = '${day}';`;
+    return `select count(*) as n from orders where status <> 'lost' and placed_at >= '${day}' and placed_at < ${name === "mysql" ? "" : "timestamptz "}'${day} 01:00';`;
   };
   const fast = (i) => (parameters ? `EXEC sp_executesql N'select status from orders where id = @id', N'@id bigint', @id = ${i};` : `select status from orders where id = ${i};`);
   const first = Number(must("app", `${none}select min(id) from orders;`));
@@ -187,7 +188,7 @@ try {
   assert.ok(connections.length > 0 && connections.every((r) => r.length >= 7 && Number(r[3]) > 0), JSON.stringify(connections));
   must("app", "create index orders_placed on orders (placed_at);");
   const after = measure();
-  assert.ok(after.perCall * 20 < before.perCall, `${before.perCall} before, ${after.perCall} after`);
+  assert.ok(after.perCall * 10 < before.perCall, `${before.perCall} before, ${after.perCall} after`);
   step(`the slow query is the first of ${before.list.length}; the index takes it from ${before.perCall} to ${after.perCall} ${name === "mysql" ? "rows" : "pages"} per call`);
 } finally {
   docker(["rm", "-f", container]);

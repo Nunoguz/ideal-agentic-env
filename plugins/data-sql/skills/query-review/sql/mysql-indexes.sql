@@ -1,4 +1,5 @@
 -- Large tables that are read from start to end, and indexes nobody reads. Counted since the server started.
+-- A query that reads a whole index instead of the table is not in this list: see examined_per_call in mysql-slow-queries.sql.
 select 'read-whole' as finding, object_name as object, count_read as rows_read, 'without an index' as detail
 from performance_schema.table_io_waits_summary_by_index_usage
 where object_schema = database() and index_name is null and count_read > 100000
