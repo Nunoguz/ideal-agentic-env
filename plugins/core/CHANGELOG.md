@@ -1,5 +1,16 @@
 # Changelog — core
 
+## 1.14.0
+
+- **shell-guard asks before a release tag is pushed** (`git push origin v1.2.3`, `--tags`, `--follow-tags`, `refs/tags/...`): others keep a pushed tag, and in many projects it
+  deploys. `git push --tags` went through without a question before.
+
+## 1.13.0
+
+- **New skill `debug`** (coverage plan C1): from a bug report to a proven cause: reproduce, narrow down, prove, regression test. Its `repeat.mjs` runs a command many
+  times, prints the failure rate of a flaky test and keeps the first failing output.
+- The descriptions of `adr`, `env-request` and `plan` are shorter, so the always-on cost stays inside the budget.
+
 ## 1.12.1
 
 - The official-plugins list says what `pre-pr` really runs: `/code-review`, not `/simplify`.
