@@ -10,19 +10,19 @@ namespace Fixture.Api.Tests;
 public sealed class OnceTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
-    private static readonly string Body = Once.Fingerprint("{}"u8);
+    private static readonly string Body = Once.HashOf("{}"u8);
     private readonly string name = "once-" + Guid.NewGuid();
 
-    private async Task<OnceResult> Run(string key, string scope = "user:1:create", string? fingerprint = null, int status = 201, bool crash = false)
+    private async Task<OnceResult> Run(string key, string scope = "user:1:create", string? requestHash = null, int status = 201, bool crash = false)
     {
         await using var scoped = factory.Services.CreateAsyncScope();
         var db = scoped.ServiceProvider.GetRequiredService<FixtureDbContext>();
-        return await scoped.ServiceProvider.GetRequiredService<Once>().RunAsync(scope, key, fingerprint ?? Body, async ct =>
+        return await scoped.ServiceProvider.GetRequiredService<Once>().RunAsync(scope, key, requestHash ?? Body, async ct =>
         {
             db.Items.Add(new Item { Id = Guid.NewGuid(), Name = name });
             await db.SaveChangesAsync(ct);
             await Task.Delay(50, ct);
-            return crash ? throw new TimeoutException("crash") : new Answer(status, "made");
+            return crash ? throw new NotSupportedException("crash") : new Answer(status, "made");
         }, Ct);
     }
 
@@ -46,7 +46,7 @@ public sealed class OnceTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task A_failure_leaves_neither_the_effect_nor_the_key()
     {
         var key = Guid.NewGuid().ToString();
-        await Assert.ThrowsAsync<TimeoutException>(() => Run(key, crash: true));
+        await Assert.ThrowsAsync<NotSupportedException>(() => Run(key, crash: true));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Run(key, status: 503));
         Assert.Equal(0, await Effects());
         Assert.Equal(OnceKind.First, (await Run(key)).Kind);
@@ -57,7 +57,7 @@ public sealed class OnceTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var key = "Key-" + Guid.NewGuid();
         await Run(key);
-        Assert.Equal(OnceKind.Mismatch, (await Run(key, fingerprint: Once.Fingerprint("[]"u8))).Kind);
+        Assert.Equal(OnceKind.Mismatch, (await Run(key, requestHash: Once.HashOf("[]"u8))).Kind);
         Assert.Equal(OnceKind.First, (await Run(key, scope: "user:2:create")).Kind);
         Assert.Equal(OnceKind.First, (await Run(key.ToUpperInvariant())).Kind);
     }

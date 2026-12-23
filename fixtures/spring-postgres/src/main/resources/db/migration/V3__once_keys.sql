@@ -2,7 +2,7 @@
 CREATE TABLE once_key (
   scope       text NOT NULL,
   request_key text NOT NULL,
-  fingerprint text NOT NULL,
+  request_hash text NOT NULL,
   status      integer,
   body        text,
   created_at  timestamptz NOT NULL DEFAULT now(),

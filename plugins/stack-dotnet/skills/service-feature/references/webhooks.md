@@ -19,7 +19,7 @@ the effect are in the same database transaction.
 
 ## 2. The key and the effect in one transaction
 
-1. Begin. Insert the key (`scope`, `key`, fingerprint of the request). A second request with the same key waits at this
+1. Begin. Insert the key (`scope`, `key`, a hash of the request body). A second request with the same key waits at this
    insert until the first one is finished.
 2. The insert worked: do the work and store the answer with the key. Commit.
 3. The key was there: return the stored answer and do nothing.
