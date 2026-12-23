@@ -100,6 +100,7 @@
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
       "plugins/growth/evals/seo-audit-trigger/scaffold.sh",
       "plugins/growth/evals/site-migration-trigger/scaffold.sh",
+      "plugins/growth/evals/content-brief-trigger/scaffold.sh",
       "plugins/growth/evals/rank-tracking-trigger/scaffold.sh",
       "plugins/growth/evals/experiment-trigger/scaffold.sh",
       "plugins/creative/evals/experience-build-trigger/scaffold.sh",

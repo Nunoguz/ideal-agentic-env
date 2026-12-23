@@ -1,6 +1,6 @@
 # growth
 
-> **Status:** Experimental, 0.9.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
+> **Status:** Experimental, 0.10.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
 > (ADR-0012, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). The store, deep link and Search Console API parts have
 > not been tried.
 
@@ -65,6 +65,9 @@ Then run `/growth:setup` in Claude Code.
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
   page or store field that targets it.
+- **`content-brief`** skill: takes one page from a query to a finished text. A brief with intent, evidence (source and date for
+  each claim), links and structured data comes first, then the page, then `content-check.mjs`, which compares the built page
+  with the brief and fails on unsourced percentages and prices, open gaps and missing links.
 - **Law layer: `store-lint`** (`.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
   `store.config.json` or `fastlane/metadata` exists). It reads EAS Metadata and fastlane deliver and supply and fails
   on fields over the store limits (Apple's keyword field counts bytes), words repeated across name, subtitle and
@@ -191,7 +194,6 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
 
 ## What it does not cover or promise
 
-- **Writing content** from a query to a finished page: no skill yet.
 - **Server log analysis, sending IndexNow pings, Bing exports,** and local, product, video, news or image search.
 - **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.

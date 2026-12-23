@@ -56,4 +56,4 @@ rank. Keep rows the user added; never track a phrase with no evidence. Store fie
 ## 5. Next
 
 Propose the page or listing changes the map implies, one at a time. Store listings go through the `store-listing`
-skill; web pages follow `.claude/rules/growth/seo.md`.
+skill; a new or rewritten web page through `content-brief`; other page changes follow `.claude/rules/growth/seo.md`.

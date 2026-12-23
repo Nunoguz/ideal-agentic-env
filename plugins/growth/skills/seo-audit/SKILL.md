@@ -42,7 +42,7 @@ Facts that change (crawler names, rich result status, limits) are in `references
 3. For the top rows, propose concrete changes (title, description, an answer near the top of the page, internal links,
    merging cannibalizing pages), one pull request at a time. Name the row and the export each change comes from.
 4. Unmet-intent rows are candidates only: say whether an existing page should answer the query or a new page is worth
-   it. A new page goes through the rule's "pages at scale" and "AI-assisted content" bullets.
+   it. A new page goes through the `content-brief` skill; many pages from data through `references/data-driven-pages.md`.
 
 ## 2b. Track the target queries
 

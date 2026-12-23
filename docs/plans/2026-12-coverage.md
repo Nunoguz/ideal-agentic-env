@@ -204,6 +204,7 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] O2: devops-selfhosted 1.2.0. The off-site copy and the systemd units were not run.
   - [x] G2: growth 0.9.0. No real site was moved with it.
 - [ ] Wave 3: G3, G7, Q2
+  - [x] G3: growth 0.10.0. No page written with it has been published or measured.
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
 - [ ] Wave 5: A1, A2
 - [ ] Wave 6: M1, M2, M3, X5, X6
