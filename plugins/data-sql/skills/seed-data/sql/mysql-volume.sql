@@ -18,7 +18,7 @@ x as (
     concat('customer', 1 + floor(20000 * pow((n * 7919 % 200000) / 200000, 3)), '@example.com') as email
   from n
 )
-select unhex(md5(x.n)), c.id, x.status, x.at, if(x.status = 'cancelled', x.at + interval 1 hour, null)
+select left(unhex(sha2(x.n, 256)), 16), c.id, x.status, x.at, if(x.status = 'cancelled', x.at + interval 1 hour, null)
 from x join customers c on c.email = x.email and c.deleted_at is null;
 
 insert into order_lines (order_id, line_no, product_id, quantity, unit_price)

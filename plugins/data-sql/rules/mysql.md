@@ -24,5 +24,6 @@ Written for MySQL 8.4 and 9.7 (LTS) with InnoDB. MariaDB differs where noted.
 - The default isolation is `REPEATABLE READ`: `UPDATE`, `DELETE` and `SELECT ... FOR UPDATE` also lock the gaps between index entries, and without an index every row they read. Index the `WHERE` columns of every write.
 - Retry the whole transaction on a deadlock (error 1213). On a lock wait timeout (1205) MySQL rolls back only the last statement: roll back yourself, then retry.
 - Upsert with `INSERT ... ON DUPLICATE KEY UPDATE`. `REPLACE` deletes the row and inserts a new one, which fires `ON DELETE CASCADE`. `INSERT IGNORE` also hides errors other than duplicates.
+- `MD5()` is gone in 9.7 ("FUNCTION app.md5 does not exist"): use `SHA2(x, 256)`, also in generated columns and defaults, before the upgrade from 8.4.
 - An index on an expression needs double parentheses: `create index i on users ((lower(email)))`. There are no partial indexes and no row-level security: filter by tenant in one data-access layer and test it.
 - `EXPLAIN ANALYZE` really runs the query. Use it on a local copy with production-like volume. MariaDB writes it `ANALYZE SELECT ...`.

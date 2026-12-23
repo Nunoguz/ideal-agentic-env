@@ -7,6 +7,7 @@
 - **`seed-check`**, a new step of `verify.fast`: e-mail addresses, phone numbers, cards, IBANs and Turkish identity numbers that can belong to a real person, and
   database dumps, stop a new or changed seed file. Files already on the base branch are not checked (`--all` does).
 - This repository's CI runs the example schema, the lint and the volume data on PostgreSQL, MySQL 9.7 and 8.4, and SQL Server (`scripts/data-sql-check.mjs`).
+- The MySQL rule says that `MD5()` is gone in 9.7.
 - After the update, run `/data-sql:setup --refresh`.
 
 ## 1.2.0
