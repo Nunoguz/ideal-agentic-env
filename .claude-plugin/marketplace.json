@@ -45,7 +45,7 @@
     {
       "name": "growth",
       "source": "./plugins/growth",
-      "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, keyword maps, launch plans, honest growth loops and A/B experiments.",
+      "description": "Being found and chosen: sites checked in CI, keyword maps, content briefs, site moves, launch plans, honest growth loops and A/B experiments; store listings and deep links (experimental).",
       "category": "marketing"
     },
     {

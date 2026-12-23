@@ -1,4 +1,4 @@
-# Store listing rules (growth)
+# Store listing rules (growth, experimental)
 
 Store listings are written, localized, reviewed and tested like code. `store-lint` (verify step) fails on field
 limits and keyword mistakes; `deeplink-check` on association files that do not match the app. Dated limits and

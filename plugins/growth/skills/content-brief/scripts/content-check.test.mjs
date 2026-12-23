@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,6 +90,10 @@ test("a missing page is an error", async () => {
   assert.deepEqual(codes(await run(BRIEF, { "/blog/pause-a-streak/": null })), ["page-missing"]);
 });
 
+test("a remark behind a path is not part of it", async () => {
+  assert.deepEqual(await run(BRIEF.replace("- Page: /blog/pause-a-streak/", "- Page: `/blog/pause-a-streak/` (proposal; no page answers this yet)").replace("| /features/ |", "| /features/ (list) |")), []);
+});
+
 test("only the site's own links count as internal", () => {
   assert.equal(pathOf("https://other.example/pricing", "/blog/a", ["https://habitly.example"]), null);
   assert.equal(pathOf("../pricing/", "/blog/a", []), "/pricing");
@@ -113,4 +119,24 @@ test("the command reads a static export, stays inside it and sets the exit code"
   assert.equal(cli("brief.md", "--dir", "missing").status, 2);
   assert.equal(cli().status, 2);
   assert.equal(await fromDir(join(dir, "out"))("/../secret"), null);
+});
+
+test("--serve starts a server-rendered site, checks it and stops it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "content-check-"));
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address();
+  probe.close();
+  const url = `http://127.0.0.1:${port}`;
+  writeFileSync(join(dir, "brief.md"), BRIEF.replace("2026-12-20", "2026-01-20").replace("2026-11-30", "2026-01-30"));
+  writeFileSync(join(dir, "pages.json"), JSON.stringify({ "/blog/pause-a-streak/": PAGE, "/features": FEATURES.replace("https://habitly.example", "") })); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- a constant test page in a temporary folder
+  writeFileSync(join(dir, "server.mjs"), `import { readFileSync } from "node:fs"; import { createServer } from "node:http";
+const pages = JSON.parse(readFileSync("pages.json", "utf8"));
+createServer((q, r) => r.writeHead(pages[q.url] ? 200 : 404, { "content-type": "text/html" }).end(pages[q.url])).listen(${port}, "127.0.0.1");`);
+  const cli = (...args) => spawnSync(process.execPath, [SCRIPT, "brief.md", ...args], { cwd: dir, encoding: "utf8" });
+  const ok = cli("--url", url, "--serve", "node server.mjs");
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  await assert.rejects(fetch(url), "the server is stopped again");
+  assert.match(cli("--url", url, "--serve", "node missing.mjs").stderr, /did not answer/);
+  assert.equal(cli("--serve", "node server.mjs").status, 2);
 });

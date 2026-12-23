@@ -31,7 +31,8 @@ the release, crash and ANR rates and performance before changing any mechanic.
 
 ## 4. Write `docs/growth/loops.md`
 
-One section per loop (activation, habit, referral or invite, sharing, paywall): trigger, action, value delivered, the
+The plan goes into this file, not only into the chat: it is a document, so write it also when the user wants no code
+changed. One section per loop (activation, habit, referral or invite, sharing, paywall): trigger, action, value delivered, the
 events that measure each step, the primary metric and the guardrails (unsubscribes, refunds, complaints, uninstalls).
 
 ## 5. Implement

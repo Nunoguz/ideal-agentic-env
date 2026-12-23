@@ -59,6 +59,14 @@ test("each mistake has its code", async () => {
   assert.match(dead[0].text, /does not answer/);
 });
 
+test("a page kept out of search on purpose is marked in the map, and must stay out", async () => {
+  const marked = (target) => parseMap(`${OLD}/hidden,${NEW}/${target},noindex\n`).rows;
+  assert.deepEqual((await checkMap(marked("hidden"), { via })), []);
+  sites.old["/hidden"] = to(`${NEW}/a`);
+  assert.deepEqual((await checkMap(marked("a"), { via })).map((f) => f.code), ["target-indexable"]);
+  sites.old["/hidden"] = to(`${NEW}/hidden`);
+});
+
 test("reads maps and URL lists as people export them", () => {
   const map = parseMap(`\uFEFFold,new\r\n"${OLD}/a,b","${NEW}/x"\r\n# note\r\n${OLD}/dead,gone\r\n${OLD}/a#part,${NEW}/a\r\n${OLD}/a,${NEW}/b\r\n/relative,${NEW}/a\r\n${OLD}/empty,\r\n`);
   assert.deepEqual(map.rows, [{ from: `${OLD}/a,b`, to: `${NEW}/x` }, { from: `${OLD}/dead`, to: null }, { from: `${OLD}/a`, to: `${NEW}/a` }]);

@@ -78,16 +78,17 @@ Stable plugins never break a project in a minor or patch update. A breaking chan
 
 ## Being found
 
-A website that works can still be invisible. The experimental `growth` plugin makes search part of the build: tick it
+A website that works can still be invisible. The `growth` plugin makes search part of the build: tick it
 in `/core:plugins`, then run `/growth:setup`. It installs `seo-check`, which fails CI on a production `noindex`, a
 `robots.txt` that blocks everything, missing titles, descriptions or canonicals, broken `hreflang`, invalid JSON-LD,
 orphan and near-duplicate pages. Setup asks once whether AI vendors may train on the site; search crawlers stay allowed
 either way.
 
-For a mobile app it installs `store-lint`, which checks the store listings kept in the repository against the store
+For a mobile app (experimental) it installs `store-lint`, which checks the store listings kept in the repository against the store
 limits, and `deeplink-check` for Universal Links and App Links; pushing listings to the stores asks first.
 
-Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
+Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch", "which
+keywords should we target", "write a guide page for this search" or "we are moving to a new domain". It works from your own Search Console exports
 (you download them; no credentials) and never estimates search volume or promises rankings. Keep one export a month
 and ask "how are our keywords doing": it compares each target query's average position with the month before. The
 optional Search Console API fetch replaces the download and lifts the export's 1,000-row limit (growth README). See the
