@@ -45,6 +45,9 @@ const DATABASES = {
   mysql: {
     env: ["MYSQL_ALLOW_EMPTY_PASSWORD=yes"],
     reset: "truncate performance_schema.events_statements_summary_by_digest;",
+    // The grants of db-explore's readonly-roles.md.
+    turnOn: "create user reader@'%'; grant select on app.* to reader@'%'; grant select on performance_schema.* to reader@'%'; grant process on *.* to reader@'%';",
+    readerClient: ["mysql", "-h", "127.0.0.1", "-u", "reader", "-N", "-B", "app"],
     command: [],
     client: (db) => ["mysql", "-h", "127.0.0.1", "-u", "root", "-N", "-B", db],
     system: "mysql",
@@ -81,8 +84,8 @@ if (!started.ok) throw new Error(started.err);
 const container = started.out;
 
 const query = (db, text) => docker(["exec", "-i", container, ...d.client(db)], text);
-const must = (db, text) => {
-  const r = query(db, text);
+const must = (db, text, client = d.client(db)) => {
+  const r = docker(["exec", "-i", container, ...client], text);
   assert.ok(r.ok, `${text.slice(0, 200)}\n${r.err}\n${r.out}`);
   return r.out;
 };
@@ -168,7 +171,7 @@ try {
   const measure = (reader = (text) => text) => {
     must("app", d.reset);
     must("app", work);
-    const list = rows(must("app", reader(sql(`query-review/sql/${name}-slow-queries.sql`))));
+    const list = rows(must("app", reader(sql(`query-review/sql/${name}-slow-queries.sql`)), d.readerClient));
     const line = list.findIndex((r) => r.at(-1).includes("placed_at") && r.at(-1).includes("orders"));
     assert.ok(line >= 0, JSON.stringify(list, null, 1));
     const row = list[line];
@@ -177,10 +180,10 @@ try {
   const before = measure(d.reader);
   assert.deepEqual([before.line, before.calls], [0, 30], JSON.stringify(before.list, null, 1));
   assert.ok(before.list.some((r) => Number(r[1]) === 300), "the fast query is one line with 300 calls");
-  const indexes = rows(must("app", sql(`query-review/sql/${name}-indexes.sql`)));
+  const indexes = rows(must("app", sql(`query-review/sql/${name}-indexes.sql`), d.readerClient));
   assert.ok(indexes.some((r) => ["read-whole", "missing-index"].includes(r[0]) && r[1].endsWith("orders")), JSON.stringify(indexes));
   assert.ok(indexes.some((r) => r[0] === "unused-index" && r[1].endsWith("orders_nobody")), JSON.stringify(indexes));
-  const connections = rows(must("app", sql(`query-review/sql/${name}-connections.sql`)));
+  const connections = rows(must("app", sql(`query-review/sql/${name}-connections.sql`), d.readerClient));
   assert.ok(connections.length > 0 && connections.every((r) => r.length >= 7 && Number(r[3]) > 0), JSON.stringify(connections));
   must("app", "create index orders_placed on orders (placed_at);");
   const after = measure();
