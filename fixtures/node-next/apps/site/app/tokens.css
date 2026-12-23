@@ -1,0 +1,16 @@
+:root {
+  color-scheme: light dark;
+  --color-bg: #fffdf8;
+  --color-text: #1d2320;
+  --color-accent: #0b5f58;
+  --space-2: 0.5rem;
+  --space-4: 1rem;
+  --content-max: 42rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #151a18;
+    --color-text: #eceee9;
+    --color-accent: #7fd1c7;
+  }
+}

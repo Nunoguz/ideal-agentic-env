@@ -1,7 +1,7 @@
 # File uploads in Node
 
-Read `uploads.md` first: it holds the decisions, the rules and the test list. The TypeScript below is run by this plugin's
-tests (Node 24).
+Read `uploads.md` first: it holds the decisions, the rules and the test list. The files below are compiled in
+strict mode and tested on Node 24 over HTTP.
 
 ## Libraries
 
@@ -13,7 +13,7 @@ tests (Node 24).
 
 ## Accepting a stream
 
-```ts file=uploads.ts
+```ts file=node-next/apps/api/src/uploads.ts
 import { createHash, randomUUID } from "node:crypto";
 import { open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -91,20 +91,55 @@ export function downloadHeaders(file: { type: string; size: number }, name: stri
 
 ## Fastify
 
-```ts
-await app.register(multipart, { limits: { fileSize: 10_000_000, files: 1, fields: 5 }, throwFileSizeLimit: true });
+```ts file=node-next/apps/api/src/upload-routes.ts
+import { createReadStream } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import multipart from "@fastify/multipart";
+import type { FastifyInstance } from "fastify";
+import { downloadHeaders, type StoredFile, storeUpload, UploadRefused } from "./uploads.ts";
 
-app.post("/receipts", async (request, reply) => {
-  const part = await request.file();
-  if (!part) return reply.code(400).send();
-  const file = await storeUpload(part.file, config.UPLOAD_DIR, { maxBytes: 10_000_000, types: ["image/jpeg", "image/png", "application/pdf"] });
-  if (part.file.truncated) { /* the parser's own limit cut the file: delete it and answer 413 */ }
-  // Insert the row (owner, name, type, size, sha256); if that fails, delete the file.
-});
+const MAX_BYTES = 10_000_000;
+const TYPES = ["image/jpeg", "image/png", "application/pdf"];
+
+export interface ReceiptStore {
+  insert(ownerId: string, file: StoredFile, name: string): Promise<void>;
+  /** With the owner in the WHERE. */
+  find(ownerId: string, id: string): Promise<{ id: string; type: string; size: number; name: string } | null>;
+}
+
+export async function receiptRoutes(app: FastifyInstance, { folder, store }: { folder: string; store: ReceiptStore }) {
+  // One byte above our own limit. At its limit the parser ends the stream quietly, so a file cut there would look complete.
+  await app.register(multipart, { limits: { fileSize: MAX_BYTES + 1, files: 1, fields: 5 } });
+
+  app.post("/receipts", async (request, reply) => {
+    const part = await request.file();
+    if (!part) return reply.code(400).send({ title: "Send one file." });
+    let file: StoredFile;
+    try {
+      file = await storeUpload(part.file, folder, { maxBytes: MAX_BYTES, types: TYPES });
+    } catch (error) {
+      if (error instanceof UploadRefused) return reply.code(error.status).send({ title: error.message });
+      throw error;
+    }
+    try {
+      await store.insert(request.session!.userId, file, part.filename.toWellFormed().slice(0, 255));
+    } catch (error) {
+      await rm(join(folder, file.id), { force: true });
+      throw error;
+    }
+    return reply.code(201).send({ id: file.id });
+  });
+
+  app.get<{ Params: { id: string } }>("/receipts/:id", { schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } } } }, async (request, reply) => {
+    const file = await store.find(request.session!.userId, request.params.id);
+    if (!file) return reply.code(404).send({ title: "No such receipt." });
+    // The path uses the id from the database, never a value from the request.
+    return reply.headers(downloadHeaders(file, file.name)).send(createReadStream(join(folder, file.id)));
+  });
+}
 ```
 
-- Set the parser's `fileSize` a little above `maxBytes`. At its limit the parser ends the stream quietly, so a cut file looks
-  complete: that is why `truncated` is checked.
-- Map `UploadRefused` to its `status` in the error handler.
-- Download: load the row **with the owner in the `WHERE`**, then `createReadStream(join(config.UPLOAD_DIR, row.id))`. The path
-  uses the id from the database, never a value from the request.
+- **`request.file()` does not tell you that the parser cut the file:** `throwFileSizeLimit` acts only in `toBuffer()` and
+  `saveRequestFiles()`. Keep the parser's `fileSize` above `maxBytes`, as here.
+- `request.session` comes from `auth-stack.md`.

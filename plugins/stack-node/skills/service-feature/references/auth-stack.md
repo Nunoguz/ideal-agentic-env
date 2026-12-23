@@ -1,7 +1,7 @@
 # Sign-in in Node (Fastify, NestJS)
 
-Read `auth.md` first: it holds the decisions, the rules and the test list. The TypeScript below is run by this plugin's
-tests (Node 24). Copy it, then connect the stores to the project's database.
+Read `auth.md` first: it holds the decisions, the rules and the test list. The files below are compiled in
+strict mode and tested on Node 24; the stores were tested on PostgreSQL. Copy it, then connect the stores to the project's database.
 
 ## Libraries
 
@@ -17,7 +17,7 @@ Not `jsonwebtoken` for sessions, and no `passport` strategy that nobody maintain
 
 ## Tables
 
-```sql
+```sql file=node-next/apps/api/migrations/0002_auth.sql
 CREATE TABLE sessions (
   id_hash      text PRIMARY KEY,
   user_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -43,7 +43,7 @@ A scheduled job deletes rows that expired more than a few days ago.
 
 ## Passwords
 
-```ts file=passwords.ts
+```ts file=node-next/apps/api/src/passwords.ts
 import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
@@ -76,7 +76,7 @@ export async function verifyPassword(password: string, stored: string | null): P
 
 ## Sessions and tokens
 
-```ts file=sessions.ts
+```ts file=node-next/apps/api/src/sessions.ts
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 export const newSecret = () => randomBytes(32).toString("base64url");
@@ -161,7 +161,7 @@ export function createTokens(store: TokenStore, onReuse: (token: AuthToken) => v
 
 ## Cross-site requests and return paths
 
-```ts file=request-guards.ts
+```ts file=node-next/apps/api/src/request-guards.ts
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** For requests that a cookie authenticates. `ownOrigin` comes from the configuration, never from the Host header. */
@@ -183,20 +183,45 @@ export function safeReturnPath(value: unknown, fallback = "/"): string {
 
 ## Fastify
 
-```ts
+```ts file=node-next/apps/api/src/auth-hook.ts
+import cookie from "@fastify/cookie";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { isCrossSiteChange } from "./request-guards.ts";
+import type { createSessions, Session } from "./sessions.ts";
+
+declare module "fastify" {
+  interface FastifyRequest { session: Session | null }
+  interface FastifyContextConfig { public?: boolean }
+}
+
 const COOKIE = "__Host-session";
 const cookieOptions = { path: "/", secure: true, httpOnly: true, sameSite: "lax", maxAge: 90 * 24 * 3600 } as const;
 
-// A root-level hook, so a new route is closed until it says `config: { public: true }`.
-app.decorateRequest("session", null);
-app.addHook("onRequest", async (request, reply) => {
-  if (request.cookies[COOKIE] && isCrossSiteChange(request.method, request.headers, config.PUBLIC_ORIGIN)) return reply.code(403).send();
-  request.session = await sessions.read(request.cookies[COOKIE]);
-  if (!request.session && !request.routeOptions.config.public) return reply.code(401).send();
-});
-
-// Sign-in, after verifyPassword or the OpenID Connect callback:
-reply.setCookie(COOKIE, await sessions.start(user.id, request.cookies[COOKIE]), cookieOptions);
+/**
+ * Call it on the root instance before any route: a new route is then closed until it says `config: { public: true }`.
+ * The `await` matters: without it this hook runs before the one that reads the cookies.
+ */
+export async function requireSessions(app: FastifyInstance, sessions: ReturnType<typeof createSessions>, publicOrigin: string) {
+  await app.register(cookie);
+  app.decorateRequest("session", null);
+  app.addHook("onRequest", async (request, reply) => {
+    const id = request.cookies[COOKIE];
+    if (id && isCrossSiteChange(request.method, request.headers, publicOrigin)) return reply.code(403).send();
+    request.session = await sessions.read(id);
+    if (!request.session && !request.routeOptions.config?.public) return reply.code(401).send();
+  });
+  return {
+    /** After verifyPassword or the OpenID Connect callback. The browser's old session ends. */
+    async signIn(request: FastifyRequest, reply: FastifyReply, userId: string) {
+      reply.setCookie(COOKIE, await sessions.start(userId, request.cookies[COOKIE]), cookieOptions);
+    },
+    async signOut(request: FastifyRequest, reply: FastifyReply) {
+      const id = request.cookies[COOKIE];
+      if (id) await sessions.end(id);
+      reply.clearCookie(COOKIE, cookieOptions);
+    },
+  };
+}
 ```
 
 - The sign-in route itself also needs the cross-site check: without it somebody can sign the browser in to their own
@@ -205,7 +230,8 @@ reply.setCookie(COOKIE, await sessions.start(user.id, request.cookies[COOKIE]), 
   cookie.
 - `@fastify/rate-limit` on the sign-in, reset and refresh routes with a `keyGenerator` for the account, next to the one
   for the address. Set `trustProxy` to the proxy's address, or every client can choose its own.
-- Test the default: collect the routes in an `onRoute` hook and call each one without a cookie.
+- Test the default: collect the routes in an `onRoute` hook that is added first, and call each one without a cookie.
+- An address that does not exist also answers 401 without a session.
 
 **NestJS:** the same functions in a global guard (`APP_GUARD`) that reads a `@Public()` decorator with `Reflector`.
 

@@ -34,6 +34,34 @@ jobs:
           node-version: 24
       - run: node scripts/fixture-run.mjs nuxt
 
+  node-next:
+    name: fixture node-next (stack-node, stack-web, data-sql, design, growth)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # The same image and digest as plugins/data-sql/ci/postgres.yml.
+      postgres:
+        image: postgres:17.9-alpine@sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres@127.0.0.1:5432/app
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/fixture-run.mjs node-next
+
   web-vitals:
     name: web-vitals.mjs in Chromium (stack-web)
     runs-on: ubuntu-latest

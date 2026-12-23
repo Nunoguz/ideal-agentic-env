@@ -1,0 +1,18 @@
+{
+  "name": "fixture-node-next",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*"],
+  "engines": { "node": ">=24.7" },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspace @fixture/api",
+    "build": "npm run build --workspaces",
+    "openapi:generate": "npm run openapi:generate --workspace @fixture/api",
+    "seo:check": "node .github/scripts/seo-check.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3"
+  }
+}

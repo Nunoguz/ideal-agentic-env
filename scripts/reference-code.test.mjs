@@ -1,10 +1,11 @@
-// The code in the service-feature references is real: Node's is run here, and the .NET and Spring blocks are the files
-// that the fixtures compile and test in CI (fixtures.yml). A block names its file: ```ts file=sessions.ts
+// The code in the service-feature references is real: the blocks are the files that the fixtures compile and test in CI
+// (fixtures.yml), and Node's framework-free ones also run here. A block names its file under fixtures/:
+// ```ts file=node-next/apps/api/src/sessions.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,16 +16,16 @@ const blocks = (plugin) =>
     [...readFileSync(join(references(plugin), f), "utf8").replaceAll("\r\n", "\n").matchAll(/^```(\w+) file=(\S+)\n([\s\S]*?)^```$/gm)].map((m) => ({ lang: m[1], file: m[2], code: m[3] })),
   );
 
-test("the .NET and Spring blocks are the files the fixtures test", () => {
+test("the reference blocks are the files the fixtures test", () => {
   let compared = 0;
-  for (const plugin of ["stack-dotnet", "stack-java-spring"])
+  for (const plugin of ["stack-node", "stack-dotnet", "stack-java-spring"])
     for (const { file, code } of blocks(plugin)) {
       const path = join(REPO, "fixtures", file);
       assert.ok(existsSync(path), `${plugin}: ${file} is not in fixtures/`);
       assert.equal(code.trim(), readFileSync(path, "utf8").replaceAll("\r\n", "\n").trim(), `${plugin}: ${file} differs from the fixture`);
       compared++;
     }
-  assert.ok(compared >= 3);
+  assert.ok(compared >= 15);
 });
 
 // Node 24 runs TypeScript as it is and has argon2 in node:crypto.
@@ -32,9 +33,7 @@ const [major, minor] = process.versions.node.split(".").map(Number);
 const skip = major > 24 || (major === 24 && minor >= 7) ? false : "needs Node 24.7";
 const dir = mkdtempSync(join(tmpdir(), "iae-reference-"));
 writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-for (const { file, code } of blocks("stack-node")) writeFileSync(join(dir, file), code);
-/** The unnamed SQL blocks of a Node reference. */
-const blocksOfSql = (file) => [...readFileSync(join(references("stack-node"), file), "utf8").replaceAll("\r\n", "\n").matchAll(/^```sql\n([\s\S]*?)^```$/gm)].map((m) => m[1]).join("\n");
+for (const { file, code } of blocks("stack-node")) writeFileSync(join(dir, basename(file)), code);
 const load = (file) => import(pathToFileURL(join(dir, file)).href);
 
 test("node: passwords are hashed with argon2id, old parameters ask for a new hash, no account is never ok", { skip }, async () => {
@@ -151,8 +150,7 @@ test("node: an effect happens once per key, a failure frees the key, another bod
   const { once, hashBody } = await load("once.ts");
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(":memory:");
-  const sql = blocksOfSql("webhooks-stack.md");
-  db.exec(sql);
+  db.exec(readFileSync(join(dir, "0003_once_keys.sql"), "utf8"));
   db.exec("CREATE TABLE effects (n integer)");
   const query = async (text, params) => db.prepare(text.replace(/\$(\d)/g, "?$1")).all(...params);
   const transaction = async (work) => {
