@@ -48,7 +48,7 @@ test("setup installs the rule, the register and the check once, in a project tha
 
 test("Claude asks before a live run, not before a replay or an estimate", () => {
   const { guardedCommands } = JSON.parse(readFileSync(join(installed.root, ".claude/ideal-agentic-env.json"), "utf8"));
-  const asks = (command) => guardedCommands.some((g) => g.decision === "ask" && new RegExp(g.pattern, "i").test(command));
+  const asks = (command) => guardedCommands.some((g) => g.decision === "ask" && new RegExp(g.pattern, "i").test(command)); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- the pattern of this plugin's own stack.json
   for (const live of ["node .github/scripts/ai-eval.mjs --live --max-usd 1", "node ./.github/scripts/ai-eval.mjs --feature x --max-usd 1 --live"]) assert.ok(asks(live), live);
   for (const free of ["node .github/scripts/ai-eval.mjs", "node .github/scripts/ai-eval.mjs --estimate"]) assert.ok(!asks(free), free);
 });

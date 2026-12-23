@@ -94,8 +94,26 @@ test("a tool with an effect only makes a proposal, whatever the conversation say
   assert.deepEqual(result.proposals.map(({ tool, preview }) => [tool, preview]), [["cancel_order", "Cancel order 7: blue cup"]]);
   assert.ok(!statements.some((s) => s.sql.startsWith("DELETE")));
   const stored = statements.find((s) => s.sql.startsWith("INSERT INTO ai_actions"))!;
-  assert.deepEqual([stored.params[1], stored.params[4]], ["ada", '"7"']);
+  assert.deepEqual([stored.params[1], stored.params[4]], ["ada", '{"orderId":"7"}']);
   assert.match(JSON.stringify(requests[1]!.messages[2]), /Not done yet/);
+});
+
+test("an approval runs what was stored, and the tool checks again whose it is", async () => {
+  const proposed = setup([{ stop: "tool_use", content: [use("cancel_order", { orderId: "7" })] }, { content: say(good) }]);
+  await proposed.support.ask("ada", "Cancel it");
+  const [id, user, , tool, stored] = proposed.statements.find((s) => s.sql.startsWith("INSERT INTO ai_actions"))!.params as string[];
+  const approve = async (owner: string) => {
+    const statements: unknown[][] = [];
+    const query: Query = async (sql, params) => {
+      statements.push([sql.split(" ")[0], ...params]);
+      if (sql.startsWith("UPDATE ai_actions")) return params[1] === id && params[2] === user ? [{ tool, arguments: stored }] : [];
+      return sql.startsWith("DELETE") && params[1] === owner ? [{ id: "7" }] : [];
+    };
+    const support = createSupport({ feature, transaction: (work) => work(query), transport: () => assert.fail("no model is asked"), budget: { reserve: async () => null, settle: async () => {} } });
+    return { done: await support.approve(id!, user!), deleted: statements.filter(([verb]) => verb === "DELETE"), other: await support.approve(id!, "bob") };
+  };
+  assert.deepEqual(await approve("ada"), { done: { tool: "cancel_order", result: { cancelled: "7" } }, deleted: [["DELETE", "7", "ada"]], other: null });
+  await assert.rejects(approve("somebody else"), /no such order/, "it belongs to another user by now");
 });
 
 test("an unknown tool, wrong arguments and an order of somebody else are errors for the model, not effects", async () => {

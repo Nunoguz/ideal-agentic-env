@@ -49,8 +49,9 @@ export function createTools(feature: Feature, tools: Record<string, Tool<any>>, 
         return await transaction(async (query) => {
           if (!needsApproval(name)) return { content: await tool.run(args, { userId, query }), isError: false };
           const proposal = { id: randomUUID(), tool: name, preview: await tool.preview!(args, { userId, query }) };
+          // As the model sent it: approve() reads it with the same parse.
           await query("INSERT INTO ai_actions (id, user_id, feature, tool, arguments, expires_at) VALUES ($1, $2, $3, $4, $5, $6)", [
-            proposal.id, userId, feature.name, name, JSON.stringify(args), new Date(now().getTime() + APPROVAL_MS).toISOString(),
+            proposal.id, userId, feature.name, name, JSON.stringify(input), new Date(now().getTime() + APPROVAL_MS).toISOString(),
           ]);
           return { content: "Not done yet. The user sees it now and decides.", isError: false, proposal };
         });

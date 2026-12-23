@@ -256,7 +256,7 @@ test("ai-features: the gateway, the tools and the adapter against a local provid
   const { NODE_TEST_CONTEXT, ...env } = process.env; // otherwise the inner run reports to this one
   const r = spawnSync(process.execPath, ["--test", join(REPO, "fixtures/node-next/apps/api/test/ai.test.ts")], { encoding: "utf8", env, windowsHide: true });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /pass 9\b/);
+  assert.match(r.stdout, /pass 10\b/);
 });
 
 test("ai-features: the example feature passes its golden set with the recorded answers", { skip }, async () => {
