@@ -1,5 +1,11 @@
 # Changelog — work-github
 
+## 1.3.0
+
+- **New skill `release`** (coverage plan C2): the next version, the changelog section and the release notes from the merged pull requests, a release pull request, and the tag and
+  GitHub release only after an explicit yes. A project that already has a release tool keeps it.
+- core 1.14.0 also asks before a version tag is pushed.
+
 ## 1.2.2
 
 - `triage` fetches the oldest open issues first, as its text promised; `gh` lists the newest by default.

@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.14.0
+
+- **shell-guard asks before a release tag is pushed** (`git push origin v1.2.3`, `--tags`, `--follow-tags`, `refs/tags/...`): others keep a pushed tag, and in many projects it
+  deploys. `git push --tags` went through without a question before.
+
 ## 1.13.0
 
 - **New skill `debug`** (coverage plan C1): from a bug report to a proven cause: reproduce, narrow down, prove, regression test. Its `repeat.mjs` runs a command many
