@@ -12,7 +12,7 @@ public sealed class OnceKey
 
     public required string RequestKey { get; set; }
 
-    public required string Fingerprint { get; set; }
+    public required string RequestHash { get; set; }
 
     public int? Status { get; set; }
 
@@ -26,7 +26,7 @@ public sealed class OnceKey
         e.HasKey(k => new { k.Scope, k.RequestKey });
         e.Property(k => k.Scope).HasMaxLength(200).UseCollation("Latin1_General_100_BIN2");
         e.Property(k => k.RequestKey).HasMaxLength(200).UseCollation("Latin1_General_100_BIN2");
-        e.Property(k => k.Fingerprint).HasMaxLength(64);
+        e.Property(k => k.RequestHash).HasMaxLength(64);
         e.HasIndex(k => k.CreatedAt);
     });
 }
@@ -40,10 +40,10 @@ public sealed record OnceResult(OnceKind Kind, Answer? Answer);
 /// <summary>Runs work once per key: the key, the effect and the answer are in one transaction.</summary>
 public sealed class Once(FixtureDbContext db, TimeProvider clock)
 {
-    public static string Fingerprint(ReadOnlySpan<byte> rawBody) => Convert.ToHexString(SHA256.HashData(rawBody));
+    public static string HashOf(ReadOnlySpan<byte> rawBody) => Convert.ToHexString(SHA256.HashData(rawBody));
 
     /// <summary>`work` uses the same DbContext, saves its changes and starts no transaction of its own.</summary>
-    public Task<OnceResult> RunAsync(string scope, string key, string fingerprint, Func<CancellationToken, Task<Answer>> work, CancellationToken ct) =>
+    public Task<OnceResult> RunAsync(string scope, string key, string requestHash, Func<CancellationToken, Task<Answer>> work, CancellationToken ct) =>
         db.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
         {
             db.ChangeTracker.Clear(); // the strategy may run this block again
@@ -52,12 +52,12 @@ public sealed class Once(FixtureDbContext db, TimeProvider clock)
             {
                 // A second request with the same key waits here until the first has committed or rolled back.
                 await db.Database.ExecuteSqlAsync(
-                    $"INSERT INTO OnceKeys (Scope, RequestKey, Fingerprint, CreatedAt) VALUES ({scope}, {key}, {fingerprint}, {clock.GetUtcNow()})", token);
+                    $"INSERT INTO OnceKeys (Scope, RequestKey, RequestHash, CreatedAt) VALUES ({scope}, {key}, {requestHash}, {clock.GetUtcNow()})", token);
             }
             catch (SqlException e) when (e.Number is 2627 or 2601)
             {
                 var known = await db.Set<OnceKey>().AsNoTracking().SingleAsync(k => k.Scope == scope && k.RequestKey == key, token);
-                return known.Fingerprint == fingerprint && known.Status is int status
+                return known.RequestHash == requestHash && known.Status is int status
                     ? new OnceResult(OnceKind.Repeat, new Answer(status, known.Body ?? ""))
                     : new OnceResult(OnceKind.Mismatch, null);
             }

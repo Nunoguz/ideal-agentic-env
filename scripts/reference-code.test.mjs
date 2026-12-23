@@ -148,7 +148,7 @@ test("node: changes from other sites are refused, and the return path stays on t
 });
 
 test("node: an effect happens once per key, a failure frees the key, another body is refused", { skip }, async () => {
-  const { once, fingerprint } = await load("once.ts");
+  const { once, hashBody } = await load("once.ts");
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(":memory:");
   const sql = blocksOfSql("webhooks-stack.md");
@@ -168,7 +168,7 @@ test("node: an effect happens once per key, a failure frees the key, another bod
   };
   const effects = () => db.prepare("SELECT count(*) AS n FROM effects").get().n;
   const body = Buffer.from('{"a":1}');
-  const request = { scope: "user:1:order", key: "k1", fingerprint: fingerprint(body) };
+  const request = { scope: "user:1:order", key: "k1", requestHash: hashBody(body) };
   const work = async (q) => {
     await q("INSERT INTO effects VALUES ($1)", [1]);
     return { status: 201, body: '{"id":7}' };
@@ -182,7 +182,7 @@ test("node: an effect happens once per key, a failure frees the key, another bod
   assert.equal(effects(), 0);
   assert.deepEqual(await once(transaction, request, work), { kind: "first", answer: { status: 201, body: '{"id":7}' } });
   assert.deepEqual(await once(transaction, request, failing), { kind: "repeat", answer: { status: 201, body: '{"id":7}' } });
-  assert.deepEqual(await once(transaction, { ...request, fingerprint: fingerprint(Buffer.from("{}")) }, work), { kind: "mismatch" });
+  assert.deepEqual(await once(transaction, { ...request, requestHash: hashBody(Buffer.from("{}")) }, work), { kind: "mismatch" });
   assert.equal(effects(), 1);
   assert.equal((await once(transaction, { ...request, scope: "user:2:order" }, work)).kind, "first", "another user");
 });

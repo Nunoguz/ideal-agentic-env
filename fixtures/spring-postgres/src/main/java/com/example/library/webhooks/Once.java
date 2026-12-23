@@ -16,7 +16,7 @@ public class Once {
   /** The answer is null for MISMATCH. */
   public record Result(Kind kind, Answer answer) {}
 
-  private record Row(String fingerprint, Integer status, String body) {}
+  private record Row(String requestHash, Integer status, String body) {}
 
   private final JdbcClient jdbc;
 
@@ -25,14 +25,14 @@ public class Once {
   }
 
   @Transactional
-  public Result run(String scope, String key, String fingerprint, Supplier<Answer> work) {
+  public Result run(String scope, String key, String requestHash, Supplier<Answer> work) {
     // PostgreSQL: a second request with the same key waits here until the first has committed or rolled back.
-    int inserted = jdbc.sql("INSERT INTO once_key (scope, request_key, fingerprint) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-        .params(scope, key, fingerprint).update();
+    int inserted = jdbc.sql("INSERT INTO once_key (scope, request_key, request_hash) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+        .params(scope, key, requestHash).update();
     if (inserted == 0) {
-      Row known = jdbc.sql("SELECT fingerprint, status, body FROM once_key WHERE scope = ? AND request_key = ?")
+      Row known = jdbc.sql("SELECT request_hash, status, body FROM once_key WHERE scope = ? AND request_key = ?")
           .params(scope, key).query(Row.class).single();
-      return known.fingerprint().equals(fingerprint)
+      return known.requestHash().equals(requestHash)
           ? new Result(Kind.REPEAT, new Answer(known.status(), known.body()))
           : new Result(Kind.MISMATCH, null);
     }

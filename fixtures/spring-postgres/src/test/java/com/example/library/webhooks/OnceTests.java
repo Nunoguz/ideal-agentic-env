@@ -32,8 +32,8 @@ class OnceTests {
     jdbc.sql("CREATE TABLE IF NOT EXISTS test_effect (key text NOT NULL)").update();
   }
 
-  private Result run(String scope, String requestKey, String fingerprint, int status) {
-    return once.run(scope, requestKey, fingerprint, () -> {
+  private Result run(String scope, String requestKey, String requestHash, int status) {
+    return once.run(scope, requestKey, requestHash, () -> {
       jdbc.sql("INSERT INTO test_effect VALUES (?)").param(key).update();
       return new Answer(status, "made");
     });
