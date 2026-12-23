@@ -25,13 +25,13 @@ const long = selfSigned(90);
 const skip = long ? false : "needs openssl";
 const listen = (server) => new Promise((ok) => server.listen(0, "localhost", () => ok(server.address().port)));
 
-async function look({ tls = long, tlsOptions = {}, headers = {}, plain = (_, r) => r.writeHead(301, { location: "https://localhost/" }).end(), trusted = true, open = false }) {
+async function look({ tls = long, tlsOptions = {}, headers = {}, plain = (_, r) => r.writeHead(301, { location: "https://localhost/" }).end(), trusted = true, inDays = 0, open = false }) {
   const site = createHttps({ ...tls, ...tlsOptions }, (_, r) => r.writeHead(200, headers).end("ok"));
   const web = createHttp(plain);
   const closed = createHttp();
   const [https, http, port] = [await listen(site), await listen(web), await listen(closed)];
   if (!open) await new Promise((ok) => closed.close(ok));
-  const found = await check("localhost", { https, http, privatePorts: [port], ca: trusted ? tls.cert : undefined });
+  const found = await check("localhost", { https, http, privatePorts: [port], ca: trusted ? tls.cert : undefined, now: Date.now() + inDays * 86_400_000 });
   for (const s of [site, web, closed]) s.close();
   return found.map((f) => `${f.level} ${f.text}`);
 }
@@ -47,8 +47,11 @@ test("each weakness is named", { skip }, async () => {
     assert.ok(found.some((f) => expected.test(f)), `${expected}\n${found.join("\n")}`);
   };
   await has({ trusted: false }, /^FAIL https: no trusted certificate/);
-  await has({ tls: selfSigned(3) }, /^FAIL https: the certificate ends in \d day/);
-  await has({ tls: selfSigned(15) }, /^WARN https: the certificate ends in 1\d days/);
+  await has({ inDays: 76 }, /^FAIL https: the certificate ends in 1\d days/);
+  await has({ inDays: 89 }, /^FAIL https: the certificate ends in 2\d hours/);
+  await has({ inDays: 70 }, /^WARN https: the certificate ends in \d+ days/);
+  await has({ inDays: 55 }, /^PASS https: a trusted certificate/);
+  await has({ tls: selfSigned(1) }, /^PASS https: a trusted certificate, 2\d hours/);
   await has({ tlsOptions: { minVersion: "TLSv1", ciphers: "DEFAULT@SECLEVEL=0" } }, /^FAIL https: TLSv1\.1 still works/);
   await has({}, /^WARN https: no Strict-Transport-Security/);
   await has({ headers: { "strict-transport-security": "max-age=60" } }, /^WARN https: HSTS only for 60/);
