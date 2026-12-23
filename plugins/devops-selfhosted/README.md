@@ -36,6 +36,7 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
 | `setup` | `/devops-selfhosted:setup` | Installs the rules, guarded commands, the Dependabot entry and the container workflow. |
 | `dockerize` | `/devops-selfhosted:dockerize` | Writes a Dockerfile, `.dockerignore` and a local `compose.yaml` for a service (Node, .NET chiseled, nginx-unprivileged). |
 | `deploy` | `/devops-selfhosted:deploy` | A written plan, migrations first, a zero-downtime rollout, a smoke test and a rollback. Every step that touches the target needs a person's approval. |
+| `server-setup` | Automatically | Prepares a server: SSH, firewall, updates, Docker, a Caddy proxy with HTTPS, and read-only checks from inside and outside. |
 | `secrets` | Automatically | SOPS + age, Sealed Secrets, rotation; on exposure, rotate first. |
 | `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints, symptom-based alerts. |
 | `backup-restore` | Automatically | A backup plan, encryption, retention and a scheduled restore test (recorded as evidence). |
@@ -52,7 +53,7 @@ Then run `/devops-selfhosted:setup` in the project.
 
 ## What it does not cover
 
-- **Preparing a server:** `deploy` assumes TLS, a reverse proxy, a firewall, SSH hardening and system updates are in place.
+- **Servers other than Ubuntu and Debian,** and several servers behind a load balancer. `server-setup` changes nothing by itself: a person approves each command.
 - **Backup scripts:** `backup-restore` guides you; no ready script is shipped or tested.
 - **Publishing, signing or attesting images,** and ready-made monitoring configuration or alert rules.
 - **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
