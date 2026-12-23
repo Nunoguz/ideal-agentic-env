@@ -33,6 +33,8 @@ const skip = major > 24 || (major === 24 && minor >= 7) ? false : "needs Node 24
 const dir = mkdtempSync(join(tmpdir(), "iae-reference-"));
 writeFileSync(join(dir, "package.json"), '{"type":"module"}');
 for (const { file, code } of blocks("stack-node")) writeFileSync(join(dir, file), code);
+/** The unnamed SQL blocks of a Node reference. */
+const blocksOfSql = (file) => [...readFileSync(join(references("stack-node"), file), "utf8").replaceAll("\r\n", "\n").matchAll(/^```sql\n([\s\S]*?)^```$/gm)].map((m) => m[1]).join("\n");
 const load = (file) => import(pathToFileURL(join(dir, file)).href);
 
 test("node: passwords are hashed with argon2id, old parameters ask for a new hash, no account is never ok", { skip }, async () => {
@@ -143,4 +145,80 @@ test("node: changes from other sites are refused, and the return path stays on t
   for (const origin of [undefined, "null", "https://evil.example", "https://app.example.com.evil.example"]) assert.equal(refused("POST", { origin }), true, String(origin));
   for (const good of ["/", "/loans?page=2", "/a/b"]) assert.equal(safeReturnPath(good), good);
   for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "/\t/evil.example", "/..//evil.example", "/.//evil.example", "/./\\evil.example", "", undefined, ["/a"]]) assert.equal(safeReturnPath(bad, "/home"), "/home", String(bad));
+});
+
+test("node: an effect happens once per key, a failure frees the key, another body is refused", { skip }, async () => {
+  const { once, fingerprint } = await load("once.ts");
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  const sql = blocksOfSql("webhooks-stack.md");
+  db.exec(sql);
+  db.exec("CREATE TABLE effects (n integer)");
+  const query = async (text, params) => db.prepare(text.replace(/\$(\d)/g, "?$1")).all(...params);
+  const transaction = async (work) => {
+    db.exec("BEGIN");
+    try {
+      const result = await work(query);
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  };
+  const effects = () => db.prepare("SELECT count(*) AS n FROM effects").get().n;
+  const body = Buffer.from('{"a":1}');
+  const request = { scope: "user:1:order", key: "k1", fingerprint: fingerprint(body) };
+  const work = async (q) => {
+    await q("INSERT INTO effects VALUES ($1)", [1]);
+    return { status: 201, body: '{"id":7}' };
+  };
+  const failing = async (q) => {
+    await work(q);
+    throw new Error("crash");
+  };
+  await assert.rejects(once(transaction, request, failing), /crash/);
+  await assert.rejects(once(transaction, request, async (q) => ({ ...(await work(q)), status: 503 })), /not stored/);
+  assert.equal(effects(), 0);
+  assert.deepEqual(await once(transaction, request, work), { kind: "first", answer: { status: 201, body: '{"id":7}' } });
+  assert.deepEqual(await once(transaction, request, failing), { kind: "repeat", answer: { status: 201, body: '{"id":7}' } });
+  assert.deepEqual(await once(transaction, { ...request, fingerprint: fingerprint(Buffer.from("{}")) }, work), { kind: "mismatch" });
+  assert.equal(effects(), 1);
+  assert.equal((await once(transaction, { ...request, scope: "user:2:order" }, work)).kind, "first", "another user");
+});
+
+test("node: a webhook is accepted only with a fresh signature over the same bytes", { skip }, async () => {
+  const { signWebhook, verifyWebhook } = await load("webhook-signature.ts");
+  const { createHmac } = await import("node:crypto");
+  const [secret, other] = [1, 2].map((n) => `whsec_${Buffer.alloc(24, n).toString("base64")}`);
+  const body = Buffer.from('{"type":"order.paid"}');
+  const at = 1_800_000_000;
+  const expected = createHmac("sha256", Buffer.alloc(24, 1)).update(`msg_1.${at}.{"type":"order.paid"}`).digest("base64");
+  assert.equal(signWebhook(secret, "msg_1", at, body), `v1,${expected}`);
+  assert.equal(expected, "Yj19w04/OoWZ8ain1DyhGEHxOD/sPbxICkO1q1/qd3A=", "computed with OpenSSL");
+  const headers = { "webhook-id": "msg_1", "webhook-timestamp": String(at), "webhook-signature": `v2a,x ${signWebhook(secret, "msg_1", at, body)}` };
+  const verify = (h = {}, b = body, secrets = [secret], seconds = at) => verifyWebhook(secrets, { ...headers, ...h }, b, new Date(seconds * 1000));
+  assert.equal(verify(), "msg_1");
+  assert.equal(verify({}, body, [other, secret]), "msg_1", "both secrets during a change");
+  assert.equal(verify({}, body, [secret], at + 300), "msg_1");
+  for (const [name, result] of Object.entries({
+    secret: verify({}, body, [other]),
+    body: verify({}, Buffer.from('{"type": "order.paid"}')),
+    id: verify({ "webhook-id": "msg_2" }),
+    old: verify({}, body, [secret], at + 301),
+    future: verify({}, body, [secret], at - 301),
+    time: verify({ "webhook-timestamp": "NaN" }),
+    missing: verify({ "webhook-signature": undefined }),
+    empty: verify({ "webhook-signature": "v1," }),
+  })) assert.equal(result, null, name);
+  assert.throws(() => verify({}, body, [""]), /24 bytes/, "an empty secret never verifies anything");
+});
+
+test("node: webhooks are never sent to an address inside the network", { skip }, async () => {
+  const { isPublicAddress, publicLookup, sendWebhook } = await load("public-address.ts");
+  for (const inside of ["127.0.0.1", "10.1.2.3", "172.31.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1", "nonsense"]) assert.equal(isPublicAddress(inside), false, inside);
+  for (const outside of ["8.8.8.8", "172.32.0.1", "2606:4700:4700::1111", "2a00:1450:4001::1"]) assert.equal(isPublicAddress(outside), true, outside);
+  await assert.rejects(new Promise((ok, no) => publicLookup("localhost", {}, (e, a) => (e ? no(e) : ok(a)))), /not a public address/);
+  for (const url of ["http://example.com/", "https://127.0.0.1/", "https://2130706433/", "https://0x7f.1/", "https://[::1]/", "https://[::ffff:10.0.0.1]/", "https://localhost/", "https://user:pw@example.com/"])
+    await assert.rejects(sendWebhook(url, {}, Buffer.from("{}")), /not (a public|an https) address/, url);
 });

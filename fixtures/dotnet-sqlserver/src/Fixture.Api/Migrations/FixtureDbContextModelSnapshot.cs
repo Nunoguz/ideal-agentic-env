@@ -42,6 +42,39 @@ namespace Fixture.Api.Migrations
 
                     b.ToTable("Items");
                 });
+
+            modelBuilder.Entity("Fixture.Api.Webhooks.OnceKey", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int?>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Scope", "RequestKey");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("OnceKeys", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

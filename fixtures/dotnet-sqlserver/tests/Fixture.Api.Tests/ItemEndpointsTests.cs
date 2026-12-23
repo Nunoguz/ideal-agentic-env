@@ -25,6 +25,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 }
 
+[Collection("database")]
 public sealed class ItemEndpointsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
