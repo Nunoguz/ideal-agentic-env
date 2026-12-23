@@ -1,5 +1,13 @@
 # Changelog — stack-web
 
+## 1.4.0
+
+- **Core Web Vitals are measured.** Setup installs `.github/scripts/web-vitals.mjs`, a `verify --full` step in projects with `@playwright/test` and a build. It opens the pages named in `web.vitals` in the project's own Chromium as a phone on slow 4G and fails when the median LCP, CLS or click time is over budget, naming the element. Until now `perf-budget` said to check them by hand.
+  - It measures only a site on this machine. Without configured pages it says `NOTHING MEASURED` and passes; a wrong configuration fails.
+  - The click time is a lab stand-in for INP. Pages behind sign-in are not covered.
+  - This repository's CI runs it in a real Chromium against good and bad pages (`scripts/web-vitals-check.mjs`).
+- After the update, run `/stack-web:setup` once: it adds the script and the step.
+
 ## 1.3.0
 
 - `setup` names the Vue and Nuxt profiles in its description and argument hint.

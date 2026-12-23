@@ -24,6 +24,9 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
   `web.budget`; changing it is a reviewed decision. Chunks that load on demand (a 3D scene, an editor) can get a
   separate, explicit budget in `web.budget.lazyChunks` (`match`, `largestChunkKb`, `totalKb`); a matched chunk that a
   page loads at once still fails.
+- **Core Web Vitals:** `.github/scripts/web-vitals.mjs` runs after the build in projects with Playwright. It measures LCP,
+  CLS and the time after a click on the pages named in `web.vitals`, as a phone on slow 4G, and turns red over budget
+  (2.5 s, 0.1, 200 ms). It measures only a site on this machine and nothing behind sign-in.
 - **Formatter, verify steps, the `npm` Dependabot entry (14-day cooldown) and `typescript-language-server`:** the same
   contract as stack-node ([ADR-0006](../../docs/adr/0006-stack-contract.md)). When both plugins are installed they
   register the same LSP; Claude Code uses one of them.

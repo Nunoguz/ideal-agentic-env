@@ -49,7 +49,8 @@
       { "name": "test", "script": "test", "recommended": "unit and component tests" },
       { "name": "build", "script": "build", "recommended": "the production build" },
       { "name": "bundle-budget", "run": "node .github/scripts/bundle-budget.mjs", "when": { "script": "build" } },
-      { "name": "test:e2e", "script": "test:e2e" }
+      { "name": "test:e2e", "script": "test:e2e" },
+      { "name": "web-vitals", "run": "node .github/scripts/web-vitals.mjs", "when": { "script": "build", "dependencies": ["@playwright/test"] } }
     ]
   },
   "config": {
@@ -62,6 +63,10 @@
   "dependabot": { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] },
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" },
   "hints": [
+    {
+      "when": { "files": [".claude/ideal-agentic-env.json"], "dependencies": ["@playwright/test"], "notFileContains": { ".claude/ideal-agentic-env.json": "\"vitals\"" } },
+      "note": "web-vitals measures LCP, CLS and clicks in verify --full once web.vitals names the key pages, for example \"vitals\": { \"start\": \"npm run start\", \"url\": \"http://127.0.0.1:3000\", \"pages\": [\"/\"] } under \"web\" in .claude/ideal-agentic-env.json; until then it says NOTHING MEASURED and passes"
+    },
     {
       "when": { "dependencies": ["@playwright/test"], "notFileContains": { "package.json": "\"test:e2e\"" } },
       "note": "@playwright/test is installed but the root package.json has no \"test:e2e\" script, so verify --full and CI never run the Playwright specs (design ui-verify, creative experience-verify); add \"test:e2e\": \"playwright test\" and run /stack-web:setup again"
