@@ -44,7 +44,7 @@ test("config: solution-based verify steps and the whitespace formatter; Director
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, project(BASE));
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
   assert.deepEqual(cfg.verify.fast.map((s) => s.run), ['dotnet build "Lending.slnx" --nologo', 'dotnet format "Lending.slnx" --verify-no-changes --no-restore']);
-  assert.deepEqual(cfg.verify.full.map((s) => s.run), ['dotnet test "Lending.slnx" --nologo']);
+  assert.deepEqual(cfg.verify.full.map((s) => s.run), ['dotnet test "Lending.slnx" --nologo', "node .github/scripts/contract-check.mjs"]);
   assert.deepEqual(cfg.format, [{ glob: "**/*.cs", run: "dotnet format whitespace --folder --include {file}" }]);
   const props = plan.actions.find((a) => a.rel === "Directory.Build.props");
   assert.equal(props.action, "create");
@@ -74,4 +74,19 @@ test("a CSharpier tool manifest switches the formatter; no solution file leaves 
   assert.deepEqual(cfg.format.map((f) => f.run), ["dotnet csharpier format {file}"]);
   assert.deepEqual(cfg.verify.fast, []);
   assert.ok(plan.notes.some((n) => /no solution file/.test(n)));
+});
+
+test("the API contract check is only for ASP.NET Core, and another stack plugin's copy is left alone", () => {
+  const rel = ".github/scripts/contract-check.mjs";
+  const api = project(BASE);
+  const first = buildStackPlan(PLUGIN_ROOT, plugin, contract, api);
+  assert.equal(first.actions.find((a) => a.rel === rel).action, "create");
+  mkdirSync(join(api, ".github", "scripts"), { recursive: true });
+  writeFileSync(join(api, rel), first.actions.find((a) => a.rel === rel).content.replace("Managed by stack-dotnet", "Managed by stack-node"));
+  assert.match(buildStackPlan(PLUGIN_ROOT, plugin, contract, api, { refresh: true }).actions.find((a) => a.rel === rel).note, /managed by stack-node/);
+
+  const lib = project({ "src/Lib/Lib.csproj": '<Project Sdk="Microsoft.NET.Sdk"></Project>', ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] } } });
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, lib);
+  assert.ok(!plan.actions.some((a) => a.rel === rel));
+  assert.ok(!(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content ?? "").includes("contract-check"));
 });

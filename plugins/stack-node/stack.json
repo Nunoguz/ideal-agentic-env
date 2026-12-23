@@ -174,10 +174,16 @@
       {
         "name": "contract",
         "script": "contract:check"
+      },
+      {
+        "name": "api contract",
+        "run": "node .github/scripts/contract-check.mjs"
       }
     ]
   },
-  "support": ["node"],
+  "support": [
+    "node"
+  ],
   "dependabot": {
     "ecosystem": "npm",
     "lockfiles": [
@@ -186,6 +192,7 @@
       "yarn.lock"
     ]
   },
+  "templates": true,
   "lsp": {
     "binary": "typescript-language-server",
     "install": "npm install -g typescript-language-server typescript"

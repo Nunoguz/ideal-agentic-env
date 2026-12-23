@@ -1,5 +1,11 @@
 # Changelog — stack-dotnet
 
+## 1.2.0
+
+- **API contract check.** For ASP.NET Core projects, setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document with the base branch and fails on a change that breaks existing clients. Without a document it says `NOTHING CHECKED` and passes.
+- The scaffold reference has a test that writes `openapi.json` from the running API. In CI the step fails when that differs from the committed file. The `dotnet-sqlserver` fixture runs both.
+- After the update, run `/stack-dotnet:setup` once: it adds the script and the step.
+
 ## 1.1.0
 
 - Setup says when the project declares a .NET version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI.

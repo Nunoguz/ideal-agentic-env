@@ -1,5 +1,13 @@
 # Changelog — stack-node
 
+## 1.5.0
+
+- **API contract check.** Setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document (JSON, 3.x) with the base branch and fails on a change that breaks existing clients: removed operations, response fields and enum inputs, new required inputs, tighter limits, changed types, new sign-in demands. Until now the rule described this and no script did it.
+  - `apiContract.generate` regenerates the document and fails when the committed copy was out of date.
+  - `apiContract.accept` accepts one named break with a reason and an optional end date.
+  - Without a document it says `NOTHING CHECKED` and passes. An existing `contract:check` script stays and runs too.
+- After the update, run `/stack-node:setup` once: it adds the script and the step.
+
 ## 1.4.0
 
 - Setup says when the project declares a Node.js version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI. It reads `.nvmrc`, `.node-version` and Dockerfiles.
