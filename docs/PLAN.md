@@ -206,11 +206,12 @@ Focus per stack:
   (`cloud-aws`, `cloud-azure`, `cloud-gcp`) fulfils a contract: `setup`, `deploy`, `secrets`, `iac`,
   `observability` and `cost-guard` skills, plus guarded commands for the provider's destructive CLI calls.
 
-### 4.7 `growth` (experimental)
+### 4.7 `growth`
 
 Search and AI search, app stores, launch, activation, monetization and experiments, with the same discipline as the
 rest: checks in verify, sources for every claim, drafts instead of automatic posting
-([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)).
+([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)). The web layer is stable since
+1.0.0; store listings, deep links, the Search Console API fetch and the routines are experimental parts.
 
 ### 4.8 `creative`
 
@@ -478,6 +479,7 @@ PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-gro
 - **growth 0.5.0:** tracked queries and month-over-month rankings.
 - **growth 0.6.0:** `gsc-fetch.mjs`, the read-only Search Console API, credentials from the environment only
   ([ADR-0023](adr/0023-search-console-api-read-only.md)).
+- **growth 1.0.0 (2026-12-23):** the web layer is stable after a trial of its skills on a sample site.
 
 ### 8.7 Backend and database safety (2026-12-02)
 

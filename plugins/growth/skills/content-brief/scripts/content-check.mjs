@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Compares a finished page with its brief (ideal-agentic-env, growth:content-brief). Read-only.
-//   node content-check.mjs <brief.md> [--dir <static export> | --url <running site>] [--facts <file>] [--json]
-// Without --dir and --url: growth.site.outDir from .claude/ideal-agentic-env.json, else `out`. growth.site.baseUrl tells it
+//   node content-check.mjs <brief.md> [--dir <static export> | --url <site> [--serve "<start command>"]] [--facts <file>] [--json]
+// --serve starts a server-rendered site for the check and stops it afterwards. Without --dir and --url: growth.site.outDir from .claude/ideal-agentic-env.json, else `out`. growth.site.baseUrl tells it
 // which absolute links are the site's own. Numbers in --facts (docs/growth/facts.md) count as sourced.
 // Exit: 0 no error, 1 errors, 2 wrong use or nothing to check. Zero dependencies, Node >= 20.
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +30,8 @@ const attribute = (tag, name) => {
 };
 
 const row = (line) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.replaceAll("\\|", "|").trim());
+/** A path or URL without its backticks and without a remark behind it: "/guide (proposal)" is "/guide". */
+const address = (text = "") => text.replace(/^`([^`]*)`.*$/, "$1").trim().split(/\s/)[0];
 /** The brief: its fields, its evidence and link rows, and the claims' text. */
 export function parseBrief(text) {
   const fields = {};
@@ -47,7 +50,7 @@ export function parseBrief(text) {
   return {
     fields,
     evidence: table("evidence").map(([claim = "", source = "", date = ""]) => ({ claim, source, date })),
-    links: table("links").map(([direction = "", page = "", anchor = ""]) => ({ direction: direction.toLowerCase(), page: page.replace(/^`|`$/g, ""), anchor })),
+    links: table("links").map(([direction = "", page = "", anchor = ""]) => ({ direction: direction.toLowerCase(), page: address(page), anchor })),
   };
 }
 
@@ -119,9 +122,9 @@ export async function checkContent(briefText, load, { facts = "", origins = [], 
   for (const l of links) if (l.direction !== "in" && l.direction !== "out") say("ERROR", "brief-link", `a link row starts with "${l.direction}" instead of in or out`);
   if (!links.some((l) => l.direction === "in")) say("ERROR", "brief-link", "no page of the site links to this one in the brief");
 
-  const path = fields.Page?.replace(/^`|`$/g, "") ?? "";
+  const path = address(fields.Page);
   if (!path.startsWith("/")) {
-    if (path) say("ERROR", "brief-field", `"Page" must be a path that starts with /, not "${path}"`);
+    if (path) say("ERROR", "brief-field", `"Page" must be a path that starts with /, not "${fields.Page}"`);
     return found;
   }
   const html = await load(path);
@@ -185,19 +188,40 @@ function fromUrl(origin) {
   };
 }
 
-const USAGE = "usage: node content-check.mjs <brief.md> [--dir <static export> | --url <running site>] [--facts <file>] [--json]";
+/** Starts the site with the project's own command, waits until it answers and returns the function that stops it. */
+async function serve(command, url) {
+  const status = () => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5_000) }).then((r) => (r.body?.cancel(), r.status), () => 0);
+  if (await status()) throw new Error(`something already answers at ${url}: stop it, use another port, or drop --serve to check it`);
+  const windows = process.platform === "win32";
+  const server = spawn(command, { shell: true, stdio: "ignore", detached: !windows }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command, typed by the person who runs this script
+  const stop = () => {
+    try {
+      // The command runs in a shell; stop the whole tree, not only the shell.
+      if (windows) spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      else process.kill(-server.pid, "SIGTERM");
+    } catch {
+      // already gone
+    }
+  };
+  for (const end = Date.now() + 90_000; Date.now() < end && server.exitCode === null; await new Promise((ok) => setTimeout(ok, 250))) if (await status()) return stop;
+  stop();
+  throw new Error(`${url} did not answer after "${command}"`);
+}
+
+const USAGE = 'usage: node content-check.mjs <brief.md> [--dir <static export> | --url <site> [--serve "<start command>"]] [--facts <file>] [--json]';
 async function main(args) {
   const flags = {};
   let brief;
   let found;
+  let stop;
   try {
     for (let i = 0; i < args.length; i++) {
       if (args[i] === "--json") flags.json = true;
-      else if (["--dir", "--url", "--facts"].includes(args[i]) && args[i + 1]) flags[args[i].slice(2)] = args[++i];
+      else if (["--dir", "--url", "--serve", "--facts"].includes(args[i]) && args[i + 1]) flags[args[i].slice(2)] = args[++i];
       else if (!brief && !args[i].startsWith("--")) brief = args[i];
       else throw new Error(USAGE);
     }
-    if (!brief || (flags.dir && flags.url)) throw new Error(USAGE);
+    if (!brief || (flags.dir && flags.url) || (flags.serve && !flags.url)) throw new Error(USAGE);
     const config = ".claude/ideal-agentic-env.json";
     const site = (existsSync(config) && JSON.parse(readFileSync(config, "utf8")).growth?.site) || {};
     const origins = [site.baseUrl, flags.url].filter((u) => u && URL.canParse(u)).map((u) => new URL(u).origin);
@@ -205,10 +229,13 @@ async function main(args) {
     const dir = flags.dir ?? site.outDir ?? "out";
     if (!flags.url && !existsSync(dir)) throw new Error(`${dir} does not exist: build the site first, or give --dir or --url`);
     const facts = flags.facts || existsSync(factsFile) ? readFileSync(factsFile, "utf8") : "";
+    if (flags.serve) stop = await serve(flags.serve, flags.url);
     found = await checkContent(readFileSync(brief, "utf8"), flags.url ? fromUrl(new URL(flags.url).origin) : fromDir(dir), { facts, origins });
   } catch (e) {
     console.error(`content-check: ${e.cause?.code ?? e.message}`);
     return 2;
+  } finally {
+    stop?.();
   }
   const errors = found.filter((f) => f.level === "ERROR").length;
   if (flags.json) console.log(JSON.stringify({ brief, errors, findings: found }, null, 2));

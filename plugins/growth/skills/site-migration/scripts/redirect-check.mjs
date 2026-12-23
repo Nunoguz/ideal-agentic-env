@@ -2,7 +2,8 @@
 // Checks a redirect map against the running site (ideal-agentic-env, growth:site-migration). Read-only: GET requests only.
 //   node redirect-check.mjs <map.csv> [--old-urls <file>]... [--via <origin>=<test origin>]... [--json]
 // map.csv: `old,new` with full URLs, one pair per line. `new` is `gone` for a page that has no successor. A row whose two
-// URLs are equal says that the page stays.
+// URLs are equal says that the page stays. A third cell `noindex` marks a page that is kept out of search on purpose (a form, an
+// account page): its target must then be noindex.
 // --old-urls: a sitemap.xml, a CSV with URLs in the first column (a Search Console export) or a text file. Every URL in it
 //   must be in the map.
 // --via: ask a test server instead, before the DNS changes: --via https://example.com=http://localhost:3000
@@ -30,21 +31,22 @@ export function urlOf(text) {
   return url.href;
 }
 
-/** { rows: [{ from, to }], problems } — `to` is null for a page that is gone. */
+/** { rows: [{ from, to, noindex? }], problems } — `to` is null for a page that is gone. */
 export function parseMap(text) {
   const rows = new Map();
   const problems = [];
   const lines = linesOf(text);
   lines.forEach((line, i) => {
-    const [old, target = ""] = cells(line);
+    const [old, target = "", mark = ""] = cells(line);
+    const noindex = mark.toLowerCase() === "noindex";
     const from = urlOf(old);
     const to = target.toLowerCase() === "gone" ? null : urlOf(target);
     if (!from && i === 0) return; // the header
     if (!from || (to === null && target.toLowerCase() !== "gone")) problems.push({ code: "map-line", url: old || line, text: "is not `old URL,new URL` or `old URL,gone`" });
-    else if (rows.has(from) && rows.get(from) !== to) problems.push({ code: "map-conflict", url: from, text: "is in the map twice with different targets" });
-    else rows.set(from, to);
+    else if (rows.has(from) && rows.get(from).to !== to) problems.push({ code: "map-conflict", url: from, text: "is in the map twice with different targets" });
+    else rows.set(from, { from, to, ...(noindex && { noindex }) });
   });
-  return { rows: [...rows].map(([from, to]) => ({ from, to })), problems };
+  return { rows: [...rows.values()], problems };
 }
 
 const decode = (text) => text.replace(/&(amp|lt|gt|quot|apos);/g, (_, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[n]);
@@ -89,24 +91,27 @@ export async function checkMap(rows, { via = new Map(), oldUrls = [], fetch = gl
   };
   const name = (r) => (r.status ? `answers ${r.status}` : `does not answer (${r.error})`);
 
-  async function target(from, to) {
+  async function target(from, to, noindex) {
     const page = await ask(to);
     if (page.status !== 200) return say("ERROR", "target-status", from, `its target ${to} ${name(page)}`);
     const robots = [page.robots, ...[...page.html.matchAll(/<meta\s[^>]*>/gi)].filter((m) => /^(robots|googlebot)$/i.test(attribute(m[0], "name") ?? "")).map((m) => attribute(m[0], "content") ?? "")].join(",");
-    if (/\b(noindex|none)\b/i.test(robots)) say("ERROR", "target-noindex", from, `its target ${to} is noindex`);
+    const hidden = /\b(noindex|none)\b/i.test(robots);
+    if (noindex && !hidden) say("ERROR", "target-indexable", from, `is marked noindex in the map, but its target ${to} can be indexed`);
+    if (hidden && !noindex) say("ERROR", "target-noindex", from, `its target ${to} is noindex; if that is on purpose, add noindex as the third cell of the line`);
+    if (noindex) return;
     const link = [...page.html.matchAll(/<link\s[^>]*>/gi)].find((m) => (attribute(m[0], "rel") ?? "").toLowerCase().split(/\s+/).includes("canonical"));
     const href = link && attribute(link[0], "href");
     const canonical = href && URL.canParse(href, to) ? urlOf(new URL(href, to).href) : null;
     if (canonical && canonical !== to) say("ERROR", "target-canonical", from, `its target ${to} names ${canonical} as canonical`);
   }
 
-  async function row({ from, to }) {
+  async function row({ from, to, noindex }) {
     const first = await ask(from);
     if (to === null) {
       if (first.status !== 404 && first.status !== 410) say("ERROR", "not-gone", from, `should be gone (404 or 410) but ${name(first)}`);
       return;
     }
-    if (from === to) return target(from, to);
+    if (from === to) return target(from, to, noindex);
     if (!first.to) return say("ERROR", "no-redirect", from, `${name(first)} instead of redirecting to ${to}`);
     const chain = [from];
     let next = first;
@@ -118,7 +123,7 @@ export async function checkMap(rows, { via = new Map(), oldUrls = [], fetch = gl
     }
     if (chain.at(-1) !== to) say("ERROR", "wrong-target", from, `ends at ${chain.at(-1)}, not at ${to}`);
     else if (chain.length > 2) say("ERROR", "chain", from, `takes ${chain.length - 1} steps (${chain.join(" -> ")}); redirect to the last one at once`);
-    await target(from, to);
+    await target(from, to, noindex);
   }
 
   const queue = [...rows];

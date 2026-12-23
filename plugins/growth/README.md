@@ -1,8 +1,9 @@
 # growth
 
-> **Status:** Experimental, 0.10.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
-> (ADR-0012, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). The store, deep link and Search Console API parts have
-> not been tried.
+> **Status:** Stable, 1.x, for websites and growth work (profiles `site` and `ux`): it follows the versioning promise of
+> [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). **Experimental parts,** which may change in a minor release:
+> store listings (`store-lint`, `store-listing`), `deeplink-check`, the Search Console API fetch (`gsc-fetch.mjs`) and the
+> routines. They have not been tried with a real app or property ([ADR-0022](../../docs/adr/0022-growth-plugin.md)).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
@@ -68,13 +69,13 @@ Then run `/growth:setup` in Claude Code.
 - **`content-brief`** skill: takes one page from a query to a finished text. A brief with intent, evidence (source and date for
   each claim), links and structured data comes first, then the page, then `content-check.mjs`, which compares the built page
   with the brief and fails on unsourced percentages and prices, open gaps and missing links.
-- **Law layer: `store-lint`** (`.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
+- **Law layer: `store-lint`** (experimental; `.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
   `store.config.json` or `fastlane/metadata` exists). It reads EAS Metadata and fastlane deliver and supply and fails
   on fields over the store limits (Apple's keyword field counts bytes), words repeated across name, subtitle and
   keywords, spaces after keyword commas, keywords under three characters, empty required fields in a configured
   locale, and Firebase Dynamic Links (`*.page.link`) in the source. It warns about locales without screenshots,
   promotional text that only repeats keywords, and custom pages or events in `store.extras.json` over their limits.
-- **Law layer: `deeplink-check`** (`.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
+- **Law layer: `deeplink-check`** (experimental; `.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
   defines `deeplinks:check`). It compares the app config (`npx expo config --type public --json`) with
   `apple-app-site-association` and `assetlinks.json` from the site folder (`--dir`) or the live hosts (`--live`) and
   fails on missing, redirected or invalid files, a missing `TEAMID.bundleId`, package name or certificate fingerprint
@@ -82,7 +83,7 @@ Then run `/growth:setup` in Claude Code.
   not covered.
 - **Guards:** `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and `eas metadata:push` ask
   before they run: they publish a public listing. A custom fastlane lane that calls them internally is not caught.
-- **`store-listing`** skill: metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
+- **`store-listing`** skill (experimental): metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
   map, review exports turned into reply drafts and backlog proposals.
 - **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
   beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
@@ -104,7 +105,7 @@ Then run `/growth:setup` in Claude Code.
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
   share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
 
-## Search Console API (optional)
+## Search Console API (optional, experimental)
 
 The UI export keeps 1,000 rows, so long-tail queries fall off it. `.github/scripts/gsc-fetch.mjs` (installed for
 websites) reads the same report through the Search Analytics API, read-only, and writes the query, page and query +
@@ -139,7 +140,7 @@ gcloud's default client may be blocked for this scope). The script never writes 
 `--type` (`web`, `image`, `video`, `news`, `discover`, `googleNews`), `--force` (replace an existing folder).
 Anonymized queries are not returned by the API either.
 
-## Routines (optional)
+## Routines (optional, experimental)
 
 `/growth:setup --optional routines` writes self-contained prompts to `docs/routines/` (index: `docs/routines/growth.md`).
 You create each schedule with `/schedule` (cloud) or a desktop scheduled task.
@@ -202,6 +203,8 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
   credential in the environment for `gsc-fetch.mjs`.
 - It never publishes, posts or sends: generated pages, listings, pitches and posts end in a pull request or a draft
   file, and the publish commands ask first.
+- **Experience on a live site.** The skills were tried on a sample without a public address: nobody has published a page,
+  moved a domain or run an A/B test with traffic through this plugin yet.
 - It cannot verify a real metadata push, a live association file, featuring or store rankings.
 - `llms.txt` and special "AI" markup are not ranking levers; the rule says so.
 

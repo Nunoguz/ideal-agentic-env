@@ -1,5 +1,33 @@
 # Changelog: growth
 
+## 1.0.0
+
+**Stable for websites and growth work.** From this release the web layer follows the versioning promise of ADR-0012. These
+change only in a major release with a migration note:
+
+- skill names (`setup`, `seo-audit`, `keyword-map`, `content-brief`, `site-migration`, `growth-loop`, `experiment`, `launch`) and
+  the profiles `site` and `ux`;
+- the `growth.site` and `growth.aiCrawlers` keys in `.claude/ideal-agentic-env.json`, and the `seo` and `experiments` verify steps;
+- the options, exit codes and finding codes of `seo-check`, `search-opportunities`, `experiment`, `content-check` and
+  `redirect-check`. A new check may come in a minor release, as in 0.8.0, and can turn a green project red;
+- the files the skills keep in `docs/growth/`: keyword map, tracked queries, briefs, redirect map, loops, experiment records.
+
+**Experimental parts, outside the promise:** `store-lint`, `store-listing` and the `store` profile, `deeplink-check`,
+`gsc-fetch.mjs` and the routines. Each says so. They become stable after a trial with a real app and a real property.
+
+**Evidence.** Seven skills ran in fresh Claude Code sessions with the plugin installed, on a Next.js sample with invented support
+notes and search data (2026-12-23). `/growth:setup` was run as its script, `store-listing` was not tried. What the sessions showed
+is fixed here:
+
+- `content-check` reads `/guide (proposal)` in the brief as the page `/guide`; the remark was taken as part of the path.
+- `content-check --serve "<start command>"` starts a server-rendered site, checks the page and stops the site, like `seo-check`.
+- `redirect-check`: a third cell `noindex` marks a page that is out of search on purpose, such as a form. Before, its redirect was
+  always an error. If such a target can be indexed, that is the new error `target-indexable`.
+- `growth-loop` writes its plan to `docs/growth/loops.md` also when no code may change. `experiment` looks for the project's flag tool
+  first and says that a test without an assignment has not started.
+
+Nothing to migrate from 0.10.0: `/core:update` picks the release up.
+
 ## 0.10.0
 
 - **New skill `content-brief`:** one page or article from a search query to a finished text. The brief

@@ -41,8 +41,9 @@ unrealistic, raise the effect worth detecting, widen the segment, or ship as a m
 
 ## 3. Wire it
 
-Use the project's flag or experiment tool (options in `references/tools.md`; none is required): a stable assignment per
-user, the exposure event logged once, both arms instrumented the same way. Store tests (Apple product page
+Look for a flag or experiment tool in the project first and say what you found (options in `references/tools.md`; none is
+required). Without one, propose the smallest assignment that works here and name the unit it is stable for (user, team,
+browser). Until it is wired the record is a draft and nothing runs: say so. A stable assignment per user, the exposure event logged once, both arms instrumented the same way. Store tests (Apple product page
 optimization, Play store listing experiments) use the consoles; record them here too.
 
 ## 4. Decide

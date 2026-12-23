@@ -33,6 +33,7 @@ https://old.example/2019-offer,gone
 - The target answers the same question as the old page. No matching page: `gone` (404 or 410). Never send many pages to the
   home page; search engines treat that as "not found".
 - A page that keeps its URL gets a line with the same URL twice.
+- A page that is out of search on purpose (a form, an account page) still gets its redirect for bookmarks: write `noindex` as a third cell.
 - Pages with traffic or links from other sites are decided one by one with the owner. The rest may follow a pattern, but
   the map still lists every URL.
 - Generate the server's rules from this file, so that there is one source. Use 301 or 308, straight to the final address

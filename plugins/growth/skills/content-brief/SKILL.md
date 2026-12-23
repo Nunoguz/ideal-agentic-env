@@ -92,7 +92,8 @@ Build the site the way production does, then:
 node ${CLAUDE_SKILL_DIR}/scripts/content-check.mjs docs/growth/briefs/<slug>.md --dir out
 ```
 
-`--url http://localhost:3000` instead of `--dir` for a server-rendered site. It fails on open gaps, evidence without source or
+A server-rendered site: `--url http://localhost:3000 --serve "npm run start"` instead of `--dir`; the script starts it and stops
+it. It fails on open gaps, evidence without source or
 date, a percentage, price or multiple that is in neither the brief nor `docs/growth/facts.md`, and planned links or structured
 data that are missing. An unsourced number gets a source or goes; never add a row without having read the source. Then run
 `seo-check` (`/growth:setup` installs it).

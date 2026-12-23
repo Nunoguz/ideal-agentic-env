@@ -5,6 +5,8 @@ description: Write, localize and test App Store and Google Play listings as code
 
 # Store listing
 
+Experimental: not tried with a real app yet; it may change in a minor release (ADR-0022).
+
 The listing lives in the repository and is reviewed like code. Facts that change (limits, features, policies) are in
 `references/aso.md` with their dates. Publishing is the user's action: the push commands ask first, and you never run
 them on your own.
