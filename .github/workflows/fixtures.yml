@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -65,6 +65,19 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/server-setup-check.sh
+
+  db-backup:
+    name: backup and restore of ${{ matrix.kind }} (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [postgres, sqlserver]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq restic > /dev/null
+      - run: bash scripts/db-backup-check.sh ${{ matrix.kind }}
 
   dotnet-sqlserver:
     name: fixture dotnet-sqlserver (stack-dotnet, data-sql)

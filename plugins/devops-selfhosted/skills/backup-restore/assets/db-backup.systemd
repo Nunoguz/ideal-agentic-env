@@ -1,0 +1,39 @@
+# Four units for one database. Split them into /etc/systemd/system/ and replace <name>. Then:
+#   systemctl daemon-reload && systemctl enable --now db-backup-<name>.timer db-restore-test-<name>.timer
+
+# --- db-backup-<name>.service
+[Unit]
+Description=Back up <name>
+Requires=docker.service
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/db-backup.sh run /etc/db-backup/<name>.env
+
+# --- db-backup-<name>.timer
+[Unit]
+Description=Back up <name> every night
+[Timer]
+OnCalendar=*-*-* 02:15:00
+RandomizedDelaySec=15m
+Persistent=true
+[Install]
+WantedBy=timers.target
+
+# --- db-restore-test-<name>.service
+[Unit]
+Description=Restore the newest backup of <name> into a throwaway container
+Requires=docker.service
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/db-backup.sh test-restore /etc/db-backup/<name>.env
+
+# --- db-restore-test-<name>.timer
+[Unit]
+Description=Test the restore of <name> every month
+[Timer]
+OnCalendar=*-*-02 04:00:00
+Persistent=true
+[Install]
+WantedBy=timers.target
