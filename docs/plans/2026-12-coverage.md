@@ -187,6 +187,7 @@ The owner accepted all three recommendations on 2026-12-23.
 ## 8. Progress
 
 - [ ] Wave 1: D1, S5, W1, X1, G1, Q3
+  - [x] D1: data-sql 1.2.0. MariaDB gets the same checks but was not run against a server.
 - [ ] Wave 2: S1, S2, S3, O1, O2, G2
 - [ ] Wave 3: G3, G7, Q2
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2

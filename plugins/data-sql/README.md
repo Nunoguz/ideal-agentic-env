@@ -1,9 +1,9 @@
 # data-sql
 
-> **Status:** Stable, 1.1.5.
+> **Status:** Stable, 1.2.0.
 
 Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
-data. PostgreSQL first; shared rules for MySQL and SQL Server.
+data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
 
 ## What it does
 
@@ -28,16 +28,24 @@ data. PostgreSQL first; shared rules for MySQL and SQL Server.
     message. The code works once, for that exact command, for 10 minutes.
   - Core already denies `DROP DATABASE`/`DROP SCHEMA` and asks before `DROP TABLE`, `TRUNCATE` and `DELETE` without
     `WHERE` in any command.
-- **Rules (path-scoped):** SQL, migrations, PostgreSQL, SQL Server, Drizzle, Prisma, EF Core and Flyway. They load only
+- **Rules (path-scoped):** SQL, migrations, PostgreSQL, MySQL, SQL Server, Drizzle, Prisma, EF Core and Flyway. They load only
   when SQL, migration and schema files are touched (for EF Core, `DbContext`, configuration and repository files).
 - **EF Core:** `migration-check` checks EF Core migrations (`Migrations/*.cs`, except `Designer.cs` and
   `ModelSnapshot`) through their `MigrationBuilder` calls, with the same rule ids as SQL: `DropColumn`/`RenameColumn`,
   an `AlterColumn` type change, a non-concurrent `CreateIndex` (Npgsql `IsCreatedConcurrently()`), a foreign key on an
   existing table, and SQL inside `migrationBuilder.Sql("...")`. Only `Up()` is read. Accept with
   `// migration-check: allow <rule> <reason>`.
+- **MySQL and MariaDB:** the `mysql.md` rule and lock checks of their own. `migration-check` stops a change that copies
+  the table or blocks writes (a type change, a foreign key, `CHECK`, a stored column, a `FULLTEXT` or `SPATIAL` index, a
+  character set conversion), renames through `CHANGE` and `RENAME TABLE`, and a `NOT NULL` column without a default,
+  which MySQL fills with `0` or `''`. A statement with `ALGORITHM=INSTANT`, or `ALGORITHM=INPLACE, LOCK=NONE`, passes,
+  because the server then refuses to copy the table. This repository's CI runs each of these claims against a real
+  MySQL 9.7 and 8.4. MariaDB gets the same checks; they were not run against a MariaDB server.
+- **Which database:** `dataSql.dialect` in the settings. Without it, `migration-check` reads Prisma's
+  `migration_lock.toml` or Drizzle's `meta/_journal.json`, and otherwise assumes PostgreSQL.
 - **SQL Server:** the `sqlserver.md` rule, and a warning for an index built without `ONLINE = ON` (Standard edition has
   no such option, so it is not an error).
-- **CI:** when the project has a PostgreSQL or SQL Server driver, a job service pinned to a digest is added to
+- **CI:** when the project has a PostgreSQL, MySQL or SQL Server driver, a job service pinned to a digest is added to
   `ci.yml` ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)). The SQL Server `sa` password is derived from the
   run id; no password is written to a file. The SQL Server image is the Developer edition, free for development and
   testing.
