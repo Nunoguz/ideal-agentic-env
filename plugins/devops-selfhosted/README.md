@@ -50,7 +50,11 @@ claude plugin install devops-selfhosted@ideal-agentic-env --scope project
 
 Then run `/devops-selfhosted:setup` in the project.
 
-## Limits
+## What it does not cover
 
+- **Preparing a server:** `deploy` assumes TLS, a reverse proxy, a firewall, SSH hardening and system updates are in place.
+- **Backup scripts:** `backup-restore` guides you; no ready script is shipped or tested.
+- **Publishing, signing or attesting images,** and ready-made monitoring configuration or alert rules.
+- **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
 - Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.
 - `.trivyignore` exceptions are the repository owner's decision.

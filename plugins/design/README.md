@@ -53,3 +53,11 @@ claude plugin install design@ideal-agentic-env --scope project
 ```
 
 Then `/design:setup` and `/design:design-direction`.
+
+## What it does not cover
+
+- **Where tokens are used:** `contrast-check` computes the pairs you list. Only `ui-verify`'s axe scan sees real pages,
+  and only the pages you open.
+- **A component inventory or gallery,** and detailed guidance for charts, complex tables, icons and e-mail templates.
+- **Other browsers and widths:** `ui-verify` uses Chromium at 375 and 1280 px. `ui-audit` does the deep audit.
+- **Images, illustrations, logos and motion:** see `creative` for motion and 3D.

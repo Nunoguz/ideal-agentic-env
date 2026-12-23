@@ -55,3 +55,11 @@ claude plugin install stack-dotnet@ideal-agentic-env --scope project
 ```
 
 Then run `/stack-dotnet:setup` in the project.
+
+## What it does not cover
+
+- **Sign-in flows:** the rules cover access checks, not sessions, refresh tokens, OAuth, password reset or passkeys.
+- **Webhooks, file uploads, background jobs, caching, e-mail and realtime.**
+- **Module boundary tests,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
+- **Desktop and mobile .NET** (WPF, WinForms, MAUI) and Blazor.
+- **Load testing. Migrations and queries** are in `data-sql`.

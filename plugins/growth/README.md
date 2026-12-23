@@ -187,8 +187,12 @@ For an app with a website in the same repository, a `deeplinks:check` script suc
 Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta). Google Play metadata as code needs
 `fastlane supply` (Ruby); setup prints a hint when fastlane is missing and never installs it.
 
-## What it does not do or promise
+## What it does not cover or promise
 
+- **Moving a site** to another domain, URL structure or framework, and **writing content** from a query to a finished
+  page: no skill yet.
+- **Server log analysis, sending IndexNow pings, Bing exports,** and local, product, video, news or image search.
+- **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
 - It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.
 - It never asks for, stores or prints Search Console credentials. You download the exports, or put a read-only
