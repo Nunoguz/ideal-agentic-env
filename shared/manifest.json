@@ -110,6 +110,21 @@
       "plugins/ui-audit/evals/audit-trigger/scaffold.sh",
       "plugins/ui-audit/evals/audit-trigger-tr/scaffold.sh"
     ],
+    "load-test/SKILL.md": [
+      "plugins/stack-dotnet/skills/load-test/SKILL.md",
+      "plugins/stack-java-spring/skills/load-test/SKILL.md",
+      "plugins/stack-node/skills/load-test/SKILL.md"
+    ],
+    "load-test/load-test.mjs": [
+      "plugins/stack-dotnet/skills/load-test/scripts/load-test.mjs",
+      "plugins/stack-java-spring/skills/load-test/scripts/load-test.mjs",
+      "plugins/stack-node/skills/load-test/scripts/load-test.mjs"
+    ],
+    "load-test/scenario.js.tmpl": [
+      "plugins/stack-dotnet/skills/load-test/templates/scenario.js.tmpl",
+      "plugins/stack-java-spring/skills/load-test/templates/scenario.js.tmpl",
+      "plugins/stack-node/skills/load-test/templates/scenario.js.tmpl"
+    ],
     "service-feature/jobs.md": [
       "plugins/stack-dotnet/skills/service-feature/references/jobs.md",
       "plugins/stack-java-spring/skills/service-feature/references/jobs.md",

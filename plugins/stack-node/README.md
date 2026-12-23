@@ -1,6 +1,6 @@
 # stack-node
 
-> **Status:** Stable, 1.11.0.
+> **Status:** Stable, 1.12.0.
 
 The stack plugin for Node.js and TypeScript backends: Node, Fastify and NestJS.
 
@@ -32,6 +32,7 @@ The stack plugin for Node.js and TypeScript backends: Node, Fastify and NestJS.
 | `test` | Automatic | Unit, route and integration tests against a real database. |
 | `api-endpoint` | Automatic | Adds or changes an endpoint with schemas, authorization, pagination and tests. |
 | `service-feature` | Automatic | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency, file uploads, background jobs with an outbox, cache, transactional e-mail and live updates, with reviewed code and tests for attacks and failures. |
+| `load-test` | Automatic | Measures how much traffic the service carries, with k6: a scenario, thresholds, and a runner that refuses every target except this machine and listed staging hosts. |
 
 `setup`, `scaffold` and `upgrade-deps` run only when called by hand, so their descriptions cost no context in every session.
 
@@ -49,4 +50,4 @@ Then run `/stack-node:setup` in Claude Code. After a plugin update, `/stack-node
 
 - **Message brokers** (Kafka, RabbitMQ) and code for a WebSocket service; the live updates use server-sent events.
 - **API contracts that are not OpenAPI 3.x JSON** (GraphQL, gRPC).
-- **Load testing. Migrations and queries** are in `data-sql`.
+- **Migrations and queries** are in `data-sql`.

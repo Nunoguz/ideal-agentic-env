@@ -1,5 +1,11 @@
 # Changelog — stack-dotnet
 
+## 1.8.0
+
+- **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that
+  the project has listed and the user has confirmed for this run. This repository's CI runs it with a real k6.
+- After `/stack-dotnet:setup --refresh`, a direct `k6 run` asks first (core's shell-guard).
+
 ## 1.7.0
 
 - **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a

@@ -54,6 +54,11 @@
     { "when": { "files": ["pom.xml"], "notFileContains": { "pom.xml": "spotless-maven-plugin" } }, "note": "no formatter: add the Spotless Maven plugin (palantir-java-format or google-java-format) and re-run setup, which then adds spotless:check to verify --fast. Java files are not formatted per edit: a JVM start per file is too slow" }
   ],
   "support": ["spring-boot"],
+  "config": {
+    "guardedCommands": [
+      { "pattern": "^k6\\s+(run|cloud)\\b", "decision": "ask", "reason": "a load test without the target check of the load-test skill's script; it could reach production" }
+    ]
+  },
   "templates": true,
   "templateProfiles": { ".github/scripts/contract-check.mjs": ["spring-boot"] },
   "dependabot": [
