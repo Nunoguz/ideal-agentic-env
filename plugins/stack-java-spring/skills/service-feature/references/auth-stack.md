@@ -162,5 +162,6 @@ the CI test; prove it against the project's provider.
 ## Tests
 
 `spring-boot-starter-security-test`: `.with(csrf())` for changes and `@WithMockUser` where sign-in is not the subject. For
-the session rules use the real cookie, as a browser would: sign in, take `__Host-session` from the response and send it.
+the session rules use a real server (`webEnvironment = RANDOM_PORT`) and the real cookie: with MockMvc Spring Boot does not
+apply `server.servlet.session.cookie`, so a wrong setting stays hidden.
 For "every route is closed" read the routes from `RequestMappingHandlerMapping`.
