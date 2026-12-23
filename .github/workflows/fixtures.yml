@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -189,6 +189,28 @@ jobs:
       - run: node scripts/mysql-ddl-check.mjs
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+
+  data-sql:
+    name: data-sql's SQL files on ${{ matrix.database }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Without `image`: the pinned one of plugins/data-sql/ci/<database>.yml.
+          - database: postgres
+          - database: mysql
+          - database: mysql
+            version: "8.4"
+            image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+          - database: sqlserver
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/data-sql-check.mjs ${{ matrix.database }} ${{ matrix.image }}
 
   spring-postgres:
     name: fixture spring-postgres (stack-java-spring, data-sql)

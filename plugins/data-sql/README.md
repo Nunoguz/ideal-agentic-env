@@ -1,6 +1,6 @@
 # data-sql
 
-> **Status:** Stable, 1.2.0.
+> **Status:** Stable, 1.3.0.
 
 Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
 data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
@@ -15,6 +15,9 @@ data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
     `NOT VALID`, a `NOT NULL` column without a default, an in-place type change, `DROP`/`RENAME`, `TRUNCATE`, or
     `DELETE`/`UPDATE` without `WHERE`.
   - A finding that is really safe is accepted in the file with a reason: `-- migration-check: allow <rule> <reason>`.
+- **Law layer: `seed-check`.** Also in `verify.fast`: a new or changed seed file with values that can belong to a real person (e-mail, phone, card, IBAN,
+  Turkish identity number), or a copy made by a database dump, fails. Folders: `seed`, `seeds`, `seeders`, `fixtures`, `testdata`, and `dataSql.seedPaths`. A
+  harmless value is accepted in `dataSql.seedAccept` with a reason. It cannot recognise names and addresses of people.
 - **Guards on destructive commands** ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
   Setup writes them into `.claude/ideal-agentic-env.json`, and core's shell-guard enforces them:
   - **Ask:** SQL clients (`psql`, `pgcli`, `mysql`, `mariadb`, `mycli`, `sqlcmd`, `sqlite3`) running SQL that changes
@@ -76,6 +79,8 @@ data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
 | --- | --- | --- |
 | `setup` | `/data-sql:setup` | Applies the contract (`stack.json`) to the project, add-only. |
 | `migration` | Automatic | Expand and contract, lock-free DDL, batched backfills. |
+| `schema-design` | Automatic | Questions, patterns, a diagram to agree on, and a read-only lint of the catalog. |
+| `seed-data` | Automatic | Invented reference, demo, test and volume data. |
 | `query-review` | Automatic | Query plans, indexes, N+1 and pagination. |
 | `rls` | Automatic | PostgreSQL row-level security and tenant isolation, with tests. |
 | `db-explore` | Automatic | Looks at real data through a read-only role only, prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role and stops. |
@@ -95,7 +100,6 @@ Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
 ## What it does not cover
 
 - **NoSQL databases,** search engines, data warehouses and streaming.
-- **Designing a schema from scratch,** and seed or test data.
 - **Finding slow queries:** `query-review` starts from a query you already suspect.
 - **Full-text search, JSON columns, partitioning and replication.**
 - **MariaDB:** it gets the MySQL checks, but they were not run against a MariaDB server.

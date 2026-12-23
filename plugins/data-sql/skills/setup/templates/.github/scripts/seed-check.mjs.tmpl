@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+// Seed and test data must be invented (ideal-agentic-env/data-sql). Runs as a verify step, so the same command guards Claude's Stop hook, the
+// developer's terminal and CI. It looks at seed files that were added or changed since the base branch and stops at values that could belong to
+// a real person: e-mail addresses, phone numbers, cards, IBANs, Turkish identity numbers, and at copies made by a database dump.
+//
+//   node .github/scripts/seed-check.mjs [--base <ref>] [--all]
+//
+// Files: folders named seed, seeds, seeders, fixtures, testdata or test-data, and files with `seed` in their name. More folders:
+// "dataSql": { "seedPaths": ["demo/data"] } in .claude/ideal-agentic-env.json. A finding that is really harmless is accepted there with a reason:
+// "seedAccept": [{ "path": "db/seeds/shops.csv", "rule": "phone", "reason": "public numbers of our own shops" }]
+// The output never shows a found value in full.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { changes, resolveBase } from "./migration-check.mjs";
+
+const FOLDER = /(^|\/)(seed|seeds|seeders|fixtures|testdata|test-data)\//i;
+const FILE = /(^|[/._-])(seed|seeds|seeder)([._-][^/]*)?\.[a-z]+$/i;
+const CLASS = /[a-z]Seed(er|Data|s)?\.[a-z]+$/; // OrderSeeder.cs
+const TEXT = /\.(sql|csv|tsv|json|jsonl|ndjson|ya?ml|xml|txt|[cm]?[jt]sx?|py|cs|java|kt|rb|php|go)$/i;
+const IGNORED = /(^|\/)(node_modules|vendor|dist|build|bin|obj)\/|(^|\/)(package-lock|packages\.lock|composer)\.json$|(^|\/)pnpm-lock\.yaml$/i;
+const MAX_BYTES = 20 * 1024 * 1024;
+
+const RESERVED_DOMAIN = /(^|\.)(example\.(com|net|org|edu)|example|test|invalid|localhost)$/i;
+const FILE_NAME = /\.(png|jpe?g|gif|svg|webp|avif|ico|css|js|mjs|ts|json|map|woff2?)$/i;
+// Published by payment companies for tests, and the examples of the IBAN registry.
+const TEST_CARDS = new Set(["4242424242424242", "4111111111111111", "4000000000000002", "4000000000003220", "4000002500003155", "4000000000009995", "4012888888881881", "4000056655665556", "5555555555554444", "5105105105105100", "5200828282828210", "2223003122003222", "2223000048400011", "378282246310005", "371449635398431"]);
+const TEST_IBANS = new Set(["GB82WEST12345698765432", "GB29NWBK60161331926819", "DE89370400440532013000", "FR1420041010050500013M02606", "NL91ABNA0417164300", "TR330006100519786457841326", "ES9121000418450200051332", "IT60X0542811101000000123456"]);
+
+const digits = (s) => s.replace(/\D/g, "");
+
+function luhn(n) {
+  let sum = 0;
+  for (let i = 0; i < n.length; i++) {
+    let d = Number(n[n.length - 1 - i]);
+    if (i % 2 === 1 && (d *= 2) > 9) d -= 9;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+function iban(s) {
+  let rest = 0;
+  for (const c of s.slice(4) + s.slice(0, 4)) for (const d of String(parseInt(c, 36))) rest = (rest * 10 + Number(d)) % 97;
+  return rest === 1;
+}
+
+function turkishId(n) {
+  const d = [...n].map(Number);
+  const odd = d[0] + d[2] + d[4] + d[6] + d[8];
+  const even = d[1] + d[3] + d[5] + d[7];
+  return d[0] !== 0 && (((odd * 7 - even) % 10) + 10) % 10 === d[9] && d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
+}
+
+const RULES = [
+  {
+    id: "email",
+    find: /[\w.+-]+@((?:[a-z0-9-]+\.)+[a-z]{2,24})(?![\w-])/gi,
+    real: (m) => !RESERVED_DOMAIN.test(m[1]) && !FILE_NAME.test(m[1]),
+    message: "an address that can belong to somebody, and a test can send mail to it. Use example.com or a name that ends in .test",
+  },
+  {
+    id: "phone",
+    find: /(?<![\w+])\+\d(?:[ ()-]{0,2}\d){9,13}(?!\d)/g,
+    real: (m) => !/^(1\d{3}55501\d\d|447700900\d{3}|441632960\d{3})$/.test(digits(m[0])),
+    message: "a number that can ring at somebody. Use a range reserved for fiction, for example +1 202 555 0142 or +44 7700 900123",
+  },
+  {
+    id: "card",
+    find: /(?<![\w.-]|[A-Z]{2}\d{2} )(?:4\d{3}|5[1-5]\d{2}|2[2-7]\d{2})([ -]?)\d{4}\1\d{4}\1\d{4}(?![\w-])|(?<![\w.-])3[47]\d{13}(?![\w-])/g,
+    real: (m) => luhn(digits(m[0])) && !TEST_CARDS.has(digits(m[0])),
+    message: "a valid card number. Use one that the payment company publishes for tests, for example 4242 4242 4242 4242",
+  },
+  {
+    id: "iban",
+    find: /(?<!\w)[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?!\w)/g,
+    real: (m) => iban(m[0].replaceAll(" ", "")) && !TEST_IBANS.has(m[0].replaceAll(" ", "")),
+    message: "a valid IBAN. Use a published example, for example GB82 WEST 1234 5698 7654 32",
+  },
+  {
+    id: "turkish-id",
+    find: /(?<![\w.+-])[1-9]\d{10}(?![\w-]|\.\d)/g,
+    real: (m) => turkishId(m[0]) && m[0] !== "10000000146",
+    message: "a valid Turkish identity number (T.C. kimlik numarası). Use 10000000146, or one whose last digit is wrong",
+  },
+  {
+    id: "dump",
+    find: /^(?:-- PostgreSQL database dump|-- (?:MySQL|MariaDB) dump |-- Dump completed on|COPY [\w."]+ \([^)]*\) FROM stdin;)/gm,
+    real: () => true,
+    message: "a copy made by a database dump. Real rows do not become test data by changing the names: write invented ones",
+  },
+];
+
+const mask = (s) => `${s.slice(0, 2)}…(${s.length} characters)`;
+
+/** [{ rule, line, shown, message }], at most five per rule. */
+export function check(text) {
+  const found = [];
+  for (const rule of RULES) {
+    let count = 0;
+    for (const m of text.matchAll(rule.find)) {
+      if (!rule.real(m)) continue;
+      if (++count > 5) break;
+      found.push({ rule: rule.id, line: text.slice(0, m.index).split("\n").length, shown: rule.id === "dump" ? "dump" : mask(m[0]), message: rule.message });
+    }
+  }
+  return found;
+}
+
+export function isSeed(path, seedPaths = []) {
+  if (IGNORED.test(path) || !TEXT.test(path)) return false;
+  return FOLDER.test(path) || FILE.test(path) || CLASS.test(path) || seedPaths.some((p) => path === p || path.startsWith(`${p.replace(/\/+$/, "")}/`));
+}
+
+function settings(root) {
+  let cfg = {};
+  try {
+    cfg = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).dataSql ?? {};
+  } catch {
+    cfg = {}; // core's config check reports a broken file
+  }
+  const list = (v) => (Array.isArray(v) ? v : []);
+  return { paths: list(cfg.seedPaths).filter((p) => typeof p === "string"), accept: list(cfg.seedAccept) };
+}
+
+export function run(root, { base, all = false, env = process.env } = {}) {
+  const { paths, accept } = settings(root);
+  const lines = [];
+  let files;
+  if (all) {
+    files = spawnSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 }).stdout.split("\0");
+  } else {
+    const b = resolveBase(root, { base, env });
+    if (b.error) return { code: 2, lines: [`seed-check: ${b.error}`] };
+    if (b.skip) return { code: 0, lines: [`seed-check: skipped (${b.skip})`] };
+    files = changes(root, b.ref).filter((c) => c.status !== "D").map((c) => c.path);
+  }
+  let errors = 0;
+  let checked = 0;
+  for (const path of files.filter((p) => p && isSeed(p, paths) && existsSync(join(root, p)))) {
+    if (statSync(join(root, path)).size > MAX_BYTES) {
+      lines.push(`warning ${path}: larger than 20 MB, not checked. Generate large data instead of storing it`);
+      continue;
+    }
+    checked++;
+    for (const f of check(readFileSync(join(root, path), "utf8"))) {
+      const ok = accept.find((a) => a?.path === path && a?.rule === f.rule);
+      if (ok && String(ok.reason ?? "").trim().length >= 10) continue;
+      errors++;
+      lines.push(`error   ${path}:${f.line}: [${f.rule}] ${f.shown}: ${f.message}`);
+    }
+  }
+  lines.push(`seed-check: ${checked} seed file(s) checked, ${errors} error(s)`);
+  if (errors) lines.push('A harmless value is accepted with a reason in .claude/ideal-agentic-env.json: "dataSql": { "seedAccept": [{ "path", "rule", "reason" }] }');
+  return { code: errors ? 1 : 0, lines };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const args = process.argv.slice(2);
+  const i = args.indexOf("--base");
+  const result = run(process.cwd(), { base: i >= 0 ? args[i + 1] : undefined, all: args.includes("--all") });
+  for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

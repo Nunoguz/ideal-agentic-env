@@ -15,6 +15,6 @@
       "design": ["ui"],
       "growth": ["site", "ux"]
     },
-    "steps": ["typecheck", "test", "build", "api contract", "migrations", "token-lint", "contrast-check", "bundle-budget", "seo"]
+    "steps": ["typecheck", "test", "build", "api contract", "migrations", "seed data", "token-lint", "contrast-check", "bundle-budget", "seo"]
   }
 }

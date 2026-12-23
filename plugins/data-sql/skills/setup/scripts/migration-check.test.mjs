@@ -140,8 +140,11 @@ test("data-sql setup writes the dialect, the check script and the verify step", 
   assert.deepEqual(cfg.dataSql, { dialect: "postgres", readonlyUrlEnv: "DATABASE_URL_READONLY" });
   assert.ok(cfg.guardedCommands.some((g) => g.decision === "confirm"), "the destructive-command guards are written");
   assert.deepEqual(cfg.migrations, ["**/drizzle/**"]);
-  assert.deepEqual(cfg.verify.fast, [{ name: "migrations", run: "node .github/scripts/migration-check.mjs" }]);
-  assert.ok(plan.actions.some((a) => a.rel === ".github/scripts/migration-check.mjs" && a.action === "create"));
+  assert.deepEqual(cfg.verify.fast, [
+    { name: "migrations", run: "node .github/scripts/migration-check.mjs" },
+    { name: "seed data", run: "node .github/scripts/seed-check.mjs" },
+  ]);
+  for (const name of ["migration-check", "seed-check"]) assert.ok(plan.actions.some((a) => a.rel === `.github/scripts/${name}.mjs` && a.action === "create"));
 });
 
 test("data-sql setup on an EF Core solution: SQL Server dialect, EF rules and the SQL Server CI service", () => {
