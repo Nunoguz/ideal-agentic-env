@@ -1,5 +1,11 @@
 # Changelog — core
 
+## 1.13.0
+
+- **New skill `debug`** (coverage plan C1): from a bug report to a proven cause: reproduce, narrow down, prove, regression test. Its `repeat.mjs` runs a command many
+  times, prints the failure rate of a flaky test and keeps the first failing output.
+- The descriptions of `adr`, `env-request` and `plan` are shorter, so the always-on cost stays inside the budget.
+
 ## 1.12.1
 
 - The official-plugins list says what `pre-pr` really runs: `/code-review`, not `/simplify`.
