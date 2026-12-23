@@ -129,7 +129,7 @@ test("--serve starts a server-rendered site, checks it and stops it", async () =
   probe.close();
   const url = `http://127.0.0.1:${port}`;
   writeFileSync(join(dir, "brief.md"), BRIEF.replace("2026-12-20", "2026-01-20").replace("2026-11-30", "2026-01-30"));
-  writeFileSync(join(dir, "pages.json"), JSON.stringify({ "/blog/pause-a-streak/": PAGE, "/features": FEATURES.replace("https://habitly.example", "") }));
+  writeFileSync(join(dir, "pages.json"), JSON.stringify({ "/blog/pause-a-streak/": PAGE, "/features": FEATURES.replace("https://habitly.example", "") })); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- a constant test page in a temporary folder
   writeFileSync(join(dir, "server.mjs"), `import { readFileSync } from "node:fs"; import { createServer } from "node:http";
 const pages = JSON.parse(readFileSync("pages.json", "utf8"));
 createServer((q, r) => r.writeHead(pages[q.url] ? 200 : 404, { "content-type": "text/html" }).end(pages[q.url])).listen(${port}, "127.0.0.1");`);
