@@ -39,7 +39,7 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
 | `server-setup` | Automatically | Prepares a server: SSH, firewall, updates, Docker, a Caddy proxy with HTTPS, and read-only checks from inside and outside. |
 | `secrets` | Automatically | SOPS + age, Sealed Secrets, rotation; on exposure, rotate first. |
 | `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints, symptom-based alerts. |
-| `backup-restore` | Automatically | A backup plan, encryption, retention and a scheduled restore test (recorded as evidence). |
+| `backup-restore` | Automatically | A backup plan, and a script that backs up PostgreSQL and SQL Server containers with restic and tests the restore (recorded as evidence). |
 
 ## Installation
 
@@ -54,7 +54,7 @@ Then run `/devops-selfhosted:setup` in the project.
 ## What it does not cover
 
 - **Servers other than Ubuntu and Debian,** and several servers behind a load balancer. `server-setup` changes nothing by itself: a person approves each command.
-- **Backup scripts:** `backup-restore` guides you; no ready script is shipped or tested.
+- **Point-in-time recovery** (WAL and log backups) and backups of MySQL: `backup-restore` guides you, the script does not do them.
 - **Publishing, signing or attesting images,** and ready-made monitoring configuration or alert rules.
 - **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
 - Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.

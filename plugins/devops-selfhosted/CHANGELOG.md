@@ -1,5 +1,9 @@
 # Changelog — devops-selfhosted
 
+## 1.2.0
+
+- **`backup-restore` ships a script:** `db-backup.sh run` dumps a PostgreSQL or SQL Server container, checks the dump and stores it encrypted with restic; `db-backup.sh test-restore` restores the newest backup into a throwaway container without internet access, counts tables and rows, runs a question of your own, times it and records the result. It fails when the newest backup is too old, empty, unreadable or slower than the target. CI proves both databases and each failure with restic. An example config and systemd timers come with it. Point-in-time recovery stays guidance.
+
 ## 1.1.0
 
 - **New skill `server-setup`:** prepares an Ubuntu or Debian server before the first deployment. It has the steps for SSH, firewall, updates and Docker, a Caddy reverse proxy with automatic HTTPS (`Caddyfile`, `compose.proxy.yaml`), and two read-only checks: `server-check.sh` on the server and `outside-check.mjs` from outside. CI applies the settings to a fresh Ubuntu machine, starts the proxy and expects both checks to pass; then it publishes a port past ufw and expects both to fail. A public certificate from Let's Encrypt was not part of that test.
