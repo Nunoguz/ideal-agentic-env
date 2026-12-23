@@ -1,5 +1,13 @@
 # Changelog — stack-java-spring
 
+## 1.5.0
+
+- **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.
+
+## 1.4.0
+
+- **`service-feature`: webhooks and repeated requests.** Signatures over the raw body with a time limit and two secrets, one effect per event id or `Idempotency-Key` in one transaction, an outbox for effects outside the database, and sending to customer addresses without reaching the internal network. The `spring-postgres` fixture compiles and tests the code, with eight parallel requests against PostgreSQL. Sending to customer addresses is text only.
+
 ## 1.3.0
 
 - **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The session code is compiled and tested in the `spring-postgres` fixture against PostgreSQL. The OpenID Connect part is not tested.

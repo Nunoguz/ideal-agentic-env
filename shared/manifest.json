@@ -113,6 +113,16 @@
       "plugins/stack-java-spring/skills/service-feature/references/auth.md",
       "plugins/stack-node/skills/service-feature/references/auth.md"
     ],
+    "service-feature/webhooks.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/webhooks.md",
+      "plugins/stack-java-spring/skills/service-feature/references/webhooks.md",
+      "plugins/stack-node/skills/service-feature/references/webhooks.md"
+    ],
+    "service-feature/uploads.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/uploads.md",
+      "plugins/stack-java-spring/skills/service-feature/references/uploads.md",
+      "plugins/stack-node/skills/service-feature/references/uploads.md"
+    ],
     "contract-check.mjs.tmpl": [
       "plugins/stack-dotnet/skills/setup/templates/.github/scripts/contract-check.mjs.tmpl",
       "plugins/stack-java-spring/skills/setup/templates/.github/scripts/contract-check.mjs.tmpl",

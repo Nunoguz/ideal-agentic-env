@@ -1,4 +1,5 @@
 using Fixture.Api.Items;
+using Fixture.Api.Webhooks;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +10,7 @@ builder.Services.AddDbContext<FixtureDbContext>(o => o.UseSqlServer(builder.Conf
 builder.Services.AddHealthChecks();
 builder.Services.AddOpenApi();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<Once>();
 
 var app = builder.Build();
 

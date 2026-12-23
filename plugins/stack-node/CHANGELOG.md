@@ -1,5 +1,13 @@
 # Changelog — stack-node
 
+## 1.8.0
+
+- **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.
+
+## 1.7.0
+
+- **`service-feature`: webhooks and repeated requests.** Signatures over the raw body with a time limit and two secrets, one effect per event id or `Idempotency-Key` in one transaction, an outbox for effects outside the database, and sending to customer addresses without reaching the internal network. This repository's tests run the code. The table is tested with SQLite, so the behaviour under parallel requests is proven only for the .NET and Spring versions.
+
 ## 1.6.0
 
 - **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The TypeScript in the reference is run by this repository's tests. The OpenID Connect and Fastify parts are not.
