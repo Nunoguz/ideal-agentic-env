@@ -1,4 +1,4 @@
-// The code in the service-feature references is real: the blocks are the files that the fixtures compile and test in CI
+// The code in the references of these skills is real: the blocks are the files that the fixtures compile and test in CI
 // (fixtures.yml), and Node's framework-free ones also run here. A block names its file under fixtures/:
 // ```ts file=node-next/apps/api/src/sessions.ts
 import { test } from "node:test";
@@ -9,16 +9,16 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
-const references = (plugin) => join(REPO, "plugins", plugin, "skills/service-feature/references");
+const SERVICES = ["stack-node", "stack-dotnet", "stack-java-spring"].map((plugin) => `${plugin}/skills/service-feature`);
 /** [{ lang, file, code }] of the blocks that name a file. */
-const blocks = (plugin) =>
-  readdirSync(references(plugin)).flatMap((f) =>
-    [...readFileSync(join(references(plugin), f), "utf8").replaceAll("\r\n", "\n").matchAll(/^```(\w+) file=(\S+)\n([\s\S]*?)^```$/gm)].map((m) => ({ lang: m[1], file: m[2], code: m[3] })),
+const blocks = (skill, references = join(REPO, "plugins", skill, "references")) =>
+  readdirSync(references).flatMap((f) =>
+    [...readFileSync(join(references, f), "utf8").replaceAll("\r\n", "\n").matchAll(/^```(\w+) file=(\S+)\n([\s\S]*?)^```$/gm)].map((m) => ({ lang: m[1], file: m[2], code: m[3] })),
   );
 
 test("the reference blocks are the files the fixtures test", () => {
   let compared = 0;
-  for (const plugin of ["stack-node", "stack-dotnet", "stack-java-spring"])
+  for (const plugin of [...SERVICES, "stack-web/skills/feature"])
     for (const { file, code } of blocks(plugin)) {
       const path = join(REPO, "fixtures", file);
       assert.ok(existsSync(path), `${plugin}: ${file} is not in fixtures/`);
@@ -33,7 +33,7 @@ const [major, minor] = process.versions.node.split(".").map(Number);
 const skip = major > 24 || (major === 24 && minor >= 7) ? false : "needs Node 24.7";
 const dir = mkdtempSync(join(tmpdir(), "iae-reference-"));
 writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-for (const { file, code } of blocks("stack-node")) writeFileSync(join(dir, basename(file)), code);
+for (const { file, code } of blocks("stack-node/skills/service-feature")) writeFileSync(join(dir, basename(file)), code);
 const load = (file) => import(pathToFileURL(join(dir, file)).href);
 
 test("node: passwords are hashed with argon2id, old parameters ask for a new hash, no account is never ok", { skip }, async () => {

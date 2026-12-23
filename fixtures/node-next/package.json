@@ -6,7 +6,7 @@
   "engines": { "node": ">=24.7" },
   "scripts": {
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspace @fixture/api",
+    "test": "npm run test --workspace @fixture/web --workspace @fixture/api",
     "build": "npm run build --workspaces",
     "openapi:generate": "npm run openapi:generate --workspace @fixture/api",
     "seo:check": "node .github/scripts/seo-check.mjs"

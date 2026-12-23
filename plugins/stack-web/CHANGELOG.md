@@ -1,5 +1,17 @@
 # Changelog — stack-web
 
+## 1.5.0
+
+- **New skill `feature`** (coverage plan W2, W3): builds a page, list, form or flow end to end. It starts from the behaviour, then
+  route, data, the four states, form, access, texts and tests, for React, Next.js, Vue and Nuxt.
+- Four references with the decisions, the pitfalls that give no error and code: `data.md` (one place that calls `fetch`, query keys,
+  retries, a list that keeps its rows when a refresh fails), `forms.md` (field errors, focus, kept input, two clicks, the same
+  `Idempotency-Key` after a timeout), `session.md` (sign-out in every tab, expired sessions, Back after sign-out) and `i18n.md` (dates,
+  money, typed numbers, a check of the message files).
+- The code is React. It is compiled in strict mode and tested in `fixtures/node-next/apps/web`.
+- Rules: new lines only for mistakes that fail silently (calendar days, Turkish `I`, cached data after sign-out, repeats after a timeout, React's form
+  reset and queued submits, incomplete query keys, one query client for all users). Run `/stack-web:setup --refresh` to get them.
+
 ## 1.4.0
 
 - **Core Web Vitals are measured.** Setup installs `.github/scripts/web-vitals.mjs`, a `verify --full` step in projects with `@playwright/test` and a build. It opens the pages named in `web.vitals` in the project's own Chromium as a phone on slow 4G and fails when the median LCP, CLS or click time is over budget, naming the element. Until now `perf-budget` said to check them by hand.
