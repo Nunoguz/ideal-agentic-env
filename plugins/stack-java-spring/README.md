@@ -59,6 +59,7 @@ reviewed PR; vulnerability scanning continues. Example:
 | `upgrade-deps` | `/stack-java-spring:upgrade-deps` | Upgrades BOMs first, then the rest, with a 14-day cooldown (`maven-cooldown.mjs`, Maven Central release dates). |
 | `test` | Automatically | JUnit 5, slice and Testcontainers integration tests, Modulith and ArchUnit. |
 | `new-module` | Automatically | Adds a new Spring Modulith module with its API, migration, events and tests. |
+| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys) with reviewed code and attack tests. |
 
 ## Installation
 
@@ -72,7 +73,6 @@ Then run `/stack-java-spring:setup` in the project.
 
 ## What it does not cover
 
-- **Sign-in flows:** the rules cover access checks, not sessions, refresh tokens, OAuth, password reset or passkeys.
 - **Webhooks, file uploads, background jobs, caching, e-mail and realtime.**
 - **A skill for adding an endpoint:** the rules apply, but no skill leads through it.
 - **Kotlin, Quarkus and Micronaut,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).

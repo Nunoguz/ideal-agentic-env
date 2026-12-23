@@ -1,5 +1,6 @@
 package com.example.library.catalog;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
+@WithMockUser
 class CatalogApiTests {
 
   @Autowired MockMvc mvc;
@@ -27,7 +30,7 @@ class CatalogApiTests {
 
   @Test
   void addsABookAndTellsLending() throws Exception {
-    String body = mvc.perform(post("/api/books").contentType(MediaType.APPLICATION_JSON).content("{\"isbn\":\"9780000000001\",\"title\":\"Synthetic Title\"}"))
+    String body = mvc.perform(post("/api/books").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"isbn\":\"9780000000001\",\"title\":\"Synthetic Title\"}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.title").value("Synthetic Title"))
         .andReturn().getResponse().getContentAsString();
@@ -38,7 +41,7 @@ class CatalogApiTests {
 
   @Test
   void rejectsAnInvalidIsbnWithProblemDetails() throws Exception {
-    mvc.perform(post("/api/books").contentType(MediaType.APPLICATION_JSON).content("{\"isbn\":\"123\",\"title\":\"x\"}"))
+    mvc.perform(post("/api/books").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"isbn\":\"123\",\"title\":\"x\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.status").value(400));
   }
