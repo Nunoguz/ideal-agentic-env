@@ -1,5 +1,12 @@
 # Changelog — stack-dotnet
 
+## 1.6.0
+
+- **Module boundary test** (coverage plan S6): `module-boundaries.md` in the `scaffold` skill has a test that reads the compiled code and fails when
+  a feature uses another feature's `Internal` types or features depend on each other in a circle. No package needed. CI proves it on a
+  module that breaks the rule in six ways: base class, attribute, generic field, method body, async lambda and generic call.
+- `aspnetcore.md` names the convention. Run `/stack-dotnet:setup --refresh` to get it.
+
 ## 1.5.0
 
 - **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.

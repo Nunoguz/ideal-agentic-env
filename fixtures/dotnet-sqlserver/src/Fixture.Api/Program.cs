@@ -1,3 +1,4 @@
+using Fixture.Api.Infrastructure;
 using Fixture.Api.Items;
 using Fixture.Api.Webhooks;
 using Microsoft.EntityFrameworkCore;

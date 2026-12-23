@@ -23,8 +23,7 @@ boundaries and tests. Flyway migrations and SQL rules are in `data-sql`.
   document (JSON, 3.x; `openapi.json`, or the globs in `apiContract.documents`) with the base branch and fails on a
   change that breaks existing clients. New answers a client may not know (an enum value) are notes. It needs no other
   tool. With `apiContract.generate` it also checks that the committed copy is up to date; an intended break is accepted
-  by id, with a reason, in `apiContract.accept`. The script is
-  proven with ASP.NET Core's document, not yet with one that springdoc wrote.
+  by id, with a reason, in `apiContract.accept`.
 - **Verify:** runs with the wrapper at the root (`mvnw.cmd` on Windows). With Maven, `test-compile` in `fast`, plus
   `spotless:check` when the pom has Spotless; `verify` in `full`. With Gradle, `testClasses`, `spotlessCheck` and
   `check`. `core:init` uses the same names, so steps are not added twice.
@@ -58,6 +57,7 @@ reviewed PR; vulnerability scanning continues. Example:
 | `scaffold` | `/stack-java-spring:scaffold` | Creates a new Spring Boot service with Spring Modulith, Flyway and Testcontainers. |
 | `upgrade-deps` | `/stack-java-spring:upgrade-deps` | Upgrades BOMs first, then the rest, with a 14-day cooldown (`maven-cooldown.mjs`, Maven Central release dates). |
 | `test` | Automatically | JUnit 5, slice and Testcontainers integration tests, Modulith and ArchUnit. |
+| `api-endpoint` | Automatically | Adds an endpoint with its records, validation, owner check, ProblemDetails, paging, OpenAPI document and tests. |
 | `new-module` | Automatically | Adds a new Spring Modulith module with its API, migration, events and tests. |
 | `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency and file uploads with reviewed code and attack tests. |
 
@@ -74,6 +74,5 @@ Then run `/stack-java-spring:setup` in the project.
 ## What it does not cover
 
 - **Background jobs, caching, e-mail and realtime.**
-- **A skill for adding an endpoint:** the rules apply, but no skill leads through it.
 - **Kotlin, Quarkus and Micronaut,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
 - **Load testing. Migrations and queries** are in `data-sql`.

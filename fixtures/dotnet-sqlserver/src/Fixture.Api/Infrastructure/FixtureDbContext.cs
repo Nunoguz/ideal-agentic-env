@@ -1,7 +1,8 @@
+using Fixture.Api.Items;
 using Fixture.Api.Webhooks;
 using Microsoft.EntityFrameworkCore;
 
-namespace Fixture.Api.Items;
+namespace Fixture.Api.Infrastructure;
 
 /// <summary>The fixture's database.</summary>
 public sealed class FixtureDbContext(DbContextOptions<FixtureDbContext> options) : DbContext(options)
