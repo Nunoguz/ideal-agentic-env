@@ -68,13 +68,21 @@ jobs:
       - run: node scripts/fixture-run.mjs dotnet-sqlserver
 
   mysql-ddl:
-    name: MySQL confirms data-sql's lock rules
+    name: MySQL ${{ matrix.version }} confirms data-sql's lock rules
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The same image and digest as plugins/data-sql/ci/mysql.yml.
+          - version: "9.7"
+            image: mysql:9.7.2@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
+          - version: "8.4"
+            image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
     services:
-      # The same image and digest as plugins/data-sql/ci/mysql.yml.
       mysql:
-        image: mysql:9.7.2@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
+        image: ${{ matrix.image }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
           MYSQL_DATABASE: app

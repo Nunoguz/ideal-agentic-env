@@ -26,7 +26,7 @@ for (const c of CASES)
   });
 
 test("the CI job checks the MySQL image that data-sql ships", () => {
-  const image = (f) => /image: (mysql:\S+)/.exec(readFileSync(join(REPO, f), "utf8"))?.[1];
+  const image = (f) => /image: (mysql:\S+@sha256:\S+)/.exec(readFileSync(join(REPO, f), "utf8"))?.[1];
   assert.ok(image("plugins/data-sql/ci/mysql.yml"));
   assert.equal(image(".github/workflows/fixtures.yml"), image("plugins/data-sql/ci/mysql.yml"));
 });

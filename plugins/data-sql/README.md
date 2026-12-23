@@ -40,7 +40,7 @@ data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
   character set conversion), renames through `CHANGE` and `RENAME TABLE`, and a `NOT NULL` column without a default,
   which MySQL fills with `0` or `''`. A statement with `ALGORITHM=INSTANT`, or `ALGORITHM=INPLACE, LOCK=NONE`, passes,
   because the server then refuses to copy the table. This repository's CI runs each of these claims against a real
-  MySQL 9.7. MariaDB gets the same checks; they were not run against a MariaDB server.
+  MySQL 9.7 and 8.4. MariaDB gets the same checks; they were not run against a MariaDB server.
 - **Which database:** `dataSql.dialect` in the settings. Without it, `migration-check` reads Prisma's
   `migration_lock.toml` or Drizzle's `meta/_journal.json`, and otherwise assumes PostgreSQL.
 - **SQL Server:** the `sqlserver.md` rule, and a warning for an index built without `ONLINE = ON` (Standard edition has

@@ -59,7 +59,9 @@ export function check(sql) {
   report(/STRICT_TRANS_TABLES/.test(must(["select @@global.sql_mode"])), "strict mode is the default");
   must(SETUP);
   must(["create table child (email varchar(50) unique) character set utf8mb4"]);
-  must(["insert into child values ('José')"]);
+  // "José" as bytes, so the client's character set does not matter.
+  must(["insert into child values (_utf8mb4 0x4A6F73C3A9)"]);
+  report(must(["select char_length(email) from child"]) === "4", "the accented value is stored as four characters");
   report(!sql(["insert into child values ('JOSE')"]).ok, "the default collation ignores case and accents in a unique key");
   must(["drop table child, loans, parent"]);
   return failures;
