@@ -269,6 +269,10 @@
       {
         "name": "migrations",
         "run": "node .github/scripts/migration-check.mjs"
+      },
+      {
+        "name": "seed data",
+        "run": "node .github/scripts/seed-check.mjs"
       }
     ]
   },

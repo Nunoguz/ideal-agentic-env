@@ -1,5 +1,15 @@
 # Changelog — data-sql
 
+## 1.3.0
+
+- **New skill `schema-design`** (coverage plan D2): questions, patterns and a read-only lint of the catalog for PostgreSQL, MySQL and SQL Server.
+- **New skill `seed-data`**: reference, demo, test and volume data, always invented. SQL that makes 200,000 orders for query plans and load tests.
+- **`seed-check`**, a new step of `verify.fast`: e-mail addresses, phone numbers, cards, IBANs and Turkish identity numbers that can belong to a real person, and
+  database dumps, stop a new or changed seed file. Files already on the base branch are not checked (`--all` does).
+- This repository's CI runs the example schema, the lint and the volume data on PostgreSQL, MySQL 9.7 and 8.4, and SQL Server (`scripts/data-sql-check.mjs`).
+- The MySQL rule says that `MD5()` is gone in 9.7.
+- After the update, run `/data-sql:setup --refresh`.
+
 ## 1.2.0
 
 - **MySQL gets what the plugin promised.** Until now the `mysql` profile only set the dialect: no rule was installed and

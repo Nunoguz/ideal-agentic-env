@@ -18,6 +18,7 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`, pa
 Run the same command without `--dry-run`. It installs:
 - rules under `.claude/rules/data-sql/`, loaded only when SQL, migration or schema files are touched,
 - `.github/scripts/migration-check.mjs` and a `migrations` step in `verify.fast`, so the Stop hook, the terminal and CI all run it,
+- `.github/scripts/seed-check.mjs` and a `seed data` step in `verify.fast`: real-looking personal data in new or changed seed files fails,
 - migration folders of the detected ORM in `migrations` (which core's edit and shell guards also protect),
 - guarded commands in `guardedCommands`: SQL clients changing data or schema and migration tools ask first; against a production-looking target they stay blocked until the user types the confirmation phrase (ADR-0019),
 - `dataSql.readonlyUrlEnv` (`DATABASE_URL_READONLY`), the read-only connection the `db-explore` skill uses. Suggest the user creates the role (`db-explore`'s `references/readonly-roles.md`) and keeps the URL out of the repository,
@@ -36,7 +37,8 @@ Notes:
 
 Tell the user what is now enforced and where:
 - the immutability of merged migrations: hook and CI,
-- the lock and data-loss lint: verify and CI.
+- the lock and data-loss lint: verify and CI,
+- invented seed data only: verify and CI. `node .github/scripts/seed-check.mjs --all` also looks at the files that are already there.
 
 Also tell them how to accept a lint finding: `-- migration-check: allow <rule-id> <reason>` in the migration file.
 
