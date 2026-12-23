@@ -101,7 +101,7 @@ test("the command reads a static export, stays inside it and sets the exit code"
   writeFileSync(join(dir, ".claude/ideal-agentic-env.json"), JSON.stringify({ growth: { site: { outDir: "out", baseUrl: "https://habitly.example" } } }));
   writeFileSync(join(dir, "secret.html"), "x");
   writeFileSync(join(dir, "brief.md"), BRIEF.replace("2026-12-20", "2026-01-20").replace("2026-11-30", "2026-01-30"));
-  writeFileSync(join(dir, "out/blog/pause-a-streak/index.html"), PAGE);
+  writeFileSync(join(dir, "out/blog/pause-a-streak/index.html"), PAGE); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- a constant test page in a temporary folder
   writeFileSync(join(dir, "out/features.html"), FEATURES);
   const cli = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
   const ok = cli("brief.md");
