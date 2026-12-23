@@ -25,6 +25,9 @@ function docker(args, input) {
 const DATABASES = {
   postgres: {
     env: ["POSTGRES_HOST_AUTH_METHOD=trust"],
+    turnOn: "create extension pg_stat_statements;",
+    reset: "select pg_stat_statements_reset();",
+    reader: (text) => `create role reader; grant pg_read_all_stats to reader; grant usage on schema public to reader;\nset role reader;\n${text}`,
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"],
     client: (db) => ["psql", "-h", "127.0.0.1", "-U", "postgres", "-d", db, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-A", "-t", "-F", "|"],
     system: "postgres",
@@ -41,6 +44,10 @@ const DATABASES = {
   },
   mysql: {
     env: ["MYSQL_ALLOW_EMPTY_PASSWORD=yes"],
+    reset: "truncate performance_schema.events_statements_summary_by_digest;",
+    // The grants of db-explore's readonly-roles.md.
+    turnOn: "create user reader@'%'; grant select on app.* to reader@'%'; grant select on performance_schema.* to reader@'%'; grant process on *.* to reader@'%';",
+    readerClient: ["mysql", "-h", "127.0.0.1", "-u", "reader", "-N", "-B", "app"],
     command: [],
     client: (db) => ["mysql", "-h", "127.0.0.1", "-u", "root", "-N", "-B", db],
     system: "mysql",
@@ -52,6 +59,9 @@ const DATABASES = {
     now: "utc_timestamp(6)",
   },
   sqlserver: {
+    turnOn: "ALTER DATABASE app SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL);",
+    reset: "ALTER DATABASE app SET QUERY_STORE CLEAR;",
+    reader: (text) => `CREATE USER reader WITHOUT LOGIN; GRANT VIEW DATABASE STATE TO reader;\nGO\nEXECUTE AS USER = 'reader';\nGO\n${text}`,
     env: ["ACCEPT_EULA=Y", "MSSQL_PID=Developer", `MSSQL_SA_PASSWORD=${password}`],
     command: [],
     client: (db) => ["bash", "-c", `cat > /tmp/in.sql && /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ${db} -I -b -h -1 -W -s "|" -i /tmp/in.sql`],
@@ -74,8 +84,8 @@ if (!started.ok) throw new Error(started.err);
 const container = started.out;
 
 const query = (db, text) => docker(["exec", "-i", container, ...d.client(db)], text);
-const must = (db, text) => {
-  const r = query(db, text);
+const must = (db, text, client = d.client(db)) => {
+  const r = docker(["exec", "-i", container, ...client], text);
   assert.ok(r.ok, `${text.slice(0, 200)}\n${r.err}\n${r.out}`);
   return r.out;
 };
@@ -145,6 +155,42 @@ try {
   assert.ok(largest > 1000, `an uneven distribution, the largest customer has ${largest}`);
   assert.equal(count(`${none}select count(*) from customers where email not like '%@example.com';`), 0);
   step(`the volume data: 200000 orders, ${largest} of them of one customer`);
+
+  // query-review: a planted slow query is found, and the index makes it cheap.
+  if (d.turnOn) must("app", d.turnOn);
+  must("app", "create index orders_nobody on orders (cancelled_at, id);");
+  const parameters = name === "sqlserver";
+  const slow = (i) => {
+    // With `status` no index holds all columns, so the server really reads the table.
+    const day = `2026-0${1 + (i % 9)}-1${i % 10}`;
+    if (parameters) return `EXEC sp_executesql N'select count(*) as n from orders where status <> ''lost'' and placed_at >= @a and placed_at < dateadd(hour, 1, @a)', N'@a datetime2', @a = '${day}';`;
+    return `select count(*) as n from orders where status <> 'lost' and placed_at >= '${day}' and placed_at < ${name === "mysql" ? "" : "timestamptz "}'${day} 01:00';`;
+  };
+  const fast = (i) => (parameters ? `EXEC sp_executesql N'select status from orders where id = @id', N'@id bigint', @id = ${i};` : `select status from orders where id = ${i};`);
+  const first = Number(must("app", `${none}select min(id) from orders;`));
+  const work = [...Array(30).keys()].map(slow).concat([...Array(300).keys()].map((i) => fast(first + i * 100))).join("\n");
+  const measure = (reader = (text) => text) => {
+    must("app", d.reset);
+    must("app", work);
+    const list = rows(must("app", reader(sql(`query-review/sql/${name}-slow-queries.sql`)), d.readerClient));
+    const line = list.findIndex((r) => r.at(-1).includes("placed_at") && r.at(-1).includes("orders"));
+    assert.ok(line >= 0, JSON.stringify(list, null, 1));
+    const row = list[line];
+    return { line, calls: Number(row[1]), perCall: Number(row[5]), list };
+  };
+  const before = measure(d.reader);
+  assert.deepEqual([before.line, before.calls], [0, 30], JSON.stringify(before.list, null, 1));
+  assert.ok(before.list.some((r) => Number(r[1]) === 300), "the fast query is one line with 300 calls");
+  const indexes = rows(must("app", sql(`query-review/sql/${name}-indexes.sql`), d.readerClient));
+  assert.ok(indexes.some((r) => ["read-whole", "missing-index"].includes(r[0]) && r[1].endsWith("orders")), JSON.stringify(indexes));
+  assert.ok(indexes.some((r) => r[0] === "unused-index" && r[1].endsWith("orders_nobody")), JSON.stringify(indexes));
+  const connections = rows(must("app", sql(`query-review/sql/${name}-connections.sql`), d.readerClient));
+  const amount = name === "mysql" ? 2 : 3; // MySQL does not know the application
+  assert.ok(connections.length > 0 && connections.every((r) => r.length === 7 && Number(r[amount]) > 0), JSON.stringify(connections));
+  must("app", "create index orders_placed on orders (placed_at);");
+  const after = measure();
+  assert.ok(after.perCall * 10 < before.perCall, `${before.perCall} before, ${after.perCall} after`);
+  step(`the slow query is the first of ${before.list.length}; the index takes it from ${before.perCall} to ${after.perCall} ${name === "mysql" ? "rows" : "pages"} per call`);
 } finally {
   docker(["rm", "-f", container]);
 }

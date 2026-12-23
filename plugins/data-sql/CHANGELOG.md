@@ -1,5 +1,12 @@
 # Changelog — data-sql
 
+## 1.4.0
+
+- **`query-review` finds the slow queries** (coverage plan D3): SQL for `pg_stat_statements`, MySQL's statement digests and Query Store, sorted by total time; tables that are
+  read from start to end and unused indexes; and who holds connections. Two references: `slow-queries.md` and `pool-sizing.md`.
+- `db-explore`'s role script has the grants these files need.
+- This repository's CI plants a slow query on each database, finds it with these files, adds the index and compares.
+
 ## 1.3.0
 
 - **New skill `schema-design`** (coverage plan D2): questions, patterns and a read-only lint of the catalog for PostgreSQL, MySQL and SQL Server.

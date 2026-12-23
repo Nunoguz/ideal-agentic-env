@@ -1,6 +1,6 @@
 # data-sql
 
-> **Status:** Stable, 1.3.0.
+> **Status:** Stable, 1.4.0.
 
 Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
 data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
@@ -81,7 +81,7 @@ data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
 | `migration` | Automatic | Expand and contract, lock-free DDL, batched backfills. |
 | `schema-design` | Automatic | Questions, patterns, a diagram to agree on, and a read-only lint of the catalog. |
 | `seed-data` | Automatic | Invented reference, demo, test and volume data. |
-| `query-review` | Automatic | Query plans, indexes, N+1 and pagination. |
+| `query-review` | Automatic | Finds the most expensive queries, then query plans, indexes, N+1, pagination and pool size. |
 | `rls` | Automatic | PostgreSQL row-level security and tenant isolation, with tests. |
 | `db-explore` | Automatic | Looks at real data through a read-only role only, prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role and stops. |
 | `db-reviewer` | Agent | Reviews migrations and data access code, read-only. |
@@ -100,7 +100,7 @@ Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
 ## What it does not cover
 
 - **NoSQL databases,** search engines, data warehouses and streaming.
-- **Finding slow queries:** `query-review` starts from a query you already suspect.
+- **Monitoring over time:** `query-review` reads the counters when you ask. Dashboards and alerts are in `devops-selfhosted`.
 - **Full-text search, JSON columns, partitioning and replication.**
 - **MariaDB:** it gets the MySQL checks, but they were not run against a MariaDB server.
 - **Backups:** see `devops-selfhosted`.
