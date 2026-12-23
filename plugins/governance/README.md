@@ -135,3 +135,11 @@ Optional. In `.claude/ideal-agentic-env.json`:
 ```
 
 The hook and the CI gate read these settings the same way.
+
+## What it does not cover
+
+- **Legal advice:** it produces records and drafts (KVKK and GDPR). A lawyer or the data protection officer decides.
+- **The privacy notice and the consent screen** themselves: it records what they must say, it does not write or build
+  them.
+- **Dynamic security testing:** the scans are static. Nothing attacks a running application, and it replaces no
+  penetration test.

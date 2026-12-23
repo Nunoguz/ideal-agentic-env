@@ -85,3 +85,9 @@ node plugins/work-github/skills/write-issue/scripts/pbi.mjs set PBI-0001 --statu
 ```
 
 The skills call this script themselves. The commands above are for manual use.
+
+## What it does not cover
+
+- **Trackers other than GitHub** (Jira, Linear, Azure Boards). Without GitHub Issues it keeps work items in local files.
+- **Sub-issues, issue dependencies and milestones.**
+- **Releases:** no version, changelog or tag from merged pull requests; release notes exist only as an optional routine.

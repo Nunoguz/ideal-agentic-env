@@ -91,3 +91,12 @@ claude plugin install data-sql@ideal-agentic-env --scope project
 
 Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
 [ADR-0007](../../docs/adr/0007-migration-safety.md), [ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md).
+
+## What it does not cover
+
+- **NoSQL databases,** search engines, data warehouses and streaming.
+- **Designing a schema from scratch,** and seed or test data.
+- **Finding slow queries:** `query-review` starts from a query you already suspect.
+- **Full-text search, JSON columns, partitioning and replication.**
+- **MariaDB:** it gets the MySQL checks, but they were not run against a MariaDB server.
+- **Backups:** see `devops-selfhosted`.

@@ -69,3 +69,11 @@ claude plugin install stack-java-spring@ideal-agentic-env --scope project
 ```
 
 Then run `/stack-java-spring:setup` in the project.
+
+## What it does not cover
+
+- **Sign-in flows:** the rules cover access checks, not sessions, refresh tokens, OAuth, password reset or passkeys.
+- **Webhooks, file uploads, background jobs, caching, e-mail and realtime.**
+- **A skill for adding an endpoint:** the rules apply, but no skill leads through it.
+- **Kotlin, Quarkus and Micronaut,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
+- **Load testing. Migrations and queries** are in `data-sql`.

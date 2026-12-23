@@ -192,6 +192,7 @@ The owner accepted all three recommendations on 2026-12-23.
     fixture.
   - [x] W1: stack-web 1.4.0.
   - [x] X1: design 1.3.0.
+  - [x] Q3: every README says what the plugin does not cover. Remove a line there when its package ships.
 - [ ] Wave 2: S1, S2, S3, O1, O2, G2
 - [ ] Wave 3: G3, G7, Q2
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2

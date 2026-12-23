@@ -133,6 +133,9 @@ function validateEntry(root, entry, where, ctx) {
   for (const f of ["README.md", "CHANGELOG.md"]) {
     if (!existsSync(join(dir, f))) err(rel, `${f} is required`);
   }
+  // People choose a plugin by its README, so it also says where the plugin stops.
+  if (existsSync(join(dir, "README.md")) && !/^## What it does not cover\b[^\n]*\n+- /m.test(readFileSync(join(dir, "README.md"), "utf8")))
+    err(`${rel}/README.md`, 'needs a "## What it does not cover" section with a list: what a reader could expect and will not get');
   const changelog = join(dir, "CHANGELOG.md");
   if (manifest.version && existsSync(changelog)) {
     const text = readFileSync(changelog, "utf8");

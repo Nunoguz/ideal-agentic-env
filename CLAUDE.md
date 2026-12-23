@@ -44,6 +44,7 @@ CI also runs the official `claude plugin validate . --strict`.
   `cc-plugin-`. The marketplace entry name and the `plugin.json` name must be identical.
 - `version` lives **only** in `plugin.json` (semver). Every version bump adds a `## <version>` section
   to that plugin's `CHANGELOG.md`. Breaking changes bump the major version and include a migration note.
+- Every plugin README has a `## What it does not cover` list. A package that closes a gap removes its line there.
 - Never put a `CLAUDE.md` in a plugin. It is not loaded. Instructions belong in skills, and
   always-on context is injected by `core`'s SessionStart hook.
 - Every `uses:` in `.github/workflows/` and in shipped workflow templates is pinned to a full commit SHA

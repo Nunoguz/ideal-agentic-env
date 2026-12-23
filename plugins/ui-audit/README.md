@@ -461,3 +461,11 @@ recorded answer and builds the HTML report. U8's parts are tested in `npm test` 
 (`scripts/u8.test.mjs`: the custom rule API, the pixel diff, tokens, component drift, edge-case states, `compare` and
 SARIF), and the workflow runs the new rules' HTML fixtures and a visual regression against a baseline image in
 Chromium.
+
+## What it does not cover
+
+- **Multi-step web flows:** a web screen needs its own route or a discovered one, so the later steps of a wizard are
+  missed. Native screens can have `steps`.
+- **Right-to-left layouts in native apps.**
+- **Backend, security and SEO defects:** see `governance` and `growth`.
+- **Proof that a UI is good:** it finds measurable defects. People with disabilities and real users still have to try it.

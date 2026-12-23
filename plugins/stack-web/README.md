@@ -56,3 +56,11 @@ claude plugin install stack-web@ideal-agentic-env --scope project
 ```
 
 Then `/stack-web:setup`. After the plugin is updated, `/stack-web:setup --refresh`.
+
+## What it does not cover
+
+- **Astro, SvelteKit and Angular profiles:** they get the general web rules only.
+- **Skills for building a feature end to end,** and guidance for i18n, client-side data fetching, session handling in the
+  browser, PWA and service workers.
+- **Real-user performance:** `web-vitals.mjs` gives lab numbers for the pages you name, not for pages behind sign-in.
+- **Search visibility:** see `growth`. **Visual quality:** see `design` and `ui-audit`.

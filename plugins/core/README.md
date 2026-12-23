@@ -118,3 +118,9 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 ```
 
 The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add** to the defaults: a broken or malicious config cannot turn protection off. When a command differs between Windows and Unix, give `run` as `{ "posix": "./mvnw verify", "win32": "mvnw.cmd verify" }`.
+
+## What it does not cover
+
+- **Finding a bug's root cause:** `verify` explains a failing check; no skill leads from a bug report to its cause.
+- **Releases:** `pre-pr` and `work-github:pr` end at the pull request. Versioning, release notes and tags are yours.
+- **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

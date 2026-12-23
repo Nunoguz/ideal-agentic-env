@@ -43,3 +43,11 @@ claude plugin install stack-node@ideal-agentic-env --scope project
 ```
 
 Then run `/stack-node:setup` in Claude Code. After a plugin update, `/stack-node:setup --refresh` updates the managed rule files. Project-specific rules live in other files under `.claude/rules/`; setup never touches them.
+
+## What it does not cover
+
+- **Sign-in flows:** the rules cover access checks, not sessions, refresh tokens, OAuth, password reset or passkeys.
+- **File uploads, background jobs, caching, e-mail and realtime** outside games. Webhooks and idempotency are covered only
+  in billing and the game server.
+- **API contracts that are not OpenAPI 3.x JSON** (GraphQL, gRPC).
+- **Load testing. Migrations and queries** are in `data-sql`.

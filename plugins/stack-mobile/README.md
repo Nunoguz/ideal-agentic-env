@@ -49,3 +49,11 @@ claude plugin install stack-mobile@ideal-agentic-env --scope project
 ```
 
 Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `/stack-mobile:setup --refresh` to update the rules; setup adds the guarded commands and the `e2e` step on its next run.
+
+## What it does not cover
+
+- **Push notifications, offline sync, sign-in and crash reporting:** no guidance yet.
+- **Proven native builds:** the verify steps only bundle the JavaScript. A native iOS or Android build and a real store
+  submission have not been tried with this plugin yet.
+- **Native Swift and Kotlin apps, and Flutter.**
+- **Physical devices:** `device-verify` uses the simulator and the emulator.
