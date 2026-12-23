@@ -28,13 +28,14 @@ When it fails:
 
 ## 2. Core Web Vitals
 
-The automation does not measure these yet, so check key pages by hand after significant UI changes:
-- Run a production build locally (`npm run build && npm start`).
-- Use Chrome DevTools' Performance and Lighthouse panels with mobile throttling, or the `web-vitals` library in a test page.
-- Targets at the 75th percentile:
-  - **LCP** under 2.5 s: optimize the hero image or text, preload the font, avoid client-side-only rendering.
-  - **INP** under 200 ms: cut long tasks in event handlers, defer non-urgent work.
-  - **CLS** under 0.1: give images and media explicit sizes, reserve space for late content.
+`verify --full` runs `.github/scripts/web-vitals.mjs` when the project has Playwright. It starts the production build, opens the pages named in `web.vitals` of `.claude/ideal-agentic-env.json` as a phone on slow 4G with a 4 times slower CPU, and fails when the median is over budget. It names the LCP element and the element that moved.
+
+- **`NOTHING MEASURED`:** no pages are configured. Propose the settings to the user: the `start` command, the `url`, two to five key pages (the landing page, the main list, the main detail page), and for each page a `click` that stays on it (open a menu, a filter, a dialog). It is a protected file.
+- **LCP over 2.5 s:** the named element comes late. Optimize that image (size, format, `fetchpriority="high"`, no lazy loading), preload its font, render it on the server instead of in the client.
+- **CLS over 0.1:** give images, ads and embeds explicit sizes, reserve space for late content, use a fallback font with matching metrics.
+- **Interaction over 200 ms:** cut the work in the event handler, show feedback first, defer the rest (`startTransition`, `scheduler.yield`, a worker).
+
+These are lab numbers from one machine. The click time stands in for INP, which only real visitors give: Google's targets are for the 75th percentile of real page loads. If the site has field data (Search Console, the Chrome UX Report), trust it over the lab. Pages behind sign-in are not covered; check those with `ui-audit` or by hand and say so.
 
 ## 3. Report
 

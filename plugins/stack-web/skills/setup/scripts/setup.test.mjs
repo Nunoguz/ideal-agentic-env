@@ -172,3 +172,60 @@ test("Playwright without a test:e2e script gets a note; with the script, verify 
   const noPlaywright = project({ "package.json": { name: "app", dependencies: { react: "19.2.0" } }, "package-lock.json": "{}" });
   assert.ok(!buildStackPlan(PLUGIN_ROOT, plugin, contract, noPlaywright).notes.some((n) => /test:e2e/.test(n)));
 });
+
+// ---------- web-vitals (scripts/web-vitals-check.mjs runs it in a real browser) ----------
+
+const vitalsScript = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo()).actions.find((a) => a.rel === ".github/scripts/web-vitals.mjs");
+const VITALS = join(mkdtempSync(join(tmpdir(), "iae-vitals-")), "web-vitals.mjs");
+writeFileSync(VITALS, vitalsScript.content);
+const wv = await import(pathToFileURL(VITALS).href);
+const vitals = (value) => project({ ".claude/ideal-agentic-env.json": { web: { vitals: value } } });
+
+test("web-vitals is a verify step only with Playwright and a build; a note says how to configure it", () => {
+  const app = (extra = {}) => project({ "package.json": { name: "a", scripts: { build: "vite build" }, dependencies: { react: "19.2.0" }, devDependencies: extra }, ".claude/ideal-agentic-env.json": { verify: { fast: [], full: [] } } });
+  const steps = (plan) => JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content).verify.full.map((s) => s.name);
+  const without = buildStackPlan(PLUGIN_ROOT, plugin, contract, app());
+  assert.ok(!steps(without).includes("web-vitals"));
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, app({ "@playwright/test": "1.65.2" }));
+  assert.equal(steps(plan).at(-1), "web-vitals");
+  assert.ok(plan.notes.some((n) => /NOTHING MEASURED/.test(n)));
+});
+
+test("web-vitals settings: defaults, and every mistake is an error instead of a silent pass", () => {
+  assert.equal(wv.loadSettings(project({ "a.txt": "a" })), null);
+  assert.deepEqual(wv.loadSettings(vitals({ pages: ["/", { path: "/loans", click: "button" }] })), { start: null, url: "http://127.0.0.1:3000", pages: [{ path: "/", click: [] }, { path: "/loans", click: ["button"] }], budget: wv.DEFAULT_BUDGET, runs: 3 });
+  assert.equal(wv.loadSettings(vitals({ pages: ["/"], budget: { lcpMs: 3000 } })).budget.cls, 0.1);
+  const pages = ["/"];
+  for (const [value, re] of [
+    [{}, /at least one path/],
+    [{ pages: ["loans"] }, /starts with/],
+    [{ pages: ["//example.com"] }, /starts with/],
+    [{ pages: [{ path: "/", click: [""] }] }, /selector/],
+    [{ pages, url: "https://example.com" }, /on this machine/],
+    [{ pages, url: "http://example.com" }, /on this machine/],
+    [{ pages, budget: { lcp: 1 } }, /unknown/],
+    [{ pages, budget: { cls: -1 } }, /positive/],
+    [{ pages, runs: 0 }, /runs/],
+  ])
+    assert.match(wv.loadSettings(vitals(value)).error, re);
+});
+
+test("web-vitals judges the median, names what is over, and fails what was not measured", () => {
+  const page = { path: "/", click: [] };
+  const s = (lcpMs, cls = 0, interactionMs = null) => ({ lcpMs, cls, interactionMs, lcpElement: "<h1>", clsElement: "<div>" });
+  assert.deepEqual(wv.judge(page, [s(9000), s(1000), s(1200)], wv.DEFAULT_BUDGET).problems, [], "one slow run does not fail the page");
+  assert.match(wv.judge(page, [s(3000), s(2900), s(1200)], wv.DEFAULT_BUDGET).problems[0], /LCP 2900 ms is over 2500 ms \(<h1>\)/);
+  assert.match(wv.judge(page, [s(1000, 0.2)], wv.DEFAULT_BUDGET).problems[0], /CLS 0\.200 .*<div> moved/);
+  assert.match(wv.judge(page, [s(null)], wv.DEFAULT_BUDGET).problems[0], /not reported/);
+  const click = { path: "/", click: ["button"] };
+  assert.match(wv.judge(click, [s(1000, 0, 300)], wv.DEFAULT_BUDGET).problems[0], /300 ms, over 200 ms/);
+  assert.match(wv.judge(click, [s(1000)], wv.DEFAULT_BUDGET).problems[0], /not measured/);
+  assert.equal(wv.median([4, 1, 3, 2]), 2.5);
+});
+
+test("web-vitals without settings passes loudly; configured without Playwright it fails", async () => {
+  const none = await wv.run(project({ "a.txt": "a" }));
+  assert.deepEqual([none.code, /NOTHING MEASURED/.test(none.lines[0])], [0, true]);
+  const missing = await wv.run(vitals({ pages: ["/"] }));
+  assert.deepEqual([missing.code, /Playwright is not installed/.test(missing.lines[0])], [1, true]);
+});
