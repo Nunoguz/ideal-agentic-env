@@ -45,7 +45,7 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
 
 - **`shell-guard`** (PreToolUse, Bash and PowerShell):
   - **Blocks:** deleting the root or home directory, piping a download into a shell (`curl | sh`), force-pushing a protected branch, `DROP DATABASE`, reading secret files.
-  - **Asks first:** a direct push to a protected branch (also `git push` while on `main`), `reset --hard`, force push, `TRUNCATE` and `DELETE` without `WHERE`, `kubectl delete`, `terraform destroy`, `publish`, `gh pr merge`, `sudo`.
+  - **Asks first:** a direct push to a protected branch (also `git push` while on `main`), pushing a version tag, `reset --hard`, force push, `TRUNCATE` and `DELETE` without `WHERE`, `kubectl delete`, `terraform destroy`, `publish`, `gh pr merge`, `sudo`.
   - **Typed confirmation:** a project rule with `"decision": "confirm"` (for example data-sql's rules for destructive commands against a production-looking database) blocks the command and shows a danger notice with a one-time code. It runs only after the user types `I understand and confirm this operation: <code>` (or `Anladım ve bu işlemi onaylıyorum: <code>`) in their own message, once, for that exact command, within 10 minutes. No further prompt follows the typed phrase ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
 - **`mcp-guard`** (PreToolUse, MCP tools): the same answers when an action comes through an MCP server instead of the shell. **Asks first** for merges, releases, deleting repositories, branches, databases and similar, changing secrets, deploys, database migrations and writes to a protected branch; destructive SQL and shell commands in the input follow shell-guard's rules (`DROP DATABASE` is blocked). Read tools pass. It recognises clear tool names, not every server ([ADR-0029](../../docs/adr/0029-mcp-guard.md)).
 - **`skill-shell-guard`** (PreSkillShellCommand, Bash and PowerShell): the shell commands a skill or command injects as it loads get the same rules. This event can block but cannot ask, so anything shell-guard would block, ask about or want typed confirmation for is not run; Claude runs it as a normal command instead, where you are asked ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
@@ -122,5 +122,5 @@ The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add*
 
 ## What it does not cover
 
-- **Releases:** `pre-pr` and `work-github:pr` end at the pull request. Versioning, release notes and tags are yours.
+- **Releases:** they belong to `work-github`'s `release` skill; core only asks before a tag is pushed or a release is created.
 - **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

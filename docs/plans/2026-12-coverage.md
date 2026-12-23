@@ -210,6 +210,8 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] Q2: `fixtures/node-next`, a Fastify API on PostgreSQL and a Next.js site; stack-node 1.9.0. OpenID Connect, NestJS and
     rate limits are not in it.
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
+  - [x] C2: work-github 1.3.0, core 1.14.0 (shell-guard asks before a version tag is pushed). Not proven: a real tag and GitHub release; the eval case
+    was not run.
   - [x] C1: core 1.13.0. Not proven: the eval case was not run.
   - [x] S7: stack-node 1.12.0, stack-dotnet 1.8.0, stack-java-spring 1.8.0. Not proven: a run against a real staging host, and the numbers of a
     real service; the eval cases were not run.
