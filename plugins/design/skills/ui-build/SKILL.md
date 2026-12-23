@@ -14,6 +14,7 @@ description: Build or change a UI screen or component bound to the project's DES
 
 - **Structure:** semantic HTML first (`main`, `nav`, `header`, `button`, `a`, `label`, `table`), then style.
 - **Styling:** tokens only, as `var(--...)`. If a value is missing from the tokens, propose a new token in `DESIGN.md` and the token file instead of hard-coding it. `token-lint` fails on literals.
+- **A new text and background combination:** add it to the contrast table in `DESIGN.md`. `contrast-check` computes it in every theme and fails under the minimum.
 - **States:** design and implement all of them: loading, empty (what it means plus the next action), error (the cause plus a retry), long or partial content, populated. Pending actions show progress and block double submission.
 - **Keyboard:** every action is reachable by Tab and has a visible focus style using `--color-focus`. Dialogs move focus in and restore it on close; Escape closes them.
 - **Responsive:** work from 320 px. Check 375 px (mobile) and 1280 px (desktop). No horizontal scroll. Touch targets are at least `--touch-target`.

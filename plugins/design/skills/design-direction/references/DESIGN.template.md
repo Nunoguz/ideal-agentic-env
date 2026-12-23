@@ -36,11 +36,19 @@ Defined in `<path to tokens.css>`. Components use only these.
 
 ### Contrast pairs (WCAG 2.2 AA)
 
-| Text | Background | Light | Dark |
-| --- | --- | --- | --- |
-| `--color-text` | `--color-bg` | <ratio> | <ratio> |
-| `--color-text-muted` | `--color-surface` | <ratio> | <ratio> |
-| `--color-accent-contrast` | `--color-accent` | <ratio> | <ratio> |
+`contrast-check` computes every row from the token file, in both themes. List each combination the UI uses; `node .github/scripts/contrast-check.mjs --list` prints the ratios.
+
+| Text | Background | Light | Dark | Minimum |
+| --- | --- | --- | --- | --- |
+| `--color-text` | `--color-bg` | <ratio> | <ratio> | 4.5 |
+| `--color-text` | `--color-surface` | <ratio> | <ratio> | 4.5 |
+| `--color-text` | `--color-surface-raised` | <ratio> | <ratio> | 4.5 |
+| `--color-text-muted` | `--color-bg` | <ratio> | <ratio> | 4.5 |
+| `--color-text-muted` | `--color-surface` | <ratio> | <ratio> | 4.5 |
+| `--color-accent` | `--color-bg` | <ratio> | <ratio> | 4.5 |
+| `--color-accent-contrast` | `--color-accent` | <ratio> | <ratio> | 4.5 |
+| `--color-success` / `warning` / `danger` | `--color-bg` | <ratios> | <ratios> | 4.5 |
+| `--color-focus` | `--color-bg` | <ratio> | <ratio> | 3 |
 
 ## Components
 

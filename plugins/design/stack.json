@@ -13,7 +13,10 @@
     }
   },
   "verify": {
-    "fast": [{ "name": "token-lint", "run": "node .github/scripts/token-lint.mjs" }]
+    "fast": [
+      { "name": "token-lint", "run": "node .github/scripts/token-lint.mjs" },
+      { "name": "contrast-check", "run": "node .github/scripts/contrast-check.mjs" }
+    ]
   },
   "config": {
     "design": {

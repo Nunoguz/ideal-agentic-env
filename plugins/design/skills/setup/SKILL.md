@@ -25,6 +25,7 @@ Ask them to confirm.
 Run the same command without `--dry-run`. It installs:
 - **Rules:** `.claude/rules/design/ui.md`, loaded only for UI files of the detected packages.
 - **Token lint:** `.github/scripts/token-lint.mjs` and a `token-lint` step in `verify.fast`. Lines added to UI files may not contain literal colors or lengths outside the token files. Lengths in `@media`, `@container` and `matchMedia()` must equal a breakpoint token (`--bp-*`); a project without breakpoint tokens is not checked there.
+- **Contrast check:** `.github/scripts/contrast-check.mjs` and a `contrast-check` step in `verify.fast`. It computes the pairs in DESIGN.md's contrast table from the token files, in every theme, and fails under 4.5:1 or the row's `Minimum`. Without pairs it says `NOTHING CHECKED` and passes. If a row for large text, a control outline or a focus ring fails because the table has no `Minimum` column, propose the column with `3`.
 - **Settings:** `design.tokenFiles` and `design.uiGlobs` in `.claude/ideal-agentic-env.json`. Adjust them if the project's token file has another name. This is a protected file, so ask first.
 - **CI evidence:** with `@playwright/test` in a UI package, a step after `verify --full` that uploads the `ui-verify` screenshots and the Playwright report as an artifact.
 

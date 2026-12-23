@@ -17,6 +17,9 @@ A design language and UI quality per project, so that no app looks generically "
     em) outside the token files.
   - Existing code is not flagged until it is touched.
   - A justified exception: `token-lint: allow <reason>`.
+- **`contrast-check`:** computes every pair in DESIGN.md's contrast table from the token files (CSS, or a React Native
+  theme module), in light and dark, and turns red under WCAG 2.2 AA. It checks the pairs you list, not where the
+  components use them; `ui-verify`'s axe scan looks at the real pages.
 - **Rules (path-scoped):** `ui.md`.
   - All four data states (loading, empty, error, filled) are required.
   - Keyboard use and focus.
@@ -35,7 +38,7 @@ A design language and UI quality per project, so that no app looks generically "
 
 | Component | How it is called | What it does |
 | --- | --- | --- |
-| `setup` | `/design:setup` | Installs the rules, token-lint and the design settings. |
+| `setup` | `/design:setup` | Installs the rules, token-lint, contrast-check and the design settings. |
 | `design-direction` | `/design:design-direction` | Produces `DESIGN.md` and the token file. |
 | `ui-build` | Automatically | Ties UI work to DESIGN.md and the tokens. |
 | `ui-verify` | Automatically | Screenshots, the axe scan and a critique. |
