@@ -61,14 +61,15 @@ export function checkRegister(register, { inventory = null, today = new Date() }
     if (!text(f.purpose)) error("register", `${at}.purpose is missing: one sentence on what the feature is for`);
     const model = isObj(register.models[f.model]) ? register.models[f.model] : null;
     if (!model) error("model", `${at}.model must name an entry of "models"`);
-    if (!whole(f.maxInputChars, 1, 5_000_000)) error("limit", `${at}.maxInputChars: the longest input, in characters, that is sent`);
+    if (!whole(f.maxInputBytes, 1, 5_000_000)) error("limit", `${at}.maxInputBytes: the longest request that is sent, in bytes of UTF-8`);
     if (!whole(f.maxOutputTokens, 1, 1_000_000)) error("limit", `${at}.maxOutputTokens: without it one answer can be as long and as expensive as the model allows`);
     if (!whole(f.timeoutMs, 100, 3_600_000)) error("limit", `${at}.timeoutMs: the longest time one user request may wait for the model, retries and tool calls included`);
     if (!whole(f.maxCalls, 1, 100)) error("limit", `${at}.maxCalls: how many model calls one user request may cause (1 without tools)`);
     for (const k of ["dailyUsd", "dailyUsdPerUser"]) if (!between(f[k], 0.000001, 1_000_000)) error("limit", `${at}.${k}: a budget in US dollars for a day`);
     if (f.dailyUsdPerUser > f.dailyUsd) error("limit", `${at}.dailyUsdPerUser is higher than dailyUsd: one user could use up the day for everybody`);
     if (model && between(f.dailyUsdPerUser, 0, Infinity)) {
-      const most = (f.maxInputChars * model.usdPerMillionInput + f.maxOutputTokens * model.usdPerMillionOutput) / 1_000_000;
+      // A token of text is at least one byte, so bytes are an upper bound for the input tokens in every language.
+      const most = (f.maxInputBytes * model.usdPerMillionInput + f.maxOutputTokens * model.usdPerMillionOutput) / 1_000_000;
       if (most > f.dailyUsdPerUser) error("limit", `${at}: one call can cost $${most.toFixed(4)}, more than dailyUsdPerUser, so the longest allowed input is always refused. Lower the limits or raise the budget`);
     }
     if (!Array.isArray(f.personalData) || f.personalData.some((d) => !text(d))) error("personal-data", `${at}.personalData must list the categories that are sent, in the words of the data inventory; [] when there are none`);

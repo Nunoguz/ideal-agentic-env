@@ -28,7 +28,7 @@ const { checkRegister, checkSource, checkWorkflow, keysInCi, run } = await impor
 
 const today = new Date("2026-12-23T12:00:00Z");
 const model = { provider: "acme", id: "acme-small-1", usdPerMillionInput: 1, usdPerMillionOutput: 5, checkedOn: "2026-12-01", source: "https://acme.example/pricing" };
-const feature = { purpose: "Summarises a ticket.", model: "small", maxInputChars: 20_000, maxOutputTokens: 1000, timeoutMs: 20_000, maxCalls: 1, dailyUsd: 10, dailyUsdPerUser: 0.5, personalData: [] };
+const feature = { purpose: "Summarises a ticket.", model: "small", maxInputBytes: 20_000, maxOutputTokens: 1000, timeoutMs: 20_000, maxCalls: 1, dailyUsd: 10, dailyUsdPerUser: 0.5, personalData: [] };
 const register = (f = {}, m = {}) => ({ models: { small: { ...model, ...m } }, features: { "ticket-summary": { ...feature, ...f } } });
 const rules = (found) => found.map((f) => f.rule);
 const check = (r, options = {}) => checkRegister(r, { today, inventory: "| Recipients | Acme Inc. (USA) |", ...options });
@@ -51,7 +51,7 @@ test("a complete register passes", () => {
 });
 
 test("every limit is needed, and must be possible", () => {
-  for (const key of ["maxInputChars", "maxOutputTokens", "timeoutMs", "maxCalls", "dailyUsd", "dailyUsdPerUser"])
+  for (const key of ["maxInputBytes", "maxOutputTokens", "timeoutMs", "maxCalls", "dailyUsd", "dailyUsdPerUser"])
     for (const bad of [undefined, 0, -1, "100", null, Infinity]) assert.ok(rules(check(register({ [key]: bad }))).includes("limit"), `${key} ${bad}`);
   assert.deepEqual(rules(check(register({ dailyUsdPerUser: 11 }))), ["limit"], "more than everybody together");
   assert.deepEqual(rules(check(register({ maxOutputTokens: 200_000 }))), ["limit"], "one call costs more than a user's day");

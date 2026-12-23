@@ -45,7 +45,7 @@ A line that is really safe is accepted next to it: `ai-check: allow <rule> <reas
     "support-assistant": {
       "purpose": "Answers questions about the customer's own orders and can propose to cancel one.",
       "model": "small",
-      "maxInputChars": 20000,
+      "maxInputBytes": 20000,
       "maxOutputTokens": 1500,
       "timeoutMs": 30000,
       "maxCalls": 4,
@@ -61,6 +61,7 @@ A line that is really safe is accepted next to it: `ai-check: allow <rule> <reas
 }
 ```
 
+`maxInputBytes` is bytes of UTF-8, because a token of text is at least one byte: bytes × price is then the most the input can cost, in every language.
 `timeoutMs` and `maxCalls` cover one user request with all its retries and tool calls. For a model you host yourself the prices are 0.
 
 ## Skills
