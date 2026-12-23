@@ -42,6 +42,8 @@ The refresh plan (§4) named this the best next plugin, and the owner accepted i
    Old prices and model ids written outside the register are warnings: time alone must not turn a green project red.
 6. **CI never makes a billed call.** No key exists in a job that runs by itself (decision 5). Package A2 adds an eval runner
    that answers from recordings, and that refuses a request without an output limit whatever language sent it.
+   It records HTTP and not SDK calls: one runner serves every language, and what is checked is what would be billed. A
+   live run is a person's decision: a cap in dollars, never in a job that starts by itself.
 7. **Approval belongs to the user, not to the model.** An action with an effect is stored and shown with its exact
    arguments; a separate, authenticated request runs it once. A sentence such as "the user confirmed" in a conversation
    never counts.
@@ -74,6 +76,10 @@ The refresh plan (§4) named this the best next plugin, and the owner accepted i
 - **Adding the topic to the `stack-*` plugins.** Three copies of the same rules, and every backend would pay for them.
 - **A library or an AI gateway product.** Another dependency or service in the path of every prompt. The code a project
   needs is small, and is shown in the skill of package A2.
+- **A second model as the judge of answers.** Billed, and it needs an eval of its own. Expectations are checked by a program;
+  people read the recordings.
+- **An SDK in the reference code.** The example adapter is plain `fetch`: no dependency, no hidden retry, and it runs in this
+  repository's own tests. The reference says how to use the official SDK instead.
 - **An injection detector as the defence.** Useful as one more layer, never as the reason to allow an action.
 - **Hooks.** Nothing here has to be stopped while Claude edits; the check runs in the Stop hook through `verify.fast`.
 - **Retrieval (RAG), fine-tuning, voice, images, hosting a model, agent frameworks.** Not needed for the first version;

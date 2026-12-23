@@ -44,4 +44,5 @@ Two sentences carry the rest: **an answer is input from a stranger**, and **a ca
 ## Tests
 
 - No test, hook or automatic CI job calls a provider. Tests use a fake or recorded answers, and the job has no key.
+- The golden set in `evals/ai/<feature>/` runs with recorded answers in `verify --full`. A changed prompt needs new recordings. A live run (`ai-eval.mjs --live`) is billed: only after the user's yes, with the estimate.
 - Test the bad answers: cut off, refused, not JSON, wrong id, a tool that does not exist, an instruction inside a document, a provider that never answers, two requests at the end of the budget.

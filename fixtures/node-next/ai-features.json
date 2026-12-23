@@ -1,0 +1,31 @@
+{
+  "$comment": "An invented model and invented prices: this fixture never calls a real provider.",
+  "models": {
+    "small": {
+      "provider": "anthropic",
+      "id": "example-small-model",
+      "usdPerMillionInput": 1,
+      "usdPerMillionOutput": 5,
+      "checkedOn": "2026-12-23",
+      "source": "https://example.com/pricing"
+    }
+  },
+  "features": {
+    "support-assistant": {
+      "purpose": "Answers questions about the customer's own orders and can propose to cancel one.",
+      "model": "small",
+      "maxInputBytes": 20000,
+      "maxOutputTokens": 1000,
+      "timeoutMs": 20000,
+      "maxCalls": 4,
+      "dailyUsd": 20,
+      "dailyUsdPerUser": 0.5,
+      "personalData": ["order history"],
+      "tools": {
+        "cancel_order": { "effect": "write", "approval": "user" },
+        "find_orders": { "effect": "read" }
+      },
+      "eval": { "minPassRate": 0.9 }
+    }
+  }
+}

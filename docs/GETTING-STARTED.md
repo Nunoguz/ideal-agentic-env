@@ -99,7 +99,9 @@ optional Search Console API fetch replaces the download and lifts the export's 1
 A summary, a classification or an assistant inside your product: tick `ai-features` (experimental) in `/core:plugins`, then run
 `/ai-features:setup`. It adds a rule that loads with AI code, the register `ai-features.json` (models, limits, budgets, tools) and
 `ai-check`, which fails CI on a call without limits, a tool that acts without the user's approval, or a provider key in a browser
-or in an automatic CI job. It works with any provider and makes no billed call. See the
+or in an automatic CI job. Then ask Claude for the feature ("summarise the
+customer's messages") and for its tests ("did my new prompt get worse?"). `ai-eval` replays recorded answers in CI. It works with any
+provider, and nothing billed runs without your yes. See the
 [ai-features README](../plugins/ai-features/README.md).
 
 ## Optional extras

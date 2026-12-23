@@ -242,7 +242,9 @@ first; mobile web, Android and iOS (Appium), the AI review and the decision repo
 For products that call a language model, with any provider. The project keeps one register, `ai-features.json`: models with
 price and date, and every feature with its limits, budgets, personal data and tools. The product reads its limits from it
 and `ai-check` in `verify --fast` checks it, together with provider calls outside one folder, tools that write without
-approval, answers that become code, HTML or SQL, and provider keys in a browser or an automatic CI job. It depends only on
+approval, answers that become code, HTML or SQL, and provider keys in a browser or an automatic CI job. `ai-eval` in `verify --full`
+runs a golden set per feature with recorded answers, so CI makes no billed call. Skills: `ai-feature` (tested gateway,
+budget, tools with approval) and `ai-eval`. It depends only on
 `core`; the data inventory and the threat model stay with `governance`
 ([ADR-0030](adr/0030-ai-features-plugin.md), [plans/2026-12-coverage.md](plans/2026-12-coverage.md) §3.9).
 

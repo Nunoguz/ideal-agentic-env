@@ -3,10 +3,12 @@
 // ```ts file=node-next/apps/api/src/sessions.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { recordings } from "./ai-recordings.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SERVICES = ["stack-node", "stack-dotnet", "stack-java-spring"].map((plugin) => `${plugin}/skills/service-feature`);
@@ -18,7 +20,7 @@ const blocks = (skill, references = join(REPO, "plugins", skill, "references")) 
 
 test("the reference blocks are the files the fixtures test", () => {
   let compared = 0;
-  for (const plugin of [...SERVICES, "stack-web/skills/feature", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold"])
+  for (const plugin of [...SERVICES, "stack-web/skills/feature", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold", "ai-features/skills/ai-feature", "ai-features/skills/ai-eval"])
     for (const { file, code } of blocks(plugin)) {
       const path = join(REPO, "fixtures", file);
       assert.ok(existsSync(path), `${plugin}: ${file} is not in fixtures/`);
@@ -248,4 +250,17 @@ test("node: an upload is limited, typed by content, stored under an id, and leav
     assert.equal(headers.get("x-content-type-options"), "nosniff");
   }
   assert.match(downloadHeaders(file, "fatura şubat.pdf")["content-disposition"], /fatura%20%C5%9Fubat\.pdf$/);
+});
+
+test("ai-features: the gateway, the tools and the adapter against a local provider", { skip }, () => {
+  const { NODE_TEST_CONTEXT, ...env } = process.env; // otherwise the inner run reports to this one
+  const r = spawnSync(process.execPath, ["--test", join(REPO, "fixtures/node-next/apps/api/test/ai.test.ts")], { encoding: "utf8", env, windowsHide: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /pass 9\b/);
+});
+
+test("ai-features: the example feature passes its golden set with the recorded answers", { skip }, async () => {
+  const lines = [];
+  assert.equal(await recordings({ log: (l) => lines.push(l) }), 0, lines.join("\n"));
+  assert.match(lines[0], /9 of 9 cases pass/);
 });

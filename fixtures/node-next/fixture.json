@@ -1,9 +1,10 @@
 {
-  "$comment": "A Fastify API on PostgreSQL and a statically exported Next.js site in one npm workspace. The API holds the code of stack-node's service-feature references and tests it over HTTP against a real database, with parallel requests. apps/web is a React app that holds the code of stack-web's feature references with its component tests. The site runs growth's seo-check and content-check, design's token and contrast checks and stack-web's bundle budget. DATABASE_URL must point at an empty throwaway database.",
+  "$comment": "A Fastify API on PostgreSQL and a statically exported Next.js site in one npm workspace. The API holds the code of stack-node's service-feature references and tests it over HTTP against a real database, with parallel requests. apps/web is a React app that holds the code of stack-web's feature references with its component tests. The site runs growth's seo-check and content-check, design's token and contrast checks and stack-web's bundle budget. The support assistant in apps/api/src/ai holds the code of ai-features' references; its answers are invented, no provider was ever called. DATABASE_URL must point at an empty throwaway database.",
   "setups": ["stack-node", "stack-web", "data-sql", "design", "growth", "ai-features"],
   "config": {
     "apiContract": { "generate": "npm run openapi:generate" },
-    "growth": { "site": { "outDir": "apps/site/out", "baseUrl": "https://habitly.example" }, "aiCrawlers": { "training": "block" } }
+    "growth": { "site": { "outDir": "apps/site/out", "baseUrl": "https://habitly.example" }, "aiCrawlers": { "training": "block" } },
+    "aiFeatures": { "eval": { "command": "node apps/api/src/ai/eval.ts" } }
   },
   "install": ["npm ci --no-audit --no-fund"],
   "after": [["plugins/growth/skills/content-brief/scripts/content-check.mjs", "docs/growth/briefs/pause-a-streak.md"]],
@@ -16,6 +17,6 @@
       "growth": ["site", "ux"],
       "ai-features": ["ai"]
     },
-    "steps": ["typecheck", "test", "build", "api contract", "migrations", "seed data", "token-lint", "contrast-check", "bundle-budget", "seo", "ai features"]
+    "steps": ["typecheck", "test", "build", "api contract", "migrations", "seed data", "token-lint", "contrast-check", "bundle-budget", "seo", "ai features", "ai evals"]
   }
 }
