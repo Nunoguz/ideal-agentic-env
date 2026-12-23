@@ -10,12 +10,13 @@ with recursive n (n) as (select 1 union all select n + 1 from n where n < 1000)
 select concat('SKU-', lpad(n, 5, '0')), concat('Product ', n), (n % 500) + 0.99, 'EUR' from n;
 
 -- Real data is uneven: a few customers have most of the orders. An even distribution hides bad plans.
+-- The cast matters: MySQL 9.7 does not always write a double as a plain whole number.
 insert into orders (public_id, customer_id, status, placed_at, cancelled_at)
 with recursive n (n) as (select 1 union all select n + 1 from n where n < 200000),
 x as (
   select n, case when n % 100 < 90 then 'shipped' when n % 100 < 96 then 'paid' when n % 100 < 98 then 'open' else 'cancelled' end as status,
     '2026-01-01' + interval 2 * n minute as at,
-    concat('customer', 1 + floor(20000 * pow((n * 7919 % 200000) / 200000, 3)), '@example.com') as email
+    concat('customer', cast(1 + floor(20000 * pow((n * 7919 % 200000) / 200000, 3)) as unsigned), '@example.com') as email
   from n
 )
 select left(unhex(sha2(x.n, 256)), 16), c.id, x.status, x.at, if(x.status = 'cancelled', x.at + interval 1 hour, null)
