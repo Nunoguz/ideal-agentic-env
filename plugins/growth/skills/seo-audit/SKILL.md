@@ -23,6 +23,10 @@ Facts that change (crawler names, rich result status, limits) are in `references
 2. Fix every error at its source (layout metadata, the sitemap generator, `robots.txt`, links), not by editing build
    output. Follow `.claude/rules/growth/seo.md`. Re-run until there are no errors.
 3. Judge each warning; fix the ones that apply and say why you left the others.
+   - `broken-link` names the pages with the link: fix the link, or redirect the old address if others may use it. Only a
+     path the host answers itself (an API, a proxy) belongs in `growth.site.ignoreLinks`, a protected file.
+   - `jsonld-required`: add the property only with a true, visible value. If there is none, remove the markup; never
+     invent a rating, a price or a date.
 4. Near-duplicates and orphans are content decisions: propose merging, a canonical, real per-page data, or links from
    the hub page, and ask before deleting a page.
 

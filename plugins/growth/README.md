@@ -1,6 +1,6 @@
 # growth
 
-> **Status:** Experimental, 0.7.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
+> **Status:** Experimental, 0.8.0. The web layer had a trial in a demo project; it becomes stable with 1.0.0
 > (ADR-0012, [ADR-0022](../../docs/adr/0022-growth-plugin.md)). The store, deep link and Search Console API parts have
 > not been tried.
 
@@ -38,12 +38,17 @@ Then run `/growth:setup` in Claude Code.
   - JSON-LD that is not valid JSON or has no `@type`;
   - sitemap URLs that are missing, redirected, not canonical, `noindex` or on another host;
   - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages;
-  - with `--url`: a home page that does not answer with a page (a 4xx or 5xx, or a redirect off the site), and a linked
-    page that answers 5xx.
+  - broken internal links, with the pages they are on;
+  - structured data without a property Google requires for its type (events, products, recipes, videos, job postings,
+    breadcrumbs, reviews and others), or with a date that is not ISO 8601;
+  - an `og:image` on this site that does not exist or is not an image;
+  - with `--url`: a home page that does not answer with a page (a 4xx or 5xx, or a redirect off the site), a linked
+    page that answers 5xx, and a redirect loop.
 
   It warns about missing share images, title and description lengths, a missing `lang` or a missing or extra `<h1>`,
   `hreflang` without `x-default`, articles without a visible date, `FAQPage` and `HowTo` markup (no rich result any
-  more), an undecided training-crawler policy, and an AI search crawler blocked together with its vendor's training
+  more), images without `alt`, pages more than `growth.site.maxClickDepth` (4) clicks from the home page or cut off from
+  it, redirect chains, missing or implausible sitemap `lastmod`, an undecided training-crawler policy, and an AI search crawler blocked together with its vendor's training
   crawler.
 - **`search-opportunities`** (`.github/scripts/search-opportunities.mjs`): turns Search Console exports (CSV or JSON,
   downloaded by the user; English or Turkish headers) into `docs/growth/opportunities-<date>.md`: striking distance,
@@ -154,7 +159,7 @@ watched. A cloud run sees only committed files, so commit the exports a routine 
 ```json
 {
   "growth": {
-    "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9 },
+    "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9, "maxClickDepth": 4, "ignoreLinks": [] },
     "aiCrawlers": { "search": "allow", "training": "decide" },
     "searchConsole": { "property": "sc-domain:example.com" },
     "store": { "metadata": ["store.config.json", "fastlane/metadata"], "extras": "store.extras.json", "locales": ["en-US", "tr"] },

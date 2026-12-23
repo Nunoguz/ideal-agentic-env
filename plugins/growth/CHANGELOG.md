@@ -1,5 +1,22 @@
 # Changelog: growth
 
+## 0.8.0
+
+`seo-check` looks deeper. Run `/growth:setup --refresh` (or `/core:update`) to update the managed script. A check that was
+green can turn red; the existing codes mean what they meant before.
+
+- **New errors:**
+  - `broken-link`: an internal link to a page or file that does not exist, with the pages it is on. For paths that only
+    the host answers (an API, a proxy), set `growth.site.ignoreLinks`, a list of path prefixes. A `_redirects` file in
+    the export is read.
+  - `jsonld-required`: structured data without a property Google requires for its type, or with a date that is not ISO
+    8601. The list was read from Google's documentation on 2026-12-23.
+  - `og-image-broken`: an `og:image` on this site that does not exist or is not an image. Other hosts are not requested.
+  - `redirect-loop` (with `--url`).
+- **New warnings:** `img-alt`, `click-depth` (more than `growth.site.maxClickDepth` clicks from the home page, 4 by
+  default, or not reachable from it), `redirect-chain`, `sitemap-lastmod`, `og-image-relative` and `rich-result-none`
+  (a product or app without offers or ratings: valid, but no rich result).
+
 ## 0.7.0
 
 Findings of the web layer's trial in a demo project (Next.js in a monorepo). Run `/growth:setup --refresh` (or
