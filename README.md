@@ -45,12 +45,12 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | --- | --- | --- |
 | [`core`](plugins/core/README.md) | Constitution, safety hooks, plan/implement/verify workflow, one-step setup | Stable, always installed |
 | [`governance`](plugins/governance/README.md) | KVKK/GDPR data inventory, threat model, audit logging, SOC 2 / ISO 27001 evidence, security CI | Stable, always installed |
-| [`work-github`](plugins/work-github/README.md) | Work items as GitHub Issues or local PBI files, through to the pull request | Stable, always installed |
+| [`work-github`](plugins/work-github/README.md) | Work items as GitHub Issues or local PBI files, through to the pull request and the release | Stable, always installed |
 | [`stack-web`](plugins/stack-web/README.md) | React, Next.js, Vue, Nuxt | Stable |
 | [`stack-node`](plugins/stack-node/README.md) | Node, Fastify, NestJS | Stable |
 | [`stack-dotnet`](plugins/stack-dotnet/README.md) | .NET, ASP.NET Core | Stable |
 | [`stack-java-spring`](plugins/stack-java-spring/README.md) | Java, Spring Boot, Spring Modulith (Maven; Gradle experimental) | Stable |
-| [`data-sql`](plugins/data-sql/README.md) | Safe migrations (SQL, EF Core, Flyway), indexing, row-level security | Stable |
+| [`data-sql`](plugins/data-sql/README.md) | Schema design, safe migrations (SQL, EF Core, Flyway), synthetic seed data, slow queries, indexing, row-level security | Stable |
 | [`design`](plugins/design/README.md) | Per-project design language, tokens, accessibility, visual checks | Stable |
 | [`devops-selfhosted`](plugins/devops-selfhosted/README.md) | Dockerfile, Compose, container scanning, deploy (Kubernetes experimental) | Stable |
 | [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
@@ -67,8 +67,10 @@ Stable plugins follow semantic versioning: a breaking change comes only in a maj
 | Pick up a work item | `/work-github:take-issue 42` |
 | Plan it | `/core:plan` |
 | Implement the plan | `/core:implement docs/plans/<file>` |
+| Find the cause of a bug | `/core:debug` |
 | Check before a PR | `/core:pre-pr` |
 | Open the PR | `/work-github:pr` |
+| Release a version | `/work-github:release` |
 | Add or remove plugins | `/core:plugins` |
 | Update everything | `/core:update` |
 
