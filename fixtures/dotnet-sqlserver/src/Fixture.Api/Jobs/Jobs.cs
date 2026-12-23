@@ -72,7 +72,7 @@ public sealed class JobOptions
     /// <summary>Shorter than HostOptions.ShutdownTimeout (30 s), so that a shutdown can wait for the running jobs.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(20);
 
-    public int MaxAttempts { get; set; } = 8;
+    public int MaxAttempts { get; set; } = 10;
 
     public int Concurrency { get; set; } = 5;
 

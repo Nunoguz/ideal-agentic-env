@@ -59,7 +59,7 @@ reviewed PR; vulnerability scanning continues. Example:
 | `test` | Automatically | JUnit 5, slice and Testcontainers integration tests, Modulith and ArchUnit. |
 | `api-endpoint` | Automatically | Adds an endpoint with its records, validation, owner check, ProblemDetails, paging, OpenAPI document and tests. |
 | `new-module` | Automatically | Adds a new Spring Modulith module with its API, migration, events and tests. |
-| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency and file uploads with reviewed code and attack tests. |
+| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys), webhooks, idempotency, file uploads, background jobs with an outbox, cache, transactional e-mail and live updates, with reviewed code and tests for attacks and failures. |
 
 ## Installation
 
@@ -73,6 +73,6 @@ Then run `/stack-java-spring:setup` in the project.
 
 ## What it does not cover
 
-- **Background jobs, caching, e-mail and realtime.**
+- **Message brokers** (Kafka, RabbitMQ) and code for a WebSocket service; the live updates use server-sent events.
 - **Kotlin, Quarkus and Micronaut,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
 - **Load testing. Migrations and queries** are in `data-sql`.

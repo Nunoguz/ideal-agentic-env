@@ -8,6 +8,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record JobProperties(
     @DefaultValue("true") boolean enabled,
     @DefaultValue("30s") Duration timeout,
-    @DefaultValue("8") int maxAttempts,
+    @DefaultValue("10") int maxAttempts,
     @DefaultValue("5") int concurrency,
     @DefaultValue("1s") Duration idle) {}

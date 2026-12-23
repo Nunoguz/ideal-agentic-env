@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Fixture.Api.Jobs;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
@@ -46,7 +47,7 @@ public sealed partial class Mailer
         {
             await smtp.ConnectAsync(settings.Host, settings.Port, settings.Security, ct);
             if (settings.UserName is not null) await smtp.AuthenticateAsync(settings.UserName, settings.Password ?? "", ct);
-            await smtp.SendAsync(mime, ct);
+            await smtp.SendAsync(new SendRequest(mime), ct);
         }
         catch (SmtpCommandException e) when ((int)e.StatusCode >= 500 && e.ErrorCode is SmtpErrorCode.RecipientNotAccepted or SmtpErrorCode.MessageNotAccepted)
         {

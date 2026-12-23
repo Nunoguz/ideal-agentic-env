@@ -1,5 +1,10 @@
 # Changelog — stack-node
 
+## 1.11.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/node-next` tests it on PostgreSQL and Redis.
+
 ## 1.10.0
 
 - **NestJS has a scaffold reference** (coverage plan S6): `nest-service.md` with the complete files of a NestJS 12 service on Fastify. Closed by

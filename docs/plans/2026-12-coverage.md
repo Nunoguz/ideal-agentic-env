@@ -210,6 +210,8 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] Q2: `fixtures/node-next`, a Fastify API on PostgreSQL and a Next.js site; stack-node 1.9.0. OpenID Connect, NestJS and
     rate limits are not in it.
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
+  - [x] S4: stack-node 1.11.0, stack-dotnet 1.7.0, stack-java-spring 1.7.0. Not proven: a real mail provider, a proxy in front of the live
+    updates, and MySQL (guidance only). WebSocket has rules, no code.
   - [x] S6: stack-node 1.10.0, stack-dotnet 1.6.0, stack-java-spring 1.6.0. `nest new` itself was not run, and the Nest fixture has no database.
   - [x] W2, W3: stack-web 1.5.0. The tested code is React; Vue, Nuxt and Server Actions have guidance only, and no real browser or API ran it.
 - [ ] Wave 5: A1, A2

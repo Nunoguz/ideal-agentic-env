@@ -1,5 +1,10 @@
 # Changelog — stack-dotnet
 
+## 1.7.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/dotnet-sqlserver` tests it on SQL Server.
+
 ## 1.6.0
 
 - **Module boundary test** (coverage plan S6): `module-boundaries.md` in the `scaffold` skill has a test that reads the compiled code and fails when

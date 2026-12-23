@@ -1,5 +1,10 @@
 # Changelog — stack-java-spring
 
+## 1.7.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/spring-postgres` tests it on PostgreSQL and Redis.
+
 ## 1.6.0
 
 - **New skill `api-endpoint`** (coverage plan S6), as in the other two backend stacks. Its reference is a complete feature: a controller, a
