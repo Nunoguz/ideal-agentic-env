@@ -11,6 +11,25 @@ spring:
     timeout: 14d
     jdbc:
       initialize-schema: never # Flyway creates the tables
+  data:
+    redis:
+      timeout: 200ms # the default is a minute: every request would wait for a cache that hangs
+      connect-timeout: 1s
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          # Without the three timeouts a server that hangs holds the job forever.
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+          starttls:
+            enable: true
+            required: true # otherwise a server without TLS gets everything in plain text
 server:
   shutdown: graceful
   servlet:
@@ -22,6 +41,12 @@ server:
         http-only: true
         same-site: lax
 management:
+  health:
+    # The service works without them, so they must not take it out of the load balancer.
+    mail:
+      enabled: false
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -33,3 +58,5 @@ management:
 library:
   lending:
     max-loans: 3
+  mail:
+    from: no-reply@library.example

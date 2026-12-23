@@ -83,6 +83,17 @@
         "tags" : [ "catalog-controller" ]
       }
     },
+    "/api/changes" : {
+      "get" : {
+        "operationId" : "streamChanges",
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "change-controller" ]
+      }
+    },
     "/api/reservations" : {
       "get" : {
         "operationId" : "listReservations",
