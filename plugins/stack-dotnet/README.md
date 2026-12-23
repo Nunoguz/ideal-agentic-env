@@ -45,6 +45,7 @@ database rules are in `data-sql`.
 | `upgrade-deps` | `/stack-dotnet:upgrade-deps` | Upgrades NuGet packages with a 14-day cooldown, majors one at a time (`nuget-cooldown.mjs`). |
 | `test` | Automatically | xUnit unit tests and `WebApplicationFactory` integration tests. |
 | `api-endpoint` | Automatically | Adds an endpoint with its DTOs, validation, authorization, ProblemDetails, audit log and tests. |
+| `service-feature` | Automatically | Builds sign-in and accounts (sessions, tokens, OAuth, reset, passkeys) with reviewed code and attack tests. |
 
 ## Installation
 
@@ -58,7 +59,6 @@ Then run `/stack-dotnet:setup` in the project.
 
 ## What it does not cover
 
-- **Sign-in flows:** the rules cover access checks, not sessions, refresh tokens, OAuth, password reset or passkeys.
 - **Webhooks, file uploads, background jobs, caching, e-mail and realtime.**
 - **Module boundary tests,** and API contracts that are not OpenAPI 3.x JSON (gRPC, GraphQL).
 - **Desktop and mobile .NET** (WPF, WinForms, MAUI) and Blazor.

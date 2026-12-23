@@ -1,5 +1,9 @@
 # Changelog — stack-node
 
+## 1.6.0
+
+- **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The TypeScript in the reference is run by this repository's tests. The OpenID Connect and Fastify parts are not.
+
 ## 1.5.0
 
 - **API contract check.** Setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document (JSON, 3.x) with the base branch and fails on a change that breaks existing clients: removed operations, response fields and enum inputs, new required inputs, tighter limits, changed types, new sign-in demands. Until now the rule described this and no script did it.

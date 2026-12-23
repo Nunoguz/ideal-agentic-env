@@ -7,8 +7,20 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  session:
+    timeout: 14d
+    jdbc:
+      initialize-schema: never # Flyway creates the tables
 server:
   shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        name: __Host-session
+        path: /
+        secure: true
+        http-only: true
+        same-site: lax
 management:
   endpoints:
     web:

@@ -1,5 +1,9 @@
 # Changelog — stack-dotnet
 
+## 1.3.0
+
+- **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The session code is compiled and tested in the `dotnet-sqlserver` fixture, including the case where the cookie handler would keep a planted session key at sign-in. The OpenID Connect part is not tested.
+
 ## 1.2.0
 
 - **API contract check.** For ASP.NET Core projects, setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document with the base branch and fails on a change that breaks existing clients. Without a document it says `NOTHING CHECKED` and passes.
