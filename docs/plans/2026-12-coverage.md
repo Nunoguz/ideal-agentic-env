@@ -194,12 +194,15 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] X1: design 1.3.0.
   - [x] G1: growth 0.8.0.
   - [x] Q3: every README says what the plugin does not cover. Remove a line there when its package ships.
-- [ ] Wave 2: S1, S2, S3, O1, O2, G2
+- [x] Wave 2: S1, S2, S3, O1, O2, G2
   - [x] S1: stack-node 1.6.0, stack-dotnet 1.3.0, stack-java-spring 1.3.0. The OpenID Connect parts were not run against a
     provider.
   - [x] S2: stack-node 1.7.0, stack-dotnet 1.4.0, stack-java-spring 1.4.0.
   - [x] S3: stack-node 1.8.0, stack-dotnet 1.5.0, stack-java-spring 1.5.0. Images, scanning and object storage are guidance
     without tested code.
+  - [x] O1: devops-selfhosted 1.1.0. Proven on a GitHub runner; a public certificate and Debian were not part of it.
+  - [x] O2: devops-selfhosted 1.2.0. The off-site copy and the systemd units were not run.
+  - [x] G2: growth 0.9.0. No real site was moved with it.
 - [ ] Wave 3: G3, G7, Q2
 - [ ] Wave 4: W2, W3, S4, S6, S7, D2, D3, C1, C2
 - [ ] Wave 5: A1, A2
