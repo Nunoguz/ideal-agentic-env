@@ -33,13 +33,24 @@ tags:
     when:
       platform: Android
     commands:
-      - swipe: # open the notification shade
-          start: "50%, 0%"
-          end: "50%, 60%"
+      - extendedWaitUntil: # the icon in the status bar
+          visible: ".*notification: A task changed"
+          timeout: 15000
+      - repeat: # open the shade; the system drops a swipe while the home screen still moves
+          times: 3
+          while:
+            notVisible: "(?!.*notification:).*A task changed.*"
+          commands:
+            - swipe:
+                start: "50%, 0%"
+                end: "50%, 60%"
+            - waitForAnimationToEnd
+# The notification itself, not the icon, whose label ends with the same words.
 - extendedWaitUntil:
-    visible: ".*A task changed.*"
+    visible: "(?!.*notification:).*A task changed.*"
     timeout: 15000
-- tapOn: ".*A task changed.*"
+- waitForAnimationToEnd
+- tapOn: "(?!.*notification:).*A task changed.*"
 - extendedWaitUntil:
     visible:
       id: "task-title"

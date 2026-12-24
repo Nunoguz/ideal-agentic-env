@@ -65,7 +65,7 @@ Run it with `maestro test -e EMAIL=tester@example.com -e PASSWORD=<seeded test p
 ## Restarts, notifications and crashes
 
 - Stay signed in, offline changes, crash reports: `stopApp`, then `launchApp` without `clearState`. `launchApp` alone starts the app again too; `launchApp: { stopApp: false }` brings it to the front.
-- **Notifications:** on iOS Maestro sees one app at a time, so a banner over your app is not in its tree. Press Home first (`pressKey: Home`) and tap the banner there. On Android open the shade with a swipe from the top, inside `runFlow: { when: { platform: Android } }`. For a push from outside, `xcrun simctl push <udid> <bundle-id> payload.json` works without credentials.
+- **Notifications:** on iOS Maestro sees one app at a time, so a banner over your app is not in its tree. Press Home first (`pressKey: Home`) and tap the banner there. On Android wait for the icon in the status bar (label "<app> notification: <title>"), then open the shade with a swipe from the top, inside `runFlow: { when: { platform: Android } }`; repeat the swipe while the notification is not visible, because the system drops one during its own animation. Select the notification so that the icon's label does not match too, or the tap goes to the icon. For a push from outside, `xcrun simctl push <udid> <bundle-id> payload.json` works without credentials.
 - **No network:** `setAirplaneMode` works on Android only. For both, let the test server refuse every request, and test a stopped server once by hand.
 
 ## Seeded games and other random journeys
