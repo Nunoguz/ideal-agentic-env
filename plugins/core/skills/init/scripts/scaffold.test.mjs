@@ -71,7 +71,7 @@ test("scaffold creates the full skeleton and never overwrites existing files", (
   apply(plan);
 
   assert.equal(readFileSync(join(root, "CLAUDE.md"), "utf8"), "# mine\n", "existing CLAUDE.md untouched");
-  for (const rel of ["scripts/verify.mjs", ".githooks/pre-push", ".github/workflows/ci.yml", ".github/CODEOWNERS", "docs/adr/0000-template.md", "docs/plans/README.md", ".claude/ideal-agentic-env.json", ".claude/settings.json"])
+  for (const rel of ["REVIEW.md", "scripts/verify.mjs", ".githooks/pre-push", ".github/workflows/ci.yml", ".github/CODEOWNERS", "docs/adr/0000-template.md", "docs/plans/README.md", ".claude/ideal-agentic-env.json", ".claude/settings.json"])
     assert.ok(existsSync(join(root, rel)), rel);
 
   const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json"), "utf8"));
@@ -114,6 +114,19 @@ test("a created CLAUDE.md imports an existing AGENTS.md; an existing CLAUDE.md i
   assert.ok(!buildPlan(imported, {}).actions.find((a) => a.rel === "CLAUDE.md").notice);
   const noAgents = buildPlan(project({}), {}).actions.find((a) => a.rel === "CLAUDE.md");
   assert.doesNotMatch(noAgents.content, /@AGENTS\.md/, "no AGENTS.md, no import");
+});
+
+test("REVIEW.md names only the risks of the chosen plugins, and --only writes just that file", () => {
+  const review = (stacks) => buildPlan(project({}), { stacks }).actions.find((a) => a.rel === "REVIEW.md").content;
+  assert.match(review([]), /Personal data or a secret/);
+  assert.doesNotMatch(review([]), /migration|screen reader|Model output/);
+  assert.match(review(["data-sql", "stack-web"]), /A migration that locks[\s\S]*screen reader/);
+
+  const root = project({ "CLAUDE.md": "# mine\n" });
+  apply(buildPlan(root, { only: "REVIEW.md" }));
+  assert.ok(existsSync(join(root, "REVIEW.md")));
+  assert.ok(!existsSync(join(root, "scripts/verify.mjs")), "nothing else is written");
+  assert.throws(() => buildPlan(root, { only: "nope.md" }), /has no file nope\.md/);
 });
 
 test("CODEOWNERS is skipped without an owner", () => {

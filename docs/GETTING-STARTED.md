@@ -24,7 +24,7 @@ Open the project folder in Claude Code and run `/core:init`. It:
 
 1. detects your stack and shows a checklist of plugins. Detected ones are marked; tick or untick what you want,
 2. installs the chosen plugins for this project, together with `governance` and `work-github`, which every project gets,
-3. writes the project skeleton: `CLAUDE.md`, `scripts/verify.mjs`, CI workflows, the PR template and the pre-push hook. It never overwrites a file you have,
+3. writes the project skeleton: `CLAUDE.md`, `REVIEW.md`, `scripts/verify.mjs`, CI workflows, the PR template and the pre-push hook. It never overwrites a file you have,
 4. runs every plugin's setup: path-scoped rules, verify steps, CI steps and Dependabot,
 5. runs `node scripts/verify.mjs --fast` and shows you the result.
 
@@ -33,6 +33,15 @@ Starting from an empty folder? There is nothing to check yet. Create the service
 ## 3. Restart Claude Code
 
 The new plugins' skills and hooks load on restart. Then commit the setup on a branch and open a pull request.
+
+## Check your account's data setting
+
+On a personal plan (Free, Pro, Max) one setting decides whether your sessions, Claude Code included, may be used to
+train models. With it on, data is kept for five years; with it off, 30 days. Before you work on customer or company
+code, open [claude.ai/settings/data-privacy-controls](https://claude.ai/settings/data-privacy-controls) and turn it off
+unless your company says otherwise. Everybody does this for their own account; no plugin can check it. `/feedback` and
+`/share` keep the transcript they send for five years, whatever the setting. Source:
+[data usage](https://code.claude.com/docs/en/data-usage), read on 2026-12-24.
 
 ## Joining a project that is already set up
 
@@ -46,6 +55,7 @@ You do not run `/core:init` again, but you do install the plugins once per machi
 
 2. Open the project in Claude Code, trust the folder and run `/core:update`. It installs the project's other plugins and may refresh managed files.
 3. Restart Claude Code.
+4. Check [your account's data setting](#check-your-accounts-data-setting).
 
 If a plugin is still missing, core says so at the start of the session.
 

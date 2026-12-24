@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { bootstrap, desiredPlugins, render } from "./bootstrap.mjs";
@@ -227,4 +227,7 @@ test("CLAUDE.md: the scaffold names the required plugins; update tells an older 
   writeFileSync(file, text.replace("## Required plugins", "## Other"));
   const r = update(root, { noInstall: true });
   assert.match(render(r), /note CLAUDE\.md has no "## Required plugins" section/);
+  rmSync(join(root, "REVIEW.md"));
+  assert.match(render(update(root, { noInstall: true })), /note no REVIEW\.md.*--only REVIEW\.md/);
+  assert.ok(!existsSync(join(root, "REVIEW.md")), "update only tells");
 });

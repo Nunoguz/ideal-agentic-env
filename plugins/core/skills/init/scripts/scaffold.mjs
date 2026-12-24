@@ -3,7 +3,7 @@
 // missing files, merges a few well-defined keys, and reports everything else as "skip".
 //
 //   node scaffold.mjs [--target <dir>] [--dry-run] [--json] [--stacks a,b] [--owner @handle]
-//                     [--docs-language <lang>] [--marketplace-repo owner/repo]
+//                     [--docs-language <lang>] [--marketplace-repo owner/repo] [--only <file>]
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -206,6 +206,23 @@ function ciSetup(stacks, info, root) {
   return lines.join("\n");
 }
 
+/** What /code-review looks for in this project, by the plugins it chose. Short on purpose: long lists are skimmed. */
+const REVIEW_RULES = [
+  { rule: "Personal data or a secret in a log, trace, error message, URL, fixture or analytics event." },
+  { any: ["stack-node", "stack-dotnet", "stack-java-spring"], rule: "An endpoint or job that does not check on the server who may act on this record, or returns an unbounded list." },
+  { any: ["stack-node", "stack-dotnet", "stack-java-spring"], rule: "A change of a published API that breaks an existing client." },
+  { any: ["data-sql"], rule: "A migration that locks a large table, loses data, or breaks the version of the code that still runs during the deploy." },
+  { any: ["stack-web", "stack-mobile"], rule: "A screen without its loading, empty and error states, or a control that the keyboard or a screen reader cannot use." },
+  { any: ["stack-web", "stack-mobile"], rule: "A secret, or an access decision, that lives only in the client." },
+  { any: ["devops-selfhosted"], rule: "A deploy or infrastructure change without a way back." },
+  { any: ["ai-features"], rule: "Model output that is stored, executed or shown without validation, or a tool that acts without the user's approval." },
+];
+
+export const reviewRules = (stacks) =>
+  REVIEW_RULES.filter((r) => !r.any || r.any.some((s) => stacks.includes(s)))
+    .map((r) => `- ${r.rule}`)
+    .join("\n");
+
 function render(text, vars) {
   return text.replace(/\{\{([A-Z_]+)\}\}\n?/g, (m, key) => {
     if (!(key in vars)) return m;
@@ -257,6 +274,7 @@ export function buildPlan(target, opts = {}) {
     PROJECT_NAME: detected.info.packageJson?.name || basename(root),
     OWNER: opts.owner ?? "",
     DOCS_LANGUAGE: opts.docsLanguage ?? "English",
+    REVIEW_RULES: reviewRules(stacks),
     STACK_SETUP: ciSetup(stacks, detected.info, root),
   };
 
@@ -298,6 +316,11 @@ export function buildPlan(target, opts = {}) {
     actions.push({ rel: ".gitignore", action: gi ? "merge" : "create", content: `${gi}${prefix}# ideal-agentic-env\n${missing.join("\n")}\n` });
   }
 
+  if (opts.only) {
+    const picked = actions.filter((a) => a.rel === opts.only);
+    if (!picked.length) throw new Error(`--only: the scaffold has no file ${opts.only}`);
+    return { root, stacks, plugins, detected: detected.stacks, actions: picked };
+  }
   return { root, stacks, plugins, detected: detected.stacks, actions };
 }
 
@@ -322,6 +345,7 @@ function parseArgs(argv) {
     else if (a === "--stacks") opts.stacks = next().split(",").map((s) => s.trim()).filter(Boolean);
     else if (a === "--owner") opts.owner = next();
     else if (a === "--docs-language") opts.docsLanguage = next();
+    else if (a === "--only") opts.only = next();
     else if (a === "--marketplace-repo") opts.marketplaceRepo = next();
     else throw new Error(`unknown argument: ${a}`);
   }

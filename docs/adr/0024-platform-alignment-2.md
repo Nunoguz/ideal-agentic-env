@@ -99,3 +99,12 @@ Three things changed since ADR-0021.
 - *Update (2026-12-11, core 1.7.1):* a second read of the catalog on the same day found nine of Anthropic's plugins in
   neither table. `lua-lsp` and `code-modernization` are offered; the other seven are listed as not offered, with
   reasons. Every one of Anthropic's 41 plugins is now in one of the two tables.
+
+## Amendment (2026-12-24): `claude-security` is offered
+
+The list put `claude-security` next to `security-guidance` and rejected both, because a second reviewer on every Stop
+doubles cost and noise. That is true of `security-guidance` only. `claude-security` runs when a person starts it and
+confirms, scans a whole codebase instead of a diff, checks its own findings, and never applies a patch by itself
+([its documentation](https://code.claude.com/docs/en/claude-security), read on 2026-12-24). `/core:plugins` now offers it, never pre-ticked,
+for projects with sensitive data or before a public release, and says first that a scan uses a lot of the plan's usage.
+It was not run here. Its GitHub Actions job needs paid API access and is not offered.

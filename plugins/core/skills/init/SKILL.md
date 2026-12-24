@@ -37,7 +37,7 @@ Otherwise ask with one AskUserQuestion call, multiSelect, three questions. Put t
 
 Run `node "<this skill's directory>/scripts/bootstrap.mjs" --target . --add <picked> [--remove <unpicked>] [--owner @x] [--docs-language <lang>]` (`--add` with a comma-separated list; leave out an empty flag). It:
 
-1. writes core's scaffold, add-only (`CLAUDE.md`, `scripts/verify.mjs`, CI, PR template, `.githooks/pre-push`, `.claude/settings.json` and `.claude/ideal-agentic-env.json`) and sets `core.hooksPath`,
+1. writes core's scaffold, add-only (`CLAUDE.md`, `REVIEW.md`, `scripts/verify.mjs`, CI, PR template, `.githooks/pre-push`, `.claude/settings.json` and `.claude/ideal-agentic-env.json`) and sets `core.hooksPath`,
 2. installs every chosen plugin at project scope, and for a removed plugin takes back its rules, CI blocks, verify steps and unedited managed files,
 3. runs every chosen plugin's setup (governance first),
 4. runs `node scripts/verify.mjs --fast`.
@@ -48,6 +48,7 @@ If it lists commands under "run by hand" (the `claude` CLI was not found or an i
 
 The core hooks ask for approval on these writes (protected paths). If approval is denied or cannot be given, show the content you would write and stop.
 
+- **`REVIEW.md`:** replace its `<!-- fill: ... -->` with failures the user names, or delete the line. Remove a listed risk that cannot occur here.
 - **`CLAUDE.md`:** replace every `<!-- fill: ... -->` with facts from the codebase (README, build files, entry points). Ask the user for domain facts you cannot infer; never guess. Keep it under about 120 lines.
 - **Setup notes:** act on the notes the setups printed, one by one, asking first (for example a missing wrapper, formatter or lockfile). Do not switch analyzers or checks off to get green.
 

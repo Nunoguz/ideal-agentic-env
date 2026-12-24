@@ -25,13 +25,14 @@ Offer a plugin only when its "offer when" matches the project. Never pre-tick on
 | `mcp-server-dev` | The project builds an MCP server (`@modelcontextprotocol/sdk` or `mcp` in its dependencies). | Nothing here covers MCP server design. |
 | `agent-sdk-dev` | The project uses the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk` or `claude-agent-sdk`). | Nothing here covers the Agent SDK. |
 | `code-modernization` | The user wants to move legacy code to another language or architecture, or the project is on a platform no stack plugin here upgrades (for example .NET Framework 4.x with `packages.config`). Say that its steps start many agents, so a pilot module comes first. | A stack's `upgrade-deps` moves a supported stack one major version at a time. This plans a bigger move and proves it: old and new code run on the same inputs. It writes only `analysis/` and `modernized/`, never the legacy source, and core's guards still apply. |
+| `claude-security` | The project handles health, payment or identity data, or faces the internet and is about to be released. Say first: it needs Python 3.9 as `python3`, a scan uses a lot of the plan's usage and grows with the repository, and `low` effort or one folder is the way to start. | pre-pr reviews a diff. This scans the whole codebase with several agents, only when the user starts it, and its agents check each finding. It writes one `CLAUDE-SECURITY-<timestamp>/` folder; patches are never applied on their own. |
 
 Not offered, and why (do not add them without a new ADR):
 
 | Plugin | Reason |
 | --- | --- |
 | `code-review`, `pr-review-toolkit`, `code-simplifier` | Claude Code has `/code-review` and `/simplify` built in; core's pre-pr runs `/code-review`. The CI review uses `code-review` already (`/work-github:setup --review`). |
-| `security-guidance`, `claude-security` | core's guards and pre-pr (built-in `/security-review` plus `security-auditor`) cover this; a second reviewer on every Stop doubles cost and noise. |
+| `security-guidance` | core's guards and pre-pr (built-in `/security-review` plus `security-auditor`) cover this; a second reviewer on every Stop doubles cost and noise. |
 | `feature-dev`, `ralph-loop` | Their planning and autonomous loops compete with core's plan, implement, verify and pre-pr steps and its approval rules. |
 | `commit-commands` | work-github's `pr` skill does this with the project's conventions. |
 | `frontend-design` | The `design` plugin covers design direction and UI work. |

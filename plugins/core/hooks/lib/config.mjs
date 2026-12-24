@@ -6,7 +6,7 @@ export const CONFIG_PATH = ".claude/ideal-agentic-env.json";
 // Defaults always apply. Project config can only ADD to safety lists, never remove from them,
 // so a broken or hostile config cannot switch protection off.
 export const DEFAULTS = Object.freeze({
-  protectedPaths: [".claude/**", ".github/**", ".githooks/**", "scripts/verify.mjs", "CLAUDE.md"],
+  protectedPaths: [".claude/**", ".github/**", ".githooks/**", "scripts/verify.mjs", "CLAUDE.md", "REVIEW.md"],
   migrations: ["**/migrations/**", "**/db/migration/**", "**/alembic/versions/**"],
   // Files inside migration folders that the migration tool itself rewrites, or that are re-applied on
   // change by design. They are not immutable once merged.
