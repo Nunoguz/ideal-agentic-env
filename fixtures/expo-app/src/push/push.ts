@@ -30,11 +30,17 @@ export const pushState = async (): Promise<PushState> => stateOf(await Notificat
 export async function turnOnPush(api: Api): Promise<PushState> {
   await ensureChannel();
   const state = stateOf(await Notifications.requestPermissionsAsync());
-  // The person said yes. A token that cannot be fetched (offline, no Firebase file in the build) is tried at every start.
-  if (state === "on") await registerPush(api).catch(reportError);
+  // The person said yes, so the screen does not wait for the token: without a network Apple's service may never answer.
+  // A token that cannot be fetched (offline, no Firebase file in the build) is tried again at every start.
+  if (state === "on") void registerPush(api).catch(reportError);
   return state;
 }
 
+const withTimeout = <T>(work: Promise<T>, ms = 3000) =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no answer in time")), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 const save = (api: Api, { type, data }: Notifications.DevicePushToken) => api("/push-tokens", { method: "PUT", body: { platform: type, token: data } });
 
 /** At every start with a session, because the system may change the token at any time. */
@@ -45,7 +51,7 @@ export async function registerPush(api: Api) {
 /** Before sign-out, or the next person on this phone gets the last one's messages. */
 export async function forgetPush(api: Api) {
   if ((await pushState()) !== "on") return;
-  const { data } = await Notifications.getDevicePushTokenAsync();
+  const { data } = await withTimeout(Notifications.getDevicePushTokenAsync()); // or signing out would wait forever too
   await api(`/push-tokens/${encodeURIComponent(String(data))}`, { method: "DELETE" });
   await Notifications.dismissAllNotificationsAsync();
 }
