@@ -45,7 +45,7 @@ export function settings(text) {
 export function dockerArgs({ url, origin, minutes }, folder) {
   const leaveOut = `^(?!${origin.replace(/[.[\]]/g, "\\$&")}(?:[/?#]|$)).*$`;
   const options = ["-silent", "-config globalexcludeurl.url_list.url(0).description=elsewhere", `-config globalexcludeurl.url_list.url(0).regex=${leaveOut}`, "-config globalexcludeurl.url_list.url(0).enabled=true"].join(" ");
-  return ["run", "--rm", "--network", "host", "-v", `${folder}:/zap/wrk:rw`, IMAGE, "zap-baseline.py", "-t", url, "-m", String(minutes), "-J", "report.json", "-I", "-s", "--autooff", "-z", options];
+  return ["run", "--rm", "--network", "host", "-v", `${folder}:/zap/wrk:rw`, IMAGE, "zap-baseline.py", "-t", url, "-m", String(minutes), "-J", "report.json", "-I", "--autooff", "-z", options];
 }
 
 /** { failing, reported, excepted } from ZAP's JSON report. The evidence is left out: it may hold data of the application. */
@@ -107,7 +107,7 @@ export async function scan(s, { cwd = process.cwd(), log = console.log } = {}) {
     const file = join(folder, "report.json");
     if (r.error || ![0, 2].includes(r.status) || !existsSync(file)) throw new Error(`ZAP did not finish (${r.error?.message ?? `exit ${r.status}`}): ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-6).join("\n")}`);
     const urls = Number(/Total of (\d+) URLs/.exec(r.stdout)?.[1] ?? 0);
-    if (!urls) throw new Error("ZAP opened no page, so nothing was checked");
+    if (!urls) throw new Error(`ZAP opened no page, so nothing was checked: ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-6).join("\n")}`);
     return { result: judge(JSON.parse(readFileSync(file, "utf8")), s), urls };
   } finally {
     try {
