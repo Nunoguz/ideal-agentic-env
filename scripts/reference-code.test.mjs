@@ -20,7 +20,7 @@ const blocks = (skill, references = join(REPO, "plugins", skill, "references")) 
 
 test("the reference blocks are the files the fixtures test", () => {
   let compared = 0;
-  for (const plugin of [...SERVICES, "stack-web/skills/feature", "governance/skills/privacy-notice", "design/skills/component-inventory", "design/skills/ui-build", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold", "stack-mobile/skills/app-feature", "ai-features/skills/ai-feature", "ai-features/skills/ai-eval"])
+  for (const plugin of [...SERVICES, "stack-web/skills/feature", "governance/skills/privacy-notice", "design/skills/component-inventory", "design/skills/ui-build", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold", "stack-mobile/skills/app-feature", "ai-features/skills/ai-feature", "ai-features/skills/ai-eval", "appsec/skills/abuse-tests"])
     for (const { file, code } of blocks(plugin)) {
       const path = join(REPO, "fixtures", file);
       assert.ok(existsSync(path), `${plugin}: ${file} is not in fixtures/`);

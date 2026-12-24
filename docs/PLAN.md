@@ -253,7 +253,8 @@ budget, tools with approval) and `ai-eval`. It depends only on
 
 For apps that people outside the team use. `header-check` in `verify --full` starts the built app and reads the headers,
 cookies and content security policy of the pages the project names; `disclosure-check` in `verify --fast` keeps
-`SECURITY.md` and `security.txt` valid. Skills: `security-headers` and `vulnerability-disclosure`. It depends only on `core`;
+`SECURITY.md` and `security.txt` valid. `asvs-check` keeps the ASVS record honest. Skills: `security-headers`, `asvs`, `abuse-tests`, `mobile-security` and
+`vulnerability-disclosure`. It depends only on `core`;
 scanners, the threat model and incident response stay with `governance`
 ([ADR-0032](adr/0032-appsec-plugin.md), [plans/2026-12-expansion.md](plans/2026-12-expansion.md) §3.1).
 

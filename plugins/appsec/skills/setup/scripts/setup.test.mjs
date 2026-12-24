@@ -18,7 +18,7 @@ test("setup adds both steps after the project's own, and a second run changes no
   assert.ok(first.notes.some((n) => /measures nothing until/.test(n)));
   apply(root, first.actions);
   const { verify } = JSON.parse(readFileSync(join(root, ".claude/ideal-agentic-env.json"), "utf8"));
-  assert.deepEqual([verify.fast.map((s) => s.name), verify.full.map((s) => s.name)], [["disclosure"], ["build", "security headers"]]);
+  assert.deepEqual([verify.fast.map((s) => s.name), verify.full.map((s) => s.name)], [["disclosure", "asvs"], ["build", "security headers"]]);
   assert.match(readFileSync(join(root, ".claude/rules/appsec/app-security.md"), "utf8"), /^---\npaths:/);
   assert.deepEqual(plan(root).actions.filter((a) => a.action !== "skip"), []);
 });

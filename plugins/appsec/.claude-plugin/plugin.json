@@ -1,6 +1,6 @@
 {
   "name": "appsec",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Application security you can prove: security headers and cookie flags checked on the running app in CI, a content security policy that fits the framework, and a way for finders to report a vulnerability, with its deadlines.",
   "author": {
     "name": "Nunoguz"

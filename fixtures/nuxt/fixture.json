@@ -14,6 +14,6 @@
   "install": ["npm ci --no-audit --no-fund"],
   "expect": {
     "profiles": { "stack-web": ["web", "vue", "nuxt", "npm"], "appsec": ["web-app"] },
-    "steps": ["disclosure", "security headers"]
+    "steps": ["disclosure", "asvs", "security headers"]
   }
 }

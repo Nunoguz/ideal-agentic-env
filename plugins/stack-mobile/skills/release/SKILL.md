@@ -41,6 +41,8 @@ Native dependencies, config plugins, permissions, the app icon and splash, and `
    - When it says that the store facts are old, read the linked pages again before you rely on a date, and say so in the report.
 2. Go through `references/store-checklist.md` for the rest. Report each item as done, not applicable or open. An open item blocks submission until the user decides.
 
+3. With the `appsec` plugin, run its `mobile-security` skill on the built `.apk`, `.aab` or `.ipa`: it finds permissions, open components and secrets that no configuration file shows. Expo's Android template asks for storage access and for drawing over other apps; block what the app does not use with `android.blockedPermissions`.
+
 ## 5. Ship
 
 - **To testers:** an internal build (`eas build --profile preview`), or a production build sent to TestFlight and the Play internal track with `eas submit`. Submitting asks first.

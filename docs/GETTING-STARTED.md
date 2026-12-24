@@ -119,7 +119,8 @@ provider, and nothing billed runs without your yes. See the
 Tick `appsec` (experimental) in `/core:plugins`, then run `/appsec:setup` and name the pages it should look at. `verify --full`
 then starts the built app and fails on a missing content security policy, a page that any site can frame, or a session cookie
 without its flags. Ask Claude "fix our security headers" or "add a SECURITY.md": it asks you for the address and the times you can
-keep. See the [appsec README](../plugins/appsec/README.md).
+keep. "Check us against OWASP ASVS" starts a record in which every "met" names its proof, "test whether users can reach each other's
+data" writes abuse tests, and "check our APK" reads the built mobile app. See the [appsec README](../plugins/appsec/README.md).
 
 ## Optional extras
 

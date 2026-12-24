@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Evidence of the security requirements in docs/security/asvs.md (ideal-agentic-env/appsec). A step of verify --fast.
+// Zero dependencies (Node >= 20), no network.
+//
+// "met" is a claim, and a claim needs a file that exists. This check fails when a met requirement names no file, or a file
+// that is gone; when "not met" or "n/a" gives no reason; and when a requirement was removed from the record. It never says
+// that the application is secure or compliant: it only keeps the record honest. Without a record it prints a note.
+//
+//   node .github/scripts/asvs-check.mjs [--record docs/security/asvs.md]
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const RECORD = "docs/security/asvs.md";
+const STATES = new Set(["met", "not met", "n/a", "open"]);
+
+/** The problem with one piece of evidence, or null. `src/a.ts`, `src/a.ts:12`, `src/a.ts:12-20`, also as a Markdown link or in backticks. */
+export function judgeEvidence(root, item) {
+  const path = (/\]\(([^)]+)\)/.exec(item)?.[1] ?? item).replaceAll("`", "").trim();
+  const m = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(path);
+  const full = resolve(root, m[1]);
+  const rel = relative(root, full);
+  if (!m[1] || rel === "" || rel.startsWith("..") || isAbsolute(rel)) return `"${path}" is not a file of this repository`;
+  if (!existsSync(full) || !statSync(full).isFile()) return `${m[1]} does not exist`;
+  if (m[2]) {
+    const lines = readFileSync(full, "utf8").split("\n").length;
+    if (Number(m[3] ?? m[2]) > lines) return `${m[1]} has only ${lines} lines`;
+  }
+  return null;
+}
+
+export function check(root, raw) {
+  const errors = [];
+  const counts = { met: 0, "not met": 0, "n/a": 0, open: 0 };
+  const head = /ASVS [\d.]+ · level ([123]) · (\d+) requirements/.exec(raw);
+  if (!head) errors.push("the line \"ASVS … · level … · … requirements\" is missing");
+  const seen = new Set();
+  for (const line of raw.split(/\r?\n/)) {
+    if (!/^\|\s*V\d+\.\d+\.\d+\s*\|/.test(line)) continue;
+    const [id, , status = "", evidence = "", note = ""] = line.replace(/^\||\|\s*$/g, "").split(/(?<!\\)\|/).map((c) => c.trim());
+    if (seen.has(id)) errors.push(`${id}: it appears twice`);
+    seen.add(id);
+    if (!STATES.has(status)) {
+      errors.push(`${id}: the status "${status}" is not one of met, not met, n/a, open`);
+      continue;
+    }
+    counts[status]++;
+    const items = evidence.split(",").map((e) => e.trim()).filter(Boolean);
+    if (status === "met" && !items.length) errors.push(`${id}: it says met without evidence; name the file or set it to open`);
+    if ((status === "n/a" || status === "not met") && !note) errors.push(`${id}: "${status}" needs a note`);
+    for (const item of items) {
+      const problem = judgeEvidence(root, item);
+      if (problem) errors.push(`${id}: ${problem}`);
+    }
+  }
+  if (head && seen.size !== Number(head[2])) errors.push(`the record has ${seen.size} requirements, its first line says ${head[2]}; none may be left out, set it to n/a with a note`);
+  return { errors, counts, level: head?.[1] };
+}
+
+export function main(argv, root = process.cwd()) {
+  const i = argv.indexOf("--record");
+  const file = i === -1 ? RECORD : argv[i + 1];
+  if (!file) throw new Error("--record needs a path");
+  if (!existsSync(join(root, file))) {
+    console.log("asvs-check: no record of security requirements (appsec's asvs skill starts one)");
+    return 0;
+  }
+  const { errors, counts, level } = check(root, readFileSync(join(root, file), "utf8"));
+  for (const e of errors) console.log(`error   ${file}: ${e}`);
+  console.log(`asvs-check: level ${level ?? "?"}: ${counts.met} met with evidence, ${counts["not met"]} not met, ${counts["n/a"]} n/a, ${counts.open} open`);
+  return errors.length ? 1 : 0;
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`asvs-check: ${e.message}`);
+    process.exitCode = 1;
+  }
+}
