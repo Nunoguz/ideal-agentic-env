@@ -16,6 +16,9 @@
 // Colors: hex, rgb(), hsl(), oklch(), oklab(), light-dark(), white, black, and var() of those. A pair that cannot
 // be computed fails: silence is not a pass. A page in a browser is still the axe scan's job (ui-verify).
 //
+// Chart colors (--chart-1, --chart-2 ...) are also compared with each other, as people with red, green or blue color
+// blindness see them. Two that look alike are a warning, and an error once DESIGN.md lists a chart token in the table.
+//
 //   node .github/scripts/contrast-check.mjs [--list]      --list prints every pair, to fill the table
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -83,6 +86,39 @@ export function contrast(fg, bg) {
   const over = fg.slice(0, 3).map((c, i) => c * fg[3] + bg[i] * (1 - fg[3]));
   const [a, b] = [luminance(over), luminance(bg)];
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+// ---------- colors of a chart ----------
+
+// Machado, Oliveira and Fernandes 2009, full severity, on linear RGB.
+const SEEN_BY = {
+  everybody: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  "people without red cones": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  "people without green cones": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  "people without blue cones": [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+const APART = 0.08; // distance in OKLab; about four times what is just noticeable side by side, because a legend is not side by side
+function labOf(color, matrix) {
+  const linear = color.slice(0, 3).map(toLinear);
+  const [r, g, b] = matrix.map((row) => clamp(row.reduce((sum, x, i) => sum + x * linear[i], 0)));
+  const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+/** Pairs of colors that somebody cannot tell apart: [{ a, b, who, distance }], the worst viewer per pair. */
+export function alike(colors) {
+  const out = [];
+  colors.forEach((a, i) => {
+    for (const b of colors.slice(i + 1)) {
+      const worst = Object.entries(SEEN_BY)
+        .map(([who, matrix]) => {
+          const [x, y] = [labOf(a.color, matrix), labOf(b.color, matrix)];
+          return { a: a.name, b: b.name, who, distance: Math.hypot(...x.map((v, k) => v - y[k])) };
+        })
+        .sort((x, y) => x.distance - y.distance)[0];
+      if (worst.distance < APART) out.push(worst);
+    }
+  });
+  return out;
 }
 
 // ---------- token files ----------
@@ -371,6 +407,12 @@ export function run(root, { list = false } = {}) {
     }
     for (const [name, tokens] of absent) warnings.push(`warning ${name} has no ${[...tokens].join(", ")}, so those pairs were not checked there`);
     for (const s of pairs.length ? mine : []) if (!s.themes.some((t) => t.scheme === "dark")) warnings.push(`warning ${s.name} has no dark theme; only the light one was checked`);
+    const chartListed = pairs.some((p) => /(?:^|-)chart-\d+$/.test(p.text));
+    for (const s of pairs.length ? mine : [])
+      for (const theme of s.themes) {
+        const colors = [...theme.tokens.keys()].filter((n) => /^(?:color-)?chart-\d+$/.test(n)).map((name) => ({ name, color: resolve(name, theme).color })).filter((c) => c.color);
+        for (const x of alike(colors)) (chartListed ? errors : warnings).push(`${chartListed ? "error  " : "warning"} --${x.a} and --${x.b} look alike to ${x.who} (${theme.scheme}, ${s.name}): change one, mostly in lightness`);
+      }
     if (pairs.length) {
       const used = new Set(pairs.flatMap((p) => [p.text, p.background]));
       const unlisted = [...new Set(mine.flatMap((s) => s.themes.flatMap((t) => [...t.tokens.keys()])))].filter((n) => n.startsWith("color-") && !used.has(n));

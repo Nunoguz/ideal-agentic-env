@@ -1,0 +1,50 @@
+<section class="table-block" aria-labelledby="orders-title">
+  <h2 id="orders-title">Orders this week</h2>
+  <div class="scroll" role="region" aria-labelledby="orders-title" tabindex="0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Customer</th>
+          <th scope="col">Status</th>
+          <th scope="col" aria-sort="descending" class="number"><button>Amount <span aria-hidden="true">▼</span></button></th>
+          <th scope="col"><button>Ordered</button></th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Harbour Bakery and Tea Room of the Lower Town</th>
+          <td>Sent</td>
+          <td class="number">1,240.00</td>
+          <td><time datetime="2026-12-22">22 Dec</time></td>
+          <td><button>Cancel <span class="visually-hidden">the order of Harbour Bakery</span></button></td>
+        </tr>
+        <tr>
+          <th scope="row">Mill Street School</th>
+          <td>Open</td>
+          <td class="number">86.50</td>
+          <td><time datetime="2026-12-23">23 Dec</time></td>
+          <td><button>Cancel <span class="visually-hidden">the order of Mill Street School</span></button></td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row" colspan="2">Total of 2 orders, in EUR</th>
+          <td class="number">1,326.50</td>
+          <td colspan="2"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+<style>
+  .scroll { position: relative; overflow-x: auto; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); }
+  .scroll table { border-collapse: collapse; width: 100%; }
+  .scroll :is(th, td) { padding: var(--space-3) var(--space-4); text-align: start; vertical-align: top; border-block-end: var(--border-width) solid var(--color-border); }
+  .scroll thead th { background: var(--color-surface); white-space: nowrap; }
+  .scroll tbody th { font-weight: var(--weight-regular); min-width: 14ch; }
+  .scroll .number { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll tfoot :is(th, td) { font-weight: var(--weight-bold); border-block-end: 0; }
+  .scroll button { font: inherit; color: var(--color-accent); background: none; border: 0; padding: 0; min-height: var(--space-5); }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* token-lint: allow the usual way to hide text from the eye only */
+</style>
