@@ -2,6 +2,7 @@ package com.example.library.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.example.library.TestcontainersConfiguration;
 import com.example.library.catalog.Book;
@@ -113,6 +114,9 @@ class RedisCacheTests {
       assertThat(Duration.between(started, Instant.now())).isLessThan(Duration.ofSeconds(4));
     } finally {
       container.getDockerClient().unpauseContainerCmd(container.getContainerId()).exec();
+      // Redis now runs the commands that timed out here, the eviction too, and would empty the next test's cache.
+      // An answer on the same connection means that they are done.
+      await().ignoreExceptions().until(() -> redis.hasKey("done") != null);
     }
   }
 }
