@@ -42,8 +42,8 @@ project.
 3. The list and the detection live in core (`official-plugins.md` and `maker-plugins.mjs`). A test keeps the names and versions equal.
 4. The catalog can move to a newer version at any time. `/core:plugins` compares the local copy with the version we read and says when
    they differ. It does not block: the user decides.
-5. `unity` and `unreal-engine-skills-for-claude-code` are offered. **`xcode` is not**, because nobody here has read its content. It joins the
-   list when someone has run Apple's command and reviewed the result.
+5. `unity` and `unreal-engine-skills-for-claude-code` are offered. `xcode` waited, because nobody here had read its content; the amendment
+   below adds it.
 6. `/core:init` ignores the solution files that Unity and Unreal generate.
 
 Every other vendor plugin keeps the old rule: review, vendor, eval, ADR.
@@ -54,3 +54,21 @@ Every other vendor plugin keeps the old rule: review, vendor, eval, ADR.
   major version changes, and at each review of the catalog.
 - Neither plugin was run. No Unity or Unreal editor was available, so whether they help is not proven here.
 - The guards do not see into an engine's editor. The list tells the user to commit first and to keep permission prompts on.
+
+## Amendment (2026-12-25): `xcode` was read and is offered
+
+With the owner's yes we ran Apple's command. While Xcode was closed it wrote a manifest and the MCP entry only. With Xcode 27.1 open it
+also wrote 15 skills: 157 files, 1.7 MB. This replaces "Nothing" and "Unknown" in the table above, and decision 5 for `xcode`.
+
+- **Read:** the manifest, the MCP entry, the one script (it filters a saved JSON file), every skill's frontmatter, the skills that act on a project
+  (`device-interaction`, `translation-coordinator`, `audit-xcode-security-settings`) in part, and a search of all files for downloads,
+  shell pipes, pre-approved tools, links, hidden characters and instructions to hide things. Not every reference page.
+- **Found:** no hook, no pre-approved tool, no download, and links to Apple and the compiler's documentation only. The invisible characters in five
+  translation guides are ordinary joiners of Indic scripts. About 3,000 tokens in every session. One server: `xcrun mcpbridge`. No license file.
+- **Offered** in projects with an Xcode project of their own. The `ios/` folder of React Native, Expo or Flutter, and an export from Unity
+  or Unreal, does not count.
+- **Compared by Xcode's build number** (`27A9275`), because the catalog has no commit for it.
+- **A gap in core that this showed:** read-guard and edit-guard watch Claude Code's own file tools, and mcp-guard does not look at paths. So a file tool
+  of any MCP server, Xcode's included, can read `.env` or write `.claude/settings.json` without core stopping or asking. Claude Code's own
+  permission prompt for the tool still applies. The list says so; closing the gap is separate work.
+- The plugin was not installed or used, so its benefit is not proven here.

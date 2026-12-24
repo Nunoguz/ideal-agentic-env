@@ -1,5 +1,12 @@
 # Changelog — core
 
+## 1.20.0
+
+- **`/core:plugins` offers Apple's `xcode` plugin in a native Xcode project**, after its content was read
+  ([ADR-0035](../../docs/adr/0035-plugins-from-a-platforms-maker.md), amendment). Never ticked for you. React Native, Expo and Flutter projects do not get it.
+- An Xcode project that Unity or Unreal exported no longer makes the game a `stack-mobile` project.
+- The README names a gap: core does not check file paths in MCP tools.
+
 ## 1.19.0
 
 - **`/core:plugins` offers the engine maker's own plugin in a Unity or Unreal project** ([ADR-0035](../../docs/adr/0035-plugins-from-a-platforms-maker.md)):

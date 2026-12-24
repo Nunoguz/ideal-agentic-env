@@ -58,17 +58,18 @@ the maker of the platform publishes them, and we read the version named below. `
 | --- | --- | --- | --- |
 | `unity` (Unity Technologies) | `ProjectSettings/ProjectVersion.txt` | 0.1.9-beta, `81b6079e465246dbca42987469e80b71c2cca9d2`, 2026-12-24 | A beta with 33 skills, about 2,300 tokens in every session. Four of them (`unity-cli`, `new-unity-project`, `unity-package-management`, `craft-game-floors`) let Claude run shell commands without asking while they are in use. It works through the `unity` CLI, which the user installs from Unity's site: core blocks the plugin's `curl ... \| bash` line. The CLI sends an anonymous usage ping on each run unless `DO_NOT_TRACK=1` is set. New projects are linked to Unity's cloud unless `--no-cloud` is given. Unity Companion License. |
 | `unreal-engine-skills-for-claude-code` (Epic Games) | `*.uproject` | 3.1.2, `0e27bde2b55c5d3f6948532f4296aaa3654d8f4b`, 2026-12-24 | Three skills, about 800 tokens in every session, and a short note at session start. It drives the open Unreal Editor through an MCP server that the user switches on in the editor. That server can run any Python in the editor and delete assets, and any program of the same user can reach its port. Never use it with permission prompts switched off. MIT. |
+| `xcode` (Apple) | An `*.xcodeproj` or `*.xcworkspace` that is not React Native's, Expo's, Flutter's or a game engine's | Xcode 27.1, build `27A9275`, 2026-12-25 | Works on a Mac with Xcode only. 15 skills (SwiftUI, App Intents, accessibility, translation, build security settings, running the app on a simulator or device), about 3,000 tokens in every session, and one MCP server, `xcrun mcpbridge`. The content comes from the installed Xcode and changes with it. Install it while Xcode is open: with Xcode closed the plugin comes without skills. The user has to allow external agents in Xcode's Intelligence settings; that is their decision, never change it for them. Translation and device checks start several agents. |
 
-For both: **core's guards do not look inside the editor.** Deleting assets through the Unity CLI's C# commands or through an Unreal
-tool is not stopped or asked about by core. Tell the user to commit before a long session and to review the diff after it.
+For all three: **core's guards do not see what these tools do.** Deleting assets through the Unity CLI's C# commands or an Unreal tool is not
+stopped or asked about by core. Neither is a read of `.env` or a write to `.claude/settings.json` through Xcode's own file tools.
+Tell the user to commit before a long session, to keep permission prompts on, and to review the diff after it.
 
-What `catalog` means: `reviewed`, this machine would install the version we read. `changed`, the catalog has moved on, so the user would
-get a version nobody here has read; say that. `unknown`, there is no copy of the catalog on this machine to compare with; say that too.
+What `catalog` means: `reviewed`, this machine would install the version we read. `changed`, the catalog (or the installed Xcode) has moved
+on, so the user would get a version nobody here has read; say that. `unknown`, there is nothing on this machine to compare with; say that too.
 Plugins can update themselves later, so our review covers the named version only.
 
 Not offered:
 
 | Plugin | Reason |
 | --- | --- |
-| `xcode` (Apple) | Not read yet. The catalog holds a command (`xcrun agent plugin path --plugin-format claude`) instead of files: the installed Xcode writes the content, so it differs by Xcode version. Someone has to run that command, read the result and add it here. Until then, Apple documents `xcrun mcpbridge` for giving Claude Code access to Xcode; that is the user's own choice. |
 | Every other vendor plugin | It is not made by the maker of the platform, or a plugin here covers the topic. |

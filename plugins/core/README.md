@@ -140,4 +140,5 @@ The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add*
 - **Whether tests would notice a bug:** the coverage limit counts lines that ran. No mutation testing.
 - **Production itself:** `/core:go-live` judges the evidence a person recorded. It opens no link and tests nothing on a server.
 - **Code that runs inside a game engine's editor:** the guards do not read C# sent to Unity or Python sent to Unreal.
+- **Files reached through an MCP server:** `.env` and the protected paths are guarded for Claude Code's own tools and the shell. A file tool of an MCP server is not checked for paths.
 - **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

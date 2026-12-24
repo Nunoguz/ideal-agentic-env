@@ -135,7 +135,7 @@ Two more are optional and typed by the user: `quality` (limits for the lines a b
 Built-ins are **not re-implemented**, only wired to the project: `/code-review` and `/security-review` run inside
 pre-pr ([ADR-0024](adr/0024-platform-alignment-2.md)); `/simplify`, `/init`, `/run` and
 `/fewer-permission-prompts` stay as they are. `/core:plugins` offers Anthropic's own plugins that fit the project
-and repeat nothing here, and Unity's or Unreal's in their projects (ADR-0035), never pre-ticked.
+and repeat nothing here, and Unity's, Unreal's or Apple's in their projects (ADR-0035), never pre-ticked.
 
 ### 4.2 `governance` (required)
 
