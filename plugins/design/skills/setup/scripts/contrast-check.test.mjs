@@ -129,3 +129,27 @@ test("without DESIGN.md or pairs it passes, and says that nothing was checked", 
   const outside = mkdtempSync(join(tmpdir(), "iae-contrast-nogit-"));
   assert.equal(spawnSync(process.execPath, [SCRIPT], { cwd: outside, env: { ...process.env, GIT_CEILING_DIRECTORIES: dirname(outside) } }).status, 2);
 });
+
+test("chart colors that somebody cannot tell apart: a warning, and an error once DESIGN.md lists them", () => {
+  const same = "--color-text: #111; --color-bg: #fff; --chart-1: #c0392b; --chart-2: #5a7d2a; --chart-3: #1f3a93;"; // a red and a green
+  const listed = table(TEXT, "| `--chart-1` / `--chart-2` / `--chart-3` | `--color-bg` | | | 3 |");
+  const warned = check({ "DESIGN.md": table(TEXT), "src/tokens.css": css(same) });
+  assert.equal(warned.code, 0);
+  assert.match(warned.lines.join("\n"), /^warning --chart-1 and --chart-2 look alike to people without (?:red|green) cones \(light/m);
+  const failed = check({ "DESIGN.md": listed, "src/tokens.css": css(same) });
+  assert.equal(failed.code, 1);
+  assert.equal(errorsOf(failed).length, 1);
+  const apart = check({ "DESIGN.md": listed, "src/tokens.css": css(same.replace("#5a7d2a", "#8ab4f8").replace("| 3 |", "")) });
+  assert.ok(!apart.lines.some((l) => /look alike/.test(l)), apart.lines.join("\n"));
+});
+
+test("the shipped chart colors are apart for everybody, in both themes", () => {
+  const text = readFileSync(join(PLUGIN_ROOT, "skills/design-direction/references/tokens.template.css"), "utf8");
+  const themes = cc.themesFrom(cc.cssTokens(text));
+  assert.ok(themes.length >= 2);
+  for (const t of themes) {
+    const colors = [1, 2, 3, 4, 5, 6].map((i) => ({ name: `chart-${i}`, color: cc.resolve(`chart-${i}`, t).color }));
+    assert.ok(colors.every((c) => c.color), t.scheme);
+    assert.deepEqual(cc.alike(colors), [], t.scheme);
+  }
+});

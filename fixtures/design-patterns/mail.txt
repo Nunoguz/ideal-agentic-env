@@ -1,0 +1,8 @@
+Your order is on its way
+
+It should arrive on Tuesday, 29 December.
+
+Follow the delivery: https://www.example.com/orders/track
+
+You get this message because you placed an order.
+Harbour Shop, 1 Quay Street, Example Town.

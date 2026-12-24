@@ -1,0 +1,14 @@
+<svg width="0" height="0" hidden>
+  <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" /></symbol>
+  <symbol id="icon-bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2m-7 0 1 12h8l1-12" /></symbol>
+</svg>
+<div class="toolbar">
+  <button><svg class="icon" aria-hidden="true"><use href="#icon-download" /></svg> Download</button>
+  <button class="icon-only" aria-label="Delete the report" title="Delete the report"><svg class="icon" aria-hidden="true"><use href="#icon-bin" /></svg></button>
+</div>
+<style>
+  .toolbar { display: flex; gap: var(--space-3); }
+  .toolbar button { display: inline-flex; gap: var(--space-2); align-items: center; font: inherit; min-height: var(--touch-target); padding: 0 var(--space-4); color: var(--color-text); background: var(--color-surface); border: var(--border-width) solid var(--color-text-muted); border-radius: var(--radius-sm); }
+  .toolbar .icon-only { padding: 0; min-width: var(--touch-target); justify-content: center; }
+  .icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } /* token-lint: allow an icon grows with its text */
+</style>
