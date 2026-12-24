@@ -148,6 +148,7 @@ Inside the sandbox a command still asks for permission as usual (Claude Code 2.1
 | Java: Testcontainers cannot find Docker | Start Docker. CI uses the runner's Docker. |
 | `security` fails on a license or a vulnerability | Upgrade the dependency. If you cannot, the project owner may accept an exception in `osv-scanner.toml`, with a reason and an expiry date, in a reviewed pull request. Spring Boot projects meet this for Logback and Jakarta Annotations; see the [stack-java-spring README](../plugins/stack-java-spring/README.md). |
 | A new dependency version is refused | There is a 14-day cooldown on new releases. `/<stack>:upgrade-deps` lists the versions you can take. |
+| `npm install` stops with `ETARGET … with a date before` or `ESTRICTALLOWSCRIPTS` | Install protection is on: the version is younger than 14 days, or nobody reviewed its install script. Take an older version, or read the script and run `npm approve-scripts <package>`. |
 | A plugin was updated but the project has old rules | Run `/<plugin>:setup --refresh`. |
 
 ## Feedback checklist

@@ -34,7 +34,12 @@ Native dependencies, config plugins, permissions, the app icon and splash, and `
 
 ## 4. Before a store build
 
-Go through `references/store-checklist.md` and report each item as done, not applicable or open. An open item blocks submission until the user decides.
+1. Run `node "<this skill's directory>/scripts/store-check.mjs" --app <app dir>` (add `--profile` when the build profile is not `production`). It compares the resolved app config with dated store rules and links the official page for each finding. It covers Expo apps only.
+   - `FAIL`: the store rejects this today. Fix it. For a permission, prefer the alternative it names. Add it to `store.declared` in `.claude/ideal-agentic-env.json` only after the user says that Play Console accepted the declaration.
+   - `WARN`: it starts within 90 days, or a person has to judge it. Show it with its date.
+   - `ASK`: no file can show it. Ask the user.
+   - When it says that the store facts are old, read the linked pages again before you rely on a date, and say so in the report.
+2. Go through `references/store-checklist.md` for the rest. Report each item as done, not applicable or open. An open item blocks submission until the user decides.
 
 ## 5. Ship
 
