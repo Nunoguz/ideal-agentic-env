@@ -1,0 +1,61 @@
+# Alerts on what people notice, and on monitoring that is blind. Every alert links its section of the runbook.
+# Test after each change: promtool test rules rules.test.yaml
+# The metric names are OpenTelemetry's for HTTP servers; the SDKs of .NET, Node and Java send them.
+groups:
+  - name: service
+    rules:
+      - record: job:http_requests:rate5m
+        expr: sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+      - record: job:http_errors:ratio5m
+        expr: (sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) or 0 * job:http_requests:rate5m) / job:http_requests:rate5m
+      - record: job:http_duration:p95_5m
+        expr: histogram_quantile(0.95, sum by (job, le) (rate(http_server_request_duration_seconds_bucket[5m])))
+
+      # The second line keeps a quiet night from raising an alarm over one failed request.
+      - alert: ManyRequestsFail
+        expr: job:http_errors:ratio5m > 0.05 and job:http_requests:rate5m > 0.05
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.job }}: {{ $value | humanizePercentage }} of the requests fail", runbook: "docs/runbooks/monitoring.md#manyrequestsfail" }
+      - alert: RequestsAreSlow
+        expr: job:http_duration:p95_5m > 1 and job:http_requests:rate5m > 0.05
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "{{ $labels.job }}: one request in twenty takes longer than {{ $value | humanizeDuration }}", runbook: "docs/runbooks/monitoring.md#requestsareslow" }
+      - alert: ServiceIsSilent
+        expr: count by (job) (present_over_time(target_info[1d])) unless count by (job) (present_over_time(target_info[10m]))
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.job }} has sent nothing for 10 minutes", runbook: "docs/runbooks/monitoring.md#serviceissilent" }
+
+  - name: site
+    rules:
+      - alert: SiteIsDown
+        expr: max by (http_url) (max_over_time(httpcheck_error[3m])) > 0 or max by (http_url) (httpcheck_status{http_status_class="5xx"}) == 1
+        for: 3m
+        labels: { severity: page }
+        annotations: { summary: "{{ $labels.http_url }} does not answer", runbook: "docs/runbooks/monitoring.md#siteisdown" }
+      - alert: CertificateEndsSoon
+        expr: min by (http_url) (httpcheck_tls_cert_remaining_seconds) < 14 * 86400
+        for: 1h
+        labels: { severity: ticket }
+        annotations: { summary: "The certificate of {{ $labels.http_url }} ends in {{ $value | humanizeDuration }}", runbook: "docs/runbooks/monitoring.md#certificateendssoon" }
+
+  - name: monitoring
+    rules:
+      - alert: MonitoringDown
+        expr: up{job="monitoring"} == 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations: { summary: "{{ $labels.instance }} of the monitoring does not answer", runbook: "docs/runbooks/monitoring.md#monitoringdown" }
+      - alert: TelemetryIsLost
+        expr: sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_(spans|metric_points|log_records)(_total)?"}[5m])) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations: { summary: "The collector cannot deliver to {{ $labels.exporter }}", runbook: "docs/runbooks/monitoring.md#telemetryislost" }
+      # Always firing. Send it to a service outside this server that calls you when it stops: nothing here can report that the
+      # whole server is gone.
+      - alert: Heartbeat
+        expr: vector(1)
+        labels: { severity: heartbeat }
+        annotations: { summary: "Alerts are being delivered" }

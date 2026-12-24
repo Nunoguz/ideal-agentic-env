@@ -1,5 +1,17 @@
 # Changelog — devops-selfhosted
 
+## 1.4.0
+
+- **`observability` ships a monitoring stack** for one server (`assets/monitoring/`): OpenTelemetry Collector, Prometheus, Loki, Tempo, Alertmanager and
+  Grafana in one Compose file, pinned by digest, read-only and without a published port besides Grafana on 127.0.0.1. The collector
+  masks e-mail addresses, tokens and card numbers and drops query strings.
+- **Alert rules with tests:** failing and slow requests, a silent service, the site as a visitor sees it, the end of the certificate, blind
+  monitoring, and a heartbeat for an outside service. A runbook template has a section per alert.
+- CI starts the real containers, sends a trace, a log line and metrics with invented personal data, finds them masked, and sees an alert
+  arrive.
+
+It has not run on a real server under load. Loki, Tempo and Grafana are AGPL-3.0; running them unchanged asks nothing of the project.
+
 ## 1.3.0
 
 - **Optional set `publish`** (`/devops-selfhosted:setup --optional publish`, [ADR-0031](../../docs/adr/0031-publishing-images.md)): a workflow

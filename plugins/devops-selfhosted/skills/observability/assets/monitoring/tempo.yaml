@@ -1,0 +1,15 @@
+server: { http_listen_port: 3200, log_level: warn }
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: 0.0.0.0:4317 }
+storage:
+  trace:
+    backend: local
+    wal: { path: /var/tempo/wal }
+    local: { path: /var/tempo/blocks }
+overrides:
+  defaults:
+    compaction: { block_retention: 168h } # traces are for the last days; the retention policy has the period
+usage_report: { reporting_enabled: false }
