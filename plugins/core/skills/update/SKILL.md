@@ -20,6 +20,7 @@ The work is done by core:init's script, `<core>/skills/init/scripts/bootstrap.mj
    - if asked why a managed file under `.github/` still names an older version: its mark (`Managed by <plugin> <version>`) names the release that last changed that file's content. A release that left the file unchanged does not rewrite it, so the file is current,
    - the files kept because the project edited them. For each kept file, offer to show the difference (`node <plugin>/skills/setup/scripts/setup.mjs --target . --print <path>`); replace it only if the user says so (`--adopt <path>`),
    - a note that `CLAUDE.md` lacks the "Required plugins" section: show the section from the template and add it if the user agrees,
+   - a note that `REVIEW.md` is missing: say that it tells `/code-review` what matters in this project, and run the printed command if the user agrees. Then fill it in as `/core:init` does,
    - the `verify --fast` result,
    - any "run by hand" command, exactly as printed.
 4. **Point to what changed.** For each plugin whose version moved, read the new sections of its `CHANGELOG.md` (in the plugin's installed folder) and give the user the one or two lines that matter. A major version always has a migration note: show it and help the user apply it.

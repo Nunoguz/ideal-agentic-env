@@ -1,0 +1,23 @@
+# Review instructions
+
+<!-- Read by /code-review from the default branch (Claude Code 2.1.333 or newer), so a change here counts after it is
+     merged. Only what changes a review belongs here; project context belongs in CLAUDE.md. -->
+
+## Report first
+
+Findings that lose or leak data, let someone act without permission, break a running client, or fail silently.
+
+{{REVIEW_RULES}}
+<!-- fill: two or three failures that hurt this project before, or that its domain makes expensive. -->
+
+## Evidence
+
+- Every finding names a file and a line, and the input or state that makes it fail.
+- A claim about behaviour comes from reading the code that runs, never from a name or a comment.
+- A test that would still pass with the change reverted is a finding.
+
+## Do not report
+
+- Formatting, import order and anything else `node scripts/verify.mjs` already checks.
+- Generated files, lockfiles and vendored code.
+- Preferences without a consequence. At most five minor findings in one review.

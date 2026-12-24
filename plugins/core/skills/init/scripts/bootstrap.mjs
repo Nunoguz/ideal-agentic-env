@@ -393,8 +393,8 @@ export function update(target, opts = {}) {
     report.versions.push({ plugin: p, from: before[p]?.version ?? null, to: now?.version ?? null });
   }
   report.setups = runSetups(root, plugins, opts, { refresh: true });
-  const note = coreCheckNote(root);
-  if (note) report.notes = [note];
+  const notes = [coreCheckNote(root), reviewFileNote(root)].filter(Boolean);
+  if (notes.length) report.notes = notes;
   report.verify = verifyFast(root);
   return report;
 }
@@ -404,6 +404,12 @@ function coreCheckNote(root) {
   const text = readTextOrNull(join(root, "CLAUDE.md"));
   if (text === null || text.includes(CORE_CHECK)) return null;
   return `CLAUDE.md has no "${CORE_CHECK}" section, so a teammate without core gets no warning; copy it from ${TEMPLATE}`;
+}
+
+/** Projects set up before core 1.16.0 have no REVIEW.md. An update never adds a file the team did not ask for. */
+function reviewFileNote(root) {
+  if (existsSync(join(root, "REVIEW.md"))) return null;
+  return `no REVIEW.md, so /code-review does not know what matters in this project; to add one: node "${join(HERE, "scaffold.mjs")}" --target . --only REVIEW.md`;
 }
 
 function readJsonText(text) {

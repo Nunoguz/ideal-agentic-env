@@ -1,5 +1,14 @@
 # Changelog — core
 
+## 1.16.0
+
+- **`/core:init` writes a `REVIEW.md`**, the file `/code-review` reads for what matters in this project (Claude Code 2.1.333
+  or newer; older versions ignore it). Its risks follow the chosen plugins. Reviews read it from the default branch, so it counts after the merge.
+  It is a protected path: Claude asks before editing it. An existing project gets a note from `/core:update` with the one command that adds it.
+- `scaffold.mjs --only <file>` writes a single scaffold file.
+- `/core:plugins` offers Anthropic's `claude-security`, a whole-codebase scan the user starts, for projects with sensitive data
+  ([ADR-0024](../../docs/adr/0024-platform-alignment-2.md), amendment). `security-guidance` stays out.
+
 ## 1.15.1
 
 - `/core:init` no longer calls `stack-mobile`, `ui-audit` and `growth` experimental: all three are 1.x now.

@@ -29,7 +29,7 @@ One command:
 
 1. detects the stack and shows a checklist of plugins (detected ones marked),
 2. installs the chosen plugins at project scope, plus `governance` and `work-github`,
-3. writes the scaffold, add-only: `CLAUDE.md`, `scripts/verify.mjs`, CI, the PR template, `.githooks/pre-push` (and sets `core.hooksPath`), `.claude/settings.json`, `.claude/ideal-agentic-env.json`,
+3. writes the scaffold, add-only: `CLAUDE.md`, `REVIEW.md` (what `/code-review` looks for in this project), `scripts/verify.mjs`, CI, the PR template, `.githooks/pre-push` (and sets `core.hooksPath`), `.claude/settings.json`, `.claude/ideal-agentic-env.json`,
 4. runs every chosen plugin's setup script straight from its installed copy,
 5. runs `verify --fast`.
 
@@ -54,7 +54,7 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
 - **`edit-guard`** (PreToolUse, edit tools):
   - **blocks** changes to a merged migration,
   - **blocks** content that contains a secret in a known format,
-  - **asks** before writing a protected path: `.claude/`, `.github/`, `.githooks/`, `scripts/verify.mjs`, `CLAUDE.md`.
+  - **asks** before writing a protected path: `.claude/`, `.github/`, `.githooks/`, `scripts/verify.mjs`, `CLAUDE.md`, `REVIEW.md`.
 - **`config-guard`** (ConfigChange): a settings change made during a session that sets `disableAllHooks` or disables core in the project's settings does not take effect in that session. It applies when you start a new session. Claude Code shows no message for this; the block is recorded in `.claude/audit/` ([ADR-0014](../../docs/adr/0014-engines-and-dependencies.md)).
 
 **Convenience hooks (fail open):** if the hook crashes, the action goes on.

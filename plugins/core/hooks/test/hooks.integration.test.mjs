@@ -94,6 +94,7 @@ test("edit-guard: protected paths ask, ordinary source is allowed", () => {
   assert.equal(decisionOf(write(".github/scripts/change-audit.mjs")), "ask");
   assert.equal(decisionOf(write(".githooks/pre-push")), "ask");
   assert.equal(decisionOf(write("CLAUDE.md")), "ask");
+  assert.equal(decisionOf(write("REVIEW.md")), "ask");
   assert.equal(decisionOf(write("src/index.ts")), "allow");
   assert.equal(decisionOf(write("src/keys.ts", `export const k = "${"AKIA" + "Z".repeat(16)}";`)), "deny");
 });
