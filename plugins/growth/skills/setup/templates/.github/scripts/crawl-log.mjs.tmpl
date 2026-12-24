@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+// Crawl log report (ideal-agentic-env/growth). Zero dependencies (Node >= 20). Reads files, writes one report.
+//
+// Reads web server access logs (nginx or Apache "combined", or one JSON object per line from Caddy, Traefik or nginx)
+// and writes docs/growth/crawl-<date>.md: which crawlers came, what they were answered, and which requests of the search
+// crawlers were wasted on redirects, missing pages, errors and URL parameters. With --sitemap also the pages no search
+// crawler asked for.
+//
+// Privacy: an access log is personal data. IP addresses are never stored or printed. Requests of people are counted and
+// otherwise ignored. Parameter values are dropped, and a path part that looks like an e-mail address or a token is masked.
+//
+//   node .github/scripts/crawl-log.mjs <log file, .gz or folder>... [--sitemap <file or https URL>] [--since YYYY-MM-DD]
+//        [--verify] [--top 25] [--out <file>] [--date YYYY-MM-DD] [--json]
+//   zcat access.log.*.gz | node .github/scripts/crawl-log.mjs -
+//
+// --verify asks DNS whether a request that names Googlebot, Bingbot, Applebot or YandexBot really comes from there (the
+// method those vendors document), and leaves impostors out of the numbers. It sends those addresses to your DNS resolver.
+// Exit: 0 report written, 2 wrong use or nothing to read. It is a report, not a gate.
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import dns from "node:dns/promises";
+import { isIP } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { createGunzip } from "node:zlib";
+
+// Sources and dates: references/seo-facts.md of the growth plugin.
+// role: search (decides whether the site can be found), training, user (fetches because a person asked), tool.
+// hosts: the domains a genuine crawler's address resolves to; only for vendors that document this check.
+export const BOTS = [
+  { name: "Googlebot", role: "search", match: /googlebot/i, hosts: ["googlebot.com", "google.com", "googleusercontent.com"] },
+  { name: "Bingbot", role: "search", match: /bingbot/i, hosts: ["search.msn.com"] },
+  { name: "Applebot", role: "search", match: /applebot/i, hosts: ["applebot.apple.com"] },
+  { name: "YandexBot", role: "search", match: /yandex(?:bot|images|mobilebot|video|news)/i, hosts: ["yandex.ru", "yandex.net", "yandex.com"] },
+  { name: "DuckDuckBot", role: "search", match: /duckduckbot/i },
+  { name: "Baiduspider", role: "search", match: /baiduspider/i },
+  { name: "OAI-SearchBot", role: "search", match: /oai-searchbot/i },
+  { name: "Claude-SearchBot", role: "search", match: /claude-searchbot/i },
+  { name: "PerplexityBot", role: "search", match: /perplexitybot/i },
+  { name: "GPTBot", role: "training", match: /gptbot/i },
+  { name: "ClaudeBot", role: "training", match: /claudebot/i },
+  { name: "CCBot", role: "training", match: /ccbot/i },
+  { name: "ChatGPT-User", role: "user", match: /chatgpt-user/i },
+  { name: "Claude-User", role: "user", match: /claude-user/i },
+  { name: "Perplexity-User", role: "user", match: /perplexity-user/i },
+  { name: "SEO tools", role: "tool", match: /ahrefsbot|semrushbot|mj12bot|dotbot|screaming frog/i },
+  { name: "Other bots", role: "other", match: /bot\b|crawler|spider|slurp/i },
+];
+export const botOf = (agent) => BOTS.find((b) => b.match.test(agent ?? "")) ?? null;
+
+// ---------- reading a line ----------
+
+const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+/** "24/Dec/2026:10:15:32 +0300" as a Date, or null. */
+function clfDate(s) {
+  const m = /^(\d{2})\/(\w{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-])(\d{2})(\d{2})$/.exec(s);
+  if (!m || !(m[2] in MONTHS)) return null;
+  const offset = (Number(m[8]) * 60 + Number(m[9])) * (m[7] === "-" ? -1 : 1);
+  return new Date(Date.UTC(Number(m[3]), MONTHS[m[2]], Number(m[1]), Number(m[4]), Number(m[5]) - offset, Number(m[6])));
+}
+function anyDate(v) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  const d = Number.isFinite(n) ? new Date(n > 1e12 ? n : n * 1000) : (clfDate(String(v)) ?? new Date(v));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+const COMBINED = /^([^[]*)\[([^\]]+)\] "((?:[^"\\]|\\.)*)" (\d{3}) \S+(?: "(?:[^"\\]|\\.)*" "((?:[^"\\]|\\.)*)")?/;
+const first = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
+const header = (headers, name) => {
+  const key = Object.keys(headers ?? {}).find((k) => k.toLowerCase() === name);
+  const v = key ? headers[key] : undefined;
+  return Array.isArray(v) ? v[0] : v;
+};
+
+/** { ip, time, method, url, status, agent } or null. `agent` is null when the format has no user agent. */
+export function parseLine(line) {
+  const s = line.trim();
+  if (s.startsWith("{")) {
+    let o;
+    try {
+      o = JSON.parse(s);
+    } catch {
+      return null;
+    }
+    const r = o.request && typeof o.request === "object" ? o.request : {};
+    const [method, requestUrl] = typeof o.request === "string" ? o.request.split(" ") : [];
+    const url = first(r.uri, o.request_uri, o.RequestPath, requestUrl, o.uri, o.path, o.url);
+    const status = Number(first(o.status, o.DownstreamStatus, o.status_code));
+    if (typeof url !== "string" || !Number.isInteger(status) || status < 100) return null;
+    return {
+      ip: String(first(r.client_ip, r.remote_ip, o.remote_addr, o.ClientHost, o.client_ip, o.ip) ?? ""),
+      time: anyDate(first(o.ts, o.time_iso8601, o.time_local, o.StartUTC, o["@timestamp"], o.timestamp, o.time)),
+      method: String(first(r.method, o.request_method, o.RequestMethod, method, o.method) ?? "GET"),
+      url,
+      status,
+      agent: first(header(r.headers, "user-agent"), o.http_user_agent, o["request_User-Agent"], o.user_agent, o.agent) ?? null,
+    };
+  }
+  const m = COMBINED.exec(s);
+  if (!m) return null;
+  const [method, url] = m[3].split(" ");
+  if (!url) return null; // a broken or a TLS request to the plain port
+  return { ip: m[1].split(/\s+/).find((t) => isIP(t)) ?? "", time: clfDate(m[2]), method, url, status: Number(m[4]), agent: m[5] ?? null };
+}
+
+// ---------- a URL without personal data ----------
+
+// A token mixes digits and letters without words ("a81bc9…", "eyJhbGci…"), or is a UUID. "best-tools-for-2026-teams" is neither.
+const SECRET = /^(?=.*\d)(?=.*[a-z])[a-z0-9]{20,}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}$/i;
+const MIXED = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[\w.-]{20,}$/;
+const isSecret = (s) => SECRET.test(s) || MIXED.test(s);
+const safeDecode = (s) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+/** { path, params }: no parameter values, no fragment; an e-mail address, a long number or a token in the path is masked. */
+export function cleanUrl(raw) {
+  const at = String(raw).replace(/^https?:\/\/[^/?#]+/i, "").split("#")[0];
+  const [p, ...q] = at.split("?");
+  const path = (p || "/")
+    .split("/")
+    .map((part) => {
+      const plain = safeDecode(part);
+      return /@/.test(plain) || isSecret(plain) || /^\+?\d{9,}$/.test(plain) ? "[masked]" : part;
+    })
+    .join("/");
+  // A name can hold a value too ("?ada@example.com"), so only plain names are kept.
+  const names = q.join("?").split("&").map((x) => safeDecode(x.split("=")[0])).filter(Boolean);
+  return { path, params: [...new Set(names.map((n) => (/^[\w.[\]-]{1,30}$/.test(n) && !isSecret(n) ? n : "[masked]")))].sort() };
+}
+const ASSET = /\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|webm|txt|xml|json|webmanifest)$/i;
+const pathKey = (p) => safeDecode(p).replace(/\/+$/, "") || "/";
+
+// ---------- is it really that crawler? ----------
+
+/** "genuine", "impostor" or "unknown" (DNS did not answer). Reverse lookup, domain, then forward lookup, as documented. */
+export async function verifyBot(ip, hosts, resolver = dns) {
+  let names;
+  try {
+    names = await resolver.reverse(ip);
+  } catch (e) {
+    return e.code === "ENOTFOUND" || e.code === "ENODATA" ? "impostor" : "unknown";
+  }
+  const name = names.map((n) => n.toLowerCase().replace(/\.$/, "")).find((n) => hosts.some((h) => n.endsWith(`.${h}`)));
+  if (!name) return "impostor";
+  try {
+    const back = await resolver.lookup(name, { all: true });
+    return back.some((a) => a.address === ip) ? "genuine" : "impostor";
+  } catch (e) {
+    return e.code === "ENOTFOUND" ? "impostor" : "unknown";
+  }
+}
+const isPrivate = (ip) => /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe80:)/i.test(ip);
+
+// ---------- counting ----------
+
+const add = (map, key, n = 1) => map.set(key, (map.get(key) ?? 0) + n);
+const answerOf = (s) => (s === 304 ? "unchanged" : s < 300 ? "ok" : s < 400 ? "redirect" : s === 404 || s === 410 ? "missing" : s < 500 ? "refused" : "error");
+const day = (d) => d.toISOString().slice(0, 10);
+
+/** Counts an async iterable of lines. Nothing it returns holds an IP address. */
+export async function analyse(lines, { since = null, verify = false, resolver = dns, sitemap = null } = {}) {
+  const t = { lines: 0, unread: 0, noAgent: 0, people: 0, old: 0, from: null, to: null };
+  const bots = new Map();
+  const waste = { redirect: new Map(), missing: new Map(), refused: new Map(), error: new Map(), parameters: new Map() };
+  const sections = new Map();
+  const asked = new Set();
+  const outside = new Map();
+  const search = { requests: 0, pages: 0 };
+  const known = new Map(); // address + bot -> verdict, in memory only
+  let proxied = 0;
+
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    t.lines++;
+    const r = parseLine(line);
+    if (!r) {
+      t.unread++;
+      continue;
+    }
+    if (since && r.time && r.time < since) {
+      t.old++;
+      continue;
+    }
+    if (r.time) {
+      if (!t.from || r.time < t.from) t.from = r.time;
+      if (!t.to || r.time > t.to) t.to = r.time;
+    }
+    if (r.agent === null) t.noAgent++;
+    const bot = botOf(r.agent);
+    if (!bot) {
+      t.people++;
+      continue;
+    }
+    const b = bots.get(bot.name) ?? { name: bot.name, role: bot.role, requests: 0, ok: 0, unchanged: 0, redirect: 0, missing: 0, refused: 0, error: 0, impostor: 0, unknown: 0, last: null };
+    bots.set(bot.name, b);
+    if (verify && bot.hosts) {
+      if (!r.ip || isPrivate(r.ip)) {
+        proxied++;
+        b.unknown++;
+      } else {
+        const key = `${bot.name} ${r.ip}`;
+        if (!known.has(key)) known.set(key, await verifyBot(r.ip, bot.hosts, resolver));
+        const verdict = known.get(key);
+        if (verdict === "impostor") {
+          b.impostor++;
+          continue;
+        }
+        if (verdict === "unknown") b.unknown++;
+      }
+    }
+    const answer = answerOf(r.status);
+    b.requests++;
+    b[answer]++;
+    if (r.time && (!b.last || r.time > b.last)) b.last = r.time;
+    if (bot.role !== "search") continue;
+
+    const { path, params } = cleanUrl(r.url);
+    const shown = params.length ? `${path}?${params.join("&")}` : path;
+    search.requests++;
+    asked.add(pathKey(path));
+    if (answer in waste) add(waste[answer], shown);
+    else if (!ASSET.test(path)) {
+      search.pages++;
+      if (params.length) add(waste.parameters, shown);
+      else if (sitemap && !sitemap.has(pathKey(path))) add(outside, path);
+    }
+    add(sections, ASSET.test(path) ? "(files: scripts, styles, images, sitemaps)" : `/${path.split("/")[1] ?? ""}`);
+  }
+  const wasted = Object.values(waste).reduce((n, m) => n + [...m.values()].reduce((a, c) => a + c, 0), 0);
+  const never = sitemap ? [...sitemap].filter((p) => !asked.has(p)).sort() : null;
+  return { totals: t, bots: [...bots.values()].sort((a, b) => b.requests - a.requests), search: { ...search, wasted }, waste, sections, never, outside, proxied };
+}
+
+// ---------- sitemap ----------
+
+const decodeXml = (s) => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[n]);
+/** The paths of a sitemap, from a file or an https address. An index is followed one level, on the same host. */
+export async function readSitemap(source, fetch = globalThis.fetch) {
+  const remote = /^https?:\/\//i.test(source);
+  const get = async (where) => {
+    if (!remote) return readFileSync(where, "utf8");
+    const r = await fetch(where, { signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw new Error(`${where} answers ${r.status}`);
+    return r.text();
+  };
+  const locs = (xml) => [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?([^<\]]+)/gi)].map((m) => decodeXml(m[1].trim()));
+  const xml = await get(source);
+  let urls = locs(xml);
+  if (/<sitemapindex[\s>]/i.test(xml)) {
+    if (!remote) throw new Error(`${source} is a sitemap index: give its https address, or one of the sitemaps it lists`);
+    const { host } = new URL(source);
+    const children = urls.filter((u) => URL.canParse(u) && new URL(u).host === host);
+    urls = [];
+    for (const child of children) urls.push(...locs(await get(child)));
+  }
+  const paths = new Set(urls.filter((u) => URL.canParse(u)).map((u) => pathKey(new URL(u).pathname)));
+  if (!paths.size) throw new Error(`${source} lists no page`);
+  return paths;
+}
+
+// ---------- report ----------
+
+const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/`/g, "'").replace(/\s+/g, " ").slice(0, 200);
+const table = (head, rows) => (rows.length ? [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.map(cell).join(" | ")} |`)].join("\n") : "_None._");
+const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : "-");
+const topOf = (map, n) => [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n);
+const ROLES = { search: "search", training: "AI training", user: "on a person's request", tool: "SEO tool", other: "unknown" };
+const WASTE = [
+  ["missing", "Missing pages (404, 410)", "Fix the link or the sitemap entry that still names them, or redirect to the page that replaced them. A page that is really gone may answer 404 or 410; crawlers ask less and less often."],
+  ["redirect", "Redirects", "Link and list the final address. One permanent redirect after a move is normal, a steady stream means that links still use the old address."],
+  ["error", "Server errors (5xx)", "Crawlers slow down on a site that fails. Fix these first."],
+  ["refused", "Refused (401, 403, 429 and other 4xx)", "A firewall, a rate limit or a login turned a search crawler away. Check that this is on purpose."],
+  ["parameters", "URLs with parameters (answered 200)", "Sorting, filter and tracking parameters multiply pages. Do not link to them, or block the pattern in `robots.txt`; `noindex` alone does not save the request."],
+];
+
+export function toMarkdown(result, meta) {
+  const { totals: t, bots, search, waste, sections, never, outside } = result;
+  const shown = (map) => table(["URL", "Requests"], topOf(map, meta.top)) + (map.size > meta.top ? `\n\n${map.size - meta.top} more addresses.` : "");
+  const notes = [];
+  if (t.unread) notes.push(`${t.unread} of ${t.lines} lines could not be read and are not counted.`);
+  if (t.noAgent) notes.push(`${t.noAgent} lines have no user agent, so crawlers in them are counted as people. Use the "combined" log format.`);
+  if (!meta.verify) notes.push("Crawlers are recognised by their name, which anybody can copy. `--verify` checks Googlebot, Bingbot, Applebot and YandexBot through DNS.");
+  if (result.proxied) notes.push(`${result.proxied} requests came through a proxy with a private address, so they could not be verified. Log the visitor's address at the outermost proxy.`);
+  const training = bots.filter((b) => b.role === "training" && b.requests);
+  if (meta.training === "block" && training.length) notes.push(`\`growth.aiCrawlers.training\` is \`block\`, but ${training.map((b) => b.name).join(", ")} still came: check \`robots.txt\`, or whether the name is copied.`);
+  if (!bots.some((b) => b.role === "search" && b.requests)) notes.push("No search crawler came in this period. Check that the log is the public site's, and that the site is verified in the search consoles.");
+  return `# Crawl report, ${meta.date}
+
+Generated by \`crawl-log.mjs\` from ${meta.sources.length} log source(s), ${t.from ? `${day(t.from)} to ${day(t.to)}` : "no dates in the log"} (UTC). It holds no
+IP addresses and no parameter values. A request is not an indexed page, and more crawling is not a better ranking.
+
+## Crawlers
+
+${table(["Crawler", "Purpose", "Requests", "OK", "Unchanged", "Redirect", "Missing", "Refused", "Error", "Last seen", ...(meta.verify ? ["Impostors", "Not verified"] : [])], bots.map((b) => [b.name, ROLES[b.role], b.requests, b.ok, b.unchanged, b.redirect, b.missing, b.refused, b.error, b.last ? day(b.last) : "-", ...(meta.verify ? [b.impostor, b.unknown] : [])]))}
+
+Other requests, mostly people: ${t.people}. They are counted, not analysed.
+
+## Wasted requests of search crawlers
+
+${search.wasted} of ${search.requests} requests (${pct(search.wasted, search.requests)}). Crawl budget matters for large sites (Google names 10,000 pages that change daily or
+a million pages); on a small site read this as a list of broken links.
+
+${WASTE.map(([k, title, advice]) => `### ${title}: ${[...waste[k].values()].reduce((a, c) => a + c, 0)}\n\n${advice}\n\n${shown(waste[k])}`).join("\n\n")}
+
+## Where search crawlers go
+
+${table(["Section", "Requests", "Share"], topOf(sections, meta.top).map(([k, n]) => [k, n, pct(n, search.requests)]))}
+${never ? `\n## Sitemap pages no search crawler asked for: ${never.length} of ${meta.sitemapSize}\n\nNew, or hard to reach: link to them from pages that are crawled. In a short log this list is long.\n\n${table(["Page"], never.slice(0, meta.top).map((p) => [p]))}${never.length > meta.top ? `\n\n${never.length - meta.top} more.` : ""}\n\n## Crawled pages that are not in the sitemap: ${outside.size}\n\nAdd the ones that should be found; the others may need a canonical, \`noindex\` or no links.\n\n${shown(outside)}\n` : ""}${notes.length ? `\n## Notes\n\n${notes.map((n) => `- ${n}`).join("\n")}\n` : ""}`;
+}
+
+// ---------- CLI ----------
+
+const USAGE = "usage: node crawl-log.mjs <access log, .gz or folder>... | - [--sitemap <file|https URL>] [--since YYYY-MM-DD] [--verify] [--top 25] [--out <file>] [--date YYYY-MM-DD] [--json]";
+
+function filesOf(path) {
+  if (path === "-") return ["-"];
+  if (!existsSync(path)) throw new Error(`${path} does not exist`);
+  if (!statSync(path).isDirectory()) return [path];
+  const files = readdirSync(path).filter((f) => /access|\.log(\.|$)|\.jsonl?$/i.test(f) && !/error/i.test(f)).sort().map((f) => join(path, f)).filter((f) => statSync(f).isFile());
+  if (!files.length) throw new Error(`${path} holds no access log`);
+  return files;
+}
+async function* linesOf(files, stdin) {
+  for (const f of files) {
+    const raw = f === "-" ? stdin : createReadStream(f);
+    const input = /\.gz$/i.test(f) ? raw.pipe(createGunzip()) : raw;
+    // Both streams need a listener, or a damaged file ends the process instead of naming itself.
+    let failed = null;
+    for (const x of new Set([raw, input])) x.on("error", (e) => ((failed ??= e), input.destroy()));
+    try {
+      yield* createInterface({ input, crlfDelay: Infinity });
+    } catch (e) {
+      failed ??= e;
+    }
+    if (failed) throw new Error(`${f}: ${failed.message}`);
+  }
+}
+const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+function trainingPolicy(cwd) {
+  try {
+    return JSON.parse(readFileSync(join(cwd, ".claude", "ideal-agentic-env.json"), "utf8")).growth?.aiCrawlers?.training;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Runs as the CLI does. Returns { code, lines, file? }. */
+export async function run(argv, { cwd = process.cwd(), stdin = process.stdin, resolver = dns, fetch = globalThis.fetch } = {}) {
+  const a = { inputs: [], top: 25, date: new Date().toISOString().slice(0, 10) };
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (["--sitemap", "--since", "--out", "--date", "--top"].includes(v)) {
+      if (argv[i + 1] === undefined) return { code: 2, lines: [`crawl-log: ${v} needs a value`, USAGE] };
+      a[v.slice(2)] = v === "--top" ? Number(argv[++i]) : argv[++i];
+    } else if (v === "--verify" || v === "--json") a[v.slice(2)] = true;
+    else if (v.startsWith("-") && v !== "-") return { code: 2, lines: [`crawl-log: unknown option ${v}`, USAGE] };
+    else a.inputs.push(v);
+  }
+  if (!a.inputs.length) return { code: 2, lines: [USAGE] };
+  if (!isDay(a.date) || (a.since && !isDay(a.since))) return { code: 2, lines: ["crawl-log: --date and --since must be YYYY-MM-DD"] };
+  if (!Number.isInteger(a.top) || a.top < 1) return { code: 2, lines: ["crawl-log: --top must be a positive number"] };
+
+  const files = a.inputs.flatMap((p) => filesOf(p === "-" ? p : resolve(cwd, p)));
+  const sitemap = a.sitemap ? await readSitemap(/^https?:/i.test(a.sitemap) ? a.sitemap : resolve(cwd, a.sitemap), fetch) : null;
+  const result = await analyse(linesOf(files, stdin), { since: a.since ? new Date(`${a.since}T00:00:00Z`) : null, verify: a.verify, resolver, sitemap });
+  const { totals: t } = result;
+  if (t.lines === t.unread) return { code: 2, lines: [t.lines ? `crawl-log: none of the ${t.lines} lines is an access log line (combined format, or JSON of Caddy, Traefik or nginx)` : "crawl-log: the log is empty"] };
+  if (t.noAgent === t.lines - t.unread - t.old && t.noAgent) return { code: 2, lines: ['crawl-log: the log has no user agents, so no crawler can be recognised. Log the "combined" format'] };
+  if (a.json) {
+    const plain = { ...result, waste: Object.fromEntries(Object.entries(result.waste).map(([k, m]) => [k, topOf(m, a.top)])), sections: topOf(result.sections, a.top), outside: topOf(result.outside, a.top) };
+    return { code: 0, lines: [JSON.stringify(plain, null, 2)] };
+  }
+  const file = resolve(cwd, a.out ?? `docs/growth/crawl-${a.date}.md`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, toMarkdown(result, { date: a.date, top: a.top, verify: a.verify, sources: files, sitemapSize: sitemap?.size, training: trainingPolicy(cwd) }));
+  return { code: 0, file, lines: [`crawl-log: wrote ${file} (${t.lines - t.unread} requests read, ${result.search.requests} from search crawlers, ${result.search.wasted} of them wasted)`] };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const r = await run(process.argv.slice(2));
+    for (const l of r.lines) (r.code ? console.error : console.log)(l);
+    process.exitCode = r.code;
+  } catch (e) {
+    console.error(`crawl-log: ${e.message}`);
+    process.exitCode = 2;
+  }
+}

@@ -1,5 +1,21 @@
 # Changelog: growth
 
+## 1.1.0
+
+Two scripts for websites. Run `/growth:setup --refresh` (or `/core:update`) to install them.
+
+- **`crawl-log.mjs`:** reads the web server's access log (nginx, Apache, Caddy or Traefik) and writes `docs/growth/crawl-<date>.md`:
+  which crawlers came and what they were answered, the requests search crawlers wasted on missing pages, redirects, errors and
+  parameters, and with `--sitemap` the pages none of them asked for. IP addresses are never stored or printed, parameter values are
+  dropped, and addresses and tokens in a path are masked. `--verify` checks through DNS whether Googlebot, Bingbot, Applebot and
+  YandexBot are who they say.
+- **`indexnow.mjs`:** tells Bing, Yandex and the other IndexNow engines which pages changed. It shows the list first and sends only with
+  `--send`, after it saw that the site serves the key file; setup adds a guard, so core asks before such a command runs.
+- `seo-audit` uses both (`references/crawl-logs.md`).
+
+Tried on a log written by a local Apache server and with a real DNS lookup. No real site's log was read, and no page was announced to an
+engine.
+
 ## 1.0.0
 
 **Stable for websites and growth work.** From this release the web layer follows the versioning promise of ADR-0012. These

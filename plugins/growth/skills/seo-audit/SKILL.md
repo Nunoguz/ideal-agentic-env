@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, track the target queries' positions month over month, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, which pages to improve, or how its keywords rank over time.
+description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, track the target queries' positions month over month, read crawlers in the server log, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, which pages to improve, or how its keywords rank over time.
 ---
 
 # SEO and AI-search audit
@@ -60,6 +60,14 @@ When the user asks how their keywords rank or move over time:
    rank. A query missing from a UI export may still rank (it keeps 1,000 rows); `gsc-fetch.mjs` closes that gap. Never
    fetch result pages or rank trackers to fill gaps.
 5. For a monthly report, point to the search opportunities routine (`/growth:setup --optional routines`).
+
+## 2c. What crawlers do on the server
+
+When the user asks what Googlebot or an AI crawler does on the site, why new pages are not picked up, or about crawl budget, follow
+`references/crawl-logs.md`: `node .github/scripts/crawl-log.mjs <access log> --sitemap <sitemap>` writes
+`docs/growth/crawl-<date>.md`. The log is personal data: it stays where it is or in a git-ignored folder, never in the chat or the
+repository. Changed pages are announced with `.github/scripts/indexnow.mjs` (same reference): show its list, and send only after the
+user's yes.
 
 ## 3. AI-answer visibility
 
