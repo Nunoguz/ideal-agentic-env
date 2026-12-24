@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
@@ -21,7 +22,9 @@ class CacheConfiguration {
 
   @Bean
   CacheManager cacheManager(RedisConnectionFactory redis) {
-    RedisCacheManager caches = RedisCacheManager.builder(redis)
+    // By default `put` and `evict` return before Redis has done them: a read right after a change could still find the old value.
+    RedisCacheWriter writer = RedisCacheWriter.create(redis, options -> options.immediateWrites());
+    RedisCacheManager caches = RedisCacheManager.builder(writer)
         .disableCreateOnMissingCache()
         // The version is part of the name: raise it when the record changes, because both versions run during a deployment.
         .withCacheConfiguration("book:v1", json(Book.class, Duration.ofMinutes(10)))

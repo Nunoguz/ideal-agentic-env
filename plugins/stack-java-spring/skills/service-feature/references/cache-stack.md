@@ -9,6 +9,8 @@ a Redis that does not answer.
   cache. `SafeCacheManager` allows one load per key and process.
 - **`@CacheEvict` in a transaction evicts before the commit,** unless the manager is transaction-aware.
 - **Then an error of the cache reaches the user after the commit,** and no `CacheErrorHandler` sees it.
+- **Writes are not finished when `put` and `evict` return** (Spring Data Redis 4 with Lettuce). The next read may still find the old value, and a write
+  that fails says nothing. `immediateWrites()` waits for the answer.
 - **The default time limit for Redis is a minute,** and the default value format is Java serialization: a changed class makes old values unreadable.
 - **The default key holds the parameters only.** A method that takes the user from the security context gives everybody the same entry: pass the user as a parameter.
 - **A call inside the same class skips the annotation,** without a word.
@@ -152,6 +154,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
@@ -163,7 +166,9 @@ class CacheConfiguration {
 
   @Bean
   CacheManager cacheManager(RedisConnectionFactory redis) {
-    RedisCacheManager caches = RedisCacheManager.builder(redis)
+    // By default `put` and `evict` return before Redis has done them: a read right after a change could still find the old value.
+    RedisCacheWriter writer = RedisCacheWriter.create(redis, options -> options.immediateWrites());
+    RedisCacheManager caches = RedisCacheManager.builder(writer)
         .disableCreateOnMissingCache()
         // The version is part of the name: raise it when the record changes, because both versions run during a deployment.
         .withCacheConfiguration("book:v1", json(Book.class, Duration.ofMinutes(10)))
