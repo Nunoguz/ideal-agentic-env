@@ -1,0 +1,46 @@
+appId: dev.example.taskdemo
+name: Turn on notifications and follow one to its task
+tags:
+  - regression
+---
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "tasks-new"
+- inputText: "Water the plants"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "tasks-item-Water the plants"
+    timeout: 15000
+- tapOn:
+    id: "tasks-settings"
+- tapOn:
+    id: "settings-push-turn-on"
+# The system's own dialog has no testID, and its button is not always on the same side.
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "settings-push-on"
+    timeout: 15000
+- tapOn:
+    id: "settings-debug"
+- tapOn:
+    id: "debug-notify"
+# On iOS Maestro sees one app at a time: a banner over this app is not in its tree, a banner over the home screen is.
+- pressKey: Home
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe: # open the notification shade
+          start: "50%, 0%"
+          end: "50%, 60%"
+- extendedWaitUntil:
+    visible: ".*A task changed.*"
+    timeout: 15000
+- tapOn: ".*A task changed.*"
+- extendedWaitUntil:
+    visible:
+      id: "task-title"
+    timeout: 15000
+- assertVisible: "Water the plants"

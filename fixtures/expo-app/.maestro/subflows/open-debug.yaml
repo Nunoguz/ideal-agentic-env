@@ -1,0 +1,12 @@
+appId: dev.example.taskdemo
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "tasks-settings"
+    timeout: 30000
+- tapOn:
+    id: "tasks-settings"
+- tapOn:
+    id: "settings-debug"

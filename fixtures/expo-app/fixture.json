@@ -1,0 +1,9 @@
+{
+  "$comment": "A small Expo app (tasks, sign-in, offline sync, notifications, crash reports) with its own API in api/server.mjs. CI runs its types, lint, tests on Node's SQLite and both JavaScript bundles; it has no native build. The .maestro flows were run by hand on an iOS simulator and an Android emulator with release builds (docs/plans/2026-12-coverage.md, M1). It never talked to a real push or crash service.",
+  "setups": ["stack-mobile"],
+  "install": ["npm ci --no-audit --no-fund"],
+  "expect": {
+    "profiles": { "stack-mobile": ["react-native", "expo", "npm"] },
+    "steps": ["typecheck", "lint", "test", "expo:check", "expo:export", "e2e"]
+  }
+}

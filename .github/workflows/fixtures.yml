@@ -3,7 +3,7 @@ name: fixtures
 # Proof that the stack contracts work on a real project: each fixture runs core:init, governance:setup and its
 # stack setups from this branch, checks that a second run changes nothing, then runs verify --full
 # (scripts/fixture-run.mjs). Linux only, and only when plugins, shared code or fixtures change (ADR-0005 minutes).
-# The sample repositories prove the rest (Vue + Vite, .NET + PostgreSQL, Expo, devops).
+# The sample repositories prove the rest (Vue + Vite, .NET + PostgreSQL, devops).
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
@@ -67,6 +67,19 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/fixture-run.mjs node-next
+
+  expo-app:
+    name: fixture expo-app (stack-mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/fixture-run.mjs expo-app
 
   nest:
     name: fixture nest (stack-node)
