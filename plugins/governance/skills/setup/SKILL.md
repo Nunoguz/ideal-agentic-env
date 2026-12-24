@@ -2,7 +2,7 @@
 name: setup
 description: Install or update the governance layer in the current project. Scaffolds the compliance and security records (docs/compliance, docs/security) and the Law-layer CI (security scans, dependency gate, personal-data compliance gate, change-audit, Dependabot). Records are never overwritten; managed CI files update with --refresh. Use only when the user runs /governance:setup or explicitly asks to set up or update governance or compliance.
 disable-model-invocation: true
-argument-hint: "[--refresh] [--adopt a,b] [--parts docs,ci] [--default-branch main]"
+argument-hint: "[--refresh] [--adopt a,b] [--parts docs,ci,dast] [--default-branch main]"
 ---
 
 # Set up governance
@@ -61,3 +61,18 @@ Fill the records in this order, each with its skill:
 5. `control-map`, to set the owners
 
 Records hold field names and categories only, never real personal data.
+
+## Optional: ZAP looks at the running application
+
+Only when the user asks for a dynamic scan (DAST, ZAP). The other scans read code; this one starts the application on the CI runner and reads
+its answers: missing security headers, cookies without flags, error details on pages. It sends no attacks and never looks at a remote
+host; do not weaken that, and do not run ZAP against a deployed address, also not one of the user's.
+
+1. Agree on `governance.dast` in `.claude/ideal-agentic-env.json` (a protected file, so ask): `start`, `url` on localhost, and `prepare` with the
+   commands that install and build. If the application needs a database, the workflow needs a `services:` block; say that the file is
+   theirs from then on.
+2. Run `node "<this skill's directory>/scripts/setup.mjs" --target . --parts dast --dry-run`, show it, then without `--dry-run`. Later updates cover the
+   part without naming it.
+3. The first run usually fails on missing headers. Fix them in the application or the web server; an exception with `rule`, `reason` and
+   `until` in `governance.dast.exceptions` is the repository owner's decision.
+4. Say what it does not see: anything behind sign-in, an API without pages, and everything only an attack would find.
