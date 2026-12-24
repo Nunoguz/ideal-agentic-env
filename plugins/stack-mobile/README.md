@@ -1,6 +1,6 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.4.2. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
+> **Status:** Experimental, 0.5.0. React Native and Expo. Proven on a demo app (`fixtures/expo-app`): release builds for the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys on both. Not yet verified: a real EAS build, update or store submission, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
 
 ## What it does
 
@@ -24,7 +24,7 @@
 
   The patterns also match `npx`, `bunx`, `pnpm dlx`, `yarn` and `eas-cli@<version>`. Preview builds, non-production updates and read-only commands (`eas build:list`, `eas env:list`) do not ask.
 - **Dependabot:** setup adds the `npm` entry (weekly, 14-day cooldown, one minor-and-patch group). In an Expo app the entry also ignores the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `react`, `react-dom`, `react-native` and the community native modules in Expo's `bundledNativeModules.json` (the list is in `stack.json`). A Dependabot bump of one of them fails `expo:check`; they move with `npx expo install --fix` or an SDK upgrade (`upgrade-deps`). Setup never edits an `npm` entry that already exists (another stack plugin may have written it): it names the ignores that entry lacks, and you add them by hand.
-- **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator and take light and dark screenshots. Device checks are local.
+- **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator, also behind sign-in, and take light and dark screenshots; the script fails when the links did not open their screens. A reference covers release builds on your own computer and what they download. Device checks are local.
 - **Hints:** setup says when an Expo app has no secure storage library. It also notes that Expo publishes an official Claude Code plugin: it is optional, nothing here depends on it, and its MCP part needs a paid EAS plan and SDK 54+.
 
 ## Skills
@@ -53,7 +53,7 @@ Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `
 ## What it does not cover
 
 - **Push notifications, offline sync, sign-in and crash reporting:** no guidance yet.
-- **Proven native builds:** the verify steps only bundle the JavaScript. A native iOS or Android build and a real store
-  submission have not been tried with this plugin yet.
+- **Native builds in CI:** the verify steps only bundle the JavaScript. Native builds were tried by hand, on a simulator and
+  an emulator (release mode, no signing certificate). An EAS build and a store submission have not been tried yet.
 - **Native Swift and Kotlin apps, and Flutter.**
 - **Physical devices:** `device-verify` uses the simulator and the emulator.

@@ -1,0 +1,45 @@
+appId: dev.example.taskdemo
+name: Tasks work while the server is away, and are sent once it is back
+tags:
+  - smoke
+---
+- runFlow: subflows/sign-in.yaml
+- runScript:
+    file: scripts/server.js
+    env:
+      WHAT: away
+- tapOn:
+    id: "tasks-new"
+- inputText: "Buy milk"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "tasks-waiting"
+    timeout: 15000
+- tapOn:
+    id: "tasks-item"
+    text: "Buy milk.*"
+# The app starts, and the change is still there, without the server.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tasks-waiting"
+    timeout: 30000
+- runScript:
+    file: scripts/server.js
+    env:
+      WHAT: back
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tasks-item"
+      text: "Buy milk.*"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible:
+      id: "tasks-waiting"
+    timeout: 15000
+- runScript: scripts/server-tasks.js
+- assertTrue: ${output.tasks == "Buy milk:true"}

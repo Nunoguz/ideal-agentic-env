@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+expo-env.d.ts
+dist/
+# Continuous native generation: `expo prebuild` writes these from app.config.ts.
+/ios
+/android
+artifacts/

@@ -1,5 +1,30 @@
 # Changelog — stack-mobile
 
+## 0.5.0
+
+First native trial (coverage plan, M1): a demo app (`fixtures/expo-app`, Expo SDK 58) built in release mode for the iOS
+simulator and the Android emulator, with five Maestro journeys that ran twice in a row on both. What it found:
+
+- **`device-shots.mjs` took the wrong pictures and said nothing.** On iOS the system asks "Open in <app>?" before the first
+  link, and the question covered every screenshot. `--app <bundle-id>` answers it beforehand. The script now fails when two
+  routes give the same picture (that question, a sign-in screen, a route that does not exist). On Android a link with `&`
+  lost everything after it.
+- **New reference `device-verify/references/native-builds.md`:** how to build and install a release build without an
+  account or a certificate, and what the build downloads. Gradle installs a missing JDK 17 and missing SDK parts without
+  asking; the reference names the two switches that stop it.
+- **Screens behind sign-in:** `device-verify` says how (the project's Maestro sign-in flow first, then the links).
+- **`e2e-flow`:** Maestro grants every permission unless told otherwise, does not see an iOS banner over the app, and rows of
+  a list are selected by `testID` plus text. A flow resets the test server and reads back what was saved.
+- **`scaffold`:** the template is pinned to an SDK past the cooldown (`default@sdk-<NN>`; plain `default` takes the newest),
+  the sign-in screen is the only one open to everybody, the root layout has an `ErrorBoundary`, and Testing Library 14 needs
+  `test-renderer`.
+- **`test`:** Testing Library 14 is asynchronous (`await render`, `await fireEvent`); ES-module-only packages in Jest; test
+  the real parts together once.
+- **`expo.md`:** `Stack.Protected` and the `ErrorBoundary` rule.
+
+**Migration note.** Run `/stack-mobile:setup --refresh` for the rule. `device-shots.mjs` now exits 1 where it used to
+report covered or repeated screenshots as a success: pass `--app`, or sign in first.
+
 ## 0.4.2
 
 - `game-engine` asks before it adds `fast-check`, like every other new dependency.

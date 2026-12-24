@@ -229,4 +229,11 @@ The owner accepted all three recommendations on 2026-12-23.
 - [ ] Wave 6: M1, M2, M3, X5, X6
   - [x] X5: ui-audit 0.16.0. Proven on a fixture wizard in Chromium, WebKit and Firefox; not yet on a real application, and not in a real
     Safari or Chrome, where steps are refused.
+  - [x] M1: stack-mobile 0.5.0. A demo app (`fixtures/expo-app`) as a release build on an iOS 17.5 simulator and an Android 15
+    emulator, five Maestro journeys twice in a row on each, screenshots behind sign-in. Bugs the trial caught in the app:
+    a push-token listener that called itself (22,788 requests in about a minute), a deadlock when the server ends a session during a
+    sync, a signed-out start on the wrong screen, a render error that closed the app and lost its report, a
+    push service that never answers and so kept the settings screen and the sign-out waiting. In the plugin: screenshots
+    covered by iOS's link question were reported as a success. Not proven: a physical device, a signed build, a remote push
+    through APNs or FCM, a real crash server.
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

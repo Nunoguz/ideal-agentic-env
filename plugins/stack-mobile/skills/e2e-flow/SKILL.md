@@ -11,7 +11,9 @@ A flow drives the real app the way a user does. It complements component tests (
 
 - `maestro --version`. If it is missing, stop and tell the user how to install it (docs.maestro.dev; Homebrew on macOS: `brew tap mobile-dev-inc/tap` then `brew install mobile-dev-inc/tap/maestro`; it needs Java 17 or newer). Never install it from this skill, and never pipe an install script into a shell.
 - A booted iOS simulator (`xcrun simctl list devices booted`) or a running Android emulator (`adb devices`). Start one and run the app as in `device-verify` step 1; ask before starting or building anything.
-- Prefer a development build (`npx expo run:ios`, `npx expo run:android`) over Expo Go: its `appId` is the app's own bundle id and `launchApp` works without a deep link.
+- Prefer a release build (`device-verify`'s `references/native-builds.md`), or a development build (`npx expo run:ios`, `npx expo run:android`), over Expo Go: the `appId` is the app's own bundle id and `launchApp` works without a deep link. Only a release build shows how the app starts and fails for users.
+- Turn off Maestro's usage statistics and update check: `MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true`.
+- With several devices, name one: `maestro --udid <udid-or-serial> test ...`. Never start a second run on a device that has one: it replaces the driver, and both fail.
 
 ## 2. Prepare the app
 
@@ -26,11 +28,11 @@ Build the flow step by step instead of writing it blind:
 2. Add the next steps to `.maestro/<journey>.yaml` (one journey per file, kebab-case name, `smoke` or `regression` tag).
 3. Run `maestro test .maestro/<journey>.yaml` and read the output. On failure, run `maestro hierarchy` again, fix the selector or the app, and repeat.
 
-Select by `id:` (the `testID`). Wait with `extendedWaitUntil`, never a fixed delay. End the flow with an assertion on the result the user cares about (the home screen is visible, the order number is shown).
+Select by `id:` (the `testID`). Wait with `extendedWaitUntil`, never a fixed delay. End the flow with an assertion on the result the user cares about (the home screen is visible, the order number is shown), and ask the test server too when the result is a saved change.
 
 ## 4. Prove it is stable
 
-Run the finished flow twice in a row from a clean state (`launchApp` with `clearState: true`). Both runs must pass. A flow that passes once and fails once is flaky: find the cause (a missing wait, shared state, an animation) instead of retrying.
+Run the finished flow twice in a row from a clean state (`launchApp` with `clearState: true`). Both runs must pass, on iOS and on Android: the same flow file runs on both, and each platform fails in its own way. A flow that passes once and fails once is flaky: find the cause (a missing wait, shared state, an animation) instead of retrying.
 
 If the root `package.json` has no `e2e` script, suggest `"e2e": "maestro test .maestro --include-tags smoke"`; setup then adds it to `verify --full`. It runs locally and is skipped in CI unless the runner has a simulator and sets `E2E_IN_CI=1`.
 

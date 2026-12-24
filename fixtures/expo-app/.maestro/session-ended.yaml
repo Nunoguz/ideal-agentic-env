@@ -1,0 +1,25 @@
+appId: dev.example.taskdemo
+name: The server ends the session and the app asks to sign in again
+tags:
+  - regression
+---
+- runFlow: subflows/sign-in.yaml
+- tapOn:
+    id: "tasks-new"
+- inputText: "Private"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "tasks-item"
+      text: "Private.*"
+    timeout: 15000
+- runScript:
+    file: scripts/server.js
+    env:
+      WHAT: ended
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 30000
