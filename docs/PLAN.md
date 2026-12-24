@@ -226,15 +226,15 @@ texture, model or font over budget, fails CI. Product UI stays with `design:ui-b
 rules, on top of stack-mobile. Stable since 1.0.0 for the web and since 1.1.0 for React Native
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
-### 4.9 `ui-audit` (experimental)
+### 4.9 `ui-audit`
 
 A whole-app UI and UX auditor: every configured screen and theme is turned into a platform-neutral Snapshot and
 measured by deterministic rules (layout, touch, type, contrast through axe-core, content, console errors). Every
 finding has evidence and a fingerprint, and runs are diffed against a baseline. The engine is zero-dependency code that
 setup installs as managed files in `.github/scripts/ui-audit/`; Playwright and axe are the project's devDependencies.
 A mutation shield in code blocks every write, refuses production hosts and never clicks `neverClick` controls. It
-depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Web ships
-first; mobile web, Android and iOS (Appium), the AI review and the decision report follow
+depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Stable since
+1.0.0; real Safari and Chrome, WebViews in apps and the AI review are experimental parts
 ([ADR-0028](adr/0028-ui-audit-plugin.md), [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md)).
 
 ### 4.10 `ai-features` (experimental)

@@ -1,6 +1,6 @@
 # Plan: ui-audit plugin (UI and UX defects and recommendations, with evidence)
 
-- **Status:** In progress. U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69), U7 (#71) and U8 (#73) merged; U9, the owner's trial, comes after [the quality plan](2026-12-ui-audit-quality.md) (Q1–Q6, §10).
+- **Status:** Done (1.0.0). U1 (#60), U2 (#62), U3 (#63), U4 (#65), U5 (#67), U6 (#69), U7 (#71) and U8 (#73) merged; U9, the owner's trial, was replaced by audits of the sample and demo applications (X6 of [the coverage plan](2026-12-coverage.md)), after [the quality plan](2026-12-ui-audit-quality.md) (Q1–Q6, §10).
 - **Date:** 2026-12-15
 - **Audience:** a Claude Code session that implements one phase of this plan in this repository
 - **Scope:** a new experimental `ui-audit` plugin in nine phases (U1–U9), each in its own session and pull request
@@ -886,4 +886,4 @@ What the phase found:
 - [x] U6 Android (0.6.0) (#69)
 - [x] U7 iOS and hybrid (0.7.0) (#71)
 - [x] U8 regression, tokens, custom rules (0.8.0) (#73)
-- [ ] U9 trial and maturity (owner)
+- [x] U9 trial and maturity (1.0.0): replaced by audits of the sample and demo applications ([ADR-0028](../adr/0028-ui-audit-plugin.md), amendment). The owner's own application is still open.

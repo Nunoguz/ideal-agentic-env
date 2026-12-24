@@ -1,10 +1,11 @@
 # ui-audit
 
-> **Status:** Experimental, 0.16.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
-> emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
-> (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
-> state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
-> report, a fix plan with work items, a closing comparison and a SARIF export. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
+> **Status:** Stable, 1.x, for web applications (Chromium, WebKit, Firefox and Playwright's emulated phones) and for Android and
+> iOS apps through Appium: it follows the versioning promise of [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). A
+> new or better rule may report more in a minor release, as a warning; a rule starts to fail the gate only in a major one.
+> **Experimental parts,** which may change in a minor release: real Safari and Chrome (`ios-simulator`,
+> `android-emulator`), WebViews inside apps (`hybrid`) and the AI review (`/ui-audit:review`)
+> ([ADR-0028](../../docs/adr/0028-ui-audit-plugin.md), amendment).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
 application?": every configured screen and theme is measured by deterministic rules for layout, touch, type, colour,
@@ -457,6 +458,24 @@ steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed), a se
 (light Chromium combinations). Thresholds are overridden in `rules.override`: a number, an object of named thresholds
 (`{ "failed-request": { "ignore": ["**/api/optional/**"] } }`), a per-platform value or object, or `"off"`. Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
 
+### How often the rules were wrong
+
+Before 1.0.0 the engine ran over four web applications (10 screens, five browser and size configurations, light and
+dark) and one Expo app on an iPhone simulator and an Android emulator (3 screens each). Every finding was judged by hand:
+
+| | First run | After the fixes |
+| --- | --- | --- |
+| Findings | 100 | 70 |
+| False | 30 | 0 |
+| Right, but no reason to stop a pull request | 43 (`pseudo-loc` in an app with one language, an error then) | 43, a warning now |
+
+The false ones came from six causes, all fixed with a test: a selected filter that is bolder on purpose (`component-drift`,
+12), Safari's own rounding of a `select` (`off-token`, 6), Safari not zooming into a `select` (`input-zoom`, 3), a style
+the auditor itself added against the page's security policy (`console-error`, 6), Android's own log lines
+(`console-error`, 2) and React Native's doubled text on iOS (`duplicate-content`, 1). No rule was raised from warning to
+error: five applications are too few to show that a rule is never wrong. The sample is small and made by one team, so
+expect a wrong finding now and then: `rules stats` counts yours.
+
 ## Files in a project
 
 - `ui-audit/config.json`: targets, matrix, screens, safety, rules, output (`${ENV}` is interpolated).
@@ -499,6 +518,8 @@ Chromium.
 
 - **Steps in a real Safari or Chrome** (`ios-simulator`, `android-emulator`): they run only in Playwright's engines,
   where the shield is. A step that opens only after a control on the `neverClick` list cannot be reached either.
-- **Right-to-left layouts in native apps.**
+- **Android and iOS in CI:** the gate runs web and mobile web. Native audits run on a developer's machine, with its Appium.
+- **Replay of an application whose server fetches the data** (server components, server-rendered pages): the browser
+  makes no API request to record. Audit it live, or run it with test data.
 - **Backend, security and SEO defects:** see `governance` and `growth`.
 - **Proof that a UI is good:** it finds measurable defects. People with disabilities and real users still have to try it.

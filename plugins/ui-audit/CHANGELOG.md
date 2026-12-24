@@ -1,5 +1,45 @@
 # Changelog: ui-audit
 
+## 1.0.0
+
+**Stable** for web applications and for Android and iOS apps, after the first full audits (X6 of
+[the coverage plan](../../docs/plans/2026-12-coverage.md)): four web applications and an Expo app on both platforms. From
+this release these change only in a major release with a migration note:
+
+- the skill names, the commands, options and exit codes of `cli.mjs`;
+- the keys of `ui-audit/config.json`, and the files a project commits (fixture, baseline, suppressions, decisions);
+- the ids and fingerprints of findings, and which rules fail the gate.
+
+**Experimental parts, outside the promise:** real Safari and Chrome (`ios-simulator`, `android-emulator`), WebViews inside
+apps (`hybrid`) and the AI review (`/ui-audit:review`). The trial did not cover them.
+
+**New**
+
+- **`rtl` for native apps.** The app starts again in a right-to-left language and is put back. Only the app changes, never
+  the device: Android 13 and newer keep a language per app, and iOS takes it as a launch argument. An app that mirrors
+  nothing is one finding per screen.
+
+**Fewer false alarms** (30 of the first 100 findings were wrong; the README has the table)
+
+- `component-drift` no longer compares the current, pressed or selected control with the others of its kind.
+- `off-token` ignores the 5 px corners Safari gives every `select`.
+- `input-zoom` skips selects and date fields. They open a picker, and Safari does not zoom (measured on an iOS 17.5 simulator).
+- `console-error`: the auditor's own style no longer breaks a page's Content-Security-Policy, and Android's `FrameTracker`
+  lines are left out.
+- iOS: React Native's text, which XCUITest gives twice, is read once.
+- `pseudo-loc` is a warning when the app has one language. It stays an error with two or more, or with `app.rtl`.
+
+**Fixed**
+
+- `record` replaced an id that a screen's `route` names, so `run --replay` could never open that screen. Such ids are kept
+  now; the configuration already holds them. **Record again** if a screen has an id in its address.
+- A run with audit errors printed "gate pass" while it exited with 2. It says "not decided" now, and `baseline update`
+  warns when the last audit had errors.
+- `record` says why a server-rendered application has nothing to record.
+
+**Migration note.** Run `/ui-audit:setup --refresh`, audit once and run `baseline update`: findings listed above disappear.
+Nothing fails the gate that passed before.
+
 ## 0.16.0
 
 Web screens that have no address of their own (X5 of [the coverage plan](../../docs/plans/2026-12-coverage.md)). Run

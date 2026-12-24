@@ -82,3 +82,26 @@ configuration; safe defaults (writes blocked, production hosts refused, images l
   could not run. Maestro may still be used as a navigation step.
 - **Running the AI pass in CI.** It needs a billed API key and is not deterministic, so it cannot be a gate.
 - **YAML configuration**, as in the owner's draft: it needs a parser dependency.
+
+## Amendment (2026-12-24): ui-audit 1.0.0
+
+The plan's last phase (U9) was the owner's trial on an application of their own. The owner postponed it and accepted full
+audits of the sample and demo applications instead, the bar `creative` and `growth` met.
+
+**What ran:** four web applications live (React, Vue, Next.js with Fastify, Vue with ASP.NET Core, two of them with a real
+database, one signed in), ten screens, light and dark, in Chromium and WebKit; `steps` on a real dialog and form; one
+application through the whole chain: record, replay, baseline, a defect put in on purpose that failed the gate, the HTML report,
+decisions and the plan. An Expo app in release mode on an iOS 17.5 simulator and an Android 15 emulator, three screens behind sign-in.
+
+**Decisions**
+
+1. **Stable:** web and emulated phones, Android and iOS apps. **Experimental:** real Safari and Chrome, WebViews in apps and
+   the AI review, which the trial did not cover.
+2. **No warning became an error.** The quality plan raises a rule only when a trial shows no false positive.
+   `input-zoom` was the candidate; the trial showed that it was wrong about selects. Five applications cannot show it for the others.
+   Raising one later needs a major release.
+3. **`pseudo-loc` fails the gate only in an application with more than one language.** With one language no longer text will ever
+   arrive, so it is advice.
+
+**Not proven:** an application of another team, a physical phone, an iOS newer than 17.5 with these rules, and Firefox on the
+four applications (its rule corpus runs in CI).
