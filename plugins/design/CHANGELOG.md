@@ -1,5 +1,16 @@
 # Changelog — design
 
+## 1.4.0
+
+- **New skill `component-inventory`:** lists the components of a React, React Native, Vue or Svelte project with props, variants and uses in
+  `docs/design/components.md`, and names candidates for a clean-up: several components for one job, nearly the same markup, native elements
+  beside a component made for them, repeated class lists, unused components. A person decides; the table of decisions is kept.
+- **A local gallery page** of every shared component in every variant and state (`references/gallery.md`), outside the production build.
+  `inventory.mjs --gallery <file>` fails while a shared component is missing on it.
+- `ui-build` looks into the inventory before it writes a new component.
+
+Tried on two sample applications (Next.js; Expo with Vue) and the fixtures. The script reads text, not types, and can miss components.
+
 ## 1.3.0
 
 - **`contrast-check`:** a new `verify.fast` step computes the contrast pairs in DESIGN.md from the token files, in every
