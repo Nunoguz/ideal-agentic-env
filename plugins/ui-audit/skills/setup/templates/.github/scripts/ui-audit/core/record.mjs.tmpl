@@ -58,8 +58,8 @@ export async function recordFixture({ root = ".", config, driverFactory, only = 
     if (!files.length) throw new Error("the browser wrote no recording");
     const entries = files.sort().flatMap((f) => JSON.parse(readFileSync(join(rawDir, f), "utf8"))?.log?.entries ?? []);
     const { fakeKeys = [], dropKeys = [] } = config.data.anonymize ?? {};
-    fixture = anonymize({ log: { entries } }, { keep: (url) => urlMatches(url, config.data.replayUrls), fakeKeys, dropKeys, recordedAt });
-    if (!fixture.log.entries.length) throw new ConfigError(`no recorded request matched data.replayUrls (${config.data.replayUrls.join(", ")}); nothing was written`);
+    fixture = anonymize({ log: { entries } }, { keep: (url) => urlMatches(url, config.data.replayUrls), fakeKeys, dropKeys, keepIds: routeIds(config.screens), recordedAt });
+    if (!fixture.log.entries.length) throw new ConfigError(`no recorded request matched data.replayUrls (${config.data.replayUrls.join(", ")}); nothing was written. An app whose server fetches the data has no request here to record: audit it live, or give its server test data`);
     scan(fixture, "the anonymized recording");
   } finally {
     rmSync(rawDir, { recursive: true, force: true });
@@ -70,6 +70,24 @@ export async function recordFixture({ root = ".", config, driverFactory, only = 
   writeFileSync(tmp, `${JSON.stringify(fixture, null, 1)}\n`);
   renameSync(tmp, target);
   return { path: config.data.replay, entries: fixture.log.entries.length, errors, blocked };
+}
+
+/** What the configured addresses name: path segments and query values. An email address is never one of them. */
+export function routeIds(screens) {
+  const out = new Set();
+  for (const s of screens) {
+    if (typeof s.route !== "string") continue;
+    const u = new URL(s.route, "http://localhost");
+    const parts = u.pathname.split("/").map((x) => {
+      try {
+        return decodeURIComponent(x);
+      } catch {
+        return x;
+      }
+    });
+    for (const v of [...parts, ...u.searchParams.values()]) if (v && !v.includes("@")) out.add(v);
+  }
+  return [...out];
 }
 
 async function expand(driver, screens, errors) {

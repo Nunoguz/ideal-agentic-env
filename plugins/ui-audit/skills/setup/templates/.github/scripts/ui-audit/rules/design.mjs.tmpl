@@ -39,6 +39,8 @@ const nearColor = (key, keys) => {
 const MIN_SCALE = 3;
 const nearLength = (v, list, tol) => list.some((l) => Math.abs(l - v) <= tol);
 
+// Safari draws a select it styles itself with this radius, and reports it as the select's own.
+const SAFARI_SELECT_RADIUS = 5;
 const NATIVE_TRACK = new Set(["progress", "meter"]);
 
 export const offToken = {
@@ -81,7 +83,7 @@ export const offToken = {
         if (bk && !nearColor(bk, colors)) note("background", n.style.background, n);
       }
       if (lengths.length >= MIN_SCALE) {
-        for (const v of pxList(n.style.radius)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
+        for (const v of pxList(n.style.radius)) if (v > 0 && !(n.tag === "select" && v === SAFARI_SELECT_RADIUS) && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
         // A page that names no spacing token has no spacing scale; steps of a unit (Tailwind's --spacing) are its scale.
         if (tokens.spacing !== false) for (const v of pxList(n.style.padding)) if (v > 1 && !onUnit(v) && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
       }
@@ -122,12 +124,15 @@ export function controlsOf(snap) {
       // Different components share a tag and role: a toggle (a chip, a segmented control: pressed, selected, checked)
       // is not an action button, and a glyph-only control (‹, ×, +) is an icon button (Q1).
       const toggle = ["pressed", "selected", "checked"].some((k) => k in (n.states ?? {}));
+      // The chosen one of a set (the current page, tab or filter) looks different on purpose: it is compared with the
+      // chosen ones of other screens.
+      const on = ["current", "pressed", "selected", "checked"].some((k) => { const v = n.states?.[k]; return v !== undefined && v !== false && v !== "false"; });
       const glyph = !/\p{L}|\p{N}/u.test(n.text);
       return {
         path: n.path,
         // With class names the component is the class list: the same classes looking different is drift, other
         // classes are another variant (a large or a danger button). Without them, tag, role and fill.
-        kind: n.classes ? `${n.tag}|${n.role}|.${n.classes.replace(/ /g, ".")}` : `${n.tag}|${n.role}|${filled(n) ? "filled" : "plain"}${toggle ? "|toggle" : ""}${glyph ? "|glyph" : ""}`,
+        kind: `${n.classes ? `${n.tag}|${n.role}|.${n.classes.replace(/ /g, ".")}` : `${n.tag}|${n.role}|${filled(n) ? "filled" : "plain"}${toggle ? "|toggle" : ""}${glyph ? "|glyph" : ""}`}${on ? "|on" : ""}`,
         bounds: n.bounds,
         // Heights are compared only for labels that cannot have wrapped: short ones, or a box under two lines tall.
         singleLine: n.text.trim().length <= 24 || n.bounds.h - padY(n) < 1.8 * n.style.lineHeight,

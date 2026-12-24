@@ -1,0 +1,115 @@
+{
+ "rule": "component-drift",
+ "description": "The current filter (aria-current) is bolder than the others on purpose",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=link[name=\"All\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "text": "All",
+    "classes": "filter",
+    "bounds": {
+     "x": 16,
+     "y": 40,
+     "w": 90,
+     "h": 44
+    },
+    "style": {
+     "background": "rgb(238, 238, 238)",
+     "fontSize": 16,
+     "fontWeight": 650,
+     "radius": "8px",
+     "lineHeight": 20
+    },
+    "states": {
+     "current": "page"
+    }
+   },
+   {
+    "path": "role=link[name=\"Available\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "text": "Available",
+    "classes": "filter",
+    "bounds": {
+     "x": 116,
+     "y": 40,
+     "w": 90,
+     "h": 44
+    },
+    "style": {
+     "background": "rgb(238, 238, 238)",
+     "fontSize": 16,
+     "fontWeight": 400,
+     "radius": "8px",
+     "lineHeight": 20
+    }
+   },
+   {
+    "path": "role=link[name=\"On loan\"]",
+    "id": 3,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "text": "On loan",
+    "classes": "filter",
+    "bounds": {
+     "x": 216,
+     "y": 40,
+     "w": 90,
+     "h": 44
+    },
+    "style": {
+     "background": "rgb(238, 238, 238)",
+     "fontSize": 16,
+     "fontWeight": 400,
+     "radius": "8px",
+     "lineHeight": 20
+    }
+   },
+   {
+    "path": "role=link[name=\"Late\"]",
+    "id": 4,
+    "parent": 0,
+    "tag": "a",
+    "role": "link",
+    "interactive": true,
+    "text": "Late",
+    "classes": "filter",
+    "bounds": {
+     "x": 316,
+     "y": 40,
+     "w": 90,
+     "h": 44
+    },
+    "style": {
+     "background": "rgb(238, 238, 238)",
+     "fontSize": 16,
+     "fontWeight": 400,
+     "radius": "8px",
+     "lineHeight": 20
+    }
+   }
+  ]
+ }
+}

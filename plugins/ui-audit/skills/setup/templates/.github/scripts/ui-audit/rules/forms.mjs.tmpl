@@ -6,6 +6,10 @@ const NO_TEXT = new Set(["hidden", "checkbox", "radio", "range", "color", "file"
 const typing = (n) => n.field && shown(n) && !n.field.readOnly && !n.field.disabled && !NO_TEXT.has(n.field.type);
 const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
 
+// Safari zooms where the keyboard opens. A select and the date and time fields open a picker instead: measured in Safari
+// on the iOS 17.5 Simulator, they stay at scale 1 with 14px text, where a text field goes to 1.14 (16 / 14).
+const PICKERS = new Set(["select", "select-one", "select-multiple", "date", "time", "datetime-local", "month", "week"]);
+
 export const inputZoom = {
   id: "input-zoom",
   class: "visual",
@@ -14,13 +18,13 @@ export const inputZoom = {
   severity: "medium",
   title: "Safari zooms the page when this field gets focus",
   recommendation: "Give text fields a font size of at least 16px on small screens; do not block zoom with maximum-scale to hide it.",
-  references: ["https://developer.apple.com/documentation/webkit/delivering_video_content_for_safari"],
+  references: [],
   defaults: { minFontSize: 16 },
   check(snap, t) {
     // maximum-scale=1 stops the zoom (and pinch zoom with it: axe's meta-viewport reports that instead).
     if (snap.page?.maximumScale !== null && snap.page?.maximumScale !== undefined && snap.page.maximumScale <= 1) return [];
     return snap.nodes
-      .filter((n) => typing(n) && inScope(snap)(n) && n.style.fontSize > 0 && n.style.fontSize < t.minFontSize)
+      .filter((n) => typing(n) && n.tag !== "select" && !PICKERS.has(n.field.type) && inScope(snap)(n) && n.style.fontSize > 0 && n.style.fontSize < t.minFontSize)
       .map((n) => ({
         node: n,
         measured: { fontSize: n.style.fontSize, minimum: t.minFontSize, type: n.field.type },

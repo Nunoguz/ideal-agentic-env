@@ -15,6 +15,7 @@ import { decodePng, encodePng } from "../core/png.mjs";
 import { dominantColor, paintRects, sampleTextColors } from "../core/sample.mjs";
 import { SafetyError, assertHostAllowed, neverClickMatch } from "../core/safety.mjs";
 import { sizeClass } from "../core/snapshot.mjs";
+import { nativeRtlLocale } from "../rules/quality.mjs";
 
 const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,6 +52,7 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
   const appium = client ?? createAppiumClient({ url: target.appium?.url ?? DEFAULT_APPIUM_URL });
   const settleMs = target.settleMs ?? 500;
   const mask = config.safety?.mask ?? [];
+  const rtlLocale = config.rules?.override?.rtl === "off" ? null : nativeRtlLocale(config);
   const off = (id) => config.rules?.override?.[id] === "off";
   const hybrid = Boolean(target.hybrid);
   let sim = null;
@@ -69,6 +71,7 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
   let appiumVersion = null;
   let axe = undefined;
   let lastShot = null;
+  let launchArgs = [];
   const notes = [];
 
   async function restoreLeftover() {
@@ -114,9 +117,9 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
       "appium:wdaLaunchTimeout": 600000,
       "appium:connectHardwareKeyboard": false,
     };
-    const args = [...(target.launchArguments ?? [])];
-    if (target.clockArgument && config.data?.freezeTime) args.push(target.clockArgument, config.data.freezeTime);
-    if (args.length) caps["appium:processArguments"] = { args };
+    launchArgs = [...(target.launchArguments ?? [])];
+    if (target.clockArgument && config.data?.freezeTime) launchArgs.push(target.clockArgument, config.data.freezeTime);
+    if (launchArgs.length) caps["appium:processArguments"] = { args: launchArgs };
     // WebView contexts of a debug build: the remote debugger lists an app by its process ("process-<executable>").
     if (hybrid) Object.assign(caps, { "appium:additionalWebviewBundleIds": [`process-${executable}`], "appium:webviewConnectTimeout": 10000 });
     await appium.createSession(caps);
@@ -169,13 +172,13 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
     }
   }
 
-  async function open(s) {
+  async function open(s, { running = false } = {}) {
     since = now();
     const link = s.deepLink ?? target.deepLinks?.[s.key] ?? null;
     if (link) {
       if (/^https?:/i.test(link)) assertHostAllowed(link, config.safety);
       await appium.mobile("deepLink", { url: link, bundleId: target.bundleId });
-    } else {
+    } else if (!running) {
       await appium.mobile("terminateApp", { bundleId: target.bundleId }).catch(() => {});
       await appium.mobile("activateApp", { bundleId: target.bundleId });
     }
@@ -211,6 +214,27 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
   async function audit(nodes, auditTypes) {
     const issues = await appium.mobile("performAccessibilityAudit", auditTypes ? { auditTypes } : {});
     return auditViolations(issues, nodes);
+  }
+
+  /**
+   * The app started again in a right-to-left language, then put back. The arguments hold for that one start and change
+   * nothing on the simulator: the language, UIKit's own direction, and React Native's (which follows only the app's
+   * localizations, so an app that ships none would stay left to right).
+   */
+  async function measureRtl(rest) {
+    const restart = async (args) => {
+      await appium.mobile("terminateApp", { bundleId: target.bundleId }).catch(() => {});
+      await appium.mobile("launchApp", { bundleId: target.bundleId, arguments: args });
+      await open(screen, { running: true });
+      await rest();
+    };
+    try {
+      await restart([...launchArgs, "-AppleLanguages", `(${rtlLocale})`, "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES", "-RCTI18nUtil_forceRTL", "YES"]);
+      const v = viewportOf(source, false);
+      return { language: rtlLocale, viewport: v.viewport, native: v.native, nodes: nodesFrom(source), scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+    } finally {
+      await restart(launchArgs);
+    }
   }
 
   /** Tap the first visible text field, read the keyboard's frame and the field's, then close the keyboard. */
@@ -299,7 +323,8 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
     /**
      * Variants that change the simulator, measured after the Snapshot (base combination only: default text size,
      * portrait): the light twin of a dark combination (dark-parity), Dynamic Type AX5 with the Xcode audit's clipped
-     * text (font-scale), landscape (orientation) and the real keyboard over the first text field (keyboard-cover).
+     * text (font-scale), landscape (orientation), a start in a right-to-left language (rtl) and the real keyboard over the first text field
+     * (keyboard-cover).
      * Each setting is put back before returning.
      */
     async probe() {
@@ -352,6 +377,7 @@ export function createIosDriver({ root = ".", config, client = null, run = execR
           await setOrientation("portrait");
           await rest();
         }
+        if (rtlLocale) out.rtl = await measureRtl(rest);
         if (!off("keyboard-cover")) {
           const kb = await measureKeyboard(nodesFrom(source));
           if (kb) out.keyboard = kb;

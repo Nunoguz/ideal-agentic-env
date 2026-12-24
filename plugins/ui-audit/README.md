@@ -162,7 +162,8 @@ The later steps of a wizard, or a result that shows only after a form, have no r
 
 1. **Record.** `node .github/scripts/ui-audit/cli.mjs record` opens every screen of the running app (a local or
    staging build), keeps the API requests that match `data.replayUrls` (default `**/api/**`), anonymizes them and
-   writes `ui-audit/fixtures/app.har`. Review its diff, then commit it.
+   writes `ui-audit/fixtures/app.har`. Review its diff, then commit it. Ids are replaced too, except those a screen's
+   `route` names: the configuration already holds them. An app whose server fetches the data has nothing to record here.
 2. **Replay.** `run --replay` serves those requests from the fixture; the app itself (HTML, scripts) still comes from
    the running build. A request the fixture lacks fails the run with "refresh the fixture"; record again after the API
    changes.
@@ -366,8 +367,12 @@ no CSS and no network log. So `off-token`, `component-drift`, `type-scale`, `nea
 `primary-action-count` (styles), `failed-request`, `broken-image`, `missing-font` and `image-*` (the network and
 image sizes), and `heading-structure` (iOS and Android headings have no level) stay web-only. `case-consistency`,
 `caps-length` and `button-wrap` stay web-only because a native tree gives the text before Android's `textAllCaps`
-and without its line count, so they would judge text the user never sees. `rtl` on native needs a device-wide RTL
-setting and an app restart; it waits for a device trial.
+and without its line count, so they would judge text the user never sees. 
+
+**`rtl` on native** starts the app again in a right-to-left language and puts it back, on light combinations. Only the app
+changes, never the device: Android 13 and newer keep a language per app (saved before the run, restored after it, also after a
+crash; an older Android is not measured and a note says so), and on iOS the language is a launch argument that ends with that start.
+An app that mirrors nothing is one finding per screen, not one per element.
 
 | Rule | Measures | Gate |
 | --- | --- | --- |
@@ -400,7 +405,7 @@ setting and an app restart; it waits for a device trial.
 | `layout-shift` | Cumulative Layout Shift over 0.1 while the screen loads (Chromium reports it) | warning |
 | `color-only` | marks of one component that differ only by colour (no word or shape tells the states apart), or an `aria-invalid` field without a message | warning |
 | `mixed-language` | a sentence in another script, or with another language's function words, than `app.locale` (low confidence; `lang`-marked text and code left out) | warning |
-| `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser | error |
+| `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser; a warning in an app that ships one language | error |
 | `format` | numbers, currency amounts, numeric dates or 12-hour times against the locale's conventions (`Intl`) | warning |
 | `duplicate-content` | an item repeated in a list of distinct items, or a long passage shown twice | warning |
 | `text-truncated` | native text whose size needs more lines or width than its box gives (estimate) | warning |
@@ -425,7 +430,7 @@ setting and an app restart; it waits for a device trial.
 | `missing-font` | a web font download failed and visible text falls back (`local()`-only faces left out) | warning |
 | `stuck-loading` | a spinner, skeleton, indeterminate progress bar or `aria-busy` region in the first screen still there seconds after the screen settled | error |
 | `placeholder-text` | lorem ipsum, `TODO:` or stand-in copy on screen (`allow` for a deliberate phrase) | error |
-| `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus | warning |
+| `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus (a select or a date field opens a picker and does not zoom) | warning |
 | `input-purpose` | an email, phone, URL, postal code or one-time code field without its `type`, `inputmode` or `autocomplete` (WCAG 1.3.5) | warning |
 | `placeholder-label` | a text field whose only label is its placeholder (search boxes left out) | warning |
 | `dead-link` | a link whose address is empty, `#` or `javascript:` and that no attribute ties to something on the page (back-to-top links left out; to confirm, one finding per screen) | warning |

@@ -13,6 +13,7 @@ import { decodePng, encodePng } from "../core/png.mjs";
 import { dominantColor, paintRects, sampleTextColors } from "../core/sample.mjs";
 import { SafetyError, assertHostAllowed, neverClickMatch } from "../core/safety.mjs";
 import { sizeClass } from "../core/snapshot.mjs";
+import { nativeRtlLocale } from "../rules/quality.mjs";
 
 export const FONT_SCALE_MAX = 2; // Android's largest font size setting (Android 14+)
 const fileSafe = (s) => String(s).replace(/[^A-Za-z0-9._-]+/g, "_");
@@ -52,6 +53,7 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
   const sdk = tools ?? sdkTools(sdkRoot(env));
   const settleMs = target.settleMs ?? 500;
   const mask = config.safety?.mask ?? [];
+  const rtlLocale = config.rules?.override?.rtl === "off" ? null : nativeRtlLocale(config);
   let adb = null;
   let device = null;
   let density = 160;
@@ -92,6 +94,14 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
     if (target.app) {
       log(`installing ${target.app}`);
       await adb.install(resolve(root, target.app));
+    }
+    if (rtlLocale) {
+      const locales = await adb.appLocales(target.package);
+      if (locales === null) notes.push("rtl: this Android has no language setting per app (it needs Android 13 or newer); not measured");
+      else {
+        saved.appLocales = { package: target.package, locales };
+        store.write({ serial: device.serial, saved, booted: device.booted });
+      }
     }
     density = (await adb.density()) ?? 160;
     sizePx = await adb.size();
@@ -227,6 +237,25 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
     return { nodes: out, notes: problems };
   }
 
+  async function navigate(s) {
+    screen = s;
+    // A notification shade or dialog left open by the system would cover the app; close it first.
+    await adb.shell(["cmd", "statusbar", "collapse"]).catch(() => "");
+    await adb.clearLogcat();
+    const link = s.deepLink ?? target.deepLinks?.[s.key] ?? null;
+    if (s.intent) {
+      if (/^https?:/i.test(s.intent.uri ?? "")) assertHostAllowed(s.intent.uri, config.safety);
+      await appium.mobile("startActivity", { action: s.intent.action, ...(s.intent.uri ? { uri: s.intent.uri } : {}), wait: true });
+    } else if (link) {
+      if (/^https?:/i.test(link)) assertHostAllowed(link, config.safety);
+      await appium.mobile("deepLink", { url: link, package: target.package });
+    } else {
+      await appium.mobile("terminateApp", { appId: target.package }).catch(() => {});
+      await appium.mobile("activateApp", { appId: target.package });
+    }
+    await runSteps(s.steps);
+  }
+
   return {
     platform: "android",
 
@@ -241,24 +270,7 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
       Object.assign(c, { w: viewport.w, h: viewport.h, dpr: viewport.dpr, cls: `android:${sizeClass(viewport.w)}${c.clsExtra ?? ""}` });
     },
 
-    async navigate(s) {
-      screen = s;
-      // A notification shade or dialog left open by the system would cover the app; close it first.
-      await adb.shell(["cmd", "statusbar", "collapse"]).catch(() => "");
-      await adb.clearLogcat();
-      const link = s.deepLink ?? target.deepLinks?.[s.key] ?? null;
-      if (s.intent) {
-        if (/^https?:/i.test(s.intent.uri ?? "")) assertHostAllowed(s.intent.uri, config.safety);
-        await appium.mobile("startActivity", { action: s.intent.action, ...(s.intent.uri ? { uri: s.intent.uri } : {}), wait: true });
-      } else if (link) {
-        if (/^https?:/i.test(link)) assertHostAllowed(link, config.safety);
-        await appium.mobile("deepLink", { url: link, package: target.package });
-      } else {
-        await appium.mobile("terminateApp", { appId: target.package }).catch(() => {});
-        await appium.mobile("activateApp", { appId: target.package });
-      }
-      await runSteps(s.steps);
-    },
+    navigate,
 
     async settle() {
       await sleep(settleMs);
@@ -305,7 +317,8 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
 
     /**
      * Variants that change the device, measured after the Snapshot: the light-theme twin of a dark combination
-     * (dark-parity), the screen at font scale 2.0 (font-scale), in landscape (orientation) and scrolled (jank). Only
+     * (dark-parity), the screen at font scale 2.0 (font-scale), in landscape (orientation), scrolled (jank) and in a
+     * right-to-left language (rtl). Only
      * for the base combination (font scale 1, portrait); each setting is put back before returning.
      */
     async probe() {
@@ -342,6 +355,7 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
           await settleAfterChange();
         }
         if (!off("jank")) out.jank = await measureJank();
+        if (rtlLocale && saved?.appLocales) out.rtl = await measureRtl();
       } catch (err) {
         notes.push(`probe ${screen.key} ${combo.id}: ${err.message}`);
       }
@@ -371,6 +385,23 @@ export function createAndroidDriver({ root = ".", config, client = null, run = e
     engines: () => ({ appium: appiumVersion, automation: "UiAutomator2", device: device?.serial ?? null, api, density, writeProtection: protection ? `${protection.kind} ${protection.url}` : null, notes }),
     devices: () => null,
   };
+
+  /** The app started again in a right-to-left language (its own setting, not the device's), then put back. */
+  async function measureRtl() {
+    const restart = async (appLocales) => {
+      await appium.mobile("terminateApp", { appId: target.package }).catch(() => {});
+      await adb.applyState({ appLocales });
+      await navigate(screen);
+      await settleAfterChange();
+    };
+    try {
+      await restart({ package: target.package, locales: rtlLocale });
+      const v = viewportOf(source, 1);
+      return { language: rtlLocale, viewport: v.viewport, native: v.native, nodes: toNodes(source, { density, fontScale: 1, mask }), scroll: { pageHeight: v.viewport.h, scrollWidth: v.viewport.w, overflowX: false }, modalOpen: false };
+    } finally {
+      await restart(saved.appLocales);
+    }
+  }
 
   /** Reset gfxinfo, scroll the largest scrollable view down and back up, and read the frame statistics. */
   async function measureJank() {
