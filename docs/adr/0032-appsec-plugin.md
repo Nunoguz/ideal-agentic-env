@@ -38,7 +38,14 @@ and in a browser the page never became interactive, because the policy blocked t
    | Sign-in, sessions, rate limits, uploads in code | the `stack-*` plugins |
    | Prompt injection and model output | `ai-features` |
 
-9. **Experimental** (0.x) until a real product has used it through a release.
+9. **ASVS: the list is fetched, the record is ours (0.2.0).** The official text is CC BY-SA 4.0, so an MIT plugin does not ship it. The script
+   takes it from OWASP's repository at a fixed commit and refuses another checksum. The record holds ids, section names and the team's
+   evidence. "Met" without an existing file fails `verify --fast`: this is the law layer for "never claim what is not proven".
+10. **Abuse tests live in the project's own test suite,** not in a scanner: only the project knows who may do what. The fixtures plant one
+    hole at a time and prove that the helper reports it.
+11. **The mobile check reads the finished package** with its own small readers for Android's and Apple's formats, so it needs no SDK and
+    works on what EAS built. It is run by the skill before a release and not in `verify`, because most checks have no build at hand.
+12. **Experimental** (0.x) until a real product has used it through a release.
 
 ## Consequences
 
@@ -53,4 +60,6 @@ and in a browser the page never became interactive, because the policy blocked t
 - **Into `governance`.** No room in its budget, and a team without a web app would pay for it.
 - **Only the ZAP baseline.** It needs Docker and an image, reports in its own words, and does not notice a policy that breaks the page.
 - **A header library for every stack.** Another dependency. Each framework has its own place for headers.
+- **Vendoring the ASVS list.** It would work offline, but mixes a share-alike text into an MIT plugin. `--list` covers offline machines.
+- **`apkanalyzer` or MobSF.** The first needs Java and the SDK on every machine, the second a server of its own.
 - **A default page list (`/`).** A project without a page at `/` would be red on the day of the setup.

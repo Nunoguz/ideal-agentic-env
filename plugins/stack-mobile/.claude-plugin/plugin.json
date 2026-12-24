@@ -1,6 +1,6 @@
 {
   "name": "stack-mobile",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, sign-in, offline sync, push and crash reports, turn-based game engines; guarded EAS releases (experimental).",
   "author": {
     "name": "Nunoguz"

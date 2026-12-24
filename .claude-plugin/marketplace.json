@@ -57,7 +57,7 @@
     {
       "name": "appsec",
       "source": "./plugins/appsec",
-      "description": "[experimental] Application security you can prove: security headers and cookie flags checked on the running app in CI, a content security policy that fits the framework, and a way for finders to report a vulnerability, with its deadlines.",
+      "description": "[experimental] Application security you can prove: security headers and cookie flags checked on the running app in CI, a content security policy that fits the framework, OWASP ASVS with evidence, tests that act as the wrong user, a check of the built mobile app, and a way for finders to report a vulnerability.",
       "category": "security"
     },
     {

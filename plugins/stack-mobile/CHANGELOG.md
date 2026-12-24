@@ -1,5 +1,10 @@
 # Changelog — stack-mobile
 
+## 1.2.1
+
+- `release` points to appsec's `mobile-security` for the built app, and names three Android permissions that Expo's template adds and
+  most apps do not use. A real release build of `fixtures/expo-app` had them.
+
 ## 1.2.0
 
 - **`release` checks the app config against dated store rules** (expansion plan M1): `store-check.mjs` reads the resolved Expo

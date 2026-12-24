@@ -12,7 +12,12 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",
   ios: { bundleIdentifier: "dev.example.taskdemo", supportsTablet: true, config: { usesNonExemptEncryption: false } },
-  android: { package: "dev.example.taskdemo", adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#175cd3" } },
+  android: {
+    package: "dev.example.taskdemo",
+    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#175cd3" },
+    // Expo's template asks for these; appsec's mobile-release-check found them in the built app.
+    blockedPermissions: ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"],
+  },
   runtimeVersion: { policy: "fingerprint" },
   plugins: [
     "expo-router",

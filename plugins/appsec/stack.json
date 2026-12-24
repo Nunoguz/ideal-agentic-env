@@ -22,6 +22,10 @@
       {
         "name": "disclosure",
         "run": "node .github/scripts/disclosure-check.mjs"
+      },
+      {
+        "name": "asvs",
+        "run": "node .github/scripts/asvs-check.mjs"
       }
     ],
     "full": [

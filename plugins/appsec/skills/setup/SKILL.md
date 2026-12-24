@@ -18,6 +18,7 @@ Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`, pa
 Run the same command without `--dry-run`. It installs:
 - the rule `.claude/rules/appsec/app-security.md`, loaded with framework, proxy and disclosure files,
 - `.github/scripts/disclosure-check.mjs` and a `disclosure` step in `verify.fast`,
+- `.github/scripts/asvs-check.mjs` and an `asvs` step in `verify.fast`: it keeps the evidence in `docs/security/asvs.md` honest,
 - `.github/scripts/header-check.mjs` and a `security headers` step in `verify.full`.
 
 ## 3. Name the pages
@@ -35,6 +36,8 @@ The header check measures nothing until `appsec.headers` in `.claude/ideal-agent
 ## 4. Disclosure
 
 `disclosure-check` only prints a note while there is no `SECURITY.md` and no `security.txt`. If people outside the team use the product, offer the `vulnerability-disclosure` skill.
+
+`asvs-check` only prints a note too, until the `asvs` skill starts a record.
 
 ## 5. Report
 
