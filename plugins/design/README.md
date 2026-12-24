@@ -29,7 +29,7 @@ A design language and UI quality per project, so that no app looks generically "
   - `prefers-reduced-motion`.
   - A designed dark mode.
 - **`ui-verify`:**
-  - Takes light and dark screenshots at 375 and 1280 px with Playwright.
+  - Takes light and dark screenshots at 375, 768 and 1280 px with Playwright, in Chromium and WebKit.
   - Runs an axe WCAG 2.2 AA scan; a single violation turns the test red.
   - Checks horizontal overflow and focus.
   - No MCP server needed.
@@ -63,5 +63,5 @@ Then `/design:setup` and `/design:design-direction`.
 - **How mail programs draw an e-mail:** `mail-check` reads the HTML; Outlook and Gmail must be looked at.
 - **Data grids** with editing, grouping or frozen columns, and maps.
 - **Storybook:** the gallery is a page of the app. `component-inventory` reads text, not types, and can miss a component.
-- **Other browsers and widths:** `ui-verify` uses Chromium at 375 and 1280 px. `ui-audit` does the deep audit.
+- **Firefox, the real Safari and more widths:** `ui-verify` uses Chromium and WebKit at three widths. `ui-audit` does the deep audit.
 - **Images, illustrations, logos and motion:** see `creative` for motion and 3D.

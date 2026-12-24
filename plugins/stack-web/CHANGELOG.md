@@ -1,5 +1,10 @@
 # Changelog — stack-web
 
+## 1.6.1
+
+- The CI step for packages with `@playwright/test` installs WebKit besides Chromium, because design 1.6.0's `ui-verify` uses both. Run
+  `/stack-web:setup --refresh` to get it. It adds about a minute to a CI run.
+
 ## 1.6.0
 
 - **`feature` covers error tracking** (`references/errors.md`): a boundary that keeps the rest of the page, and reports to a server the
