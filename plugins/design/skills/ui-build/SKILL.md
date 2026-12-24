@@ -8,7 +8,7 @@ description: Build or change a UI screen or component bound to the project's DES
 ## 1. Ground it
 
 - Read `DESIGN.md` and the token file it names. If `DESIGN.md` is missing, stop and suggest `/design:design-direction`. Building without it produces generic UI.
-- Look at two or three existing components first and match their structure and naming.
+- Look for an existing component before you write one: `docs/design/components.md` if it is there (the `component-inventory` skill writes it), otherwise the components folder. A missing variant is added to the existing component. Match the structure and naming of two or three existing ones.
 
 ## 2. Build
 
