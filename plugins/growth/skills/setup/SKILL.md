@@ -24,8 +24,8 @@ Ask them to confirm. A project that detection misses can opt in with `--profiles
 
 Run the same command without `--dry-run`. It installs:
 - **Site:** the rule `.claude/rules/growth/seo.md` (pages, layouts, routes, `robots.txt`, sitemap sources, framework
-  configs), `.github/scripts/seo-check.mjs` and `search-opportunities.mjs`, the settings `growth.site` and
-  `growth.aiCrawlers`, and the `seo` step in `verify.full` when the root `package.json` has a `seo:check` script.
+  configs), `.github/scripts/seo-check.mjs`, `search-opportunities.mjs`, `gsc-fetch.mjs`, `crawl-log.mjs` and `indexnow.mjs`,
+  the settings `growth.site` and `growth.aiCrawlers`, a guarded command (`indexnow.mjs --send` asks first), and the `seo` step in `verify.full` when the root `package.json` has a `seo:check` script.
 - **Store:** the rule `.claude/rules/growth/store-listing.md` (store metadata, fastlane, app config, screenshot flows),
   `.github/scripts/store-lint.mjs` and `deeplink-check.mjs`, the settings `growth.store` and `growth.deepLinks`, the
   `store-lint` step in `verify.fast` when store metadata exists, the `deeplinks` step in `verify.full` when a

@@ -55,7 +55,14 @@
           "searchConsole": {
             "property": ""
           }
-        }
+        },
+        "guardedCommands": [
+          {
+            "pattern": "^node (\\S*/)?indexnow\\.mjs\\b.*\\s--send\\b",
+            "decision": "ask",
+            "reason": "announcing pages of the live site to search engines (IndexNow)"
+          }
+        ]
       }
     },
     "store": {
@@ -191,6 +198,12 @@
       "site"
     ],
     ".github/scripts/gsc-fetch.mjs": [
+      "site"
+    ],
+    ".github/scripts/crawl-log.mjs": [
+      "site"
+    ],
+    ".github/scripts/indexnow.mjs": [
       "site"
     ],
     ".github/scripts/store-lint.mjs": [
