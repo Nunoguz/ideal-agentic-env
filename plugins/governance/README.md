@@ -55,6 +55,9 @@ Advanced Security, so they also work in a private repository on the Free plan.
     human statement and stays on record.
 
   A **compliance report** goes into the job summary of every pull request.
+  It also runs **`notice-check`** (`.github/scripts/notice-check.mjs`): a privacy notice that was approved fails when the inventory's facts changed
+  afterwards, when an activity is in no notice, or when it asks for consent, holds a placeholder or leaves out a transfer abroad. It
+  passes while there is no `docs/compliance/privacy-notice.md`. It compares facts and phrases; it cannot judge the text.
 - **`change-audit`:** runs after every push to `main`. It checks that every commit came from a merged pull request with
   green checks. If not, the job fails and a `[change-control]` issue is opened. Where the plan has no branch
   protection, this is the main change-management control ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)).
@@ -101,6 +104,7 @@ the finding and the options and never writes an exception without the owner's ap
 | `/governance:setup` | When installing in a project (user-only) | — |
 | `data-inventory` | Personal data, a new purpose, a new processor or a transfer abroad is added | `docs/compliance/data-inventory.md` |
 | `tracking-plan` | Analytics events are planned or added: `object_action` names, typed properties, no personal data by default, consent where required, personal properties into the inventory | `docs/analytics/tracking-plan.md` |
+| `privacy-notice` | A privacy notice, a cookie banner or consent is needed, or the inventory changed | `docs/compliance/privacy-notice.md` |
 | `retention-and-erasure` | Retention periods, deletion, destruction and "delete my data" requests | `docs/compliance/retention-policy.md` |
 | `access-matrix` | A new role, permission, endpoint or admin capability; the quarterly access review | `docs/compliance/access-matrix.md` |
 | `audit-logging` | A sensitive action is added (sign-in, permission change, export, admin operation) | `docs/security/audit-logging.md` |
@@ -139,7 +143,7 @@ The hook and the CI gate read these settings the same way.
 ## What it does not cover
 
 - **Legal advice:** it produces records and drafts (KVKK and GDPR). A lawyer or the data protection officer decides.
-- **The privacy notice and the consent screen** themselves: it records what they must say, it does not write or build
-  them.
+- **An approved privacy notice:** `privacy-notice` drafts it from the inventory, a lawyer approves it. Contracts with processors and the
+  registration in official registries (VERBİS, İYS) stay with people.
 - **Dynamic security testing:** the scans are static. Nothing attacks a running application, and it replaces no
   penetration test.

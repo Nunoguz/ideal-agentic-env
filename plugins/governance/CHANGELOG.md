@@ -1,5 +1,17 @@
 # Changelog — governance
 
+## 1.3.0
+
+- **New skill `privacy-notice`:** drafts the privacy notice from the data inventory, with what KVKK and GDPR ask for and what the KVKK
+  Board objected to (decision 2026/347), and builds consent for cookies, statistics and marketing without a paid service. Legal approves
+  the text.
+- **`notice-check.mjs`** in the compliance workflow: an approved notice fails when the inventory changed afterwards, when an activity is in
+  no notice, or when the text asks for consent, holds a placeholder or leaves out a transfer abroad. Without
+  `docs/compliance/privacy-notice.md` it checks nothing and passes.
+- `tracking-plan` and `compliance-auditor` have shorter descriptions, so the always-on cost stays under the limit.
+
+Run `/governance:setup --refresh` to get the script and the updated `compliance.yml`.
+
 ## 1.2.3
 
 - The managed CI workflows set up Node 24 (npm 11) instead of Node 22.

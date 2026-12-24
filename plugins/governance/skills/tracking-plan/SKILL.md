@@ -1,6 +1,6 @@
 ---
 name: tracking-plan
-description: Define what to measure without leaking personal data - docs/analytics/tracking-plan.md with one row per event (object_action name, when it fires, typed properties, personal data flag), pseudonymous ids, consent where required, and any personal property added to the data inventory. Use when the user asks which events to track, for an analytics or event plan, or to add analytics to a feature.
+description: Define what to measure without leaking personal data (docs/analytics/tracking-plan.md) - named events with typed properties, pseudonymous ids, consent where required. Use when the user asks which events to track, for an analytics or event plan, or to add analytics to a feature.
 argument-hint: "[feature or flow]"
 ---
 
