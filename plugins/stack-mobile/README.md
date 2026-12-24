@@ -1,6 +1,6 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.5.0. React Native and Expo. Proven on a demo app (`fixtures/expo-app`): release builds for the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys on both. Not yet verified: a real EAS build, update or store submission, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
+> **Status:** Experimental, 0.6.0. React Native and Expo. Proven on a demo app (`fixtures/expo-app`): release builds for the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys on both. Not yet verified: a real EAS build, update or store submission, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
 
 ## What it does
 
@@ -35,6 +35,7 @@
 | `scaffold` | `/stack-mobile:scaffold` | Creates an expo-router app with `create-expo-app` (pinned version) and hardens it. |
 | `upgrade-deps` | `/stack-mobile:upgrade-deps` | Upgrades the Expo SDK one major at a time, other packages with a 14-day cooldown. |
 | `test` | Automatic | Component tests with jest-expo and Testing Library. |
+| `app-feature` | Automatic | Sign-in and sessions, offline data and sync, push notifications, crash reports: a reference each, with code that CI tests. |
 | `device-verify` | Automatic | Light and dark screenshots on the simulator and the emulator, then a review. |
 | `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row; a game runs with a fixed seed set through a debug-only deep link. Needs the `maestro` CLI and Java 17; it never installs them. |
 | `game-engine` | Automatic | Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
@@ -52,7 +53,9 @@ Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `
 
 ## What it does not cover
 
-- **Push notifications, offline sync, sign-in and crash reporting:** no guidance yet.
+- **Tried only on simulators:** push notifications through Apple's or Google's service, a real crash server and sign-in with
+  an outside provider have guidance in `app-feature`, but no real account ran them.
+- **Other app features:** payments and in-app purchases, maps, camera, background location, Bluetooth.
 - **Native builds in CI:** the verify steps only bundle the JavaScript. Native builds were tried by hand, on a simulator and
   an emulator (release mode, no signing certificate). An EAS build and a store submission have not been tried yet.
 - **Native Swift and Kotlin apps, and Flutter.**

@@ -236,4 +236,7 @@ The owner accepted all three recommendations on 2026-12-23.
     push service that never answers and so kept the settings screen and the sign-out waiting. In the plugin: screenshots
     covered by iOS's link question were reported as a success. Not proven: a physical device, a signed build, a remote push
     through APNs or FCM, a real crash server.
+  - [x] M2: stack-mobile 0.6.0, skill `app-feature` with four references; their code is the demo app's, tested in CI and run on both
+    simulators. Not proven: a message through APNs or FCM, a real crash server, sign-in with an outside provider, the trigger
+    eval (billed, not run).
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

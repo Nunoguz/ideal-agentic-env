@@ -87,7 +87,7 @@
     {
       "name": "stack-mobile",
       "source": "./plugins/stack-mobile",
-      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, turn-based game engines.",
+      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, sign-in, offline sync, push and crash reports, turn-based game engines.",
       "category": "stack"
     },
     {

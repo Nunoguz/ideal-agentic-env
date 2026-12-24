@@ -1,5 +1,14 @@
 # Changelog — stack-mobile
 
+## 0.6.0
+
+- **New skill `app-feature`** (coverage plan, M2): sign-in and sessions, offline data and sync, push notifications, crash
+  and error reports. One reference each, with a decision table, what the server must do, the mistakes that are easy to make
+  and a test list. The code in the references is the demo app's (`fixtures/expo-app`): CI tests it with Jest on Node's
+  SQLite, and it ran in release builds on an iOS simulator and an Android emulator.
+- Not proven: a message through APNs or FCM (it needs the owner's credentials), a real crash server, a real phone, an
+  OpenID Connect sign-in in the system browser.
+
 ## 0.5.0
 
 First native trial (coverage plan, M1): a demo app (`fixtures/expo-app`, Expo SDK 58) built in release mode for the iOS
