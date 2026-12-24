@@ -103,6 +103,7 @@ export function publish(root, image, { env = process.env, configText = "", spawn
     if (existing) {
       // The commit was published before and only the version is new: the same image gets the second name.
       if (!dryRun) for (const tag of missing) must(spawn, "skopeo", ["copy", "--all", "--preserve-digests", `--src-tls-verify=${tls}`, `--dest-tls-verify=${tls}`, `docker://${name}@${existing}`, `docker://${name}:${tag}`]);
+      log(`${name}: this commit was published before; ${dryRun ? "would add" : "added"} ${missing.join(", ")} to digest ${existing}`);
       return { name, ref: `${name}@${existing}`, digest: existing, tags, published: !dryRun };
     }
     const layout = join(dir, "image");

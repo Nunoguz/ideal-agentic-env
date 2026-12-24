@@ -44,7 +44,7 @@ echo "ok   the registry has the SBOM and the provenance"
 docker pull -q "localhost:5055/demo/shop/web@$digest" > /dev/null
 echo "ok   the digest can be pulled"
 publish 0 web refs/tags/v1.0.0 "published before, digest $digest"
-publish 0 web refs/tags/v1.0.1 '' # the same commit under a second version
+publish 0 web refs/tags/v1.0.1 "added 1\.0\.1 to digest $digest" # the same commit under a second version
 [ "$(sed -n 's/^digest=//p' "$work/output" | tail -1)" = "$digest" ]
 publish 1 leaky refs/heads/main 'SECRET secret private-key'
 if skopeo inspect --tls-verify=false --no-tags docker://localhost:5055/demo/shop/leaky:sha-"$(git rev-parse --short=12 HEAD)" > /dev/null 2>&1; then echo "::error::the leaky image reached the registry"; exit 1; fi
