@@ -54,8 +54,21 @@ services:
 YAML
 cd "$work"
 export SITE_DOMAIN=localhost ACME_EMAIL=ops@example.com HEALTH_PATH=/
-compose() { docker compose -f compose.yaml -f compose.proxy.yaml "$@"; }
-# On some runners "address already in use" for port 443 comes and goes; the list says who holds it.
+files=(-f compose.yaml -f compose.proxy.yaml)
+# Some GitHub runners run a proxy of their own on 127.0.0.2:443. Docker then cannot publish 443 on every address ("address already in
+# use"), so there it is published on the two addresses this check and a visitor use.
+if sudo ss -Hltn 'sport = :443' | grep -q .; then
+  echo "port 443 is taken on this runner:"
+  sudo ss -Hltnp 'sport = :443'
+  address="$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')"
+  cat > ports.yaml << YAML
+services:
+  proxy:
+    ports: !override ["80:80", "127.0.0.1:443:443", "$address:443:443"]
+YAML
+  files+=(-f ports.yaml)
+fi
+compose() { docker compose "${files[@]}" "$@"; }
 compose up -d --wait --wait-timeout 60 || { compose logs; sudo ss -tanp '( sport = :443 or sport = :80 )'; docker ps -a; exit 1; }
 for _ in $(seq 30); do compose cp proxy:/data/caddy/pki/authorities/local/root.crt root.crt 2> /dev/null && break; sleep 1; done
 export NODE_EXTRA_CA_CERTS="$work/root.crt"
