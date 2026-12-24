@@ -374,6 +374,8 @@ and without its line count, so they would judge text the user never sees.
 changes, never the device: Android 13 and newer keep a language per app (saved before the run, restored after it, also after a
 crash; an older Android is not measured and a note says so), and on iOS the language is a launch argument that ends with that start.
 An app that mirrors nothing is one finding per screen, not one per element.
+On iOS the direction is forced, also for React Native, so the layout is measured even before the app has a translation. The
+rule therefore does not notice that an iOS app lacks the right-to-left localization it needs to mirror for its users.
 
 | Rule | Measures | Gate |
 | --- | --- | --- |
