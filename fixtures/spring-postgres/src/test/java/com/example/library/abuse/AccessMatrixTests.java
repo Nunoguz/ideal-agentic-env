@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Import(TestcontainersConfiguration.class)
 class AccessMatrixTests {
 
-  private static final AtomicLong ISBN = new AtomicLong(9_780_000_000_000L);
+  private static final AtomicLong ISBN = new AtomicLong(9_770_000_000_000L);
 
   @Autowired MockMvc mvc;
   @Autowired CatalogService catalog;

@@ -30,7 +30,8 @@ const run = async (dir, ...argv) => {
 const check = (dir) => spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: "utf8" });
 const answer = (dir, id, status, evidence, note = "") => {
   const file = join(dir, RECORD);
-  writeFileSync(file, readFileSync(file, "utf8").replace(new RegExp(`(\\| ${id.replaceAll(".", "\\.")} \\| [^|]+ \\|).*`), (_, head) => `${head} ${status} | ${evidence} | ${note} |`));
+  const lines = readFileSync(file, "utf8").split("\n");
+  writeFileSync(file, lines.map((l) => (l.startsWith(`| ${id} |`) ? `${l.split("|").slice(0, 3).join("|")}| ${status} | ${evidence} | ${note} |` : l)).join("\n"));
 };
 
 test("a new record is all open, and passes", async () => {
