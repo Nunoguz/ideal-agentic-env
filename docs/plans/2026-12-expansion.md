@@ -225,7 +225,7 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
     - [ ] The live checks 1, 2, 5 and 7 to 10.
 - [ ] Wave 3: G0, G6, G1, G2
   - [x] G0, 2026-12-24: measured on the web, the iOS simulator and the Android emulator. Real phones are still needed for the mobile rows
-  - [x] G6, 2026-12-24: `/core:plugins` offers Unity's and Epic's plugins ([ADR-0035](../adr/0035-plugins-from-a-platforms-maker.md)). Apple's `xcode` waits until its content has been read
+  - [x] G6, 2026-12-24: `/core:plugins` offers Unity's and Epic's plugins ([ADR-0035](../adr/0035-plugins-from-a-platforms-maker.md)), and since 2026-12-25 Apple's `xcode`
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

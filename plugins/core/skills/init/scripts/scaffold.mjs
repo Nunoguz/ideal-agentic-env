@@ -64,6 +64,9 @@ const read = (p) => {
 export function detect(root) {
   const files = walk(root);
   const has = (re) => files.some((f) => re.test(f));
+  const engines = engineRoots(files);
+  if (has(/(^|\/)pubspec\.yaml$/)) engines.xcode = []; // Flutter writes ios/ and macos/
+  const own = files.filter((f) => !isEngineGenerated(f, engines));
   const stacks = new Set();
   const info = { packageManager: null, packageJson: null, sln: null, java: null, python: null };
 
@@ -83,8 +86,10 @@ export function detect(root) {
     for (const m of manifests) {
       const deps = { ...m.dependencies, ...m.devDependencies };
       const dep = (...names) => names.some((n) => n in deps);
-      if (dep("react-native", "expo")) stacks.add("stack-mobile");
-      else if (dep("next", "react", "vue", "svelte", "@angular/core", "vite", "solid-js")) stacks.add("stack-web");
+      if (dep("react-native", "expo")) {
+        stacks.add("stack-mobile");
+        engines.xcode = []; // ios/ belongs to React Native or Expo, not to a native Apple app
+      } else if (dep("next", "react", "vue", "svelte", "@angular/core", "vite", "solid-js")) stacks.add("stack-web");
       if (dep("express", "fastify", "@nestjs/core", "koa", "hono", "@hapi/hapi")) stacks.add("stack-node");
       if (dep("prisma", "@prisma/client", "typeorm", "sequelize", "knex", "drizzle-orm", "pg", "mysql2", "mssql")) stacks.add("data-sql");
       jsStack ||= stacks.has("stack-web") || stacks.has("stack-node") || stacks.has("stack-mobile");
@@ -92,8 +97,6 @@ export function detect(root) {
     if (!jsStack) stacks.add("stack-node");
   }
 
-  const engines = engineRoots(files);
-  const own = files.filter((f) => !isEngineGenerated(f, engines));
   const csproj = own.filter((f) => /\.(csproj|fsproj)$/.test(f));
   const sln = own.find((f) => /\.slnx?$/.test(f));
   if (csproj.length || sln) {
@@ -119,7 +122,7 @@ export function detect(root) {
     if (/sqlalchemy|alembic|django|psycopg|asyncpg/i.test(pyproject + requirements)) stacks.add("data-sql");
   }
 
-  if (has(/\.xcodeproj$|\.xcworkspace$|(^|\/)Podfile$/) || has(/^android\/(app\/)?build\.gradle(\.kts)?$/)) stacks.add("stack-mobile");
+  if (own.some((f) => /\.xcodeproj$|\.xcworkspace$|(^|\/)Podfile$/.test(f)) || has(/^android\/(app\/)?build\.gradle(\.kts)?$/)) stacks.add("stack-mobile");
   if (has(/(^|\/)migrations?\/|(^|\/)db\/migration\/|\.sql$/)) stacks.add("data-sql");
   if (has(/(^|\/)Dockerfile$|(^|\/)(docker-)?compose\.ya?ml$|^(k8s|kubernetes|helm|charts|deploy)\//)) stacks.add("devops-selfhosted");
   if (stacks.has("stack-web") || stacks.has("stack-mobile")) stacks.add("design");

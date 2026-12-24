@@ -42,7 +42,7 @@ test("a Unity or Unreal project gets its maker's plugin offered and is not taken
 test("a game in a subfolder is found, and a .NET server beside it is still a .NET project", () => {
   const root = folder({ ...Object.fromEntries(Object.entries(UNITY).map(([k, v]) => [`game/${k}`, v])), "server/Api.csproj": "<Project />", "server/Api.sln": "" });
   const d = detect(root);
-  assert.deepEqual(d.engines, { unity: ["game/"], unreal: [] });
+  assert.deepEqual(d.engines, { unity: ["game/"], unreal: [], xcode: [] });
   assert.deepEqual(d.stacks, ["stack-dotnet"]);
   assert.equal(d.info.sln, "server/Api.sln", "the generated solution is not the one verify builds");
 });
@@ -52,12 +52,33 @@ test("other projects get no offer", () => {
     { "api.sln": "", "src/Api.csproj": "<Project />" },
     { "package.json": { dependencies: { three: "0.180.0", phaser: "4" } } },
     { "Assets/logo.png": "", "ProjectVersion.txt": "1" },
-    { "App.xcodeproj/project.pbxproj": "" },
+    { "package.json": { dependencies: { expo: "58" } }, "ios/App.xcodeproj/project.pbxproj": "" },
+    { "package.json": {}, "apps/mobile/package.json": { dependencies: { "react-native": "0.88" } }, "apps/mobile/ios/App.xcworkspace/contents.xcworkspacedata": "" },
+    { "pubspec.yaml": "name: app\n", "ios/Runner.xcodeproj/project.pbxproj": "" },
   ]) {
     const root = folder(files);
     assert.deepEqual(makerOffers(root, detect(root).engines), []);
   }
   assert.deepEqual(detect(folder({ "api.sln": "", "src/Api.csproj": "<Project />" })).stacks, ["stack-dotnet"]);
+});
+
+test("a native Xcode project gets Apple's plugin offered; one that Unity exported does not", () => {
+  for (const files of [{ "App.xcodeproj/project.pbxproj": "", "App.xcodeproj/project.xcworkspace/contents.xcworkspacedata": "" }, { "ios/App.xcworkspace/contents.xcworkspacedata": "", "server/package.json": { dependencies: { fastify: "5" } } }]) {
+    const root = folder(files);
+    const d = detect(root);
+    assert.equal(d.engines.xcode.length, 1);
+    assert.deepEqual(makerOffers(root, d.engines).map((m) => m.name), ["xcode"]);
+  }
+  const unity = detect(folder({ ...UNITY, "Builds/iOS/Unity-iPhone.xcodeproj/project.pbxproj": "" }));
+  assert.deepEqual(unity.engines.xcode, []);
+  assert.deepEqual(unity.stacks, [], "the export does not make it a stack-mobile project either");
+});
+
+test("Apple's plugin is compared by the installed Xcode's build, not by the catalog", () => {
+  const state = (build) => makerOffers(folder({}), { unity: [], unreal: [], xcode: [""] }, folder({}), () => build)[0].catalog;
+  assert.equal(state("27A9275"), "reviewed");
+  assert.equal(state("27B1"), "changed");
+  assert.equal(state(undefined), "unknown");
 });
 
 test("an enabled plugin is not offered again", () => {
@@ -84,6 +105,6 @@ test("Windows paths work", () => {
 test("the reviewed list and the code name the same plugins and versions", () => {
   const md = readFileSync(join(HERE, "..", "..", "plugins", "references", "official-plugins.md"), "utf8");
   const offered = md.split("## From a platform's own maker")[1].split("Not offered:")[0];
-  const rows = [...offered.matchAll(/^\| `([^`]+)` .*?`([0-9a-f]{40})`/gm)].map((m) => [m[1], m[2]]);
+  const rows = [...offered.matchAll(/^\| `([^`]+)` .*?\| [^|]*?`([0-9a-f]{40}|27[A-Z][0-9]+)`, 20/gm)].map((m) => [m[1], m[2]]);
   assert.deepEqual(rows, MAKER_PLUGINS.map((p) => [p.name, p.reviewed]));
 });
