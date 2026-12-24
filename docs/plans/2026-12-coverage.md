@@ -254,7 +254,8 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] O3: devops-selfhosted 1.3.0 ([ADR-0031](../adr/0031-publishing-images.md)). Proven with a registry on the CI runner. Not proven: a real
     registry, the signature of public repositories.
   - [x] O4: devops-selfhosted 1.4.0. Proven with the real containers on the CI runner. Not proven: a server under load, a real alert channel, the
-    outside heartbeat. Host metrics (disk, memory) are not in it.
+    outside heartbeat. Host metrics (disk, memory) are not in it. The trial found that the stack could not
+    start at all: Compose gives a read-only container no secret from the environment.
   - [x] X2: design 1.4.0. The gallery page ran as a Vite page; Next.js, Nuxt and Expo have guidance only.
   - [x] X3: design 1.5.0. Not proven: the e-mail example in a real mail program.
   - [x] X4: design 1.6.0, stack-web 1.6.1. Not proven: the real Safari.
