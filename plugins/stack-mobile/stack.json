@@ -38,7 +38,8 @@
     "fast": [
       { "name": "typecheck", "script": "typecheck", "recommended": "expo customize tsconfig.json && tsc --noEmit in an Expo app (customize writes the git-ignored expo-env.d.ts and the typed-route types, offline, and leaves a complete tsconfig.json as it is; plain tsc --noEmit fails on a fresh clone and in CI); tsc --noEmit in a React Native app without Expo" },
       { "name": "lint", "script": "lint", "recommended": "expo lint (eslint-config-expo) plus eslint-plugin-react-native-a11y" },
-      { "name": "test:unit", "script": "test:unit" }
+      { "name": "test:unit", "script": "test:unit" },
+      { "name": "install guard", "run": "node .github/scripts/install-guard.mjs" }
     ],
     "full": [
       { "name": "test", "script": "test", "recommended": "jest-expo with @testing-library/react-native" },
@@ -57,6 +58,10 @@
     ]
   },
   "hints": [
+    {
+      "when": { "files": [".claude/ideal-agentic-env.json"], "notFileContains": { ".claude/ideal-agentic-env.json": "\"installGuard\"" } },
+      "note": "install protection is not turned on: run node .github/scripts/install-guard.mjs --init --dry-run, show the user the settings it would write (a 14-day release age, no unreviewed install script, no git or tarball sources), and write them with --init on their yes. From then on verify --fast fails when they are lost"
+    },
     {
       "when": { "dependencies": ["expo"], "notDependencies": ["expo-secure-store", "react-native-keychain"] },
       "note": "no secure storage library (expo-secure-store): tokens must not live in AsyncStorage; add it with npx expo install expo-secure-store when the app stores a session"
@@ -88,6 +93,7 @@
     }
   ],
   "config": {
+    "protectedPaths": ["**/.npmrc", "**/.yarnrc.yml", "**/pnpm-workspace.yaml"],
     "guardedCommands": [
       { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? submit\\b", "decision": "ask", "reason": "submitting a build to an app store" },
       { "pattern": "^(npx (-y |--yes )?|bunx |pnpm (dlx |exec )?|yarn (dlx )?)?eas(-cli(@\\S+)?)? update\\b.*--(branch|channel|environment)[ =]production(\\s|$)", "decision": "ask", "reason": "an over-the-air update reaches production users" },
@@ -117,5 +123,6 @@
     },
     { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] }
   ],
+  "templates": true,
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" }
 }

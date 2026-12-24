@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+// Install protection (ideal-agentic-env: stack-node, stack-web, stack-mobile). A step of verify --fast.
+// Zero dependencies (Node >= 20). No network.
+//
+// A malicious release is usually found within days, and it runs through an install script on the machine that installs
+// it. The package manager's own settings stop both, on every laptop and in CI: a minimum age for a release, no install
+// script that nobody reviewed, and no package from a git or tarball address, which has no release age at all. This check
+// fails when a project that uses them loses them.
+//
+//   node .github/scripts/install-guard.mjs            check
+//   node .github/scripts/install-guard.mjs --init     write the settings (add-only) and turn the check on
+//   node .github/scripts/install-guard.mjs --init --dry-run
+//
+// Settings, in .claude/ideal-agentic-env.json:
+//   "installGuard": {
+//     "enforce": true,                               written by --init; without it the check only reports
+//     "days": 14,                                    minimum age, 1 to 90
+//     "accept": [{ "package": "foo", "reason": "fixes CVE-…, blocked by the security gate", "until": "2027-01-31" }]
+//   }
+// A package named in the package manager's own exception list needs an entry in `accept`; it ends on `until`.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CONFIG = ".claude/ideal-agentic-env.json";
+const SKIP = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", "vendor", "target", "bin", "obj", "Pods"]);
+const LOCKS = { "package-lock.json": "npm", "npm-shrinkwrap.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn" };
+// strict-allow-scripts was not known to npm 11.15; 11.17 obeys it (tried on 2026-12-24).
+const NPM_MIN = [11, 17];
+
+const text = (p) => {
+  try {
+    return readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+  } catch {
+    return "";
+  }
+};
+const json = (p) => {
+  const raw = text(p);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`${p} is not valid JSON`);
+  }
+};
+
+/** Directories that hold a lockfile: each one is installed on its own. */
+export function installRoots(root, depth = 4) {
+  const out = [];
+  const visit = (rel, d) => {
+    const entries = readdirSync(join(root, rel), { withFileTypes: true });
+    const lock = Object.keys(LOCKS).find((l) => entries.some((e) => e.isFile() && e.name === l));
+    if (lock) out.push({ dir: rel, manager: LOCKS[lock], lock });
+    if (d === depth) return;
+    for (const e of entries) if (e.isDirectory() && !SKIP.has(e.name) && !e.name.startsWith(".")) visit(rel ? `${rel}/${e.name}` : e.name, d + 1);
+  };
+  visit("", 0);
+  return out;
+}
+
+// ---------- readers: only the few top-level keys this check needs ----------
+
+/** .npmrc: `key = value`, and `key[] = value` for lists. The last scalar wins, as in npm. */
+export function readRc(raw) {
+  const out = {};
+  for (const line of raw.split("\n")) {
+    const m = /^\s*([\w-]+)(\[\])?\s*=\s*(.*?)\s*$/.exec(line);
+    if (!m || /^\s*[;#]/.test(line)) continue;
+    const value = m[3].replace(/^(["'])(.*)\1$/, "$2");
+    if (m[2]) out[m[1]] = [...(Array.isArray(out[m[1]]) ? out[m[1]] : []), value];
+    else out[m[1]] = value;
+  }
+  return out;
+}
+
+/** Top-level scalars and string lists of a YAML file (pnpm-workspace.yaml, .yarnrc.yml). */
+export function readYaml(raw) {
+  const out = {};
+  let list = null;
+  const clean = (v) => v.replace(/\s+#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+  for (const line of raw.split("\n")) {
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    if (item && list) {
+      out[list].push(clean(item[1]));
+      continue;
+    }
+    const m = /^(["']?)([\w-]+)\1\s*:\s*(.*)$/.exec(line);
+    if (!m) continue; // a nested key
+    const value = clean(m[3]);
+    const flow = /^\[(.*)\]$/.exec(value);
+    if (flow) out[m[2]] = flow[1].split(",").map(clean).filter(Boolean);
+    else if (value === "") out[m[2]] = [];
+    else out[m[2]] = value;
+    list = value === "" ? m[2] : null;
+  }
+  return out;
+}
+
+const DAY = 1440; // minutes
+/** Yarn's duration ("14d", "2w", or minutes without a unit) in days. */
+export function yarnDays(v) {
+  const m = /^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?$/.exec(String(v ?? "").trim());
+  if (!m) return 0;
+  return (Number(m[1]) * { ms: 1 / 60000, s: 1 / 60, m: 1, h: 60, d: DAY, w: 7 * DAY }[m[2] ?? "m"]) / DAY;
+}
+const number = (v) => (/^\d+(\.\d+)?$/.test(String(v ?? "")) ? Number(v) : 0);
+const asList = (v) => (Array.isArray(v) ? v : v ? String(v).split(",").map((s) => s.trim()) : []);
+/** "foo@1.2.3" and "@scope/foo@1.2.3 || 1.2.4" name the package foo or @scope/foo. */
+const packageName = (spec) => /^(@[^/]+\/)?[^@]+/.exec(spec)?.[0] ?? spec;
+
+// ---------- the package managers ----------
+
+const MANAGERS = {
+  npm: {
+    file: ".npmrc",
+    read: readRc,
+    age: (c) => number(c["min-release-age"]),
+    exceptions: (c) => asList(c["min-release-age-exclude"]),
+    scripts(c) {
+      if (c["dangerously-allow-all-scripts"] === "true") return "dangerously-allow-all-scripts=true runs every install script";
+      return c["ignore-scripts"] === "true" || c["strict-allow-scripts"] === "true" ? null : "strict-allow-scripts=true is missing: npm 11 runs an unreviewed install script and only prints a notice";
+    },
+    // npm 11 allows both by default, npm 12 neither. "root" permits only what package.json itself names.
+    sources: (c) => ["allow-git", "allow-remote"].filter((k) => !["none", "root"].includes(c[k])).map((k) => `${k}=none is missing (or root, for an address package.json names itself)`),
+    lines: (c, days, direct) => [
+      ...(c["min-release-age"] === undefined ? [`min-release-age=${days}`] : []),
+      ...(c["strict-allow-scripts"] === undefined && c["ignore-scripts"] !== "true" ? ["strict-allow-scripts=true"] : []),
+      ...(c["allow-git"] === undefined ? [`allow-git=${direct.git ? "root" : "none"}`] : []),
+      ...(c["allow-remote"] === undefined ? [`allow-remote=${direct.remote ? "root" : "none"}`] : []),
+    ],
+    fix: (days) => `min-release-age=${days}`,
+  },
+  pnpm: {
+    file: "pnpm-workspace.yaml",
+    read: readYaml,
+    age: (c) => number(c.minimumReleaseAge) / DAY,
+    exceptions: (c) => asList(c.minimumReleaseAgeExclude),
+    scripts(c) {
+      if (c.dangerouslyAllowAllBuilds === "true") return "dangerouslyAllowAllBuilds: true runs every build script";
+      return c.strictDepBuilds === "true" ? null : "strictDepBuilds: true is missing: pnpm 10 only prints a notice about an unreviewed build script";
+    },
+    lines: (c, days) => [...(c.minimumReleaseAge === undefined ? [`minimumReleaseAge: ${days * DAY} # ${days} days, in minutes`] : []), ...(c.strictDepBuilds === undefined ? ["strictDepBuilds: true"] : [])],
+    sources: (c) => (c.blockExoticSubdeps === "false" ? ["blockExoticSubdeps: false lets a dependency pull packages from git or a tarball address"] : []),
+    fix: (days) => `minimumReleaseAge: ${days * DAY}`,
+  },
+  yarn: {
+    file: ".yarnrc.yml",
+    read: readYaml,
+    age: (c) => yarnDays(c.npmMinimalAgeGate),
+    exceptions: (c) => asList(c.npmPreapprovedPackages),
+    scripts: (c) => (c.enableScripts === "false" ? null : "enableScripts: false is missing: Yarn 4 runs every build script"),
+    lines: (c, days) => [...(c.npmMinimalAgeGate === undefined ? [`npmMinimalAgeGate: ${days}d`] : []), ...(c.enableScripts === undefined ? ["enableScripts: false"] : [])],
+    sources: () => [],
+    fix: (days) => `npmMinimalAgeGate: ${days}d`,
+  },
+};
+
+const isYarnClassic = (root, r) => r.manager === "yarn" && /^# yarn lockfile v1$/m.test(text(join(root, r.dir, r.lock)));
+const at = (r, file) => (r.dir ? `${r.dir}/${file}` : file);
+
+function settings(config) {
+  const guard = config?.installGuard ?? {};
+  const days = guard.days ?? 14;
+  if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error(`${CONFIG}: installGuard.days must be a whole number from 1 to 90`);
+  return { enforce: guard.enforce === true, days, accept: Array.isArray(guard.accept) ? guard.accept : [] };
+}
+
+/** { problems, warnings }: what is missing for the project at `root`. */
+export function check(root, { today = new Date().toISOString().slice(0, 10) } = {}) {
+  const problems = [];
+  const warnings = [];
+  const roots = installRoots(root);
+  const { enforce, days, accept } = settings(json(join(root, CONFIG)));
+  for (const r of roots) {
+    if (isYarnClassic(root, r)) {
+      warnings.push(`${at(r, r.lock)}: Yarn 1 has neither setting; move to Yarn 4, npm or pnpm`);
+      continue;
+    }
+    const m = MANAGERS[r.manager];
+    const file = at(r, m.file);
+    const c = m.read(text(join(root, file)));
+    const age = m.age(c);
+    if (age < days) problems.push(`${file}: ${age ? `releases may be ${+age.toFixed(2)} days old` : "no minimum release age"}, the project asks for ${days} days (${m.fix(days)})`);
+    const scripts = m.scripts(c);
+    if (scripts) problems.push(`${file}: ${scripts}`);
+    for (const source of m.sources(c)) problems.push(`${file}: ${source}`);
+    for (const spec of m.exceptions(c)) {
+      const entry = accept.find((a) => a?.package === packageName(spec));
+      if (!entry?.reason || !/^\d{4}-\d{2}-\d{2}$/.test(entry.until ?? "")) problems.push(`${file}: ${spec} skips the release age without an installGuard.accept entry (package, reason, until) in ${CONFIG}`);
+      else if (entry.until < today) problems.push(`${file}: the exception for ${spec} ended on ${entry.until}; remove it from ${m.file} and from installGuard.accept`);
+    }
+  }
+  return { enforce, roots, problems, warnings };
+}
+
+/** npm packages in the lockfile that run an install script and that nobody allowed or denied yet. */
+export function unreviewed(root, r) {
+  if (r.manager !== "npm") return [];
+  const lock = json(join(root, r.dir, r.lock));
+  const allow = json(join(root, r.dir, "package.json"))?.allowScripts ?? {};
+  const out = new Set();
+  for (const [path, p] of Object.entries(lock?.packages ?? {})) {
+    if (!p.hasInstallScript || !path.includes("node_modules/")) continue;
+    const name = p.name ?? path.split("node_modules/").pop();
+    if (!(name in allow) && !Object.keys(allow).some((k) => packageName(k) === name && k.slice(name.length + 1).split("||").map((v) => v.trim()).includes(p.version))) out.add(`${name}@${p.version}`);
+  }
+  return [...out].sort();
+}
+
+/** Whether the package.json of an install root itself names a git or a tarball address. */
+export function directSources(root, r) {
+  const pkg = json(join(root, r.dir, "package.json")) ?? {};
+  const specs = ["dependencies", "devDependencies", "optionalDependencies"].flatMap((k) => Object.values(pkg[k] ?? {})).filter((v) => typeof v === "string");
+  const git = (v) => /^(git\b|git@|github:|gitlab:|bitbucket:|gist:)/.test(v) || /^https?:.*\.git(#|$)/.test(v) || /^[\w.-]+\/[\w.-]+(#.*)?$/.test(v);
+  return { git: specs.some(git), remote: specs.some((v) => /^https?:/.test(v) && !git(v)) };
+}
+
+/** The file changes --init makes: appended lines only, and the switch in the project config. */
+export function planInit(root) {
+  const config = json(join(root, CONFIG));
+  if (!config) throw new Error(`${CONFIG} not found; run /core:init first`);
+  const { days } = settings(config);
+  const writes = [];
+  for (const r of installRoots(root)) {
+    if (isYarnClassic(root, r)) continue;
+    const m = MANAGERS[r.manager];
+    const file = at(r, m.file);
+    const raw = text(join(root, file));
+    const lines = m.lines(m.read(raw), days, directSources(root, r));
+    if (lines.length) writes.push({ file, lines, content: `${raw}${raw && !raw.endsWith("\n") ? "\n" : ""}# Install protection: checked by .github/scripts/install-guard.mjs\n${lines.join("\n")}\n` });
+  }
+  if (config.installGuard?.enforce !== true) {
+    writes.push({ file: CONFIG, lines: ['"installGuard": { "enforce": true }'], content: `${JSON.stringify({ ...config, installGuard: { days, ...config.installGuard, enforce: true } }, null, 2)}\n` });
+  }
+  return writes;
+}
+
+function oldNpm(root, roots) {
+  if (!roots.some((r) => r.manager === "npm")) return null;
+  // npm is npm.cmd on Windows, which needs a shell; the arguments are fixed.
+  const r = spawnSync("npm", ["--version"], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 20000, shell: process.platform === "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- fixed arguments
+  const v = /^(\d+)\.(\d+)/.exec(r.stdout ?? "");
+  if (!v) return null;
+  const [major, minor] = [Number(v[1]), Number(v[2])];
+  return major < NPM_MIN[0] || (major === NPM_MIN[0] && minor < NPM_MIN[1]) ? `npm ${r.stdout.trim()} on this machine ignores strict-allow-scripts (and npm 10 the release age too); use npm ${NPM_MIN.join(".")} or newer` : null;
+}
+
+export function main(argv, root = process.cwd()) {
+  const unknown = argv.filter((a) => !["--init", "--dry-run"].includes(a));
+  if (unknown.length) throw new Error(`unknown argument: ${unknown[0]}`);
+  if (argv.includes("--init")) {
+    const writes = planInit(root);
+    for (const w of writes) {
+      if (!argv.includes("--dry-run")) writeFileSync(join(root, w.file), w.content);
+      console.log(`${argv.includes("--dry-run") ? "[dry run] " : ""}${w.file}: ${w.lines.join(", ")}`);
+    }
+    if (!writes.length) console.log("install-guard: the settings are already there");
+    for (const r of installRoots(root)) {
+      const open = unreviewed(root, r);
+      if (open.length) console.log(`review before the next install in ${r.dir || "."}: ${open.join(", ")}\n  read each script, then npm approve-scripts <package> or npm deny-scripts <package>`);
+    }
+  }
+  if (argv.includes("--dry-run")) return 0;
+  const { enforce, roots, problems, warnings } = check(root);
+  if (!roots.length) {
+    console.log("install-guard: no lockfile, nothing to check");
+    return 0;
+  }
+  const npm = oldNpm(root, roots);
+  for (const w of [...warnings, ...(npm ? [npm] : [])]) console.log(`WARN ${w}`);
+  for (const p of problems) console.log(`${enforce ? "FAIL" : "WARN"} ${p}`);
+  if (problems.length && !enforce) console.log("install-guard: not turned on in this project; node .github/scripts/install-guard.mjs --init writes the settings");
+  if (!problems.length) console.log(`install-guard: ${roots.length} install root(s), release age, install scripts and package sources are guarded`);
+  return enforce && problems.length ? 1 : 0;
+}
+
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (err) {
+    console.error(`install-guard: ${err.message}`);
+    process.exitCode = 1;
+  }
+}

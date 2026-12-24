@@ -1,5 +1,15 @@
 # Changelog — stack-web
 
+## 1.7.0
+
+- **Install protection** (expansion plan A1): `.github/scripts/install-guard.mjs` checks in `verify --fast` that the package
+  manager refuses releases younger than 14 days, unreviewed install scripts, and git or tarball sources. Its `--init` writes
+  the settings for npm, pnpm and Yarn 4, and an exception needs a reason and an end date. This repository's CI proves the
+  settings with the real package managers.
+- Run `/stack-web:setup --refresh` to get the step and the updated npm rule. The step only reports until you run `--init`.
+  Developers need npm 11.17 or newer: older versions ignore the settings.
+- `.npmrc`, `.yarnrc.yml` and `pnpm-workspace.yaml` are now protected paths: Claude asks before it edits them.
+
 ## 1.6.1
 
 - The CI step for packages with `@playwright/test` installs WebKit besides Chromium, because design 1.6.0's `ui-verify` uses both. Run

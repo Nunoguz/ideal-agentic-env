@@ -43,7 +43,8 @@
     "fast": [
       { "name": "typecheck", "script": "typecheck", "recommended": "tsc --noEmit for every package (vue-tsc --noEmit for Vue, nuxi typecheck for Nuxt)" },
       { "name": "lint", "script": "lint", "recommended": "eslint with the framework's config (eslint-config-next and jsx-a11y; eslint-plugin-vue and vuejs-accessibility)" },
-      { "name": "test:unit", "script": "test:unit" }
+      { "name": "test:unit", "script": "test:unit" },
+      { "name": "install guard", "run": "node .github/scripts/install-guard.mjs" }
     ],
     "full": [
       { "name": "test", "script": "test", "recommended": "unit and component tests" },
@@ -54,6 +55,7 @@
     ]
   },
   "config": {
+    "protectedPaths": ["**/.npmrc", "**/.yarnrc.yml", "**/pnpm-workspace.yaml"],
     "web": { "budget": { "largestChunkKb": 200, "totalJsKb": 600 } }
   },
   "ci": {
@@ -63,6 +65,10 @@
   "dependabot": { "ecosystem": "npm", "lockfiles": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"] },
   "lsp": { "binary": "typescript-language-server", "install": "npm install -g typescript-language-server typescript" },
   "hints": [
+    {
+      "when": { "files": [".claude/ideal-agentic-env.json"], "notFileContains": { ".claude/ideal-agentic-env.json": "\"installGuard\"" } },
+      "note": "install protection is not turned on: run node .github/scripts/install-guard.mjs --init --dry-run, show the user the settings it would write (a 14-day release age, no unreviewed install script, no git or tarball sources), and write them with --init on their yes. From then on verify --fast fails when they are lost"
+    },
     {
       "when": { "files": [".claude/ideal-agentic-env.json"], "dependencies": ["@playwright/test"], "notFileContains": { ".claude/ideal-agentic-env.json": "\"vitals\"" } },
       "note": "web-vitals measures LCP, CLS and clicks in verify --full once web.vitals names the key pages, for example \"vitals\": { \"start\": \"npm run start\", \"url\": \"http://127.0.0.1:3000\", \"pages\": [\"/\"] } under \"web\" in .claude/ideal-agentic-env.json; until then it says NOTHING MEASURED and passes"

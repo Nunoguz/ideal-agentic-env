@@ -38,5 +38,5 @@ Confirm with the user:
 ## 4. Prove it
 
 1. `npm run typecheck`, `npm run lint`, `npm test`, `npm run expo:check` and `npm run expo:export` pass. Run `typecheck` once more after `rm -rf .expo expo-env.d.ts`, as a fresh clone in CI has neither.
-2. Re-run `/stack-mobile:setup`, then `node scripts/verify.mjs --full`.
+2. Re-run `/stack-mobile:setup`, turn install protection on (its note says how), then `node scripts/verify.mjs --full`.
 3. Check the screens on a simulator or emulator with the `device-verify` skill.

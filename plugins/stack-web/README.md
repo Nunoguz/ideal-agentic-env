@@ -24,6 +24,9 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
   `web.budget`; changing it is a reviewed decision. Chunks that load on demand (a 3D scene, an editor) can get a
   separate, explicit budget in `web.budget.lazyChunks` (`match`, `largestChunkKb`, `totalKb`); a matched chunk that a
   page loads at once still fails.
+- **Install protection:** `.github/scripts/install-guard.mjs` runs in `verify --fast`. It checks that the package manager
+  refuses releases younger than 14 days, unreviewed install scripts, and git or tarball sources (npm 11.17+, pnpm, Yarn 4).
+  Setup offers `--init`, which writes the settings; until then the step only reports.
 - **Core Web Vitals:** `.github/scripts/web-vitals.mjs` runs after the build in projects with Playwright. It measures LCP,
   CLS and the time after a click on the pages named in `web.vitals`, as a phone on slow 4G, and turns red over budget
   (2.5 s, 0.1, 200 ms). It measures only a site on this machine and nothing behind sign-in.
@@ -60,6 +63,8 @@ Then `/stack-web:setup`. After the plugin is updated, `/stack-web:setup --refres
 
 ## What it does not cover
 
+- **Bun and Yarn 1:** `install-guard.mjs` does not know Bun's settings (untested), and Yarn 1 has none. A young version that is
+  already in the lockfile installs too: `npm ci` does not check its age.
 - **Astro, SvelteKit and Angular profiles:** they get the general web rules only.
 - **An app that works offline with its own data,** and push messages: `feature` gives an offline page and says what the rest takes.
 - **Running the error server:** `feature` covers the browser's side, for any server that speaks Sentry's protocol.

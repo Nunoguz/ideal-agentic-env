@@ -33,6 +33,9 @@
 - **Dependabot:** setup adds the `npm` entry (weekly, 14-day cooldown, one minor-and-patch group). In an Expo app the entry also ignores the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `react`, `react-dom`, `react-native` and the community native modules in Expo's `bundledNativeModules.json` (the list is in `stack.json`). A Dependabot bump of one of them fails `expo:check`; they move with `npx expo install --fix` or an SDK upgrade (`upgrade-deps`). Setup never edits an `npm` entry that already exists (another stack plugin may have written it): it names the ignores that entry lacks, and you add them by hand.
 - **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator, also behind sign-in, and take light and dark screenshots; the script fails when the links did not open their screens. A reference covers release builds on your own computer and what they download. Device checks are local.
 - **Hints:** setup says when an Expo app has no secure storage library. It also notes that Expo publishes an official Claude Code plugin: it is optional, nothing here depends on it, and its MCP part needs a paid EAS plan and SDK 54+.
+- **Install protection:** `.github/scripts/install-guard.mjs` runs in `verify --fast`. It checks that the package manager
+  refuses releases younger than 14 days, unreviewed install scripts, and git or tarball sources (npm 11.17+, pnpm, Yarn 4).
+  Setup offers `--init`, which writes the settings; until then the step only reports.
 
 ## Skills
 
@@ -60,6 +63,8 @@ Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `
 
 ## What it does not cover
 
+- **Bun and Yarn 1:** `install-guard.mjs` does not know Bun's settings (untested), and Yarn 1 has none. A young version that is
+  already in the lockfile installs too: `npm ci` does not check its age.
 - **Tried only on simulators:** push notifications through Apple's or Google's service, a real crash server and sign-in with
   an outside provider have guidance in `app-feature`, but no real account ran them.
 - **Other app features:** payments and in-app purchases, maps, camera, background location, Bluetooth.

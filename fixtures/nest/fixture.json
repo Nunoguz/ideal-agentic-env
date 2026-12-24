@@ -1,10 +1,10 @@
 {
   "$comment": "A NestJS service on Fastify: the files of stack-node's scaffold reference nest-service.md, compiled in strict mode and tested over HTTP. It has no database.",
   "setups": ["stack-node"],
-  "config": { "apiContract": { "generate": "npm run openapi:generate" } },
+  "config": { "installGuard": { "enforce": true }, "apiContract": { "generate": "npm run openapi:generate" } },
   "install": ["npm ci --no-audit --no-fund"],
   "expect": {
     "profiles": { "stack-node": ["node", "nest", "npm"] },
-    "steps": ["typecheck", "test", "build", "api contract"]
+    "steps": ["typecheck", "install guard", "test", "build", "api contract"]
   }
 }

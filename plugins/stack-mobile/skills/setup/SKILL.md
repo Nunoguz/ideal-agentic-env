@@ -24,6 +24,7 @@ Run the same command without `--dry-run`. It installs:
 
 ## 3. Act on the notes
 
+- **Install protection is not turned on:** run `node .github/scripts/install-guard.mjs --init --dry-run` and show the lines. On the user's yes run `--init`, then read each install script it lists and propose `npm approve-scripts` or `npm deny-scripts` for it. Prove it with a clean `npm ci`. Every developer and the CI need npm 11.17 or newer.
 - **A recommended script is missing:** propose it in the root `package.json` (in a workspace, delegate with `--workspace <app>`), for example `"expo:check": "npm exec --workspace @acme/mobile -- expo install --check"`. Ask, add it, then re-run setup.
 - **Expo first run** (a fresh `create-expo-app`): change `typecheck` to `expo customize tsconfig.json && tsc --noEmit`; run `npx expo lint` once and commit `package.json`, the lockfile and `eslint.config.js`; add `.expo-export/` to `.gitignore` if `expo:export` writes there. The Expo plugin the template enables and its `AGENTS.md` are kept: say what each note says and let the user decide.
 - **No secure storage library:** if the app keeps a session, propose `npx expo install expo-secure-store`.
