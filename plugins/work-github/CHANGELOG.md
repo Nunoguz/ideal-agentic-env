@@ -1,5 +1,9 @@
 # Changelog — work-github
 
+## 1.3.1
+
+- **`pr`:** a request for the description only stops there, without the gate and the push. Rollback says whether a revert is enough, and the text names what did not run and whether a test covers the change. Found by reading the results of the first run of the output evals.
+
 ## 1.3.0
 
 - **New skill `release`** (coverage plan C2): the next version, the changelog section and the release notes from the merged pull requests, a release pull request, and the tag and

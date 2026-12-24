@@ -1,12 +1,14 @@
 ---
 name: audit
-description: Audit a whole web app's UI and UX with evidence - every configured screen and theme measured by deterministic rules (overflow, overlap, clipped or squeezed text, covered or small targets, small text, axe WCAG 2.2, raw translation keys, mixed languages, formats, duplicates, colour-only cues, pseudo-localized overflow, console errors), with stable finding ids diffed against a baseline. Use when the user asks what is wrong with the app's UI, for a full UI, UX or accessibility audit, or what changed since the last audit. Not for checking a page just changed (design:ui-verify).
+description: Audit a whole web app's UI and UX with evidence - every configured screen and theme measured by deterministic rules (overflow, overlap, clipped or squeezed text, covered or small targets, small text, axe WCAG 2.2, raw translation keys, mixed languages, formats, duplicates, colour-only cues, pseudo-localized overflow, console errors), with stable finding ids diffed against a baseline. Use when the user asks what is wrong with the app's UI, for a full UI, UX or accessibility audit, what changed since the last audit, or a summary of a finished audit (`ui-audit/out`). Not for checking a page just changed (design:ui-verify).
 ---
 
 # Audit the UI
 
 The auditor is read-only: it blocks every write the app tries, opens only local, preview and staging hosts, and never
 clicks a control on the `neverClick` list. It finds; the user decides.
+
+**The audit has already run and the user wants its result?** Go to section 4.
 
 ## 1. Check that it is set up
 

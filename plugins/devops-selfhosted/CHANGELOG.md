@@ -1,5 +1,9 @@
 # Changelog — devops-selfhosted
 
+## 1.4.1
+
+- **`observability` has tested code for Node** (`references/node-telemetry.md`) that removes query strings in the application, and takes package versions from the registry instead of from memory. Found by reading the results of the first run of the output evals.
+
 ## 1.4.0
 
 - **`observability` ships a monitoring stack** for one server (`assets/monitoring/`): OpenTelemetry Collector, Prometheus, Loki, Tempo, Alertmanager and

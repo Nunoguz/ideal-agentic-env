@@ -3,10 +3,13 @@
 // Every run is a real model call billed to your account or API key (ADR-0015). Zero dependencies (Node >= 20).
 //
 //   node scripts/evals.mjs [--plugins core,governance] [--cases creative/webgl-trigger,off-topic] [--runs 1] [--threshold 1]
-//                          [--max-cost-usd 10] [--model <id>] [--out <dir>] [--suite trigger|output]
+//                          [--max-cost-usd 10] [--model <id>] [--out <dir>] [--suite trigger|output] [--keep]
 //
 // --suite output runs the cases of plugins/<name>/evals-output/ instead: is the result any good, not only does the skill trigger.
 // They write files and take many turns, so one costs several times a trigger case. Run them for one plugin at a time.
+//
+// --keep leaves each run's temporary folder (written files and trace) and prints where it is. The graders look for patterns; whether
+// the result is any good, a person has to read. Delete the folders afterwards.
 //
 // --cases runs only these cases, so a change pays for its new or changed cases instead of every suite. An entry is
 // `<plugin>/<case>`, or a bare case name when exactly one selected plugin has it. `claude plugin eval --case` takes a
@@ -25,7 +28,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const SUITES = { trigger: "evals", output: "evals-output" };
 
 export function parseArgs(argv) {
-  const opts = { suite: "trigger", plugins: null, cases: null, runs: 1, threshold: 1, maxCostUsd: 10, model: null, out: join(REPO, "evals-results") };
+  const opts = { suite: "trigger", plugins: null, cases: null, runs: 1, threshold: 1, maxCostUsd: 10, model: null, keep: false, out: join(REPO, "evals-results") };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     const take = () => {
@@ -41,6 +44,7 @@ export function parseArgs(argv) {
     else if (flag === "--model") opts.model = take();
     else if (flag === "--out") opts.out = resolve(take());
     else if (flag === "--suite") opts.suite = take();
+    else if (flag === "--keep") opts.keep = true;
     else throw new Error(`unknown option ${flag}`);
   }
   if (!Object.hasOwn(SUITES, opts.suite)) throw new Error(`--suite is ${Object.keys(SUITES).join(" or ")}`);
@@ -112,9 +116,13 @@ export function evalArgs(name, opts, budget, json, caseName = null) {
   const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/${SUITES[opts.suite]}`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--allow-tools", ...(opts.suite === "output" ? EVAL_WRITE : EVAL_BASH), "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", caseName ? join(opts.out, name, caseName) : join(opts.out, name)];
   if (caseName) args.push("--case", caseName);
   if (opts.model) args.push("--model", opts.model);
+  if (opts.keep) args.push("--keep-temp");
   args.push("--json", json);
   return args;
 }
+
+/** The temporary folder of every run in a result: the trace is at <folder>/out/trace.jsonl. */
+export const keptFolders = (result) => (result?.cases ?? []).flatMap((c) => Object.values(c.arms ?? {}).flat()).flatMap((run) => (run?.tracePath ? [dirname(dirname(run.tracePath))] : []));
 
 /** One `claude plugin eval` run per plugin, or one per case with --cases. */
 export function jobs(root, opts) {
@@ -152,6 +160,7 @@ function main() {
       /* the run failed before it wrote a result */
     }
     const failed = (result?.cases ?? []).filter((c) => (c.aggregates?.score ?? 0) < opts.threshold).map((c) => c.name);
+    if (opts.keep) for (const dir of keptFolders(result)) console.log(`kept    ${dir}`);
     // With --cases a plugin has several runs; its row adds them up.
     const row = rows.get(name) ?? { name, exit: 0, passed: 0, cases: 0, cost: 0, failed: [], partial: false };
     row.exit = row.exit || r.status;

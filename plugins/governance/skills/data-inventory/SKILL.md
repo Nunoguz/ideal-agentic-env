@@ -22,6 +22,7 @@ For each element:
 2. Attach it to a **processing activity**: an existing purpose, or a new `PA-n` section with every field filled.
 3. **Legal basis:** propose one from `references/legal-bases.md` and mark it **to confirm**. You never decide a legal basis. The DPO does.
 4. **Special categories** (health, biometric, genetic, religion, ethnic origin, political opinion, union membership, sex life, criminal records, appearance): they need an explicit basis under KVKK Art. 6 / GDPR Art. 9. Usually they also need a DPIA, so run the `dpia` skill and tell the user.
+   **Context counts:** a phone number in a list of patients, or a message that names a clinic, says something about health even without a diagnosis. Mark it "special: to confirm" for the DPO, and do not write that no DPIA is needed.
 5. **Recipients and transfers:** a new processor (an e-mail provider, analytics, hosting, an AI API) or a transfer abroad goes into the activity. A transfer abroad also needs a KVKK Art. 9 mechanism. Flag it for the DPO.
 6. **Retention:** link a row in `retention-policy.md`, or add one with the `retention-and-erasure` skill.
 7. Add a **Change log** row with the date and the PR.

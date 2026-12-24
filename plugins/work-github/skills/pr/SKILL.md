@@ -8,6 +8,8 @@ argument-hint: "[--draft]"
 
 Pushing and opening a PR are outward-facing. Do both only after an explicit yes in this conversation. Never merge. Merging is the user's decision, and core's shell-guard asks before any `gh pr merge`.
 
+**Only the description is wanted?** Write section 2 from the diff and what the user says ran, and stop there: no gate, no push.
+
 ## 1. Preconditions
 
 - You are not on the default branch. A direct push to a protected branch is never the way to ship.
@@ -19,8 +21,8 @@ Pushing and opening a PR are outward-facing. Do both only after an explicit yes 
 Start from `.github/pull_request_template.md` if the project has one, filled in with the pre-pr results:
 
 - **What and why:** link the item. For a GitHub issue write `Closes #N`. For a PBI write `PBI: docs/pbi/<file>`. Link the plan in `docs/plans/` and any ADR.
-- **How it was verified:** the commands that ran and their results. Never tick a box you have not seen pass.
-- **Risk and rollback.**
+- **How it was verified:** the commands that ran and their results, what did not run, and whether any test covers the change itself. Never tick a box you have not seen pass.
+- **Risk and rollback:** what can go wrong, and how to undo it. Say whether reverting the commit is enough, or whether data, a migration or a client has already changed.
 - **Compliance impact:** the compliance-auditor's summary. Tick the data-inventory checkbox only when it is true: either no personal data changed, or the inventory was updated in this PR. The governance compliance gate reads that box as a human attestation. If unsure, leave it unticked and say why.
 
 ## 3. Push and create, after the yes

@@ -212,7 +212,16 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
   - [x] Q2: core 1.18.0 ([ADR-0033](../adr/0033-quality-limits.md)). **This plan was wrong:** the stacks do not write coverage reports, so
     the skill changes the test step. Whole-project limits and mutation testing are left out.
   - [x] Q3: core 1.18.0. The script judges evidence that people record. It opens no link.
-  - [ ] Q8: waits for the owner's yes, because it uses the plan's quota.
+  - [ ] Q8, in parts, each after the owner's yes (2026-12-24, one run per case, list price):
+    - [x] The six trigger cases of appsec: 6 of 6, $1.10.
+    - [x] The output case of all 16 plugins, about $5.10 with the reruns. 14 pass. We also read the results and ran some of the code. That found
+      what the patterns did not: a .NET endpoint that any tenant could write through, telemetry with outdated packages and e-mail addresses in
+      traces, an inventory that ruled out a DPIA for patients. Fixed in stack-dotnet 1.8.1, devops-selfhosted 1.4.1, governance 1.4.1, ui-audit
+      1.0.1 and work-github 1.3.1, and seen in a second run (work-github's own skill did not run there).
+    - **Two cases fail and stay as they are:** `creative` (a small CSS fade) and `work-github` (only a PR description). The results are usable, but
+      Claude does not open the skill for work this small. Longer descriptions did not change that, so they were taken back. In a project
+      the path-scoped rules and the PR template carry the essentials.
+    - [ ] The boundary cases of `ui-audit`, whose description changed, and the live checks 1, 2, 5 and 7 to 10.
 - [ ] Wave 3: G0, G6, G1, G2
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7
