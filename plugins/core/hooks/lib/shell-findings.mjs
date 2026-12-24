@@ -15,8 +15,8 @@ function currentBranch(dir) {
   return name && name !== "HEAD" ? name : null;
 }
 
-/** A shell target may be a file or a directory (`rm -r .github`, `cp x .claude`): check both readings. */
-function checkShellTarget(root, abs, cfg) {
+/** A write target may be a file or a directory (`rm -r .github`, `cp x .claude`): check both readings. */
+export function checkTarget(root, abs, cfg) {
   const direct = checkPath(root, abs, cfg);
   if (direct) return direct;
   const inside = checkPath(root, join(abs, "*"), cfg);
@@ -26,6 +26,6 @@ function checkShellTarget(root, abs, cfg) {
 export function shellFindings(command, { root, cwd, cfg }) {
   // Only a push needs the branch; skip the git call for every other command.
   const ctx = { guarded: cfg.guardedCommands, ...(typeof command === "string" && /\bpush\b/.test(command) ? { currentBranch: currentBranch(cwd || root) } : {}) };
-  const writes = shellWriteTargets(command).map((t) => checkShellTarget(root, resolve(cwd || root, t), cfg));
+  const writes = shellWriteTargets(command).map((t) => checkTarget(root, resolve(cwd || root, t), cfg));
   return [...checkCommand(command, ctx), ...checkShellForSecrets(command, cfg, root), ...writes].filter(Boolean);
 }

@@ -70,5 +70,5 @@ also wrote 15 skills: 157 files, 1.7 MB. This replaces "Nothing" and "Unknown" i
 - **Compared by Xcode's build number** (`27A9275`), because the catalog has no commit for it.
 - **A gap in core that this showed:** read-guard and edit-guard watch Claude Code's own file tools, and mcp-guard does not look at paths. So a file tool
   of any MCP server, Xcode's included, can read `.env` or write `.claude/settings.json` without core stopping or asking. Claude Code's own
-  permission prompt for the tool still applies. The list says so; closing the gap is separate work.
+  permission prompt for the tool still applies. Closed in core 1.21.0 ([ADR-0036](0036-files-through-mcp-tools.md)).
 - The plugin was not installed or used, so its benefit is not proven here.

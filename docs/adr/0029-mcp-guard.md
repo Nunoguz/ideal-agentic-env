@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (core 1.12.0)
 - **Date:** 2026-12-22
+- **Extended by:** [ADR-0036](0036-files-through-mcp-tools.md) (files that a tool names)
 - **Related:** [ADR-0002](0002-cross-platform-hooks.md), [ADR-0019](0019-read-only-database-access-and-confirmation.md),
   R2 of [the refresh plan](../plans/2026-12-refresh.md)
 

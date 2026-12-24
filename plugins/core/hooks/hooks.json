@@ -62,7 +62,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*",
+        "matcher": "mcp__.*|ReadMcpResourceTool",
         "hooks": [
           {
             "type": "command",
