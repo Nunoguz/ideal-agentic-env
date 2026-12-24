@@ -162,7 +162,8 @@
       {
         "name": "test:unit",
         "script": "test:unit"
-      }
+      },
+      { "name": "install guard", "run": "node .github/scripts/install-guard.mjs" }
     ],
     "full": [
       {
@@ -195,7 +196,14 @@
       "yarn.lock"
     ]
   },
+  "hints": [
+    {
+      "when": { "files": [".claude/ideal-agentic-env.json"], "notFileContains": { ".claude/ideal-agentic-env.json": "\"installGuard\"" } },
+      "note": "install protection is not turned on: run node .github/scripts/install-guard.mjs --init --dry-run, show the user the settings it would write (a 14-day release age, no unreviewed install script, no git or tarball sources), and write them with --init on their yes. From then on verify --fast fails when they are lost"
+    }
+  ],
   "config": {
+    "protectedPaths": ["**/.npmrc", "**/.yarnrc.yml", "**/pnpm-workspace.yaml"],
     "guardedCommands": [
       { "pattern": "^k6\\s+(run|cloud)\\b", "decision": "ask", "reason": "a load test without the target check of the load-test skill's script; it could reach production" }
     ]

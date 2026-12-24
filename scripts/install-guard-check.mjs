@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Proof of the install protection (shared/install-guard.mjs.tmpl) with the real package managers and the public registry:
 // after --init, a release younger than the limit is refused, an install script nobody reviewed stops the install, and a
-// reviewed project installs. Runs in fixtures.yml; locally it needs npm 11.17+, and pnpm and corepack for the other two.
+// reviewed project installs. npm also refuses a git address. Runs in fixtures.yml; locally it needs npm 11.17+, and pnpm and corepack for the other two.
 //
 //   node scripts/install-guard-check.mjs [npm,pnpm,yarn]
 import { spawn, spawnSync } from "node:child_process";
@@ -34,7 +34,7 @@ function freshVersion() {
 }
 
 const CASES = {
-  npm: { lock: "package-lock.json", empty: '{"name":"t","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"t","version":"1.0.0"}}}', add: (p) => ["npm", "install", p, "--no-audit", "--no-fund"], tooNew: /ETARGET/, blocked: /ESTRICTALLOWSCRIPTS/, review: { allowScripts: { [SCRIPTED]: true } }, clean: ["npm", "ci", "--no-audit", "--no-fund"] },
+  npm: { lock: "package-lock.json", empty: '{"name":"t","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"t","version":"1.0.0"}}}', add: (p) => ["npm", "install", p, "--no-audit", "--no-fund"], tooNew: /ETARGET/, blocked: /ESTRICTALLOWSCRIPTS/, review: { allowScripts: { [SCRIPTED]: true } }, clean: ["npm", "ci", "--no-audit", "--no-fund"], git: "github:vercel/ms#2.1.3", gitRefused: /Refusing to fetch|have been disabled/ },
   pnpm: { lock: "pnpm-lock.yaml", empty: "lockfileVersion: '9.0'\n", add: (p) => ["pnpm", "add", p], tooNew: /NO_MATURE_MATCHING_VERSION/, blocked: /ERR_PNPM_IGNORED_BUILDS/, reviewFile: ["pnpm-workspace.yaml", "allowBuilds:\n  esbuild: true\n"], clean: ["pnpm", "install", "--frozen-lockfile"] },
   // Yarn skips an unreviewed build script and goes on, which is its own way of blocking it.
   yarn: { lock: "yarn.lock", empty: "", extra: { packageManager: "yarn@4.12.0" }, add: (p) => ["corepack", "yarn", "add", p], tooNew: /YN0082/, blocked: /YN0004.*esbuild|esbuild.*build scripts have been disabled/, skips: true, review: { dependenciesMeta: { esbuild: { built: true } } }, clean: ["corepack", "yarn", "install", "--immutable"] },
@@ -83,6 +83,10 @@ async function prove(name, fresh) {
     const clean = await run(dir, ...c.clean);
     expect(`the locked install passes (${c.clean.join(" ")})`, clean.status === 0, clean);
     const guard = await run(dir, process.execPath, ".github/scripts/install-guard.mjs");
+    if (c.git) {
+      const git = await run(dir, ...c.add(c.git));
+      expect("a package from a git address is refused", git.status !== 0 && c.gitRefused.test(git.out), git);
+    }
     expect("the check passes", guard.status === 0 && /are guarded/.test(guard.out), guard);
   } finally {
     rmSync(base, { recursive: true, force: true });

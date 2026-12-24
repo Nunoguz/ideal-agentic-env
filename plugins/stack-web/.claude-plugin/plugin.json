@@ -1,6 +1,6 @@
 {
   "name": "stack-web",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, features end to end, testing, performance budgets.",
   "author": {
     "name": "Nunoguz"

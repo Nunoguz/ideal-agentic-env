@@ -3,8 +3,9 @@
 // Zero dependencies (Node >= 20). No network.
 //
 // A malicious release is usually found within days, and it runs through an install script on the machine that installs
-// it. Two settings of the package manager itself stop both, on every laptop and in CI: a minimum age for a release,
-// and no install script that nobody reviewed. This check fails when a project that uses them loses them.
+// it. The package manager's own settings stop both, on every laptop and in CI: a minimum age for a release, no install
+// script that nobody reviewed, and no package from a git or tarball address, which has no release age at all. This check
+// fails when a project that uses them loses them.
 //
 //   node .github/scripts/install-guard.mjs            check
 //   node .github/scripts/install-guard.mjs --init     write the settings (add-only) and turn the check on
@@ -122,8 +123,15 @@ const MANAGERS = {
       if (c["dangerously-allow-all-scripts"] === "true") return "dangerously-allow-all-scripts=true runs every install script";
       return c["ignore-scripts"] === "true" || c["strict-allow-scripts"] === "true" ? null : "strict-allow-scripts=true is missing: npm 11 runs an unreviewed install script and only prints a notice";
     },
-    lines: (c, days) => [...(c["min-release-age"] === undefined ? [`min-release-age=${days}`] : []), ...(c["strict-allow-scripts"] === undefined && c["ignore-scripts"] !== "true" ? ["strict-allow-scripts=true"] : [])],
-    fix: (days) => `min-release-age=${days} and strict-allow-scripts=true`,
+    // npm 11 allows both by default, npm 12 neither. "root" permits only what package.json itself names.
+    sources: (c) => ["allow-git", "allow-remote"].filter((k) => !["none", "root"].includes(c[k])).map((k) => `${k}=none is missing (or root, for an address package.json names itself)`),
+    lines: (c, days, direct) => [
+      ...(c["min-release-age"] === undefined ? [`min-release-age=${days}`] : []),
+      ...(c["strict-allow-scripts"] === undefined && c["ignore-scripts"] !== "true" ? ["strict-allow-scripts=true"] : []),
+      ...(c["allow-git"] === undefined ? [`allow-git=${direct.git ? "root" : "none"}`] : []),
+      ...(c["allow-remote"] === undefined ? [`allow-remote=${direct.remote ? "root" : "none"}`] : []),
+    ],
+    fix: (days) => `min-release-age=${days}`,
   },
   pnpm: {
     file: "pnpm-workspace.yaml",
@@ -135,7 +143,8 @@ const MANAGERS = {
       return c.strictDepBuilds === "true" ? null : "strictDepBuilds: true is missing: pnpm 10 only prints a notice about an unreviewed build script";
     },
     lines: (c, days) => [...(c.minimumReleaseAge === undefined ? [`minimumReleaseAge: ${days * DAY} # ${days} days, in minutes`] : []), ...(c.strictDepBuilds === undefined ? ["strictDepBuilds: true"] : [])],
-    fix: (days) => `minimumReleaseAge: ${days * DAY} and strictDepBuilds: true`,
+    sources: (c) => (c.blockExoticSubdeps === "false" ? ["blockExoticSubdeps: false lets a dependency pull packages from git or a tarball address"] : []),
+    fix: (days) => `minimumReleaseAge: ${days * DAY}`,
   },
   yarn: {
     file: ".yarnrc.yml",
@@ -144,7 +153,8 @@ const MANAGERS = {
     exceptions: (c) => asList(c.npmPreapprovedPackages),
     scripts: (c) => (c.enableScripts === "false" ? null : "enableScripts: false is missing: Yarn 4 runs every build script"),
     lines: (c, days) => [...(c.npmMinimalAgeGate === undefined ? [`npmMinimalAgeGate: ${days}d`] : []), ...(c.enableScripts === undefined ? ["enableScripts: false"] : [])],
-    fix: (days) => `npmMinimalAgeGate: ${days}d and enableScripts: false`,
+    sources: () => [],
+    fix: (days) => `npmMinimalAgeGate: ${days}d`,
   },
 };
 
@@ -176,6 +186,7 @@ export function check(root, { today = new Date().toISOString().slice(0, 10) } = 
     if (age < days) problems.push(`${file}: ${age ? `releases may be ${+age.toFixed(2)} days old` : "no minimum release age"}, the project asks for ${days} days (${m.fix(days)})`);
     const scripts = m.scripts(c);
     if (scripts) problems.push(`${file}: ${scripts}`);
+    for (const source of m.sources(c)) problems.push(`${file}: ${source}`);
     for (const spec of m.exceptions(c)) {
       const entry = accept.find((a) => a?.package === packageName(spec));
       if (!entry?.reason || !/^\d{4}-\d{2}-\d{2}$/.test(entry.until ?? "")) problems.push(`${file}: ${spec} skips the release age without an installGuard.accept entry (package, reason, until) in ${CONFIG}`);
@@ -199,6 +210,14 @@ export function unreviewed(root, r) {
   return [...out].sort();
 }
 
+/** Whether the package.json of an install root itself names a git or a tarball address. */
+export function directSources(root, r) {
+  const pkg = json(join(root, r.dir, "package.json")) ?? {};
+  const specs = ["dependencies", "devDependencies", "optionalDependencies"].flatMap((k) => Object.values(pkg[k] ?? {})).filter((v) => typeof v === "string");
+  const git = (v) => /^(git\b|git@|github:|gitlab:|bitbucket:|gist:)/.test(v) || /^https?:.*\.git(#|$)/.test(v) || /^[\w.-]+\/[\w.-]+(#.*)?$/.test(v);
+  return { git: specs.some(git), remote: specs.some((v) => /^https?:/.test(v) && !git(v)) };
+}
+
 /** The file changes --init makes: appended lines only, and the switch in the project config. */
 export function planInit(root) {
   const config = json(join(root, CONFIG));
@@ -210,7 +229,7 @@ export function planInit(root) {
     const m = MANAGERS[r.manager];
     const file = at(r, m.file);
     const raw = text(join(root, file));
-    const lines = m.lines(m.read(raw), days);
+    const lines = m.lines(m.read(raw), days, directSources(root, r));
     if (lines.length) writes.push({ file, lines, content: `${raw}${raw && !raw.endsWith("\n") ? "\n" : ""}# Install protection: checked by .github/scripts/install-guard.mjs\n${lines.join("\n")}\n` });
   }
   if (config.installGuard?.enforce !== true) {
@@ -254,7 +273,7 @@ export function main(argv, root = process.cwd()) {
   for (const w of [...warnings, ...(npm ? [npm] : [])]) console.log(`WARN ${w}`);
   for (const p of problems) console.log(`${enforce ? "FAIL" : "WARN"} ${p}`);
   if (problems.length && !enforce) console.log("install-guard: not turned on in this project; node .github/scripts/install-guard.mjs --init writes the settings");
-  if (!problems.length) console.log(`install-guard: ${roots.length} install root(s), release age and install scripts are guarded`);
+  if (!problems.length) console.log(`install-guard: ${roots.length} install root(s), release age, install scripts and package sources are guarded`);
   return enforce && problems.length ? 1 : 0;
 }
 

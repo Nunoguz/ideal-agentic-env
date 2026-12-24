@@ -32,6 +32,7 @@ Run the same command without `--dry-run`.
 
 ## 3. Act on the notes
 
+- **Install protection is not turned on:** run `node .github/scripts/install-guard.mjs --init --dry-run` and show the lines. On the user's yes run `--init`, then read each install script it lists and propose `npm approve-scripts` or `npm deny-scripts` for it. Prove it with a clean `npm ci`. Every developer and the CI need npm 11.17 or newer.
 - **No lockfile, or a git-ignored one:** CI installs with `npm ci` (or the pnpm/yarn equivalent) and OSV-Scanner reads the lockfile. Generate it and commit it.
 - **Missing `typecheck`, `lint` or `test` script:** propose the script (for example `"typecheck": "tsc --noEmit"`), ask, add it, then re-run setup so the verify step is registered.
 - **No formatter:** propose `prettier` as a devDependency. Ask before installing anything.

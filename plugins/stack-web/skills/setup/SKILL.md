@@ -32,6 +32,7 @@ Run the same command without `--dry-run`. It installs:
 
 ## 3. Act on the notes
 
+- **Install protection is not turned on:** run `node .github/scripts/install-guard.mjs --init --dry-run` and show the lines. On the user's yes run `--init`, then read each install script it lists and propose `npm approve-scripts` or `npm deny-scripts` for it. Prove it with a clean `npm ci`. Every developer and the CI need npm 11.17 or newer.
 - **Lockfile missing or git-ignored:** commit it.
 - **A recommended script is missing** (`typecheck`, `lint`, `test`, `build`): propose it, ask, add it, then re-run setup.
 - **No formatter:** propose `prettier`. Ask before installing.

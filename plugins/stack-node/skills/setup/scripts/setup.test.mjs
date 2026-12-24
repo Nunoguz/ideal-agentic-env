@@ -58,7 +58,7 @@ test("profiles are detected per package; frontend packages and the workspace roo
 test("config is merged append-only: format added, existing verify steps kept, scripts become steps", () => {
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, monorepo());
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.verify.fast.map((s) => s.name), ["lint", "typecheck"]);
+  assert.deepEqual(cfg.verify.fast.map((s) => s.name), ["lint", "typecheck", "install guard"]);
   assert.deepEqual(cfg.verify.full.map((s) => s.name), ["test", "api contract"]);
   assert.equal(cfg.verify.full[0].run, "npm test");
   assert.equal(cfg.format.length, 1);

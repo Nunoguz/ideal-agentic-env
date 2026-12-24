@@ -40,7 +40,7 @@ test("react-native and expo apply to the mobile app only; the npm rule comes alo
 test("expo verify steps follow the root scripts; a missing secure store is a hint", () => {
   const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, repo({ expo: "58.0.23", "react-native": "0.83.0" }, { typecheck: "tsc -b", "expo:check": "x", "expo:export": "y" }));
   const cfg = JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content);
-  assert.deepEqual(cfg.verify.fast.map((s) => s.name), ["typecheck"]);
+  assert.deepEqual(cfg.verify.fast.map((s) => s.name), ["typecheck", "install guard"]);
   assert.deepEqual(cfg.verify.full.map((s) => s.run), ["npm run expo:check", "npm run expo:export"]);
   assert.ok(plan.notes.some((n) => /secure storage/.test(n)));
   assert.ok(plan.notes.some((n) => /no "lint" script/.test(n)));

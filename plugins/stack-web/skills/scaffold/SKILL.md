@@ -42,5 +42,5 @@ Confirm with the user:
 ## 4. Prove it
 
 1. `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` pass.
-2. Re-run `/stack-web:setup` so the new package's rules, verify steps and bundle budget are registered.
+2. Re-run `/stack-web:setup` so the new package's rules, verify steps and bundle budget are registered. In a new project, turn install protection on (its note says how).
 3. Run `node scripts/verify.mjs --full`.

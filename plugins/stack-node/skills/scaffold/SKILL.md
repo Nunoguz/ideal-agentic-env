@@ -32,6 +32,6 @@ Create the files from the reference. For Fastify: `src/config.ts`, `src/app.ts` 
 
 1. `npm run typecheck` and `npm test` pass.
 2. Start the server and call `GET /health/ready`; show the response.
-3. Re-run `/stack-node:setup` if this is a new package, so its rules and verify steps cover it.
+3. Re-run `/stack-node:setup` if this is a new package, so its rules and verify steps cover it. In a new project, turn install protection on (its note says how).
 
 Never put secrets in `.env.example`; list variable names with placeholder values only.
