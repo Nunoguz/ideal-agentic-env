@@ -82,7 +82,9 @@ class RedisCacheTests {
 
   @BeforeEach
   void empty() {
-    redis.delete("book:v1::1");
+    // The first connection of a cold JVM can take longer than the 200 ms the application waits for Redis. That limit is what
+    // the tests below are about; getting ready is not.
+    await().atMost(Duration.ofSeconds(10)).ignoreExceptions().until(() -> redis.delete("book:v1::1") != null);
     books.reset();
   }
 
