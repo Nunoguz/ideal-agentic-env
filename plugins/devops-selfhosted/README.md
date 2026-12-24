@@ -24,6 +24,10 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
   - **Report only:** vulnerabilities with no fix yet (they turn red when a fix appears), lower severities, an
     end-of-life base OS. The weekly run keeps one `[vulnerability-report]` issue open for these.
   - It runs on a PR only when the relevant files change, on `main` and weekly.
+- **Publishing images (optional):** `/devops-selfhosted:setup --optional publish` adds `publish.yml` and `image-publish.mjs`
+  ([ADR-0031](../../docs/adr/0031-publishing-images.md)). On a version tag each image is built once with an SBOM and provenance, scanned, and
+  only then copied to the registry (`devops.publish` in `.claude/ideal-agentic-env.json`; ghcr.io by default). The run names the digest to
+  deploy. A tag never moves, and there is no `latest`.
 - **The Rule layer:** setup adds `guardedCommands` to `.claude/ideal-agentic-env.json`. core's shell-guard asks before
   `docker push`, `sops --decrypt`, reading Kubernetes secrets, `kubectl apply`, `helm upgrade`, `ssh`/`scp`/`rsync` to a
   server, `pg_restore --clean` and deleting backup snapshots.
@@ -55,7 +59,8 @@ Then run `/devops-selfhosted:setup` in the project.
 
 - **Servers other than Ubuntu and Debian,** and several servers behind a load balancer. `server-setup` changes nothing by itself: a person approves each command.
 - **Point-in-time recovery** (WAL and log backups) and backups of MySQL: `backup-restore` guides you, the script does not do them.
-- **Publishing, signing or attesting images,** and ready-made monitoring configuration or alert rules.
+- **Images for several processors, and signatures for private repositories:** the publish workflow builds for the runner's platform and signs in public repositories only.
+- **Ready-made monitoring configuration or alert rules.**
 - **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
 - Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.
 - `.trivyignore` exceptions are the repository owner's decision.

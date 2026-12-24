@@ -55,7 +55,8 @@ YAML
 cd "$work"
 export SITE_DOMAIN=localhost ACME_EMAIL=ops@example.com HEALTH_PATH=/
 compose() { docker compose -f compose.yaml -f compose.proxy.yaml "$@"; }
-compose up -d --wait --wait-timeout 60 || { compose logs; exit 1; }
+# On some runners "address already in use" for port 443 comes and goes; the list says who holds it.
+compose up -d --wait --wait-timeout 60 || { compose logs; sudo ss -tanp '( sport = :443 or sport = :80 )'; docker ps -a; exit 1; }
 for _ in $(seq 30); do compose cp proxy:/data/caddy/pki/authorities/local/root.crt root.crt 2> /dev/null && break; sleep 1; done
 export NODE_EXTRA_CA_CERTS="$work/root.crt"
 for _ in $(seq 30); do [ "$(curl -s --cacert root.crt https://localhost/ || true)" = hello ] && break; sleep 1; done
