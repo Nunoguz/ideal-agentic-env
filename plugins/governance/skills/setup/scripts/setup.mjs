@@ -3,12 +3,14 @@
 // .github/dependabot.yml belong to the project: setup creates them once and never overwrites them. The CI
 // scripts and workflows are managed (ADR-0008): `--refresh` updates them while they are unedited.
 //
-//   node setup.mjs [--target <dir>] [--dry-run] [--json] [--parts docs,ci] [--default-branch main]
+//   node setup.mjs [--target <dir>] [--dry-run] [--json] [--parts docs,ci,dast] [--default-branch main]
 //                  [--refresh] [--adopt a,b] [--print <path>]
 //
 //   docs     docs/compliance/* and docs/security/* (records the governance skills maintain)
 //   ci       .github/workflows/{security,compliance,change-audit}.yml, .github/scripts/*, .github/dependabot.yml,
 //            and the dependency policy in .claude/ideal-agentic-env.json (governance.licenses, governance.vulnerabilities)
+//   dast     opt-in: .github/workflows/dast.yml and .github/scripts/zap-scan.mjs, OWASP ZAP's baseline scan of the locally
+//            started application (governance.dast in the project config). Only written when named in --parts
 //   --refresh  update managed files that are unedited since setup wrote them
 //   --adopt    also replace these managed paths (an unmarked copy from an older release, or a hand-edited one)
 //   --print    print what setup would write to <path>, write nothing
@@ -20,6 +22,9 @@ import { apply, isMain, parseArgs, planTemplates, proposed, readText, report } f
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATES = join(HERE, "..", "templates");
+// Parts that are written only when somebody names them.
+const OPTIONAL = { dast: join(HERE, "..", "optional", "dast") };
+const INSTALLED = { dast: ".github/scripts/zap-scan.mjs" }; // an update then covers them without being named
 const PLUGIN_ROOT = join(HERE, "..", "..", "..");
 const PII_RULES = join(PLUGIN_ROOT, "hooks", "lib", "pii-rules.mjs");
 const PARTS = { docs: (rel) => rel.startsWith("docs/"), ci: (rel) => rel.startsWith(".github/") };
@@ -78,14 +83,15 @@ export function planPolicy(root) {
 
 export function buildPlan(target, opts = {}) {
   const root = resolve(target);
-  const parts = opts.parts?.length ? opts.parts : Object.keys(PARTS);
-  const unknown = parts.filter((p) => !PARTS[p]);
-  if (unknown.length) throw new Error(`unknown part(s): ${unknown.join(", ")}; use ${Object.keys(PARTS).join(", ")}`);
+  const parts = opts.parts?.length ? opts.parts : [...Object.keys(PARTS), ...Object.keys(OPTIONAL).filter((p) => existsSync(join(root, INSTALLED[p])))];
+  const unknown = parts.filter((p) => !PARTS[p] && !OPTIONAL[p]);
+  if (unknown.length) throw new Error(`unknown part(s): ${unknown.join(", ")}; use ${[...Object.keys(PARTS), ...Object.keys(OPTIONAL)].join(", ")}`);
   const branch = opts.defaultBranch ?? defaultBranch(root);
   if (!/^[\w./-]+$/.test(branch)) throw new Error(`invalid branch name: ${branch}`);
   const vars = { DEFAULT_BRANCH: branch, PII_RULES: readText(PII_RULES).trimEnd() };
   const plugin = opts.plugin ?? pluginInfo();
-  const actions = planTemplates(root, TEMPLATES, vars, (rel) => parts.some((p) => PARTS[p](rel)), { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] });
+  const actions = planTemplates(root, TEMPLATES, vars, (rel) => parts.some((p) => PARTS[p]?.(rel)), { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] });
+  for (const p of parts.filter((x) => OPTIONAL[x])) actions.push(...planTemplates(root, OPTIONAL[p], vars, undefined, { plugin, refresh: opts.refresh, adopt: opts.adopt ?? [] }));
   if (parts.includes("ci")) actions.push(planPolicy(root));
   return { root, parts, defaultBranch: branch, actions };
 }
