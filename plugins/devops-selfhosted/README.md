@@ -42,7 +42,7 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
 | `deploy` | `/devops-selfhosted:deploy` | A written plan, migrations first, a zero-downtime rollout, a smoke test and a rollback. Every step that touches the target needs a person's approval. |
 | `server-setup` | Automatically | Prepares a server: SSH, firewall, updates, Docker, a Caddy proxy with HTTPS, and read-only checks from inside and outside. |
 | `secrets` | Automatically | SOPS + age, Sealed Secrets, rotation; on exposure, rotate first. |
-| `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints, symptom-based alerts. |
+| `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints; a ready monitoring stack (Collector, Prometheus, Loki, Tempo, Alertmanager, Grafana), tested alert rules and a runbook template. |
 | `backup-restore` | Automatically | A backup plan, and a script that backs up PostgreSQL and SQL Server containers with restic and tests the restore (recorded as evidence). |
 
 ## Installation
@@ -60,7 +60,8 @@ Then run `/devops-selfhosted:setup` in the project.
 - **Servers other than Ubuntu and Debian,** and several servers behind a load balancer. `server-setup` changes nothing by itself: a person approves each command.
 - **Point-in-time recovery** (WAL and log backups) and backups of MySQL: `backup-restore` guides you, the script does not do them.
 - **Images for several processors, and signatures for private repositories:** the publish workflow builds for the runner's platform and signs in public repositories only.
-- **Ready-made monitoring configuration or alert rules.**
+- **Monitoring of several servers,** host metrics (disk, memory), long-term storage and on-call schedules. The stack of `observability` is for one
+  server, and an outside service must watch its heartbeat.
 - **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
 - Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.
 - `.trivyignore` exceptions are the repository owner's decision.
