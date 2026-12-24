@@ -97,7 +97,7 @@ class RedisCacheTests {
       books.rename(1, "new");
       assertThat(redis.hasKey("book:v1::1")).as("not yet").isTrue();
     });
-    assertThat(redis.hasKey("book:v1::1")).isFalse();
+    assertThat(redis.hasKey("book:v1::1")).as("gone as soon as the change has returned").isFalse();
     assertThat(books.find(1).title()).isEqualTo("new");
     assertThatThrownBy(books::unknown).hasMessageContaining("unknown");
   }

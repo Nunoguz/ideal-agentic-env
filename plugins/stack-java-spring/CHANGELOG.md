@@ -1,5 +1,11 @@
 # Changelog — stack-java-spring
 
+## 1.8.1
+
+- **The cache reference evicted too late.** Spring Data Redis 4 sends `put` and `evict` in the background, so a read right after
+  a change could still get the old value, and a failed write was not logged. The code now uses `immediateWrites()`. A project that copied the
+  reference should add it. Found by a test that failed now and then in this repository's CI.
+
 ## 1.8.0
 
 - **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that
