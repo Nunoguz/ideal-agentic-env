@@ -16,7 +16,7 @@ const DEFAULT_REPO = "Nunoguz/ideal-agentic-env";
 const ALWAYS = ["core", "governance", "work-github"];
 const KNOWN_PLUGINS = new Set([
   ...ALWAYS, "design", "data-sql", "stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile",
-  "devops-selfhosted", "growth", "creative", "ui-audit", "ai-features",
+  "devops-selfhosted", "growth", "creative", "ui-audit", "ai-features", "appsec",
 ]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "bin", "obj", "target", "dist", "build", ".venv", "venv", ".next", "Pods", ".gradle"]);
 const GITIGNORE_LINES = [".claude/settings.local.json", ".claude/audit/"];
@@ -215,6 +215,7 @@ const REVIEW_RULES = [
   { any: ["stack-web", "stack-mobile"], rule: "A screen without its loading, empty and error states, or a control that the keyboard or a screen reader cannot use." },
   { any: ["stack-web", "stack-mobile"], rule: "A secret, or an access decision, that lives only in the client." },
   { any: ["devops-selfhosted"], rule: "A deploy or infrastructure change without a way back." },
+  { any: ["appsec"], rule: "A security header, content security policy, cookie flag or CORS list that was loosened to make something work." },
   { any: ["ai-features"], rule: "Model output that is stored, executed or shown without validation, or a tool that acts without the user's approval." },
 ];
 

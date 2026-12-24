@@ -1,5 +1,11 @@
 # Changelog — core
 
+## 1.17.0
+
+- **`/core:init` and `/core:plugins` offer `appsec`** (experimental): security headers and cookies proven on the running app,
+  SECURITY.md and security.txt. A fourth question, "Checks", holds it together with `ui-audit`. Its setup runs after the
+  stacks', because its header check needs their build. `REVIEW.md` gets a line for loosened headers when it is chosen.
+
 ## 1.16.0
 
 - **`/core:init` writes a `REVIEW.md`**, the file `/code-review` reads for what matters in this project (Claude Code 2.1.333

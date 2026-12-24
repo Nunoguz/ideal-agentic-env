@@ -23,13 +23,14 @@ Run `node "<this skill's directory>/scripts/bootstrap.mjs" --target . --detect -
 
 Skip this step when the user passed `--yes` (take the detected plugins) or `--plugins a,b` (take exactly those).
 
-Otherwise ask with one AskUserQuestion call, multiSelect, three questions. Put the detected and already-enabled plugins first and add " (detected)" or " (enabled)" to their labels. Tell the user in the question text that ticking a plugin installs it and unticking a detected or enabled one leaves it out.
+Otherwise ask with one AskUserQuestion call, multiSelect, four questions. Put the detected and already-enabled plugins first and add " (detected)" or " (enabled)" to their labels. Tell the user in the question text that ticking a plugin installs it and unticking a detected or enabled one leaves it out.
 
 | Question (header) | Options |
 | --- | --- |
 | Backend (`Backend`) | `stack-node` Node, Fastify, NestJS · `stack-dotnet` .NET, ASP.NET Core · `stack-java-spring` Java, Spring Boot · `ai-features` features of the product that call a language model (experimental; never detected, offer it unticked, and say so when the project already depends on a model provider's SDK) |
 | Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo |
-| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (never detected, offer it unticked) · `ui-audit` whole-app UI and UX audit with evidence (never detected, offer it unticked) |
+| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (never detected, offer it unticked) |
+| Checks (`Checks`) | `appsec` security headers and cookies proven on the running app, a way to report vulnerabilities (experimental; never detected, offer it unticked, and recommend it for an app that people outside the team use) · `ui-audit` whole-app UI and UX audit with evidence (never detected, offer it unticked) |
 
 `core`, `governance` and `work-github` are always installed; do not offer them. The picked plugins are the project's optional set: everything picked is `--add`, everything detected or enabled but not picked is `--remove`.
 

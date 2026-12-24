@@ -1,5 +1,11 @@
 # Changelog — stack-web
 
+## 1.7.1
+
+- **Corrected: a Content-Security-Policy in Nuxt's `routeRules` broke the page.** Nuxt writes inline scripts into every page, and
+  `default-src 'self'` blocks them: the page showed, but nothing reacted. The rule now asks for a nonce for each answer, and
+  `fixtures/nuxt` has the code. Run `/stack-web:setup --refresh`, then check your Nuxt site's console in the production build.
+
 ## 1.7.0
 
 - **Install protection** (expansion plan A1): `.github/scripts/install-guard.mjs` checks in `verify --fast` that the package

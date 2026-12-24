@@ -12,6 +12,6 @@
 
 ## Config and secrets
 - Secrets live in `runtimeConfig` (server only) and come from `NUXT_*` environment variables. Everything under `runtimeConfig.public` is shipped to the browser.
-- Set the security headers (Content-Security-Policy, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors`) in `routeRules` or a Nitro plugin.
+- Set `X-Content-Type-Options` and `Referrer-Policy` in `routeRules`. Set the Content-Security-Policy with `frame-ancestors` in a Nitro plugin that gives each answer its own nonce: Nuxt writes inline scripts into every page, so a fixed `default-src 'self'` blocks them, and the page renders but never reacts.
 - Cache rules in `routeRules` (`swr`, `isr`, `prerender`) never apply to pages with personal data.
 - Type-check with `nuxi typecheck` (it needs `vue-tsc`). The client bundle lands in `.output/public/_nuxt`, which the bundle budget reads.

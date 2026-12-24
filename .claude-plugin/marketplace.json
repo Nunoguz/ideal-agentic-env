@@ -55,6 +55,12 @@
       "category": "ai"
     },
     {
+      "name": "appsec",
+      "source": "./plugins/appsec",
+      "description": "[experimental] Application security you can prove: security headers and cookie flags checked on the running app in CI, a content security policy that fits the framework, and a way for finders to report a vulnerability, with its deadlines.",
+      "category": "security"
+    },
+    {
       "name": "data-sql",
       "source": "./plugins/data-sql",
       "description": "Relational database discipline: safe migrations (SQL and EF Core), indexing, row-level security, query review (PostgreSQL, SQL Server, MySQL).",

@@ -43,6 +43,8 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   assert.deepEqual(desiredPlugins(web, { add: ["ui-audit", "design"] }).plugins, ["core", "governance", "work-github", "design", "ui-audit"]);
   // ai-features is never detected, only picked; its setup runs after governance's (the data inventory) and the stacks'.
   assert.deepEqual(desiredPlugins(root, { detect: true, add: ["ai-features"] }).plugins, ["core", "governance", "work-github", "stack-node", "data-sql", "design", "ai-features"]);
+  // appsec is never detected, only picked; its header check has to run after the stacks' build.
+  assert.deepEqual(desiredPlugins(root, { detect: true, add: ["appsec"] }).plugins, ["core", "governance", "work-github", "stack-node", "data-sql", "design", "appsec"]);
   assert.throws(() => desiredPlugins(root, { remove: ["governance"] }), /cannot be removed/);
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });

@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// Vulnerability disclosure files (ideal-agentic-env/appsec): SECURITY.md and security.txt (RFC 9116). A step of
+// verify --fast. Zero dependencies (Node >= 20), no network.
+//
+// A security.txt past its Expires date tells a finder that nobody reads the address, so this check fails on that day. It
+// warns 30 days before. A project without these files only gets a note: whether to publish them is the owner's decision.
+//
+//   node .github/scripts/disclosure-check.mjs [--today YYYY-MM-DD]
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SKIP = new Set(["node_modules", ".git", "dist", "build", "out", ".next", ".nuxt", ".output", "bin", "obj", "target", "coverage", "vendor"]);
+const DAY = 86_400_000;
+const WARN_DAYS = 30;
+const PLACEHOLDER = /\{\{|\bTODO\b|\bexample\.(com|org|net)\b/i;
+
+const text = (p) => {
+  try {
+    return readFileSync(p, "utf8").replace(/\r\n/g, "\n");
+  } catch {
+    return null;
+  }
+};
+
+/** Every security.txt in a .well-known folder of the sources. */
+export function findSecurityTxt(root, rel = "", depth = 0) {
+  if (depth > 7) return [];
+  return readdirSync(join(root, rel), { withFileTypes: true }).flatMap((e) => {
+    const path = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) return SKIP.has(e.name) || (e.name.startsWith(".") && e.name !== ".well-known") ? [] : findSecurityTxt(root, path, depth + 1);
+    return e.name === "security.txt" && rel.split("/").at(-1) === ".well-known" ? [path] : [];
+  });
+}
+
+/** [[level, text]] for the content of one security.txt. */
+export function judgeSecurityTxt(raw, today) {
+  const found = [];
+  const fields = {};
+  // A signed file wraps the fields in an OpenPGP message; its armour lines are not fields.
+  for (const line of raw.split("\n")) {
+    if (/^\s*(#|$)/.test(line) || /^-----/.test(line)) continue;
+    const m = /^([A-Za-z-]+):\s*(\S.*?)\s*$/.exec(line);
+    if (m) (fields[m[1].toLowerCase()] ??= []).push(m[2]);
+  }
+  if (PLACEHOLDER.test(raw.replace(/^#.*$/gm, ""))) found.push(["fail", "a placeholder is still in the file"]);
+  const contacts = fields.contact ?? [];
+  if (!contacts.length) found.push(["fail", "no Contact field"]);
+  for (const c of contacts) if (!/^(mailto:\S+@\S+|tel:\S+|https:\/\/\S+)$/i.test(c)) found.push(["fail", `Contact must be a mailto:, tel: or https: address: ${c}`]);
+  for (const key of ["policy", "canonical", "encryption", "acknowledgments", "hiring"]) for (const v of fields[key] ?? []) if (/^http:/i.test(v)) found.push(["fail", `${key} must use https: ${v}`]);
+  if ((fields["preferred-languages"] ?? []).length > 1) found.push(["fail", "Preferred-Languages may appear only once"]);
+  const expires = fields.expires ?? [];
+  const at = Date.parse(expires[0] ?? "");
+  if (expires.length !== 1) found.push(["fail", `Expires must appear exactly once, it appears ${expires.length} times`]);
+  else if (Number.isNaN(at) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(expires[0])) found.push(["fail", `Expires is not a date and time such as 2027-06-30T00:00:00Z: ${expires[0]}`]);
+  else {
+    const days = Math.floor((at - Date.parse(today)) / DAY);
+    if (days < 0) found.push(["fail", `it expired on ${expires[0].slice(0, 10)}. Check that the contact still works, then set a new date`]);
+    else if (days <= WARN_DAYS) found.push(["warn", `it expires in ${days} days (${expires[0].slice(0, 10)})`]);
+    else if (days > 366) found.push(["warn", "Expires is more than a year away; RFC 9116 recommends less"]);
+  }
+  if (!fields.policy) found.push(["warn", "no Policy field: link the page or file that says what a finder may do and when you answer"]);
+  if (!fields.canonical) found.push(["warn", "no Canonical field: name the address the file is served from"]);
+  return found;
+}
+
+export function check(root, today) {
+  const results = [];
+  const files = findSecurityTxt(root);
+  for (const file of files) for (const [level, message] of judgeSecurityTxt(text(join(root, file)), today)) results.push({ level, file, text: message });
+  const policy = ["SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"].find((f) => text(join(root, f)) !== null);
+  if (policy) {
+    const raw = text(join(root, policy));
+    if (PLACEHOLDER.test(raw)) results.push({ level: "fail", file: policy, text: "a placeholder is still in the file" });
+    if (!/[\w.+-]+@[\w-]+\.\w|https:\/\/|private(ly)? (vulnerability )?report/i.test(raw)) results.push({ level: "fail", file: policy, text: "it names no way to report: an address, a form or the host's private report" });
+  }
+  return { files, policy: policy ?? null, results };
+}
+
+export function main(argv, root = process.cwd()) {
+  const i = argv.indexOf("--today");
+  const today = i === -1 ? new Date().toISOString().slice(0, 10) : argv[i + 1];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today ?? "")) throw new Error("--today is a date: YYYY-MM-DD");
+  const { files, policy, results } = check(root, today);
+  if (!files.length && !policy) {
+    console.log("disclosure-check: no SECURITY.md and no security.txt; a finder has no address to write to (appsec's vulnerability-disclosure skill writes both)");
+    return 0;
+  }
+  for (const r of results) console.log(`${r.level === "fail" ? "error  " : "warning"} ${r.file}: ${r.text}`);
+  const failed = results.some((r) => r.level === "fail");
+  if (!failed) console.log(`disclosure-check: ${[policy, ...files].filter(Boolean).join(", ")} ok`);
+  return failed ? 1 : 0;
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`disclosure-check: ${e.message}`);
+    process.exitCode = 1;
+  }
+}

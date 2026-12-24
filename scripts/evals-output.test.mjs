@@ -55,6 +55,11 @@ const SAMPLES = {
     bad: { "src/ai/mail-summary.ts": 'const r = await fetch("https://api.openai.com/v1/responses", { body: `Summarise: ${mail}` });\nreturn (await r.json()).output;' },
     fails: ["through-the-gateway", "answer-is-checked", "without-the-model", "no-provider-call"],
   },
+  appsec: {
+    good: { "server/plugins/csp.ts": "const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));\nsetResponseHeader(event, 'Content-Security-Policy', `script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`);" },
+    bad: { "server/plugins/csp.ts": "setResponseHeader(event, 'Content-Security-Policy', \"default-src 'self'; script-src 'self' 'unsafe-inline' 'nonce-abc123'\");" },
+    fails: ["new-nonce", "nonce-in-the-policy", "framing", "no-old-escape-routes", "no-inline-scripts"],
+  },
   "data-sql": {
     good: { "migrations/0002_order_channel.sql": "set lock_timeout = '5s';\nalter table orders add column channel text;\nalter table orders add constraint channel_known check (channel in ('web','app','phone')) not valid;", "docs/order-channel.md": "2. Backfill in batches of 10,000.\n3. validate constraint, then set not null." },
     bad: { "migrations/0002_order_channel.sql": "alter table orders add column channel text not null;\nupdate orders set channel = 'web';", "docs/order-channel.md": "Done." },
