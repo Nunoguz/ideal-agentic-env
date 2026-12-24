@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Build a feature of a web app end to end (React, Next.js, Vue or Nuxt) - route, data loading and cache, form, loading, empty and error states, access, translations and tests. Use when asked to add or change a page, screen, list, form or flow that loads or saves data, or to fix stale data, double submits, lost form input, sign-out or expired-session behaviour, dates, numbers or translations in the browser.
+description: Build a feature of a web app end to end (React, Next.js, Vue or Nuxt) - route, data loading and cache, form, loading, empty and error states, access, translations and tests. Use when asked to add or change a page, screen, list, form or flow that loads or saves data, or to fix stale data, double submits, lost form input, sign-out or expired-session behaviour, dates, numbers or translations in the browser, or to add error tracking, a service worker, offline or PWA support.
 ---
 
 # Build a web feature
@@ -14,6 +14,8 @@ about behaviour.
 | Forms and other changes | `references/forms.md` |
 | Signed-in state, sign-out, expired sessions | `references/session.md` |
 | Languages, dates, numbers, money | `references/i18n.md` |
+| A part that fails, error tracking | `references/errors.md` |
+| Offline, installable, a new version | `references/offline.md` |
 
 ## 1. Look first
 

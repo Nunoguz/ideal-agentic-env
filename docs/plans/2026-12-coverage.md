@@ -246,4 +246,6 @@ The owner accepted all three recommendations on 2026-12-23.
     raised to an error. Not proven: an application of another team, a physical phone, real Safari and Chrome, WebViews, the AI review.
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1
   - [x] X2: design 1.4.0. The gallery page ran as a Vite page; Next.js, Nuxt and Expo have guidance only. The eval case was not run (billed).
+  - [x] W4: stack-web 1.6.0. Not proven: a real error server, a phone's home screen, push messages; Vue, Nuxt and Next.js have guidance
+    only.
   - [x] G4: growth 1.1.0. Not proven: a real site's log, and a real IndexNow request (nothing was announced).
