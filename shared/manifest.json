@@ -92,6 +92,7 @@
       "plugins/work-github/evals/spec-trigger/scaffold.sh"
     ],
     "evals/scaffold-expo-app.sh": [
+      "plugins/stack-mobile/evals/app-feature-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/release-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh",
