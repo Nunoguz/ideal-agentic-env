@@ -1,5 +1,14 @@
 # Changelog — core
 
+## 1.19.0
+
+- **`/core:plugins` offers the engine maker's own plugin in a Unity or Unreal project** ([ADR-0035](../../docs/adr/0035-plugins-from-a-platforms-maker.md)):
+  `unity` and `unreal-engine-skills-for-claude-code` from the official catalog. Nothing is ticked for you. It first says what each
+  one costs, what it may do, and whether the catalog still holds the version we read. Apple's `xcode` plugin is not offered yet: its
+  content has not been read.
+- **Fixed: a Unity or Unreal project was taken for a .NET project**, because the engines write `.sln` and `.csproj` files. A project
+  that got `stack-dotnet` this way can remove it with `/core:plugins --remove stack-dotnet`.
+
 ## 1.18.0
 
 Both skills are optional and typed by the user only, so they cost no always-on context. An update adds neither to a project.

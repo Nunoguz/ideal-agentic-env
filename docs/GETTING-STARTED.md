@@ -63,6 +63,8 @@ If a plugin is still missing, core says so at the start of the session.
 
 Run `/core:plugins`. It shows the same checklist with your current plugins marked. Ticking a plugin installs and sets it up. Unticking one removes it together with the rules, CI blocks and verify steps it added. `core`, `governance` and `work-github` always stay.
 
+In a Unity or Unreal project it also offers the engine maker's own plugin, unticked, and first says what that plugin may do.
+
 ## Updating
 
 Run `/core:update` in the project, then restart Claude Code. It:

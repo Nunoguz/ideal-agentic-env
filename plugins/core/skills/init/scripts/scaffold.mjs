@@ -8,6 +8,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { engineRoots, isEngineGenerated } from "./maker-plugins.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATES = join(HERE, "..", "templates");
@@ -91,8 +92,10 @@ export function detect(root) {
     if (!jsStack) stacks.add("stack-node");
   }
 
-  const csproj = files.filter((f) => /\.(csproj|fsproj)$/.test(f));
-  const sln = files.find((f) => /\.slnx?$/.test(f));
+  const engines = engineRoots(files);
+  const own = files.filter((f) => !isEngineGenerated(f, engines));
+  const csproj = own.filter((f) => /\.(csproj|fsproj)$/.test(f));
+  const sln = own.find((f) => /\.slnx?$/.test(f));
   if (csproj.length || sln) {
     stacks.add("stack-dotnet");
     info.sln = sln ?? null;
@@ -121,7 +124,7 @@ export function detect(root) {
   if (has(/(^|\/)Dockerfile$|(^|\/)(docker-)?compose\.ya?ml$|^(k8s|kubernetes|helm|charts|deploy)\//)) stacks.add("devops-selfhosted");
   if (stacks.has("stack-web") || stacks.has("stack-mobile")) stacks.add("design");
 
-  return { stacks: [...stacks].sort(), info };
+  return { stacks: [...stacks].sort(), info, engines };
 }
 
 // ---------- generated content ----------
