@@ -1,5 +1,14 @@
 # Changelog — devops-selfhosted
 
+## 1.3.0
+
+- **Optional set `publish`** (`/devops-selfhosted:setup --optional publish`, [ADR-0031](../../docs/adr/0031-publishing-images.md)): a workflow
+  that runs on a version tag or by hand, and `image-publish.mjs`. It builds each image once with an SBOM and provenance, scans that build
+  with the policy of the container workflow, copies the same bytes to the registry and names the digest to deploy. It refuses a commit
+  outside the default branch, a tag that would move and an image with a blocking finding. Public repositories also get a signed
+  provenance. CI proves it against a registry on the runner; a real registry and the signature were not tried.
+- `deploy` says where the digest comes from and how to check it.
+
 ## 1.2.0
 
 - **`backup-restore` ships a script:** `db-backup.sh run` dumps a PostgreSQL or SQL Server container, checks the dump and stores it encrypted with restic; `db-backup.sh test-restore` restores the newest backup into a throwaway container without internet access, counts tables and rows, runs a question of your own, times it and records the result. It fails when the newest backup is too old, empty, unreadable or slower than the target. CI proves both databases and each failure with restic. An example config and systemd timers come with it. Point-in-time recovery stays guidance.

@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -151,6 +151,29 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/server-setup-check.sh
+
+  image-publish:
+    name: images published to a registry on the runner (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # As in the shipped publish.yml.tmpl.
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install pinned Trivy (sha256-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: bash scripts/image-publish-check.sh
 
   db-backup:
     name: backup and restore of ${{ matrix.kind }} (devops-selfhosted)

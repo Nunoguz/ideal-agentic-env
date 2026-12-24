@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// Publishes container images (ideal-agentic-env/devops-selfhosted, optional set `publish`). The publish workflow runs it.
+//
+// For one image: build once with BuildKit into a folder, with an SBOM and provenance attached; scan exactly that folder with
+// Trivy and the policy of container-scan.mjs; then copy the same bytes to the registry. What was scanned is what is published,
+// and the digest is known before anything leaves the machine.
+//   - Only commits of the default branch are published.
+//   - A tag never moves: a version that exists already is accepted when it is this commit's, and refused when it is not.
+//   - There is no `latest`: deployments name the digest.
+//
+//   node .github/scripts/image-publish.mjs --list              image names as JSON (the workflow's matrix)
+//   node .github/scripts/image-publish.mjs --image <name>      build, scan, publish; writes outputs name, digest, ref
+//   node .github/scripts/image-publish.mjs --image <name> --dry-run   everything but the push
+// Settings: devops.images as in container-scan.mjs; devops.publish { "registry": "ghcr.io", "namespace": "<owner>/<repo>" }.
+// Environment: GITHUB_SHA, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SERVER_URL, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, DEFAULT_BRANCH,
+// BUILDER (a buildx builder that can attest), SBOM_GENERATOR (image by digest), INSECURE_REGISTRY=1 (http, tests only).
+// Needs git, docker buildx, trivy and skopeo. Zero dependencies (Node >= 20). Exit: 0 done, 1 refused, 2 could not run.
+import { spawnSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { classify, images } from "./container-scan.mjs";
+
+const VERSION = /^refs\/tags\/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+const refuse = (text) => Object.assign(new Error(text), { refused: true });
+
+function run(spawn, cmd, args, opts = {}) {
+  const r = spawn(cmd, args, { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, windowsHide: true, ...opts });
+  if (r.error) throw new Error(`could not run ${cmd}: ${r.error.message}`);
+  return r;
+}
+function must(spawn, cmd, args, opts) {
+  const r = run(spawn, cmd, args, opts);
+  if (r.status !== 0) throw new Error(`${cmd} ${args.slice(0, 3).join(" ")} … ended with ${r.status}: ${String(r.stderr ?? "").trim().split("\n").slice(-5).join("\n")}`);
+  return String(r.stdout ?? "");
+}
+
+/** { registry, namespace } from the settings, else GitHub's registry and this repository. */
+export function target(configText, env) {
+  const cfg = JSON.parse(configText || "{}").devops?.publish ?? {};
+  const registry = String(cfg.registry ?? "ghcr.io").toLowerCase();
+  const namespace = String(cfg.namespace ?? env.GITHUB_REPOSITORY ?? "").toLowerCase();
+  if (!/^[a-z0-9.-]+(?::\d+)?$/.test(registry)) throw new Error(`devops.publish.registry "${registry}" is not a host`);
+  if (!/^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/.test(namespace)) throw new Error(`devops.publish.namespace "${namespace}" is not a repository path`);
+  return { registry, namespace };
+}
+
+/** The tags of this run: always the commit, and the version when a version tag started it. */
+export function tagsOf(env) {
+  if (!/^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? "")) throw new Error("GITHUB_SHA is not a commit");
+  const ref = env.GITHUB_REF ?? "";
+  const version = VERSION.exec(ref)?.[1] ?? null;
+  if (ref.startsWith("refs/tags/") && !version) throw refuse(`${ref.slice(10)} is not a version tag (v1.2.3)`);
+  return { version, tags: [`sha-${env.GITHUB_SHA.slice(0, 12)}`, ...(version ? [version] : [])] };
+}
+
+/** Reads the image BuildKit wrote (an OCI layout): its digest, and which attestations are in it. */
+export function readLayout(dir) {
+  const blob = (digest) => JSON.parse(readFileSync(join(dir, "blobs", ...digest.split(":")), "utf8"));
+  const top = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).manifests;
+  if (top.length !== 1) throw new Error(`the build wrote ${top.length} images, expected one`);
+  const { digest } = top[0];
+  const inner = blob(digest).manifests ?? [];
+  const attested = inner.filter((m) => m.annotations?.["vnd.docker.reference.type"] === "attestation-manifest");
+  const kinds = attested.flatMap((m) => blob(m.digest).layers.map((l) => l.annotations?.["in-toto.io/predicate-type"] ?? ""));
+  return { digest, sbom: kinds.some((k) => /spdx|cyclonedx/i.test(k)), provenance: kinds.some((k) => /slsa\.dev\/provenance/i.test(k)) };
+}
+
+/** Everything for one image. Returns { name, ref, digest, tags, published }. */
+export function publish(root, image, { env = process.env, configText = "", spawn = spawnSync, dryRun = false, log = console.log } = {}) {
+  const { registry, namespace } = target(configText, env);
+  const { version, tags } = tagsOf(env);
+  const name = `${registry}/${namespace}/${image.name}`;
+  const tls = env.INSECURE_REGISTRY === "1" ? "false" : "true";
+  const branch = env.DEFAULT_BRANCH || "main";
+
+  const reachable = run(spawn, "git", ["merge-base", "--is-ancestor", env.GITHUB_SHA, `origin/${branch}`], { cwd: root });
+  if (reachable.status === 1) throw refuse(`${env.GITHUB_SHA.slice(0, 12)} is not on ${branch}: only merged commits are published`);
+  if (reachable.status !== 0) throw new Error(`git could not compare the commit with origin/${branch}: ${String(reachable.stderr).trim()}`);
+
+  // A tag that is there already: this commit's image from an earlier run, or somebody else's.
+  const missing = [];
+  let existing = null;
+  for (const tag of tags) {
+    const r = run(spawn, "skopeo", ["inspect", `--tls-verify=${tls}`, "--no-tags", `docker://${name}:${tag}`]);
+    if (r.status !== 0) {
+      if (!/manifest unknown|not found|name unknown|404/i.test(String(r.stderr))) throw new Error(`cannot ask the registry for ${name}:${tag}: ${String(r.stderr).trim().split("\n").at(-1)}`);
+      missing.push(tag);
+      continue;
+    }
+    const found = JSON.parse(r.stdout);
+    if (found.Labels?.["org.opencontainers.image.revision"] !== env.GITHUB_SHA) throw refuse(`${name}:${tag} exists and was built from another commit. A tag never moves: release a new version`);
+    existing ??= found.Digest;
+  }
+  if (existing && !missing.length) {
+    log(`${name}: ${tags.join(", ")} published before, digest ${existing}`);
+    return { name, ref: `${name}@${existing}`, digest: existing, tags, published: false };
+  }
+
+  const dir = mkdtempSync(join(tmpdir(), "image-publish-"));
+  try {
+    if (existing) {
+      // The commit was published before and only the version is new: the same image gets the second name.
+      if (!dryRun) for (const tag of missing) must(spawn, "skopeo", ["copy", "--all", "--preserve-digests", `--src-tls-verify=${tls}`, `--dest-tls-verify=${tls}`, `docker://${name}@${existing}`, `docker://${name}:${tag}`]);
+      return { name, ref: `${name}@${existing}`, digest: existing, tags, published: !dryRun };
+    }
+    const layout = join(dir, "image");
+    const created = must(spawn, "git", ["show", "-s", "--format=%cI", env.GITHUB_SHA], { cwd: root }).trim();
+    const labels = { source: `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${env.GITHUB_REPOSITORY}`, revision: env.GITHUB_SHA, created, ...(version && { version }) };
+    must(spawn, "docker", [
+      "buildx", "build", ...(env.BUILDER ? ["--builder", env.BUILDER] : []), "--pull", "-f", image.dockerfile,
+      ...Object.entries(labels).flatMap(([k, v]) => ["--label", `org.opencontainers.image.${k}=${v}`]),
+      // mode=max records build arguments. This script passes none; never use one for a secret.
+      "--provenance", "mode=max", "--sbom", env.SBOM_GENERATOR ? `generator=${env.SBOM_GENERATOR}` : "true",
+      "--output", `type=oci,tar=false,dest=${layout}`, image.context,
+    ], { cwd: root, stdio: ["ignore", "inherit", "pipe"] });
+    const built = readLayout(layout);
+    if (!built.sbom || !built.provenance) throw new Error(`the build attached ${built.sbom ? "" : "no SBOM"}${built.sbom || built.provenance ? "" : " and "}${built.provenance ? "" : "no provenance"}: use a buildx builder with the docker-container driver`);
+
+    const scan = JSON.parse(must(spawn, "trivy", ["image", "--input", layout, "--format", "json", "--quiet", "--scanners", "vuln,secret"], { cwd: root }));
+    const { blocking } = classify(scan, image.name);
+    if (blocking.length) throw refuse(`${image.name} was not published:\n${blocking.map((b) => `  ${b.severity} ${b.finding} (${b.why})`).join("\n")}`);
+
+    if (!dryRun) {
+      for (const tag of tags) must(spawn, "skopeo", ["copy", "--all", "--preserve-digests", `--dest-tls-verify=${tls}`, `oci:${layout}`, `docker://${name}:${tag}`]);
+      const remote = must(spawn, "skopeo", ["inspect", `--tls-verify=${tls}`, "--no-tags", "--format", "{{.Digest}}", `docker://${name}:${tags[0]}`]).trim();
+      if (remote !== built.digest) throw new Error(`the registry has ${remote}, but ${built.digest} was built and scanned`);
+    }
+    log(`${name}: ${dryRun ? "would publish" : "published"} ${tags.join(", ")}, digest ${built.digest}`);
+    return { name, ref: `${name}@${built.digest}`, digest: built.digest, tags, published: !dryRun };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export const summary = (r) => `## ${r.name}\n\nDeploy this digest, not a tag:\n\n\`\`\`text\n${r.ref}\n\`\`\`\n\nTags: ${r.tags.join(", ")}. ${r.published ? "Published by this run." : "Not published by this run."}\n`;
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const args = process.argv.slice(2);
+    let configText = "";
+    try {
+      configText = readFileSync(".claude/ideal-agentic-env.json", "utf8");
+    } catch {
+      /* no settings: every Dockerfile, GitHub's registry */
+    }
+    const list = images(".", configText);
+    const output = (key, value) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+    if (args.length === 1 && args[0] === "--list") {
+      if (!list.length) throw new Error("no Dockerfile found");
+      const names = JSON.stringify(list.map((i) => i.name));
+      output("images", names);
+      output("registry", target(configText, process.env).registry);
+      console.log(names);
+    } else if (args[0] === "--image" && args[1] && (args.length === 2 || (args.length === 3 && args[2] === "--dry-run"))) {
+      const image = list.find((i) => i.name === args[1]);
+      if (!image) throw new Error(`no image ${args[1]}; there are ${list.map((i) => i.name).join(", ") || "none"}`);
+      const r = publish(".", image, { configText, dryRun: args[2] === "--dry-run" });
+      for (const key of ["name", "digest", "ref"]) output(key, r[key]);
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(r));
+    } else throw new Error("usage: node image-publish.mjs --list | --image <name> [--dry-run]");
+  } catch (e) {
+    console.error(`image-publish: ${e.message}`);
+    process.exitCode = e.refused ? 1 : 2;
+  }
+}

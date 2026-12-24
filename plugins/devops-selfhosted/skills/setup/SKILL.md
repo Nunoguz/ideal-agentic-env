@@ -2,7 +2,7 @@
 name: setup
 description: Wire devops-selfhosted into the current project - path-scoped Dockerfile, Compose and Kubernetes/Helm rules, guarded deploy and secret commands for core's shell guard, the docker Dependabot entry for base image digests, and the container workflow (Trivy image and misconfiguration scan). Add-only for project files. Use only when the user runs /devops-selfhosted:setup or explicitly asks to set up container or deployment tooling.
 disable-model-invocation: true
-argument-hint: "[--profiles docker,compose,kubernetes] [--refresh] [--adopt a,b]"
+argument-hint: "[--profiles docker,compose,kubernetes] [--optional publish] [--refresh] [--adopt a,b]"
 ---
 
 # Set up self-hosted DevOps
@@ -29,6 +29,18 @@ Run the same command without `--dry-run`. It installs:
 - **Reported only:** vulnerabilities without a published fix (they turn red once a fix exists), lower severities, an end-of-life base OS. The weekly run keeps one `[vulnerability-report]` issue for them.
 - **Images:** every Dockerfile, built from the repository root. If an image needs another build context, set `devops.images` in `.claude/ideal-agentic-env.json`.
 - **Exceptions:** `.trivyignore` entries with a reason and `exp:YYYY-MM-DD`. They are the repository owner's decision; propose them, never add them yourself.
+
+## Optional: publish images to a registry
+
+Only when the user wants images in a registry. Add `--optional publish` to both runs in step 1.
+1. Agree on the registry and set `devops.publish` in `.claude/ideal-agentic-env.json` (a protected file, so ask):
+   `{ "registry": "ghcr.io", "namespace": "<owner>/<repo>" }` is the default and needs no secret. For another registry the owner adds the
+   repository secrets `REGISTRY_USER` and `REGISTRY_PASSWORD`; never ask for them in the chat.
+2. Say what happens: nothing is published until a version tag is pushed (core asks before that) or somebody starts the workflow. Images
+   in ghcr.io start private; making one public is the owner's decision. A public repository's run also signs, which enters the
+   repository's name into a public log.
+3. Suggest reviewers on the `registry` environment where the plan has them.
+4. The files belong to the project: `--refresh` does not touch them. Compare them with the plugin's after an upgrade.
 
 ## Updating after a plugin upgrade
 
