@@ -1,5 +1,9 @@
 # Changelog: ui-audit
 
+## 1.0.1
+
+- **`audit` also summarises a finished audit,** so the report rules of the skill apply to it. Found by reading the results of the first run of the output evals.
+
 ## 1.0.0
 
 **Stable** for web applications and for Android and iOS apps, after the first full audits (X6 of

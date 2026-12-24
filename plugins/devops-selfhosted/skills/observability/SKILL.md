@@ -7,7 +7,8 @@ description: Add or review observability for a self-hosted service - OpenTelemet
 
 ## Instrument the service
 
-- **Traces and metrics:** OpenTelemetry SDK with the framework's auto-instrumentation (.NET: `OpenTelemetry.Extensions.Hosting` with ASP.NET Core, HttpClient and EF Core; Node: `@opentelemetry/sdk-node` with HTTP, Fastify and pg). Export OTLP to a Collector, never straight to a vendor from the app.
+- **Traces and metrics:** OpenTelemetry SDK with the framework's auto-instrumentation (.NET: `OpenTelemetry.Extensions.Hosting` with ASP.NET Core, HttpClient and EF Core; Node: `@opentelemetry/sdk-node` with HTTP, Fastify and pg). Export OTLP to a Collector, never straight to a vendor from the app. For Node start from `references/node-telemetry.md`.
+- **Package versions come from the registry, never from memory:** these packages change names, constructors and versions often. Add them with the package manager. Without a shell, list the packages for the user and leave the manifest alone.
 - **Service identity:** `service.name`, `service.version` (the commit) and `deployment.environment` on every signal.
 - **Logs:** structured JSON to stdout, with the trace id. Levels mean something: `Error` needs action, `Warning` might.
 - **Health:** `/health/live` (the process) and `/health/ready` (dependencies). Both anonymous and without details.
@@ -15,6 +16,7 @@ description: Add or review observability for a self-hosted service - OpenTelemet
 ## Personal data
 
 - No personal data, tokens or full request bodies in logs, spans or metric labels. Identify a person by an internal id, never by name, email or phone.
+- **URLs carry query strings,** and with them e-mail addresses and tokens. The instrumentations record them. Remove them in the application; the collector is the second line.
 - High-cardinality values (user ids, URLs with ids) never go into metric labels.
 - Log retention follows `docs/compliance/retention-policy.md` (governance).
 

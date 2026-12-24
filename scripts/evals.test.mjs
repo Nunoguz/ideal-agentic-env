@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { caseNames, evalArgs, jobs, parseArgs, selectCases, suites } from "./evals.mjs";
+import { caseNames, evalArgs, jobs, keptFolders, parseArgs, selectCases, suites } from "./evals.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 
@@ -32,6 +32,13 @@ test("evals: Bash is granted for git and node only, and the flags that follow ar
   assert.ok(!args.includes("Bash"), "never all of Bash");
   assert.deepEqual(args.slice(-2), ["--json", "/tmp/core.json"]);
   assert.deepEqual(evalArgs("core", parseArgs(["--model", "m"]), "1.00", "j").slice(-4), ["--model", "m", "--json", "j"]);
+});
+
+test("evals: --keep keeps the temporary folders and says where they are", () => {
+  assert.ok(!evalArgs("core", parseArgs([]), "1.00", "j").includes("--keep-temp"));
+  assert.ok(evalArgs("core", parseArgs(["--keep"]), "1.00", "j").includes("--keep-temp"));
+  assert.deepEqual(keptFolders({ cases: [{ arms: { with: [{ tracePath: "/tmp/e-1/out/trace.jsonl" }, { error: "x" }] } }, {}] }), ["/tmp/e-1"]);
+  assert.deepEqual(keptFolders(null), []);
 });
 
 test("evals: --cases is parsed, and an empty list is refused", () => {

@@ -1,5 +1,9 @@
 # Changelog — stack-dotnet
 
+## 1.8.1
+
+- **`api-endpoint` checks the record, not only the role:** the caller's tenant or user goes into the query, with a test for somebody else's record. Found by reading the results of the first run of the output evals.
+
 ## 1.8.0
 
 - **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that

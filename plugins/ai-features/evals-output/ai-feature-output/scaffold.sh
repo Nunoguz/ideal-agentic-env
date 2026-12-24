@@ -9,6 +9,6 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; reason: "refused" 
 export declare function ask<T>(call: { feature: string; instructions: string; text: string; schema: z.ZodType<T>; maxOutputTokens: number }): Promise<Answer<T>>;
 TS
 cat > ai-features.json <<'JSON'
-{ "models": [], "features": [] }
+{ "models": {}, "features": {} }
 JSON
 echo '{ "name": "support", "private": true, "type": "module", "dependencies": { "zod": "^4.0.0" } }' > package.json

@@ -1,5 +1,9 @@
 # Changelog — governance
 
+## 1.4.1
+
+- **`data-inventory`:** data that reveals health by its context, such as a patient's phone number, is marked for the DPO, and the skill no longer concludes that no DPIA is needed. Found by reading the results of the first run of the output evals.
+
 ## 1.4.0
 
 - **Optional part `dast`** (`/governance:setup --parts dast`): a workflow that starts the application on the CI runner and looks at it with OWASP

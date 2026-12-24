@@ -43,6 +43,7 @@ A trigger case proves that a skill runs, not that its result is good.
    timeout, a legal basis left open, the other tenant's record.
 2. **A folder of its own,** because one output case takes many turns and costs several times a trigger case. `npm run evals` does not touch
    it; `npm run evals -- --suite output --plugins <one> --max-cost-usd <n>` does. Output cases may write files and get no shell.
+   `--keep` leaves the trace of each run, so a person can read the written files: the graders only look for patterns.
 3. **Free graders only** (`regex`, `file_exists`). Point 5 of the decision stays: no judge model yet. A pattern measures whether a needed thing is
    there, not whether the text is well written.
 4. **The graders are tested without a model** (`scripts/evals-output.test.mjs`): each case has an invented good and a bad answer, the good one must
