@@ -116,7 +116,7 @@ try {
   }
   expect((await get(`${grafana}/api/dashboards/uid/services`, login)).json?.dashboard?.panels?.length === 5, "the dashboard is there");
 
-  await fetch("http://127.0.0.1:19093/api/v2/alerts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify([{ labels: { alertname: "ManyRequestsFail", job: "shop-api", severity: "page" }, annotations: { summary: "a test" } }]) });
+  await fetch("http://127.0.0.1:19093/api/v2/alerts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify([{ labels: { alertname: "ManyRequestsFail", job: "shop-api", severity: "page" }, annotations: { summary: "a test" } }]) }); // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- this machine, a port of the check's own container
   await until(async () => alerts.join("\n"), (t) => t.includes("shop-api"), 60);
   expect(alerts.some((a) => a.includes('"ManyRequestsFail"')) && !alerts.some((a) => a.includes('"Heartbeat"')), "an alert arrives at the webhook, the heartbeat does not", alerts.join("\n"));
 
