@@ -17,7 +17,7 @@ description: Build or change a UI screen or component bound to the project's DES
 - **A new text and background combination:** add it to the contrast table in `DESIGN.md`. `contrast-check` computes it in every theme and fails under the minimum.
 - **States:** design and implement all of them: loading, empty (what it means plus the next action), error (the cause plus a retry), long or partial content, populated. Pending actions show progress and block double submission.
 - **Keyboard:** every action is reachable by Tab and has a visible focus style using `--color-focus`. Dialogs move focus in and restore it on close; Escape closes them.
-- **Responsive:** work from 320 px. Check 375 px (mobile) and 1280 px (desktop). No horizontal scroll. Touch targets are at least `--touch-target`.
+- **Responsive:** work from 320 px. Check 375 px (mobile), 768 px (tablet) and 1280 px (desktop). No horizontal scroll. Touch targets are at least `--touch-target`.
 - **Dark mode:** use the semantic tokens and check both schemes.
 - **Copy:** specific labels and helpful errors. Turkish or other non-English text must fit, so test with long strings.
 
@@ -25,4 +25,4 @@ description: Build or change a UI screen or component bound to the project's DES
 
 ## 3. Verify
 
-Run the `ui-verify` skill: screenshots at mobile and desktop in light and dark, the axe scan, and the `design-critic` review against `DESIGN.md`. Fix what it finds before saying the UI is done.
+Run the `ui-verify` skill: screenshots at mobile, tablet and desktop in light and dark, the axe scan, and the `design-critic` review against `DESIGN.md`. Fix what it finds before saying the UI is done.

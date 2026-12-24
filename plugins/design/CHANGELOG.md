@@ -1,5 +1,15 @@
 # Changelog — design
 
+## 1.6.0
+
+- **`ui-verify` looks at a tablet width (768) and in WebKit,** the engine of Safari and of every browser on an iPhone. The spec has a third
+  viewport; `playwright.config.ts` has a second project. Screenshots of WebKit end in `-webkit.png`.
+- In a project that has the files already: copy the new viewport into the spec and the `webkit` project into the config, run
+  `npx playwright install webkit` once per machine, and `/stack-web:setup --refresh` (stack-web 1.6.1), so CI installs it too.
+- This repository's CI runs the shipped spec and config on the examples of `ui-build`, and on pages that must fail.
+
+WebKit in Playwright is not Safari: a page can still differ there. The deep audit (more devices, right-to-left, real apps) stays in `ui-audit`.
+
 ## 1.5.0
 
 - **`ui-build` has references for forms, tables, charts, icons and e-mail templates,** each with a tested example built from the token
