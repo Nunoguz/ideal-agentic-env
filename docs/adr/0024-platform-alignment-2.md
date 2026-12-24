@@ -108,3 +108,8 @@ confirms, scans a whole codebase instead of a diff, checks its own findings, and
 ([its documentation](https://code.claude.com/docs/en/claude-security), read on 2026-12-24). `/core:plugins` now offers it, never pre-ticked,
 for projects with sensitive data or before a public release, and says first that a scan uses a lot of the plan's usage.
 It was not run here. Its GitHub Actions job needs paid API access and is not offered.
+
+## Amendment (2026-12-24): plugins from a platform's own maker
+
+[ADR-0035](0035-plugins-from-a-platforms-maker.md) adds one exception to decision 5: a plugin by the maker of a platform that no plugin
+here covers may be offered from the official catalog after we have read it.

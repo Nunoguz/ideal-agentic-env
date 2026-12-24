@@ -139,4 +139,5 @@ The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add*
 - **Releases:** they belong to `work-github`'s `release` skill; core only asks before a tag is pushed or a release is created.
 - **Whether tests would notice a bug:** the coverage limit counts lines that ran. No mutation testing.
 - **Production itself:** `/core:go-live` judges the evidence a person recorded. It opens no link and tests nothing on a server.
+- **Code that runs inside a game engine's editor:** the guards do not read C# sent to Unity or Python sent to Unreal.
 - **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

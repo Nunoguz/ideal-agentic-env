@@ -21,6 +21,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, 
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makerOffers } from "./maker-plugins.mjs";
 import { apply as applyScaffold, buildPlan, detect, MARKETPLACE } from "./scaffold.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -77,7 +78,7 @@ export function desiredPlugins(root, { detect: useDetect = false, add = [], remo
   if (unknown.length) throw new Error(`unknown plugin(s): ${unknown.join(", ")}; choose from ${OPTIONAL.join(", ")}`);
   const blocked = remove.filter((p) => MANDATORY.includes(p));
   if (blocked.length) throw new Error(`${blocked.join(", ")} cannot be removed: every project needs ${MANDATORY.join(", ")}`);
-  const detected = detect(root).stacks;
+  const { stacks: detected, engines } = detect(root);
   const set = new Set([...MANDATORY, ...enabledPlugins(root), ...(useDetect ? detected : []), ...add]);
   for (const p of remove) set.delete(p);
   for (const [p, needs] of Object.entries(NEEDS)) {
@@ -87,7 +88,7 @@ export function desiredPlugins(root, { detect: useDetect = false, add = [], remo
     for (const n of needs) set.add(n);
   }
   const plugins = ["core", ...SETUP_ORDER.filter((p) => set.has(p))];
-  return { plugins, detected, left: detected.filter((p) => !set.has(p) && !remove.includes(p)) };
+  return { plugins, detected, engines, left: detected.filter((p) => !set.has(p) && !remove.includes(p)) };
 }
 
 /** Where a plugin's files are: the installed copy for this project, a sibling of core (--plugin-dir or the marketplace clone), any installed copy. */
@@ -273,9 +274,9 @@ export function bootstrap(target, opts = {}) {
   const root = resolve(target);
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`target is not a directory: ${target}`);
   const before = enabledPlugins(root);
-  const { plugins, detected, left } = desiredPlugins(root, opts);
+  const { plugins, detected, engines, left } = desiredPlugins(root, opts);
   const removing = (opts.remove ?? []).filter((p) => before.includes(p) || existsSync(join(root, ".claude", "rules", p)));
-  const report = { root, dryRun: Boolean(opts.dryRun), detected, plugins, installed: [], removed: [], manual: [], setups: [], cleanup: [], kept: [], scaffold: [], verify: null };
+  const report = { root, dryRun: Boolean(opts.dryRun), detected, plugins, makerPlugins: makerOffers(root, engines, configDir()), installed: [], removed: [], manual: [], setups: [], cleanup: [], kept: [], scaffold: [], verify: null };
 
   // 1. Core's scaffold (add-only; skips what exists, merges the plugin list into settings.json).
   const plan = buildPlan(root, { stacks: plugins.filter((p) => OPTIONAL.includes(p)), owner: opts.owner, docsLanguage: opts.docsLanguage });
@@ -436,6 +437,7 @@ function readJsonText(text) {
 
 export function render(r) {
   const lines = [`${r.dryRun ? "[dry run] " : ""}target: ${r.root}`, ...(r.detected ? [`detected: ${r.detected.join(", ") || "(none)"}`] : []), `plugins: ${r.plugins.join(", ")}`];
+  if (r.makerPlugins?.length) lines.push(`the maker's own plugin (optional, not installed; /core:plugins explains it): ${r.makerPlugins.map((m) => m.name).join(", ")}`);
   if (r.scaffold?.length) lines.push(`scaffold: ${r.scaffold.length} change(s)`, ...r.scaffold.map((s) => `  ${s}`));
   if (r.installed?.length) lines.push(`installed: ${r.installed.join(", ")}`);
   if (r.removed?.length) lines.push(`removed: ${r.removed.join(", ")}`, ...r.cleanup.map((c) => `  cleaned ${c}`), ...r.kept.map((k) => `  kept ${k}`));
