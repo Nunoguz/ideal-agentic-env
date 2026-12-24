@@ -58,7 +58,8 @@ Then run `/growth:setup` in Claude Code.
   monthly exports in dated subfolders) it also writes `docs/growth/rankings-<date>.md`: each target query's average
   position, its change since the previous export, a trend and a status (up, down, steady, reached or dropped off page
   one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
-  rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
+  rank tracker; `--engine bing` does the same for Bing Webmaster Tools exports, in reports of their own, and `--citations` adds what
+  Bing's AI answers cite; Google's UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
   below has no such limit).
 - **`crawl-log`** (`.github/scripts/crawl-log.mjs`): reads the web server's access log (nginx or Apache combined, JSON of Caddy, Traefik
   or nginx; `.gz` too) and writes `docs/growth/crawl-<date>.md`: the crawlers and what they were answered, the requests that search
@@ -68,7 +69,7 @@ Then run `/growth:setup` in Claude Code.
   changed since a date. It shows the list; only `--send` sends it, core asks before that, and a missing key file on the site stops it.
 - **`site-migration`** skill: a move to another domain, URL structure or framework. A redirect map, a check of every
   redirect before and after the switch (`redirect-check.mjs`), and a watch plan.
-- **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
+- **`seo-audit`** skill: runs `seo-check` and fixes what it reports, knows what local, product, image, video and news search need, works through the opportunities one pull request at
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
   page or store field that targets it.
@@ -201,7 +202,8 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
 
 ## What it does not cover or promise
 
-- **Bing exports,** and local, product, video, news or image search.
+- **Accounts:** a Google Business Profile, Merchant Center and Bing Webmaster Tools belong to the owner; `seo-audit` says what to do there. Bing's
+  export format is not documented, and no real export was tried.
 - **Crawl logs of a CDN.** `crawl-log` reads web server logs; a page the CDN answers never reaches that log.
 - **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
