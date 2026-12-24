@@ -619,3 +619,6 @@ with evidence, web and native) is in [plans/2026-12-ui-audit.md](plans/2026-12-u
 
 The gaps found in a review of all 14 plugins on 2026-12-23, and the order to close them, are in
 [plans/2026-12-coverage.md](plans/2026-12-coverage.md).
+
+The next plan, accepted on 2026-12-24, adds application security, store rules, games with 2.5D and 3D, and quality
+limits: [plans/2026-12-expansion.md](plans/2026-12-expansion.md).
