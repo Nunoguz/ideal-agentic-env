@@ -1,6 +1,13 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.6.0. React Native and Expo. Proven on a demo app (`fixtures/expo-app`): release builds for the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys on both. Not yet verified: a real EAS build, update or store submission, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
+> **Status:** Stable, 1.x, for React Native and Expo: it follows the versioning promise of
+> [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). Proven on a demo app (`fixtures/expo-app`): release builds for
+> the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys that passed twice in a row on
+> both. **Experimental parts,** which may change in a minor release: the `release` skill (no real EAS build, update or store
+> submission has run) and the `game` profile with `game-engine` (no game has been tried on a device). See
+> [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md) and
+> [ADR-0018](../../docs/adr/0018-turn-based-games.md). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come
+> when a project asks for them.
 
 ## What it does
 
@@ -38,8 +45,8 @@
 | `app-feature` | Automatic | Sign-in and sessions, offline data and sync, push notifications, crash reports: a reference each, with code that CI tests. |
 | `device-verify` | Automatic | Light and dark screenshots on the simulator and the emulator, then a review. |
 | `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row; a game runs with a fixed seed set through a debug-only deep link. Needs the `maestro` CLI and Java 17; it never installs them. |
-| `game-engine` | Automatic | Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
-| `release` | Automatic | Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
+| `game-engine` | Automatic | Experimental. Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
+| `release` | Automatic | Experimental. Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
 
 ## Install
 

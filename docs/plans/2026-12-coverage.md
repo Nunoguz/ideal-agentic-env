@@ -239,4 +239,6 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] M2: stack-mobile 0.6.0, skill `app-feature` with four references; their code is the demo app's, tested in CI and run on both
     simulators. Not proven: a message through APNs or FCM, a real crash server, sign-in with an outside provider, the trigger
     eval (billed, not run).
+  - [x] M3: stack-mobile 1.0.0 ([ADR-0017](../adr/0017-stack-mobile-e2e-and-releases.md), amendment). `release` and the game
+    parts stay experimental: no EAS account and no game on a device.
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

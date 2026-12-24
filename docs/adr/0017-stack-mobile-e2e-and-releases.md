@@ -52,3 +52,23 @@ What 1.0.0 will promise, once a real Expo app has run `e2e-flow` and a `release`
 - **Maestro's MCP server, Expo's MCP server.** See decisions 2 and 7.
 - **Detox instead of Maestro.** Detox needs native test code and a build per platform, and is harder to keep stable. Expo recommends Maestro for E2E.
 - **`deny` for production updates.** A production update is the normal release path for JS-only fixes. Denying it would push teams to run it outside Claude, where nothing asks.
+
+## Amendment (2026-12-24): stack-mobile 1.0.0 without a real EAS release
+
+The section "Version" asked for a real `e2e-flow` run and a real `release` run before 1.0.0. The first has happened, the
+second cannot: an EAS build and a store submission need the owner's paid or personal accounts and certificates. The owner
+decided (coverage plan, M3) to release the proven part as stable and to keep the unproven part experimental, as ADR-0012
+allows for a stable plugin with an untested part.
+
+**Proven** (2026-12-24, demo app `fixtures/expo-app`, Expo SDK 58): release builds with the plugin's own steps for an iOS 17.5
+simulator and an Android 15 emulator; five Maestro journeys (sign-in, offline changes, an ended session, a notification, crash
+reports) twice in a row on each; `device-verify` behind sign-in; the code of `app-feature` in CI.
+
+**The promise of 1.x** covers the names and arguments of `setup`, `scaffold`, `test`, `upgrade-deps`, `device-verify`, `e2e-flow`
+and `app-feature`, the options and exit codes of `device-shots.mjs`, the rule files, the `stack.json` contract and the `e2e`
+verify step with `E2E_IN_CI`. The guard list keeps the promise written above, because it protects users whether or not
+`release` is proven.
+
+**Experimental, outside the promise:** the `release` skill, until a real account has run a build and an update to a
+non-production channel; the `game` profile and `game-engine` ([ADR-0018](0018-turn-based-games.md)), until a game has run on a
+device. Not proven either, and named in the README: a physical phone, a message through APNs or FCM, a real crash server.

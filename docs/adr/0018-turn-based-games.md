@@ -1,6 +1,6 @@
 # ADR-0018: Turn-based game support in stack-mobile and stack-node
 
-- **Status:** Accepted
+- **Status:** Accepted. Still an experimental part of stack-mobile 1.x ([ADR-0017](0017-stack-mobile-e2e-and-releases.md), amendment)
 - **Date:** 2026-12-02
 - **Related:** [ADR-0006](0006-stack-contract.md), [ADR-0010](0010-stack-contract-v2.md), [ADR-0012](0012-v1-versioning-promise.md), [ADR-0015](0015-plugin-evals.md), [ADR-0017](0017-stack-mobile-e2e-and-releases.md)
 
