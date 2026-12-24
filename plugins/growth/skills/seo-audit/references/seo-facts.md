@@ -62,6 +62,13 @@ Allow: /
 Sitemap: https://example.com/sitemap.xml
 ```
 
+## Bing Webmaster Tools exports
+
+| Fact | Verified on | Source |
+| --- | --- | --- |
+| Search Performance offers a CSV download of keywords and of pages. Microsoft does not document the column names; `search-opportunities` accepts "Keyword" or "Query", "Page" or "URL", clicks, impressions and an average position, and names the headers it could not read. Not checked against a real export. | 2026-12-24 | third-party descriptions only |
+| The AI Performance report (public preview since 2026-02-10; intents, topics, citation share and comparison since June 2026) counts citations in Copilot and Bing's AI answers per grounding query and per page. The counts are sampled, there are no clicks, and queries and pages cannot be joined. No API is documented. | 2026-12-24 | blogs.bing.com/webmaster, February 2026; blogs.bing.com/search, June 2026 |
+
 ## IndexNow
 
 | Fact | Verified on | Source |

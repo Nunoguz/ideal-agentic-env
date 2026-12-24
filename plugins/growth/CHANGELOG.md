@@ -1,5 +1,16 @@
 # Changelog: growth
 
+## 1.2.0
+
+- **Bing exports:** `search-opportunities --engine bing` reads Bing Webmaster Tools' keyword and page exports into reports of their own
+  (`opportunities-bing-<date>.md`). A folder that mixes the engines is refused, because their numbers must not be added up.
+  `--citations <folder>` adds which phrases and pages Bing's AI answers cite.
+- **Local, product, image, video and news search:** `seo-audit` has a reference (`references/other-searches.md`) with what each needs besides
+  ordinary SEO, what only the owner can do, and how to measure it.
+- An export with two position columns now uses the position of all appearances, not the one of the clicks.
+
+Microsoft does not document its column names, and no real Bing export was read. `/growth:setup --refresh` updates the script.
+
 ## 1.1.0
 
 Two scripts for websites. Run `/growth:setup --refresh` (or `/core:update`) to install them.

@@ -44,6 +44,11 @@ Facts that change (crawler names, rich result status, limits) are in `references
 4. Unmet-intent rows are candidates only: say whether an existing page should answer the query or a new page is worth
    it. A new page goes through the `content-brief` skill; many pages from data through `references/data-driven-pages.md`.
 
+5. **Bing** (also the base of many ChatGPT and Copilot answers): Search Performance, Download, for keywords and for pages, in a folder
+   of its own; then the same command with `--engine bing`. The export of the AI Performance report goes into another folder and is read
+   with `--citations <folder>`. Never mix the engines in one folder or add up their numbers.
+6. For a shop, a place with customers, pictures, videos or news, also read the fitting part of `references/other-searches.md`.
+
 ## 2b. Track the target queries
 
 When the user asks how their keywords rank or move over time:
