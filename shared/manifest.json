@@ -89,7 +89,10 @@
       "plugins/core/evals/plan-trigger/scaffold.sh",
       "plugins/governance/evals/access-matrix-trigger/scaffold.sh",
       "plugins/data-sql/evals/db-explore-trigger/scaffold.sh",
-      "plugins/work-github/evals/spec-trigger/scaffold.sh"
+      "plugins/work-github/evals/spec-trigger/scaffold.sh",
+      "plugins/core/evals-output/plan-output/scaffold.sh",
+      "plugins/stack-node/evals-output/api-endpoint-output/scaffold.sh",
+      "plugins/devops-selfhosted/evals-output/observability-output/scaffold.sh"
     ],
     "evals/scaffold-expo-app.sh": [
       "plugins/stack-mobile/evals/app-feature-trigger/scaffold.sh",
@@ -99,7 +102,8 @@
       "plugins/growth/evals/launch-trigger/scaffold.sh",
       "plugins/growth/evals/store-listing-trigger/scaffold.sh",
       "plugins/growth/evals/growth-loop-trigger/scaffold.sh",
-      "plugins/governance/evals/tracking-plan-trigger/scaffold.sh"
+      "plugins/governance/evals/tracking-plan-trigger/scaffold.sh",
+      "plugins/stack-mobile/evals-output/e2e-flow-output/scaffold.sh"
     ],
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
@@ -109,7 +113,8 @@
       "plugins/growth/evals/rank-tracking-trigger/scaffold.sh",
       "plugins/growth/evals/experiment-trigger/scaffold.sh",
       "plugins/creative/evals/experience-build-trigger/scaffold.sh",
-      "plugins/creative/evals/experience-build-trigger-tr/scaffold.sh"
+      "plugins/creative/evals/experience-build-trigger-tr/scaffold.sh",
+      "plugins/growth/evals-output/content-brief-output/scaffold.sh"
     ],
     "evals/scaffold-ui-audit-app.sh": [
       "plugins/ui-audit/evals/audit-trigger/scaffold.sh",
