@@ -73,6 +73,8 @@ Stable plugins follow semantic versioning: a breaking change comes only in a maj
 | Check before a PR | `/core:pre-pr` |
 | Open the PR | `/work-github:pr` |
 | Release a version | `/work-github:release` |
+| Set coverage, duplication and complexity limits for changed code | `/core:quality` |
+| Check that a project is ready for production | `/core:go-live` |
 | Add or remove plugins | `/core:plugins` |
 | Update everything | `/core:update` |
 

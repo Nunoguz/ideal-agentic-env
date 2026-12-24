@@ -126,6 +126,8 @@ only with explicit approval) and communication (a short plan before large change
 
 **Skills:** `init` (detect, pick, install, scaffold, set up and verify in one run), `plugins`, `update`, `plan`,
 `implement`, `verify`, `pre-pr`, `adr`, `guardrail` and `env-request`.
+Two more are optional and typed by the user: `quality` (limits for the lines a branch changes,
+[ADR-0033](adr/0033-quality-limits.md)) and `go-live` (production readiness, line by line with evidence).
 
 **Agents** (narrow tools, mostly read-only): `architect`, `reviewer` (the plan, the constitution and project rules),
 `security-auditor`, `test-engineer`. Claude Code's built-in `Explore` agent does broad searches.

@@ -1,0 +1,371 @@
+#!/usr/bin/env node
+// Quality limits for changed code (ideal-agentic-env/core, /core:quality). A step of verify --full, after the tests.
+// Zero dependencies (Node >= 20). An old project does not turn red: only lines that this branch adds or changes count.
+//
+//   node .github/scripts/quality-check.mjs [--base <ref>]
+//
+// "quality" in .claude/ideal-agentic-env.json; a part that is not there is off:
+//   "coverage":    { "reports": ["coverage/lcov.info"], "minimum": 80, "ignoreBelow": 10 }   lcov, Cobertura or JaCoCo XML
+//   "duplication": { "lines": 12 }                    a new block that repeats this many lines of code from elsewhere
+//   "complexity":  { "reports": ["reports/eslint.json"], "rules": ["complexity"] }           ESLint JSON or SARIF
+//   "exclude":     ["src/generated/**"]
+//   "accept":      [{ "rule": "duplication", "path": "src/a.ts", "reason": "…" }]
+// A report may be a pattern (TestResults/**/*.cobertura.xml); then only the files that are newer than the code count.
+// A report that is missing, or older than the code, is an error: otherwise a skipped test run would look like a pass.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CONFIG = ".claude/ideal-agentic-env.json";
+const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|cs|java|kt|kts|py|go|rb|php|swift|dart)$/i;
+/** Tests, configuration and generated code. Tests may repeat themselves, and nobody covers them. */
+const NOT_COUNTED = [
+  /(^|\/)(tests?|__tests__|__mocks__|e2e|evals?|fixtures|node_modules|dist|build|out|coverage|target|bin|obj|vendor|generated|migrations|\.[^/]+)\//i,
+  /[._-](test|tests|spec|stories|config|gen|generated|g|designer)\.[^/]+$/i,
+  /(Tests?|IT)\.(cs|java|kt)$/,
+  /(^|\/)(test_[^/]+|conftest)\.py$/,
+  /\.d\.[cm]?ts$/,
+];
+
+const slash = (p) => p.replace(/\\/g, "/");
+function git(root, args) {
+  const r = spawnSync("git", ["-C", root, "-c", "core.quotepath=off", ...args], { encoding: "utf8", windowsHide: true, timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** The commit to compare against, { skip } or { error }. The same rules as the stacks' contract-check. */
+export function resolveBase(root, { base, env = process.env } = {}) {
+  const exists = (ref) => git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null;
+  if (base) return exists(base) ? { ref: base } : { error: `base ${base} not found` };
+  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "push") return { skip: "push to the default branch; the pull request already measured it" };
+  if (env.GITHUB_BASE_REF) {
+    const ref = `origin/${env.GITHUB_BASE_REF}`;
+    if (!exists(ref)) git(root, ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${env.GITHUB_BASE_REF}:refs/remotes/${ref}`]);
+    return exists(ref) ? { ref } : { error: `cannot fetch ${ref}` };
+  }
+  const head = git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
+  for (const candidate of [head, "origin/main", "origin/master", "main", "master"].filter(Boolean)) {
+    if (!exists(candidate)) continue;
+    const mb = git(root, ["merge-base", "HEAD", candidate])?.trim();
+    if (mb) return { ref: mb };
+  }
+  return { skip: "no base branch found" };
+}
+
+const linesOf = (text) => text.replace(/\r\n/g, "\n").split("\n");
+/** { path: Set(line numbers) } that the working tree adds or changes compared with `ref`, new files included. */
+export function changedLines(root, ref) {
+  const diff = git(root, ["diff", "--unified=0", "--no-color", "--no-ext-diff", "--find-renames", "--diff-filter=d", ref, "--"]);
+  if (diff === null) throw new Error(`git diff ${ref} failed`);
+  const changed = {};
+  let file = null;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ ")) file = line.startsWith("+++ b/") ? line.slice(6).replace(/\t$/, "") : null;
+    const m = file && /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (m) for (let i = 0; i < Number(m[2] ?? 1); i++) (changed[file] ??= new Set()).add(Number(m[1]) + i);
+  }
+  for (const f of (git(root, ["ls-files", "--others", "--exclude-standard", "-z"]) ?? "").split("\0").filter((x) => CODE.test(x)))
+    changed[f] = new Set(linesOf(readFileSync(join(root, f), "utf8")).map((_, i) => i + 1));
+  return changed;
+}
+
+/** `**`, `*` and `?`, as in the rest of the project's settings. */
+export function glob(pattern) {
+  const re = slash(pattern).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/|\*\*|\*|\?/g, (m) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" })[m]);
+  return new RegExp(`^${re}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- escaped pattern from the protected, CODEOWNERS-owned project config
+}
+
+// ---------- coverage ----------
+
+const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]; // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- fixed attribute names from this file
+/** [{ file, lines: Map(line → hits) }] from lcov, Cobertura or JaCoCo. File names are as the tool wrote them. */
+export function parseCoverage(text) {
+  const out = new Map();
+  const add = (file, line, hits) => {
+    const lines = out.get(file) ?? out.set(file, new Map()).get(file);
+    lines.set(line, Math.max(hits, lines.get(line) ?? 0));
+  };
+  if (/<!DOCTYPE report|<report\s+name=/.test(text.slice(0, 2000))) {
+    let [pkg, file] = ["", ""];
+    for (const [tag] of text.matchAll(/<(?:package|sourcefile|line)\s[^>]*>/g)) {
+      if (tag.startsWith("<package")) pkg = attr(tag, "name");
+      else if (tag.startsWith("<sourcefile")) file = pkg ? `${pkg}/${attr(tag, "name")}` : attr(tag, "name");
+      else add(file, Number(attr(tag, "nr")), Number(attr(tag, "ci")));
+    }
+  } else if (/<coverage\s/.test(text.slice(0, 2000))) {
+    let file = "";
+    for (const [tag] of text.matchAll(/<(?:class|line)\s[^>]*>/g)) {
+      if (tag.startsWith("<class")) file = attr(tag, "filename");
+      else add(file, Number(attr(tag, "number")), Number(attr(tag, "hits")));
+    }
+  } else if (/^(TN|SF):/m.test(text)) {
+    let file = "";
+    for (const line of text.split(/\r?\n/)) {
+      if (line.startsWith("SF:")) file = line.slice(3).trim();
+      const m = /^DA:(\d+),(-?\d+)/.exec(line);
+      if (m) add(file, Number(m[1]), Number(m[2]));
+    }
+  } else throw new Error("neither lcov, Cobertura nor JaCoCo");
+  return [...out].map(([file, lines]) => ({ file: slash(file), lines }));
+}
+
+/** The repository file a report means. Tools write absolute paths, paths from their package, or package names (JaCoCo). */
+export function locate(root, files, reportFile, name) {
+  let rel = name;
+  if (isAbsolute(name) || /^[A-Za-z]:\//.test(name)) {
+    rel = slash(relative(root, name));
+    if (files.has(rel)) return rel;
+    rel = name; // built in another folder, such as a container
+  }
+  rel = rel.replace(/^\.\//, "");
+  if (files.has(rel)) return rel;
+  const parts = rel.split("/").filter((p) => p && p !== "..");
+  const near = slash(dirname(reportFile)).split("/");
+  for (let i = 0; i < parts.length; i++) {
+    const end = `/${parts.slice(i).join("/")}`;
+    const hits = [...files].filter((f) => `/${f}`.endsWith(end));
+    if (!hits.length) continue;
+    const shared = (f) => f.split("/").findIndex((p, k) => p !== near[k]);
+    const best = Math.max(...hits.map(shared));
+    const nearest = hits.filter((f) => shared(f) === best);
+    return nearest.length === 1 ? nearest[0] : null;
+  }
+  return null;
+}
+
+/** Without comments: enough to tell code from prose. Strings stay as they are. */
+const code = (line) => line.replace(/^\s*(\/\/|#(?!\[)|\/?\*|<!--).*$/, "").replace(/\s\/\/.*$/, "").trim();
+
+export function judgeCoverage(root, reports, changed, { minimum = 80, ignoreBelow = 10 } = {}, files = new Set()) {
+  const covered = new Map();
+  const kinds = new Set();
+  for (const { path, text } of reports)
+    for (const { file, lines } of parseCoverage(text)) {
+      const rel = locate(root, files, path, file);
+      if (!rel) continue;
+      kinds.add(/\.[^.]+$/.exec(rel)?.[0]);
+      const all = covered.get(rel) ?? covered.set(rel, new Map()).get(rel);
+      for (const [n, hits] of lines) all.set(n, Math.max(hits, all.get(n) ?? 0));
+    }
+  let [hit, total] = [0, 0];
+  const missing = [];
+  for (const [file, lines] of Object.entries(changed)) {
+    const report = covered.get(file);
+    if (!report && !kinds.has(/\.[^.]+$/.exec(file)?.[0])) continue; // the tests of this report cannot cover that language
+    const source = linesOf(readFileSync(join(root, file), "utf8"));
+    // A file that no test ever loaded is missing from most reports. It counts as not covered.
+    const counted = [...lines].filter((n) => (report ? report.has(n) : /\w/.test(code(source[n - 1] ?? "")))).sort((a, b) => a - b);
+    const uncovered = counted.filter((n) => !(report?.get(n) > 0));
+    total += counted.length;
+    hit += counted.length - uncovered.length;
+    if (uncovered.length) missing.push(`${file}: ${report ? "" : "in no report, "}lines ${ranges(uncovered)}`);
+  }
+  if (!covered.size) return { error: "the reports name no file of this repository" };
+  const percent = total ? Math.floor((hit / total) * 1000) / 10 : 100;
+  return { total, percent, missing, failed: total >= ignoreBelow && percent < minimum, small: total < ignoreBelow };
+}
+export function ranges(numbers) {
+  const out = [];
+  for (const n of numbers) out.length && out.at(-1)[1] === n - 1 ? (out.at(-1)[1] = n) : out.push([n, n]);
+  return out.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(", ");
+}
+
+// ---------- duplication ----------
+
+/** [{ n, text }] of the lines that say something: no blank, comment, import or bracket-only line. */
+function significant(text) {
+  const out = [];
+  let block = false;
+  for (const [i, raw] of linesOf(text).entries()) {
+    const line = raw.trim();
+    if (!block && /^(\/\*|<!--)/.test(line)) block = true;
+    if (block) {
+      if (/\*\/|-->/.test(line)) block = false;
+      continue;
+    }
+    const said = code(raw).replace(/\s+/g, " ");
+    if (/[A-Za-z0-9_]/.test(said) && !/^(import|export \* from|export \{[^}]*\} from|using [\w.]+;|package |from \S+ import|use |#include|end$|else$|return;?$|try$|break;?$)/.test(said)) out.push({ n: i + 1, text: said });
+  }
+  return out;
+}
+
+/** Blocks of `size` lines that are new in one place and exist in another: [{ file, from, to, other, otherFrom }]. */
+export function findDuplicates(sources, changed, size = 12) {
+  const windows = new Map();
+  const rows = Object.fromEntries(Object.entries(sources).map(([file, text]) => [file, significant(text)]));
+  for (const [file, lines] of Object.entries(rows))
+    for (let i = 0; i + size <= lines.length; i++) {
+      const key = lines.slice(i, i + size).map((l) => l.text).join("\n");
+      (windows.get(key) ?? windows.set(key, []).get(key)).push({ file, i });
+    }
+  const found = [];
+  for (const [file, mine] of Object.entries(changed)) {
+    const lines = rows[file] ?? [];
+    for (let i = 0; i + size <= lines.length; i++) {
+      const window = lines.slice(i, i + size);
+      if (!window.every((l) => mine.has(l.n))) continue;
+      const twin = windows.get(window.map((l) => l.text).join("\n")).find((w) => w.file !== file || Math.abs(w.i - i) >= size);
+      if (!twin) continue;
+      const last = found.at(-1);
+      if (last?.file === file && last.other === twin.file && window[0].n <= last.to) last.to = window.at(-1).n;
+      else found.push({ file, from: window[0].n, to: window.at(-1).n, other: twin.file, otherFrom: rows[twin.file][twin.i].n });
+    }
+  }
+  // Both copies are new: one finding is enough.
+  return found.filter((f, k) => !found.slice(0, k).some((g) => g.file === f.other && g.other === f.file && Math.abs(g.from - f.otherFrom) < size));
+}
+
+// ---------- complexity ----------
+
+/** [{ file, line, text }] for the named rules, from ESLint's JSON or a SARIF file. */
+export function parseFindings(raw, rules) {
+  const doc = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  if (Array.isArray(doc)) return doc.flatMap((f) => (f.messages ?? []).filter((m) => rules.includes(m.ruleId)).map((m) => ({ file: slash(f.filePath), line: m.line, text: m.message })));
+  if (!Array.isArray(doc.runs)) throw new Error("neither ESLint JSON nor SARIF");
+  return doc.runs.flatMap((run) => (run.results ?? []).filter((r) => rules.includes(r.ruleId ?? run.tool?.driver?.rules?.[r.ruleIndex]?.id)).map((r) => {
+    const at = r.locations?.[0]?.physicalLocation ?? {};
+    const uri = decodeURIComponent(at.artifactLocation?.uri ?? "").replace(/^file:\/\/(?=\/)/, "").replace(/^\/(?=[A-Za-z]:\/)/, "");
+    return { file: slash(uri), line: at.region?.startLine ?? 1, text: r.message?.text ?? "" };
+  }));
+}
+/** The last line of the function that starts at `line`: to its closing brace, or while the indentation is deeper. */
+export function functionEnd(source, line) {
+  let depth = 0;
+  let open = false;
+  for (let i = line - 1; i < source.length; i++) {
+    const text = source[i].replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "").replace(/\/\/.*$/, "");
+    for (const c of text) {
+      if (c === "{") [depth, open] = [depth + 1, true];
+      if (c === "}") depth--;
+      if (open && depth === 0) return i + 1;
+    }
+    if (!open && i > line + 8) break;
+  }
+  const indent = /^\s*/.exec(source[line - 1] ?? "")[0].length;
+  let end = line;
+  for (let i = line; i < source.length && (!source[i].trim() || /^\s*/.exec(source[i])[0].length > indent); i++) end = i + 1;
+  return end;
+}
+const BRANCH = /\b(if|elif|for|foreach|while|case|catch|except|when|and|or)\b|&&|\|\||\?\?|\s\?\s/;
+/** Too complex functions that this change created or made more complex. A one-line fix in an old one passes. */
+export function judgeComplexity(root, findings, changed) {
+  return findings.filter(({ file, line }) => {
+    const mine = changed[file];
+    if (!mine) return false;
+    const source = linesOf(readFileSync(join(root, file), "utf8"));
+    const end = functionEnd(source, line);
+    return [...mine].some((n) => n >= line && n <= end && BRANCH.test(code(source[n - 1] ?? "")));
+  });
+}
+
+// ---------- the run ----------
+
+/** The files that a report setting names. A pattern is searched from its last folder without a wildcard. */
+export function reportFiles(root, pattern) {
+  if (!/[*?]/.test(pattern)) return existsSync(join(root, pattern)) ? [pattern] : [];
+  const parts = slash(pattern).split("/");
+  const start = parts.slice(0, parts.findIndex((p) => /[*?]/.test(p))).join("/");
+  const re = glob(pattern);
+  const walk = (rel, depth) => {
+    if (depth > 8 || !existsSync(join(root, rel || "."))) return [];
+    return readdirSync(join(root, rel || "."), { withFileTypes: true }).flatMap((e) => {
+      const path = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) return ["node_modules", ".git"].includes(e.name) ? [] : walk(path, depth + 1);
+      return re.test(path) ? [path] : [];
+    });
+  };
+  return walk(start, 0);
+}
+
+export function check(root, { base, env = process.env } = {}) {
+  const config = existsSync(join(root, CONFIG)) ? JSON.parse(readFileSync(join(root, CONFIG), "utf8")).quality : undefined;
+  if (!config || !(config.coverage || config.duplication || config.complexity)) return { notes: ["NOTHING CHECKED: \"quality\" in .claude/ideal-agentic-env.json names no limit (/core:quality)"], errors: [] };
+  const accept = config.accept ?? [];
+  if (accept.some((a) => !a?.rule || !a?.path || !String(a?.reason ?? "").trim())) return { notes: [], errors: ["every entry of quality.accept needs a rule, a path and a reason"] };
+  const from = resolveBase(root, { base, env });
+  if (from.error) return { notes: [], errors: [from.error] };
+  if (from.skip) return { notes: [`skipped: ${from.skip}`], errors: [] };
+
+  const [notes, errors] = [[], []];
+  const excluded = [...NOT_COUNTED, ...(config.exclude ?? []).map(glob)];
+  const counts = (f) => CODE.test(f) && !excluded.some((re) => re.test(f));
+  const all = changedLines(root, from.ref);
+  const files = new Set([...(git(root, ["ls-files", "-z"]) ?? "").split("\0"), ...Object.keys(all)].filter((f) => f && existsSync(join(root, f))));
+  const changed = Object.fromEntries(Object.entries(all).filter(([f]) => counts(f) && files.has(f)));
+  const newest = Math.max(0, ...Object.keys(changed).map((f) => statSync(join(root, f)).mtimeMs));
+  const accepted = (rule, path) => accept.some((a) => a.rule === rule && glob(a.path).test(path));
+  const without = (rule) => Object.fromEntries(Object.entries(changed).filter(([f]) => !accepted(rule, f)));
+  notes.push(`compared with ${from.ref.slice(0, 12)}: ${Object.values(changed).reduce((n, s) => n + s.size, 0)} changed line(s) in ${Object.keys(changed).length} code file(s)`);
+  if (!Object.keys(changed).length) return { notes, errors };
+
+  const read = (rule, { reports = [] }) => {
+    if (!reports.length) errors.push(`quality.${rule}.reports is empty`);
+    return reports.flatMap((path) => {
+      const found = reportFiles(root, path);
+      const fresh = found.filter((f) => statSync(join(root, f)).mtimeMs >= newest);
+      if (!found.length) errors.push(`${rule}: ${path} does not exist; the step that writes it must run before this one`);
+      else if (!fresh.length) errors.push(`${rule}: ${path} is older than the code; run the step that writes it again`);
+      return fresh.map((f) => ({ path: f, text: readFileSync(join(root, f), "utf8") }));
+    });
+  };
+  const guarded = (rule, run) => {
+    try {
+      run();
+    } catch (e) {
+      errors.push(`${rule}: ${e.message}`);
+    }
+  };
+  if (config.coverage)
+    guarded("coverage", () => {
+      const reports = read("coverage", config.coverage);
+      if (!reports.length) return;
+      const r = judgeCoverage(root, reports, without("coverage"), config.coverage, files);
+      if (r.error) errors.push(`coverage: ${r.error}`);
+      else if (r.failed) errors.push(`coverage: ${r.percent}% of ${r.total} changed line(s), the limit is ${config.coverage.minimum ?? 80}%`, ...r.missing.map((m) => `  ${m}`));
+      else notes.push(`coverage: ${r.small ? `only ${r.total} changed line(s) of code, not judged` : `${r.percent}% of ${r.total} changed line(s)`}`);
+    });
+  if (config.duplication)
+    guarded("duplication", () => {
+      const sources = Object.fromEntries([...files].filter(counts).map((f) => [f, readFileSync(join(root, f), "utf8")]));
+      const found = findDuplicates(sources, without("duplication"), config.duplication.lines ?? 12);
+      for (const d of found) errors.push(`duplication: ${d.file}:${d.from}-${d.to} repeats ${d.other}:${d.otherFrom}`);
+      if (!found.length) notes.push("duplication: no new copy");
+    });
+  if (config.complexity)
+    guarded("complexity", () => {
+      const reports = read("complexity", config.complexity);
+      if (!reports.length) return;
+      const rules = config.complexity.rules ?? ["complexity"];
+      const findings = reports.flatMap(({ path, text }) => parseFindings(text, rules).map((f) => ({ ...f, file: locate(root, files, path, f.file) })));
+      const found = judgeComplexity(root, findings, without("complexity"));
+      for (const f of found) errors.push(`complexity: ${f.file}:${f.line} ${f.text}`);
+      if (!found.length) notes.push("complexity: no function got too complex");
+    });
+  return { notes, errors };
+}
+
+export function main(argv, root = process.cwd()) {
+  const i = argv.indexOf("--base");
+  if (i !== -1 && !argv[i + 1]) throw new Error("--base needs a ref");
+  const { notes, errors } = check(root, { base: i === -1 ? undefined : argv[i + 1] });
+  for (const n of notes) console.log(`quality-check: ${n}`);
+  for (const e of errors) console.log(e.startsWith("  ") ? `        ${e}` : `error   ${e}`);
+  return errors.length ? 1 : 0;
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`quality-check: ${e.message}`);
+    process.exitCode = 1;
+  }
+}

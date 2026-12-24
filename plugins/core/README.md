@@ -84,6 +84,8 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 | `/core:init` | Setting a project up (typed by the user only) |
 | `/core:plugins` | Adding or removing plugins (typed by the user only) |
 | `/core:update` | Updating every plugin and refreshing the files they manage (typed by the user only) |
+| `/core:quality` | Limits for changed code: coverage, copies, complexity (typed by the user only) |
+| `/core:go-live` | Is the project ready for production, line by line with evidence (typed by the user only) |
 | `plan` | An approved plan before code (`docs/plans/`) |
 | `implement` | Executing an approved plan slice by slice, test first |
 | `verify` | Running the checks and finding the root cause of a red one |
@@ -120,7 +122,21 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 
 The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add** to the defaults: a broken or malicious config cannot turn protection off. When a command differs between Windows and Unix, give `run` as `{ "posix": "./mvnw verify", "win32": "mvnw.cmd verify" }`.
 
+### Optional: limits for changed code
+
+`/core:quality` adds a `"quality"` section and the step `quality limits`. It compares the branch with the default branch, so an old project stays green ([ADR-0033](../../docs/adr/0033-quality-limits.md)). In CI it fetches the pull request's base itself; a shallow checkout is enough.
+
+```json
+"quality": {
+  "coverage": { "reports": ["coverage/lcov.info"], "minimum": 80, "ignoreBelow": 10 },
+  "duplication": { "lines": 12 },
+  "complexity": { "reports": ["reports/eslint.json"], "rules": ["complexity"] }
+}
+```
+
 ## What it does not cover
 
 - **Releases:** they belong to `work-github`'s `release` skill; core only asks before a tag is pushed or a release is created.
+- **Whether tests would notice a bug:** the coverage limit counts lines that ran. No mutation testing.
+- **Production itself:** `/core:go-live` judges the evidence a person recorded. It opens no link and tests nothing on a server.
 - **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

@@ -205,7 +205,14 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
   - [x] M1: stack-mobile 1.2.0. CI plants wrong settings in the real Expo fixture. No store submission has used it.
   - [x] A2 and A3, in one pull request: appsec 0.1.0 ([ADR-0032](../adr/0032-appsec-plugin.md)), core 1.17.0. It found that our own Nuxt
     fixture and rule had a policy that broke the page; corrected in stack-web 1.7.1.
-- [ ] Wave 2: Q8, A4, A5, A6, Q2, Q3
+- [ ] Wave 2: everything but Q8 (2026-12-24)
+  - [x] A4, A5, A6: appsec 0.2.0, stack-mobile 1.2.1. The abuse tests find holes planted in the NestJS, .NET and Spring fixtures, and the
+    release check finds planted defects in real Android builds. **Not tried:** a signed iOS build and a device. There is no output eval
+    for the ASVS skill, because the suite holds one output case per plugin.
+  - [x] Q2: core 1.18.0 ([ADR-0033](../adr/0033-quality-limits.md)). **This plan was wrong:** the stacks do not write coverage reports, so
+    the skill changes the test step. Whole-project limits and mutation testing are left out.
+  - [x] Q3: core 1.18.0. The script judges evidence that people record. It opens no link.
+  - [ ] Q8: waits for the owner's yes, because it uses the plan's quota.
 - [ ] Wave 3: G0, G6, G1, G2
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7

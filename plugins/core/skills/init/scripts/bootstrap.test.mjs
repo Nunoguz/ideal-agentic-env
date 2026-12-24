@@ -145,7 +145,15 @@ test("update: refreshes what the plugins manage, keeps what the project edited, 
   const script = join(root, ".github", "scripts", "migration-check.mjs");
   writeFileSync(script, `${readFileSync(script, "utf8")}\n// local change\n`);
 
+  const quality = join(import.meta.dirname, "../../quality/scripts/setup.mjs");
+  assert.equal(spawnSync(process.execPath, [quality, "--target", root], { encoding: "utf8" }).status, 0);
+  const check = join(root, ".github", "scripts", "quality-check.mjs");
+  writeFileSync(check, `${readFileSync(check, "utf8")}\n// local change\n`);
+
   const r = update(root, { noInstall: true });
+  const own = r.setups.shift();
+  assert.deepEqual([own.plugin, own.status, own.changed], ["core", "ok", []]);
+  assert.match(own.kept[0], /quality-check\.mjs \(edited by hand/);
   assert.deepEqual(r.plugins, ["core", "governance", "work-github", "stack-node", "data-sql"]);
   assert.deepEqual(r.setups.map((s) => [s.plugin, s.status]), [["governance", "ok"], ["work-github", "ok"], ["stack-node", "ok"], ["data-sql", "ok"]], JSON.stringify(r.setups));
   assert.equal(r.manual[0], "claude plugin marketplace update ideal-agentic-env");
