@@ -1,0 +1,32 @@
+# Real-time 2D games in the browser
+
+For games with a clock. A turn-based game (chess, cards) follows stack-mobile's `game.md`.
+
+## Simulation
+- The rules of the game live in `src/sim`: plain TypeScript, no engine, no page. `game-sim-check` in `verify --fast` fails on clocks, `Math.random`, `Math.sin` and the like, and imports from outside.
+- One step is a fixed 1/60 second. The state is plain data. Randomness comes from a seeded generator whose state is in the state.
+- The same seed and inputs give the same run in every browser and in Node. A bug report is a recording; a fixed bug leaves its recording in `test/replays`.
+- A scene reads the state and draws it. It never changes it, and no rule lives in an engine callback, a tween or a physics body.
+- Never make a recording again to turn a test green. First say which rule changed, then raise the number of the rules.
+
+## Time
+- Count the time that passed, never the pictures. Drop what a slow device cannot catch up with.
+- Pause in a hidden tab and when the window loses the focus. The player continues by a press, not by coming back.
+
+## Input
+- Keyboard (`event.code`, not the letter), touch buttons and gamepad become the same few inputs before they reach the simulation.
+- Let go of everything on `blur` and in a hidden tab. A press shorter than a step still counts once.
+- Touch targets are at least 48 px, stand beside the action, and never cover the player.
+
+## Saves
+- A save has a version and a migration from every older one. A damaged save is kept aside, a newer one is not overwritten, blocked storage does not stop the game.
+- A score in the browser can be faked. A ranking replays the recording on the server.
+
+## Everyone can play
+- Menus, texts and scores are HTML, not canvas text. Colour or sound is never the only signal.
+- Honour `prefers-reduced-motion`: no shake, no flashing, no camera swings. Nothing flashes more than three times a second.
+- Sound starts after the first press, has a volume of its own, and the game is playable without it.
+
+## Content and law
+- Names, characters, levels, art and music are original or licensed. Record source and licence of every file you did not make here.
+- No paid randomness before the store rules and the law of each target country were checked.

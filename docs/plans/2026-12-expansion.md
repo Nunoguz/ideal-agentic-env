@@ -226,6 +226,8 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
 - [ ] Wave 3: G0, G6, G1, G2
   - [x] G0, 2026-12-24: measured on the web, the iOS simulator and the Android emulator. Real phones are still needed for the mobile rows
   - [x] G6, 2026-12-24: `/core:plugins` offers Unity's and Epic's plugins ([ADR-0035](../adr/0035-plugins-from-a-platforms-maker.md)), and since 2026-12-25 Apple's `xcode`
+  - [x] G1, 2026-12-25: game 0.1.0 and core 1.22.0 ([ADR-0037](../adr/0037-game-plugin.md)). The example game is played in Chromium and WebKit in CI, and nine
+    planted mistakes are each found. **Not tried:** its evals (billed), a real phone, a gamepad, a game other than the example.
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

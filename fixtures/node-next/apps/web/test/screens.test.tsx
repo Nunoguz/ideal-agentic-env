@@ -122,7 +122,7 @@ test("a form: what is wrong stands at the field, the focus goes there, and the i
   fill("x".repeat(101));
   send();
   await waitFor(() => expect(describedBy(item())).toBe("Use at most 100 characters."));
-  expect(document.activeElement).toBe(item());
+  await waitFor(() => expect(document.activeElement).toBe(item())); // an effect moves the focus after the message is there
   expect([item().value.length, size().value]).toEqual([101, "large"]);
   expect(calls.length).toBe(0);
   answer = () => json({ title: "Invalid", code: "invalid", errors: { item: "sold-out", secret_column: "x" } }, 422);

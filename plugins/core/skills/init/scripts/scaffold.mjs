@@ -17,7 +17,7 @@ const DEFAULT_REPO = "Nunoguz/ideal-agentic-env";
 const ALWAYS = ["core", "governance", "work-github"];
 const KNOWN_PLUGINS = new Set([
   ...ALWAYS, "design", "data-sql", "stack-web", "stack-node", "stack-dotnet", "stack-java-spring", "stack-mobile",
-  "devops-selfhosted", "growth", "creative", "ui-audit", "ai-features", "appsec",
+  "devops-selfhosted", "growth", "creative", "ui-audit", "ai-features", "appsec", "game",
 ]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "bin", "obj", "target", "dist", "build", ".venv", "venv", ".next", "Pods", ".gradle"]);
 const GITIGNORE_LINES = [".claude/settings.local.json", ".claude/audit/"];
@@ -90,6 +90,7 @@ export function detect(root) {
         stacks.add("stack-mobile");
         engines.xcode = []; // ios/ belongs to React Native or Expo, not to a native Apple app
       } else if (dep("next", "react", "vue", "svelte", "@angular/core", "vite", "solid-js")) stacks.add("stack-web");
+      if (dep("phaser")) stacks.add("game"); // PixiJS and Three.js draw much that is no game
       if (dep("express", "fastify", "@nestjs/core", "koa", "hono", "@hapi/hapi")) stacks.add("stack-node");
       if (dep("prisma", "@prisma/client", "typeorm", "sequelize", "knex", "drizzle-orm", "pg", "mysql2", "mssql")) stacks.add("data-sql");
       jsStack ||= stacks.has("stack-web") || stacks.has("stack-node") || stacks.has("stack-mobile");
@@ -222,6 +223,7 @@ const REVIEW_RULES = [
   { any: ["stack-web", "stack-mobile"], rule: "A secret, or an access decision, that lives only in the client." },
   { any: ["devops-selfhosted"], rule: "A deploy or infrastructure change without a way back." },
   { any: ["appsec"], rule: "A security header, content security policy, cookie flag or CORS list that was loosened to make something work." },
+  { any: ["game"], rule: "A game rule in a scene, a tween or an engine callback instead of the simulation, or a recording made again without the reason." },
   { any: ["ai-features"], rule: "Model output that is stored, executed or shown without validation, or a tool that acts without the user's approval." },
 ];
 
