@@ -3,7 +3,10 @@
 // Every run is a real model call billed to your account or API key (ADR-0015). Zero dependencies (Node >= 20).
 //
 //   node scripts/evals.mjs [--plugins core,governance] [--cases creative/webgl-trigger,off-topic] [--runs 1] [--threshold 1]
-//                          [--max-cost-usd 10] [--model <id>] [--out <dir>]
+//                          [--max-cost-usd 10] [--model <id>] [--out <dir>] [--suite trigger|output]
+//
+// --suite output runs the cases of plugins/<name>/evals-output/ instead: is the result any good, not only does the skill trigger.
+// They write files and take many turns, so one costs several times a trigger case. Run them for one plugin at a time.
 //
 // --cases runs only these cases, so a change pays for its new or changed cases instead of every suite. An entry is
 // `<plugin>/<case>`, or a bare case name when exactly one selected plugin has it. `claude plugin eval --case` takes a
@@ -18,8 +21,11 @@ import { fileURLToPath } from "node:url";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** The folder of each suite below a plugin. The trigger suite never runs an output case by accident. */
+export const SUITES = { trigger: "evals", output: "evals-output" };
+
 export function parseArgs(argv) {
-  const opts = { plugins: null, cases: null, runs: 1, threshold: 1, maxCostUsd: 10, model: null, out: join(REPO, "evals-results") };
+  const opts = { suite: "trigger", plugins: null, cases: null, runs: 1, threshold: 1, maxCostUsd: 10, model: null, out: join(REPO, "evals-results") };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     const take = () => {
@@ -34,8 +40,10 @@ export function parseArgs(argv) {
     else if (flag === "--max-cost-usd") opts.maxCostUsd = Number(take());
     else if (flag === "--model") opts.model = take();
     else if (flag === "--out") opts.out = resolve(take());
+    else if (flag === "--suite") opts.suite = take();
     else throw new Error(`unknown option ${flag}`);
   }
+  if (!Object.hasOwn(SUITES, opts.suite)) throw new Error(`--suite is ${Object.keys(SUITES).join(" or ")}`);
   if (!Number.isInteger(opts.runs) || opts.runs < 1 || opts.runs > 50) throw new Error("--runs must be 1..50");
   if (!(opts.threshold >= 0 && opts.threshold <= 1)) throw new Error("--threshold must be 0..1");
   if (!(opts.maxCostUsd > 0)) throw new Error("--max-cost-usd must be positive");
@@ -43,10 +51,10 @@ export function parseArgs(argv) {
   return opts;
 }
 
-/** Plugins with an evals/ directory, in catalog order, optionally limited to `only`. */
-export function suites(root, only = null) {
+/** Plugins with a suite of this kind, in catalog order, optionally limited to `only`. */
+export function suites(root, only = null, suite = "trigger") {
   const mp = JSON.parse(readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8"));
-  const names = mp.plugins.map((p) => p.name).filter((n) => existsSync(join(root, "plugins", n, "evals")));
+  const names = mp.plugins.map((p) => p.name).filter((n) => existsSync(join(root, "plugins", n, SUITES[suite])));
   if (!only) return names;
   const unknown = only.filter((n) => !names.includes(n));
   if (unknown.length) throw new Error(`no eval suite for: ${unknown.join(", ")}`);
@@ -56,8 +64,8 @@ export function suites(root, only = null) {
 const CASE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** The eval cases of one plugin: directory name → case name (`name:` in case.yaml, else the directory name). */
-export function caseNames(root, plugin) {
-  const dir = join(root, "plugins", plugin, "evals");
+export function caseNames(root, plugin, suite = "trigger") {
+  const dir = join(root, "plugins", plugin, SUITES[suite]);
   const out = new Map();
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (!e.isDirectory() || !existsSync(join(dir, e.name, "prompt.md"))) continue;
@@ -72,8 +80,8 @@ export function caseNames(root, plugin) {
  * Resolve --cases against the selected suites: plugin → case names, in catalog order. A bare name must belong to
  * exactly one selected plugin. Names are plain kebab-case, so passing one to `--case` (a glob) matches only itself.
  */
-export function selectCases(root, names, cases) {
-  const byPlugin = new Map(names.map((n) => [n, caseNames(root, n)]));
+export function selectCases(root, names, cases, suite = "trigger") {
+  const byPlugin = new Map(names.map((n) => [n, caseNames(root, n, suite)]));
   const picked = new Map();
   for (const entry of cases) {
     const [plugin, dir] = entry.includes("/") ? entry.split("/", 2) : [null, entry];
@@ -96,10 +104,12 @@ export function selectCases(root, names, cases) {
 // Bash is an operator-gated tool in `claude plugin eval`. Only these commands are granted, and only cases that list
 // Bash in their allowed_tools get it (core's pre-pr case runs git and the project's verify script).
 export const EVAL_BASH = ["Bash(git:*)", "Bash(node:*)"];
+// An output case writes files into its own temporary workspace. It gets no shell.
+export const EVAL_WRITE = ["Write", "Edit"];
 
 /** The `claude plugin eval` arguments for one plugin's suite. */
 export function evalArgs(name, opts, budget, json, caseName = null) {
-  const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/evals`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--allow-tools", ...EVAL_BASH, "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", caseName ? join(opts.out, name, caseName) : join(opts.out, name)];
+  const args = ["plugin", "eval", "plugins", "--eval-dir", `${name}/${SUITES[opts.suite]}`, "--trust-plugin", "--scaffold", "--ablation", "none", "--no-publish", "--allow-tools", ...(opts.suite === "output" ? EVAL_WRITE : EVAL_BASH), "--runs", String(opts.runs), "--threshold", String(opts.threshold), "--max-cost-usd", budget, "--concurrency", "4", "--output-dir", caseName ? join(opts.out, name, caseName) : join(opts.out, name)];
   if (caseName) args.push("--case", caseName);
   if (opts.model) args.push("--model", opts.model);
   args.push("--json", json);
@@ -108,9 +118,9 @@ export function evalArgs(name, opts, budget, json, caseName = null) {
 
 /** One `claude plugin eval` run per plugin, or one per case with --cases. */
 export function jobs(root, opts) {
-  const names = suites(root, opts.plugins);
-  if (!opts.cases) return names.map((plugin) => ({ plugin, caseName: null, cases: caseNames(root, plugin).size }));
-  return [...selectCases(root, names, opts.cases)].flatMap(([plugin, list]) => list.map((caseName) => ({ plugin, caseName, cases: 1 })));
+  const names = suites(root, opts.plugins, opts.suite);
+  if (!opts.cases) return names.map((plugin) => ({ plugin, caseName: null, cases: caseNames(root, plugin, opts.suite).size }));
+  return [...selectCases(root, names, opts.cases, opts.suite)].flatMap(([plugin, list]) => list.map((caseName) => ({ plugin, caseName, cases: 1 })));
 }
 
 function main() {

@@ -1,0 +1,82 @@
+# promtool test rules rules.test.yaml
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: one request in ten fails
+    interval: 1m
+    input_series:
+      - { series: 'http_server_request_duration_seconds_count{job="api",http_response_status_code="200"}', values: "0+54x30" }
+      - { series: 'http_server_request_duration_seconds_count{job="api",http_response_status_code="500"}', values: "0+6x30" }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: ManyRequestsFail, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: ManyRequestsFail
+        exp_alerts:
+          - exp_labels: { severity: page, job: api }
+            exp_annotations: { summary: "api: 10% of the requests fail", runbook: "docs/runbooks/monitoring.md#manyrequestsfail" }
+  - name: a quiet night with one failed request raises nothing, and neither does a healthy service
+    interval: 1m
+    input_series:
+      - { series: 'http_server_request_duration_seconds_count{job="quiet",http_response_status_code="500"}', values: "0x5 1x30" }
+      - { series: 'http_server_request_duration_seconds_count{job="good",http_response_status_code="200"}', values: "0+60x35" }
+    alert_rule_test:
+      - { eval_time: 9m, alertname: ManyRequestsFail, exp_alerts: [] }
+      - { eval_time: 30m, alertname: ManyRequestsFail, exp_alerts: [] }
+  - name: slow requests
+    interval: 1m
+    input_series:
+      - { series: 'http_server_request_duration_seconds_bucket{job="api",le="1"}', values: "0+30x30" }
+      - { series: 'http_server_request_duration_seconds_bucket{job="api",le="2.5"}', values: "0+60x30" }
+      - { series: 'http_server_request_duration_seconds_bucket{job="api",le="+Inf"}', values: "0+60x30" }
+      - { series: 'http_server_request_duration_seconds_count{job="api",http_response_status_code="200"}', values: "0+60x30" }
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RequestsAreSlow
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: api }
+            exp_annotations: { summary: "api: one request in twenty takes longer than 2.35s", runbook: "docs/runbooks/monitoring.md#requestsareslow" }
+  - name: a service that stops sending
+    interval: 1m
+    input_series:
+      - { series: 'target_info{job="api"}', values: "1x10 _x40" }
+      - { series: 'target_info{job="web"}', values: "1x50" }
+    alert_rule_test:
+      - { eval_time: 15m, alertname: ServiceIsSilent, exp_alerts: [] }
+      - eval_time: 40m
+        alertname: ServiceIsSilent
+        exp_alerts:
+          - exp_labels: { severity: page, job: api }
+            exp_annotations: { summary: "api has sent nothing for 10 minutes", runbook: "docs/runbooks/monitoring.md#serviceissilent" }
+  - name: the site is down, and its certificate ends
+    interval: 1m
+    input_series:
+      - { series: 'httpcheck_error{http_url="https://example.com/",error_message="refused"}', values: "0x5 1x30" }
+      - { series: 'httpcheck_tls_cert_remaining_seconds{http_url="https://example.com/"}', values: "864000x120" }
+    alert_rule_test:
+      - { eval_time: 5m, alertname: SiteIsDown, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: SiteIsDown
+        exp_alerts:
+          - exp_labels: { severity: page, http_url: "https://example.com/" }
+            exp_annotations: { summary: "https://example.com/ does not answer", runbook: "docs/runbooks/monitoring.md#siteisdown" }
+      - eval_time: 70m
+        alertname: CertificateEndsSoon
+        exp_alerts:
+          - exp_labels: { severity: ticket, http_url: "https://example.com/" }
+            exp_annotations: { summary: "The certificate of https://example.com/ ends in 10d 0h 0m 0s", runbook: "docs/runbooks/monitoring.md#certificateendssoon" }
+  - name: the monitoring itself
+    interval: 1m
+    input_series:
+      - { series: 'up{job="monitoring",instance="loki:3100"}', values: "0x20" }
+      - { series: 'otelcol_exporter_send_failed_spans_total{exporter="otlp_grpc/tempo"}', values: "0+5x30" }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MonitoringDown
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: monitoring, instance: "loki:3100" }
+            exp_annotations: { summary: "loki:3100 of the monitoring does not answer", runbook: "docs/runbooks/monitoring.md#monitoringdown" }
+      - eval_time: 20m
+        alertname: TelemetryIsLost
+        exp_alerts:
+          - exp_labels: { severity: ticket, exporter: otlp_grpc/tempo }
+            exp_annotations: { summary: "The collector cannot deliver to otlp_grpc/tempo", runbook: "docs/runbooks/monitoring.md#telemetryislost" }

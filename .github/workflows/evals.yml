@@ -14,6 +14,11 @@ on:
         description: "Comma-separated cases, <plugin>/<case> or a unique case name (empty: every case of the selected plugins)"
         required: false
         default: ""
+      suite:
+        description: "trigger: does the skill run; output: is its result good (several times the cost per case)"
+        type: choice
+        options: [trigger, output]
+        default: trigger
       runs:
         description: "Runs per case"
         required: false
@@ -37,6 +42,7 @@ jobs:
     timeout-minutes: 60
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SUITE: ${{ inputs.suite }}
       PLUGINS: ${{ inputs.plugins }}
       CASES: ${{ inputs.cases }}
       RUNS: ${{ inputs.runs }}
@@ -57,7 +63,7 @@ jobs:
       - name: Run eval suites
         run: |
           set -o pipefail
-          args=(--runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
+          args=(--suite "$SUITE" --runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
           if [ -n "$PLUGINS" ]; then args+=(--plugins "$PLUGINS"); fi
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           node scripts/evals.mjs "${args[@]}" | tee evals-summary.txt

@@ -1,0 +1,50 @@
+# One way in for traces, metrics and logs. What must not be stored is removed here, once, for every service.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+  # Opens the site as a visitor does: does it answer, how fast, how long is the certificate valid?
+  httpcheck:
+    collection_interval: 60s
+    metrics:
+      httpcheck.tls.cert_remaining: { enabled: true }
+    targets:
+      - endpoint: ${env:SITE_URL}
+        method: GET
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
+  # A second line behind the rule "no personal data in telemetry", not a replacement: names in a sentence pass through.
+  redaction:
+    allow_all_keys: true
+    blocked_key_patterns: ["(?i).*(password|secret|token|authorization|cookie|api[_.-]?key).*", "(?i)^(user|enduser)\\.(email|name|full_name|phone)$"]
+    blocked_values:
+      - "[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+      - "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*"
+      - "\\b[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}\\b"
+    summary: silent
+  # The text of a log line is not an attribute, and a query string may hold anything.
+  transform:
+    error_mode: ignore
+    log_statements:
+      - replace_pattern(log.body, "[A-Za-z0-9._%+-]+(@|%40)[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "****")
+      - replace_pattern(log.body, "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*", "****")
+    trace_statements:
+      - delete_key(span.attributes, "url.query")
+      - replace_pattern(span.attributes["url.full"], "\\?.*$", "")
+  batch: { timeout: 5s }
+
+exporters:
+  otlp_http/prometheus: { endpoint: http://prometheus:9090/api/v1/otlp, tls: { insecure: true } }
+  otlp_http/loki: { endpoint: http://loki:3100/otlp, tls: { insecure: true } }
+  otlp_grpc/tempo: { endpoint: tempo:4317, tls: { insecure: true } }
+
+service:
+  telemetry:
+    metrics:
+      readers: [{ pull: { exporter: { prometheus: { host: 0.0.0.0, port: 8888 } } } }]
+  pipelines:
+    traces: { receivers: [otlp], processors: [memory_limiter, redaction, transform, batch], exporters: [otlp_grpc/tempo] }
+    metrics: { receivers: [otlp, httpcheck], processors: [memory_limiter, redaction, batch], exporters: [otlp_http/prometheus] }
+    logs: { receivers: [otlp], processors: [memory_limiter, redaction, transform, batch], exporters: [otlp_http/loki] }

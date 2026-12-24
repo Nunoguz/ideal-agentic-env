@@ -203,7 +203,7 @@ function validateLanguage(root, warn) {
       return e.isDirectory() ? walk(join(d, e.name), r) : [r];
     });
   for (const rel of walk(root, "")) {
-    if (!/\.md(\.tmpl)?$/.test(rel) || /^docs\/plans\//.test(rel) || /^plugins\/[^/]+\/evals\//.test(rel)) continue;
+    if (!/\.md(\.tmpl)?$/.test(rel) || /^docs\/plans\//.test(rel) || /^plugins\/[^/]+\/evals(?:-output)?\//.test(rel)) continue;
     const lines = turkishProse(readFileSync(join(root, rel), "utf8"));
     if (lines.length) warn(rel, `Turkish text on line ${lines.slice(0, 5).join(", ")}${lines.length > 5 ? ", …" : ""}; write it in English (CLAUDE.md)`);
   }
@@ -581,14 +581,15 @@ function validateEvals(dir, rel, name, version, dependsOnCore, err) {
   if (typeof name !== "string" || String(version).startsWith("0.0.")) return;
   // An eval session loads only the plugins a case lists, and a plugin whose dependency is missing does not load
   // at all: every case of a plugin that depends on core must load core too, or its skills silently never run.
-  const evalsDir = join(dir, "evals");
-  if (existsSync(evalsDir)) {
+  for (const suite of ["evals", "evals-output"]) {
+    const evalsDir = join(dir, suite);
+    if (!existsSync(evalsDir)) continue;
     for (const c of readdirSync(evalsDir)) {
       const prompt = join(evalsDir, c, "prompt.md");
       if (!existsSync(prompt)) continue;
       const listed = (frontmatter(readFileSync(prompt, "utf8")) ?? {}).plugins ?? "";
-      if (!listed.includes('"../.."')) err(`${rel}/evals/${c}/prompt.md`, 'set plugins: ["../.."] so the case loads this plugin when scripts/evals.mjs runs it from plugins/ (ADR-0015)');
-      if (dependsOnCore && !listed.includes('"../../../core"')) err(`${rel}/evals/${c}/prompt.md`, 'add "../../../core" to plugins: this plugin depends on core and does not load without it (ADR-0015)');
+      if (!listed.includes('"../.."')) err(`${rel}/${suite}/${c}/prompt.md`, 'set plugins: ["../.."] so the case loads this plugin when scripts/evals.mjs runs it from plugins/ (ADR-0015)');
+      if (dependsOnCore && !listed.includes('"../../../core"')) err(`${rel}/${suite}/${c}/prompt.md`, 'add "../../../core" to plugins: this plugin depends on core and does not load without it (ADR-0015)');
     }
   }
   const skillsDir = join(dir, "skills");
