@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   nuxt:
-    name: fixture nuxt (stack-web)
+    name: fixture nuxt (stack-web, appsec)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -114,6 +114,13 @@ customer's messages") and for its tests ("did my new prompt get worse?"). `ai-ev
 provider, and nothing billed runs without your yes. See the
 [ai-features README](../plugins/ai-features/README.md).
 
+## Security of an app that outsiders use
+
+Tick `appsec` (experimental) in `/core:plugins`, then run `/appsec:setup` and name the pages it should look at. `verify --full`
+then starts the built app and fails on a missing content security policy, a page that any site can frame, or a session cookie
+without its flags. Ask Claude "fix our security headers" or "add a SECURITY.md": it asks you for the address and the times you can
+keep. See the [appsec README](../plugins/appsec/README.md).
+
 ## Optional extras
 
 **Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).

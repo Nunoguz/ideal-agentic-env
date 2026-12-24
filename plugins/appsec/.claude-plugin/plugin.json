@@ -1,0 +1,22 @@
+{
+  "name": "appsec",
+  "version": "0.1.0",
+  "description": "Application security you can prove: security headers and cookie flags checked on the running app in CI, a content security policy that fits the framework, and a way for finders to report a vulnerability, with its deadlines.",
+  "author": {
+    "name": "Nunoguz"
+  },
+  "repository": "https://github.com/Nunoguz/ideal-agentic-env",
+  "keywords": [
+    "security",
+    "csp",
+    "security-headers",
+    "vulnerability-disclosure",
+    "owasp"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "dependencies": [
+    "core"
+  ]
+}

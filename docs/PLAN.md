@@ -57,6 +57,7 @@ ideal-agentic-env/
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
 │   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web, mobile web, Android, iOS)
 │   ├── ai-features/                     # product features that call a language model: limits, injection, tools, personal data
+│   ├── appsec/                          # security headers proven on the running app, vulnerability disclosure
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -247,6 +248,14 @@ runs a golden set per feature with recorded answers, so CI makes no billed call.
 budget, tools with approval) and `ai-eval`. It depends only on
 `core`; the data inventory and the threat model stay with `governance`
 ([ADR-0030](adr/0030-ai-features-plugin.md), [plans/2026-12-coverage.md](plans/2026-12-coverage.md) §3.9).
+
+### 4.11 `appsec` (experimental)
+
+For apps that people outside the team use. `header-check` in `verify --full` starts the built app and reads the headers,
+cookies and content security policy of the pages the project names; `disclosure-check` in `verify --fast` keeps
+`SECURITY.md` and `security.txt` valid. Skills: `security-headers` and `vulnerability-disclosure`. It depends only on `core`;
+scanners, the threat model and incident response stay with `governance`
+([ADR-0032](adr/0032-appsec-plugin.md), [plans/2026-12-expansion.md](plans/2026-12-expansion.md) §3.1).
 
 ---
 

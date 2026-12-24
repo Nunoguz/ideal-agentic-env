@@ -180,10 +180,10 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
 | Fact | Source |
 | --- | --- |
 | OWASP Top 10:2025; ASVS 5.0.0; API Security Top 10 2023; MASVS 2.1.0 | [Top 10](https://top10.owasp.org/2025/), [ASVS](https://asvs.owasp.org/), [API](https://owasp.org/API-Security/), [MASVS](https://github.com/OWASP/masvs/releases) |
-| npm 12: `min-release-age` (days, off by default), `allow-scripts`, `strict-allow-scripts`. **Unconfirmed:** whether npm 12 blocks unreviewed scripts by default | [npm config](https://docs.npmjs.com/cli/v12/using-npm/config) |
+| npm 12: `min-release-age` (days, off by default), `allow-scripts`, `strict-allow-scripts`. npm 12 skips unreviewed scripts by default with a warning; npm 11.17 runs them; npm 10 ignores all three settings (tried) | [npm config](https://docs.npmjs.com/cli/v12/using-npm/config) |
 | pnpm: `minimumReleaseAge` 1440 minutes, `strictDepBuilds` on, by default | [pnpm resolution](https://pnpm.io/settings/dependency-resolution), [pnpm build](https://pnpm.io/settings/build) |
-| Play: target API 36 since 2026-08-31; location rule from 2027-01-27; trader status since November 2026; app quality rule in February 2027. **Unconfirmed:** the quality rule's day and limits, and the 16 KB page size date | [target API](https://developer.android.com/google/play/requirements/target-sdk), [October policy update](https://support.google.com/googleplay/android-developer/answer/18100766) |
-| Apple: Xcode 26 and the 26 SDKs since 2026-04-28; iOS 13 or later as target since 2026-09-09. **Unconfirmed:** new age questions on dating and AI chat by 2027-01-12 (one news site) | [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/) |
+| Play: target API 36 since 2026-08-31; location rule from 2027-01-27; trader status since November 2026; memory and code size limits from 2027-02-15; updates without 16 KB page support are refused from 2027-02-01 | [target API](https://developer.android.com/google/play/requirements/target-sdk), [quality](https://support.google.com/googleplay/android-developer/answer/18852573), [page size](https://developer.android.com/guide/practices/page-sizes), [October policy update](https://support.google.com/googleplay/android-developer/answer/18100766) |
+| Apple: Xcode 26 and the 26 SDKs since 2026-04-28; iOS 13 or later as target since 2026-09-09. **Unconfirmed:** new age questions on dating and AI chat by 2027-01-12 (one news site; not on Apple's page on 2026-12-24, so not in the plugin) | [upcoming requirements](https://developer.apple.com/news/upcoming-requirements/) |
 | CRA reporting since 2026-09-11 | [European Commission](https://digital-strategy.ec.europa.eu/en/policies/cra-reporting) |
 | `/code-review` reads the root `REVIEW.md` of the default branch since 2.1.333 | [Code Review](https://code.claude.com/docs/en/code-review) |
 | Training setting and retention on personal plans | [data usage](https://code.claude.com/docs/en/data-usage) |
@@ -198,7 +198,13 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
 
 ## 10. Progress
 
-- [ ] Wave 1: A1, A2, A3, A7, M1, Q1, Q4
+- [x] Wave 1 (2026-12-24)
+  - [x] Q1, A7, Q4: core 1.16.0. Not tried: whether `/code-review` finds more with `REVIEW.md` (billed).
+  - [x] A1: stack-node 1.13.0, stack-web 1.7.0, stack-mobile 1.1.0. CI proves the settings with real npm, pnpm and Yarn 4. **Left out:** Bun
+    (not tested). `npm ci` does not check the age of a version that the lockfile already holds.
+  - [x] M1: stack-mobile 1.2.0. CI plants wrong settings in the real Expo fixture. No store submission has used it.
+  - [x] A2 and A3, in one pull request: appsec 0.1.0 ([ADR-0032](../adr/0032-appsec-plugin.md)), core 1.17.0. It found that our own Nuxt
+    fixture and rule had a policy that broke the page; corrected in stack-web 1.7.1.
 - [ ] Wave 2: Q8, A4, A5, A6, Q2, Q3
 - [ ] Wave 3: G0, G6, G1, G2
 - [ ] Wave 4: G3, G4, G5, G7

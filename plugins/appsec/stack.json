@@ -1,0 +1,48 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0032). Applied add-only by /appsec:setup; validated by scripts/validate.mjs. The profile has no `detect`: the plugin is picked, never detected.",
+  "profiles": {
+    "web-app": {
+      "scope": "repo",
+      "paths": [
+        "**/next.config.*",
+        "**/nuxt.config.*",
+        "**/{proxy,middleware}.{ts,js}",
+        "**/{Caddyfile,nginx.conf}",
+        "**/*Security*.{java,kt,cs,ts}",
+        "**/.well-known/**",
+        "**/SECURITY.md"
+      ],
+      "rules": [
+        "app-security.md"
+      ]
+    }
+  },
+  "verify": {
+    "fast": [
+      {
+        "name": "disclosure",
+        "run": "node .github/scripts/disclosure-check.mjs"
+      }
+    ],
+    "full": [
+      {
+        "name": "security headers",
+        "run": "node .github/scripts/header-check.mjs"
+      }
+    ]
+  },
+  "hints": [
+    {
+      "when": {
+        "files": [
+          ".claude/ideal-agentic-env.json"
+        ],
+        "notFileContains": {
+          ".claude/ideal-agentic-env.json": "\"appsec\""
+        }
+      },
+      "note": "the header check measures nothing until appsec.headers names the pages: { \"start\": \"<serves the production build>\", \"url\": \"http://127.0.0.1:3000\", \"pages\": [\"/\", { \"path\": \"/no-such-page\", \"status\": 404 }] }. Propose them from the project's routes and ask before writing them"
+    }
+  ],
+  "templates": true
+}

@@ -6,7 +6,8 @@ export default defineNuxtConfig({
   routeRules: {
     "/**": {
       headers: {
-        "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+        // Pages get a policy with a nonce from server/plugins/csp.ts; this one is for every other answer.
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
       },

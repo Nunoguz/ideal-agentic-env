@@ -29,7 +29,7 @@ Confirm with the user:
 - **ESLint:** React: `eslint-plugin-jsx-a11y`'s recommended rules. Vue: `eslint-plugin-vue` (recommended) and `eslint-plugin-vuejs-accessibility`.
 - **Environment:** add `src/env.ts`. It parses the environment with zod at startup. Only public values go to the client: `NEXT_PUBLIC_*`, `VITE_*`, or Nuxt's `runtimeConfig.public`.
 - **Security headers** in `next.config` `headers()`, Nuxt `routeRules`, or the web server in front of a Vite SPA (devops-selfhosted's nginx config):
-  - a Content-Security-Policy
+  - a Content-Security-Policy that the page still works with: Nuxt and Next.js write inline scripts, so they need a nonce for each answer or hashes. Open the production build in a browser and read the console. With `appsec`, its `security-headers` skill has the code and its check finds blocked scripts.
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `frame-ancestors 'none'`
