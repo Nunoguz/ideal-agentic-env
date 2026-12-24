@@ -211,6 +211,9 @@
     ],
     ".github/scripts/deeplink-check.mjs": [
       "store"
+    ],
+    ".github/scripts/store-reviews.mjs": [
+      "store"
     ]
   },
   "hints": [

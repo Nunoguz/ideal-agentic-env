@@ -82,6 +82,8 @@ Then run `/growth:setup` in Claude Code.
   keywords, spaces after keyword commas, keywords under three characters, empty required fields in a configured
   locale, and Firebase Dynamic Links (`*.page.link`) in the source. It warns about locales without screenshots,
   promotional text that only repeats keywords, and custom pages or events in `store.extras.json` over their limits.
+- **`store-reviews`** (experimental; `.github/scripts/store-reviews.mjs`): turns review exports into `docs/growth/reviews-<date>.md`: ratings per
+  version, language and month, topics of low ratings, unanswered ones. It keeps no text and no names.
 - **Law layer: `deeplink-check`** (experimental; `.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
   defines `deeplinks:check`). It compares the app config (`npx expo config --type public --json`) with
   `apple-app-site-association` and `assetlinks.json` from the site folder (`--dir`) or the live hosts (`--live`) and
@@ -90,7 +92,7 @@ Then run `/growth:setup` in Claude Code.
   not covered.
 - **Guards:** `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and `eas metadata:push` ask
   before they run: they publish a public listing. A custom fastlane lane that calls them internally is not caught.
-- **`store-listing`** skill (experimental): metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
+- **`store-listing`** skill (experimental): metadata per locale, Maestro screenshot flows, store pictures with captions drawn from a local HTML page (`store-frames.mjs`), custom pages and store tests from the keyword
   map, review exports turned into reply drafts and backlog proposals.
 - **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
   beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
@@ -214,6 +216,7 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
   file, and the publish commands ask first.
 - **Experience on a live site.** The skills were tried on a sample without a public address: nobody has published a page,
   moved a domain or run an A/B test with traffic through this plugin yet.
+- **Illustrated store pictures and videos:** `store-frames` puts a caption above a screenshot; the rest is a design tool's work.
 - It cannot verify a real metadata push, a live association file, featuring or store rankings.
 - `llms.txt` and special "AI" markup are not ranking levers; the rule says so.
 
