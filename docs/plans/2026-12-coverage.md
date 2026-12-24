@@ -1,7 +1,8 @@
 # Coverage plan: every plugin is enough for its own topic
 
 - **Date:** 2026-12-23
-- **Status:** accepted by the owner on 2026-12-23, with the recommendations of §7; in development
+- **Status:** accepted by the owner on 2026-12-23, with the recommendations of §7; waves 1 to 7 are done (2026-12-24), P3 waits until a
+  project asks
 - **Owner's goal:** a teammate who installs a plugin finds everything its topic needs in it, and does not look for a
   third-party skill, plugin or service to fill a hole.
 - **Method:** the rules, skills, agents, verify steps and shipped scripts of all 14 plugins were compared with what each
@@ -244,8 +245,23 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] X6: ui-audit 1.0.0 ([ADR-0028](../adr/0028-ui-audit-plugin.md), amendment). Full audits of four web applications and an Expo
     app on both platforms: 30 of the first 100 findings were false, from six causes; all fixed. Native `rtl` is in. No rule was
     raised to an error. Not proven: an application of another team, a physical phone, real Safari and Chrome, WebViews, the AI review.
-- [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1
-  - [x] X2: design 1.4.0. The gallery page ran as a Vite page; Next.js, Nuxt and Expo have guidance only. The eval case was not run (billed).
+- [x] Wave 7 (2026-12-24): G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1
+  - [x] G4: growth 1.1.0. Not proven: a real site's log, and a real IndexNow request (nothing was announced).
+  - [x] G5: growth 1.2.0. Not proven: a real Bing export; Microsoft does not document its column names.
+  - [x] G6: growth 1.3.0, in the experimental store part. Not proven: a real review export, a real listing.
   - [x] W4: stack-web 1.6.0. Not proven: a real error server, a phone's home screen, push messages; Vue, Nuxt and Next.js have guidance
     only.
-  - [x] G4: growth 1.1.0. Not proven: a real site's log, and a real IndexNow request (nothing was announced).
+  - [x] O3: devops-selfhosted 1.3.0 ([ADR-0031](../adr/0031-publishing-images.md)). Proven with a registry on the CI runner. Not proven: a real
+    registry, the signature of public repositories.
+  - [x] O4: devops-selfhosted 1.4.0. Proven with the real containers on the CI runner. Not proven: a server under load, a real alert channel, the
+    outside heartbeat. Host metrics (disk, memory) are not in it. The trial found that the stack could not
+    start at all: Compose gives a read-only container no secret from the environment.
+  - [x] X2: design 1.4.0. The gallery page ran as a Vite page; Next.js, Nuxt and Expo have guidance only.
+  - [x] X3: design 1.5.0. Not proven: the e-mail example in a real mail program.
+  - [x] X4: design 1.6.0, stack-web 1.6.1. Not proven: the real Safari.
+  - [x] C3: governance 1.3.0. Not proven: a notice a lawyer approved, a real analytics tag behind the consent code.
+  - [x] C4: governance 1.4.0. Proven with the real ZAP on a small application; a second server it links to was never asked. Not proven: a
+    project's own application.
+  - [x] Q1: 15 output cases and the free test of their graders ([ADR-0015](../adr/0015-plugin-evals.md), amendment). **No case was run:** billed, one
+    plugin at a time, after the owner's yes. The same holds for the trigger cases of `component-inventory` and `privacy-notice`.
+- [ ] Wave 8: the P3 packages, each when a project asks
