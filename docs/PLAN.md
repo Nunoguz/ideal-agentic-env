@@ -192,8 +192,8 @@ Focus per stack:
 - **stack-web:** React Server Components boundaries, bundle budgets, Core Web Vitals, Vue and Nuxt profiles.
 - **stack-node:** strict TypeScript, zod at boundaries, Nest and Fastify patterns, API contracts, a game-server and a
   billing profile.
-- **stack-mobile** (experimental): React Native and Expo, device checks, Maestro end-to-end flows, EAS releases,
-  turn-based games.
+- **stack-mobile:** React Native and Expo, device checks, Maestro end-to-end flows, sign-in, offline sync, push and crash
+  reports. Stable since 1.0.0; EAS releases and turn-based games are experimental parts.
 - **data-sql:** migration safety (locks, backfills, expand/contract), index review, RLS, query plans, read-only
   database exploration, the `db-reviewer` agent.
 

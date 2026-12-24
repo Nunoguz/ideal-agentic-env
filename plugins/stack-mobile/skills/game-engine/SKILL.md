@@ -5,6 +5,8 @@ description: Write the rules engine of a turn-based game (chess, Uno, other card
 
 # Write a turn-based game engine
 
+This skill is experimental: its patterns have not been tried in a game on a device yet.
+
 The engine is the single place the game's rules live. The app renders it, the server enforces it (server-authoritative multiplayer), and tests prove it. Follow the `game.md` rule; read `references/engine-patterns.md` before writing code.
 
 ## 1. Find or create the engine

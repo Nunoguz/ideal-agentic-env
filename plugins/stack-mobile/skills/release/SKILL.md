@@ -5,6 +5,8 @@ description: Release an Expo app with EAS - decide between an over-the-air updat
 
 # Release an Expo app
 
+This skill is experimental: no real EAS build or submission has tested it. Check each command's output before the next one, and tell the user when something does not match these steps.
+
 Every step that reaches users (`eas submit`, a production update, `--auto-submit`) is guarded: core's shell guard asks the user before it runs. Never route around a guard (a script, an alias, another tool). The user decides.
 
 ## 1. Read the current state

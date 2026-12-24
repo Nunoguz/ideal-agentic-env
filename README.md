@@ -53,7 +53,7 @@ Step-by-step guide and troubleshooting: [docs/GETTING-STARTED.md](docs/GETTING-S
 | [`data-sql`](plugins/data-sql/README.md) | Schema design, safe migrations (SQL, EF Core, Flyway), synthetic seed data, slow queries, indexing, row-level security | Stable |
 | [`design`](plugins/design/README.md) | Per-project design language, tokens, accessibility, visual checks | Stable |
 | [`devops-selfhosted`](plugins/devops-selfhosted/README.md) | Dockerfile, Compose, container scanning, deploy (Kubernetes experimental) | Stable |
-| [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo | Experimental |
+| [`stack-mobile`](plugins/stack-mobile/README.md) | React Native, Expo (EAS releases and games experimental) | Stable |
 | [`growth`](plugins/growth/README.md) | Being found and kept: SEO and AI-search checks in CI, keyword maps, content briefs, site moves, launch plans, honest growth loops, A/B experiments (store listings and deep links experimental) | Stable |
 | [`creative`](plugins/creative/README.md) | Art-directed experiences on top of design: creative direction, motion language, scroll storytelling, WebGL for React and Vue, an expressive layer for React Native | Stable |
 | [`ai-features`](plugins/ai-features/README.md) | Features of your product that call a language model: limits and budgets for every call, prompt injection, output validation, tool approval, personal data, and evals with recorded answers, checked in CI for any provider | Experimental |

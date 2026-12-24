@@ -1,5 +1,24 @@
 # Changelog — stack-mobile
 
+## 1.0.0
+
+**Stable for React Native and Expo.** From this release the plugin follows the versioning promise of ADR-0012. These change
+only in a major release with a migration note:
+
+- the skill names and arguments of `setup`, `scaffold`, `test`, `upgrade-deps`, `device-verify`, `e2e-flow` and `app-feature`;
+- the options and exit codes of `device-shots.mjs`;
+- the rule files, the `stack.json` contract, the guard list and the `e2e` verify step with `E2E_IN_CI`.
+
+**Experimental parts, outside the promise:** `release` (no real EAS build, update or store submission has run) and the `game`
+profile with `game-engine` (no game has been tried on a device). Each says so.
+
+What it rests on: the demo app built in release mode for an iOS simulator and an Android emulator, with five journeys
+that passed twice in a row on both (0.5.0, 0.6.0). Repeating the journeys also found two last bugs, one in a flow and one in the
+app: the Android notification shade did not open on every swipe, and a push service that never answers held up the settings
+screen and the sign-out. The `app-feature` push reference has the fix.
+
+**Migration note.** Nothing to do after 0.6.0. From 0.4.x or earlier, read the notes of 0.5.0.
+
 ## 0.6.0
 
 - **New skill `app-feature`** (coverage plan, M2): sign-in and sessions, offline data and sync, push notifications, crash
