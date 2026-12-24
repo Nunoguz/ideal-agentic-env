@@ -122,6 +122,15 @@ without its flags. Ask Claude "fix our security headers" or "add a SECURITY.md":
 keep. "Check us against OWASP ASVS" starts a record in which every "met" names its proof, "test whether users can reach each other's
 data" writes abuse tests, and "check our APK" reads the built mobile app. See the [appsec README](../plugins/appsec/README.md).
 
+## Limits for new code, and going live
+
+**`/core:quality`** makes `verify --full` fail when a branch adds code without tests, copies a block that exists, or makes a function
+too complex. You choose which of the three. Old code never turns red. Coverage needs the test step to write a report; the skill has the
+commands for Node, .NET and Java.
+
+**`/core:go-live`**, before a first launch or a large release, goes through a restore test, rollback, alerts, load, rate limits, secrets,
+security, privacy and the stores with you and keeps the result in `docs/go-live.md`. A line is proven only with evidence and a recent date.
+
 ## Optional extras
 
 **Claude reviews every pull request.** Run `/work-github:setup --review`, add the `CLAUDE_CODE_OAUTH_TOKEN` secret (from `claude setup-token`) or `ANTHROPIC_API_KEY`, and install the Claude GitHub App (`/install-github-app`). Each review is billed to that account. See the [work-github README](../plugins/work-github/README.md).

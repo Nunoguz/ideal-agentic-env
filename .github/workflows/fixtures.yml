@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -82,7 +82,7 @@ jobs:
       - run: node scripts/fixture-run.mjs expo-app
 
   nest:
-    name: fixture nest (stack-node)
+    name: fixture nest (stack-node, core's quality limits)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

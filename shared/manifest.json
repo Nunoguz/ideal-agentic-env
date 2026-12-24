@@ -20,6 +20,7 @@
     "scaffold-lib.mjs": [
       "plugins/ai-features/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/appsec/skills/setup/scripts/scaffold-lib.mjs",
+      "plugins/core/skills/quality/scripts/scaffold-lib.mjs",
       "plugins/creative/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/data-sql/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/design/skills/setup/scripts/scaffold-lib.mjs",

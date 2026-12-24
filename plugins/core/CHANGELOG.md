@@ -1,5 +1,17 @@
 # Changelog — core
 
+## 1.18.0
+
+Both skills are optional and typed by the user only, so they cost no always-on context. An update adds neither to a project.
+
+- **`/core:quality`: limits for the code a branch adds or changes** ([ADR-0033](../../docs/adr/0033-quality-limits.md)), as the
+  last step of `verify --full`: test coverage of the changed lines (lcov, Cobertura, JaCoCo), new copies of existing blocks, and
+  functions that a change makes too complex (ESLint JSON or SARIF). Untouched old code never fails. A report that is missing or
+  older than the code is an error. `/core:update` refreshes the script where it is installed.
+- **`/core:go-live`: is this ready for production?** A record, `docs/go-live.md`, with eleven lines such as a restore test, rollback,
+  alerts, load, limits, secrets, privacy and store items. Each is open, proven or not applicable. Its script refuses "proven" without
+  evidence that exists and a recent date.
+
 ## 1.17.0
 
 - **`/core:init` and `/core:plugins` offer `appsec`** (experimental): security headers and cookies proven on the running app,

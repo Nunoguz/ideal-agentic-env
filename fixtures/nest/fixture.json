@@ -3,6 +3,7 @@
   "setups": ["stack-node"],
   "config": { "installGuard": { "enforce": true }, "apiContract": { "generate": "npm run openapi:generate" } },
   "install": ["npm ci --no-audit --no-fund"],
+  "after": [["scripts/quality-check-proof.mjs"]],
   "expect": {
     "profiles": { "stack-node": ["node", "nest", "npm"] },
     "steps": ["typecheck", "install guard", "test", "build", "api contract"]

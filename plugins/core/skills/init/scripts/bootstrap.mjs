@@ -352,6 +352,19 @@ function runSetups(root, plugins, opts, { refresh = false } = {}) {
   return out;
 }
 
+/** The quality limits are core's own and optional: an update refreshes the check only where /core:quality installed it. */
+function refreshQuality(root) {
+  if (!existsSync(join(root, ".github", "scripts", "quality-check.mjs"))) return [];
+  const script = join(HERE, "..", "..", "quality", "scripts", "setup.mjs");
+  const r = spawnSync(process.execPath, [script, "--target", root, "--json", "--refresh"], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 120000 });
+  const res = r.status === 0 ? readJsonText(r.stdout) : null;
+  if (!res) return [{ plugin: "core", status: "failed", notes: [String(r.stderr || r.stdout).trim().split("\n").slice(-3).join(" ")] }];
+  // Only the managed script: a step or limit the project took out stays out.
+  const file = res.actions.find((a) => a.rel.endsWith("quality-check.mjs"));
+  const kept = file.action === "skip" && /edited|exists without/.test(file.note ?? "") ? [`${file.rel} (${file.note})`] : [];
+  return [{ plugin: "core", status: "ok", changed: file.action === "skip" ? [] : [`${file.action} ${file.rel}`], kept, notes: [] }];
+}
+
 function verifyFast(root) {
   if (!existsSync(join(root, "scripts", "verify.mjs"))) return null;
   const r = spawnSync(process.execPath, ["scripts/verify.mjs", "--fast"], { cwd: root, encoding: "utf8", windowsHide: true, timeout: 900000 });
@@ -393,7 +406,7 @@ export function update(target, opts = {}) {
     const now = installedEntry(p, root);
     report.versions.push({ plugin: p, from: before[p]?.version ?? null, to: now?.version ?? null });
   }
-  report.setups = runSetups(root, plugins, opts, { refresh: true });
+  report.setups = [...refreshQuality(root), ...runSetups(root, plugins, opts, { refresh: true })];
   const notes = [coreCheckNote(root), reviewFileNote(root)].filter(Boolean);
   if (notes.length) report.notes = notes;
   report.verify = verifyFast(root);
