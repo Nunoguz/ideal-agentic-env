@@ -5,6 +5,9 @@ appId: dev.example.taskdemo
 - launchApp:
     clearState: true
     clearKeychain: true
+    # Without this Maestro grants every permission, and no flow would ever meet the app's own question.
+    permissions:
+      all: unset
 - extendedWaitUntil:
     visible:
       id: "sign-in-email"

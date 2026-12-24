@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { Platform } from "react-native";
+import { reportError } from "../crash/crash";
 import { targetOf } from "./route";
 
 type Api = <T>(path: string, options?: { method?: string; body?: unknown }) => Promise<T>;
@@ -29,7 +30,8 @@ export const pushState = async (): Promise<PushState> => stateOf(await Notificat
 export async function turnOnPush(api: Api): Promise<PushState> {
   await ensureChannel();
   const state = stateOf(await Notifications.requestPermissionsAsync());
-  if (state === "on") await registerPush(api);
+  // The person said yes. A token that cannot be fetched (offline, no Firebase file in the build) is tried at every start.
+  if (state === "on") await registerPush(api).catch(reportError);
   return state;
 }
 

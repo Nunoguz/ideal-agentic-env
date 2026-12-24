@@ -16,7 +16,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const slug = (route) => route.replace(/^\/+|\/+$/g, "").replace(/[^A-Za-z0-9._-]+/g, "-") || "home";
+export const slug = (route) => route.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "home";
 // `myapp://` + `/loans` → `myapp://loans`; `exp://host/--/` + `/loans` → `exp://host/--/loans`.
 const join2 = (prefix, route) => {
   const path = route.replace(/^\/+/, "");
@@ -57,7 +57,7 @@ export function plan({ platform, prefix, routes, modes = ["light", "dark"], out 
         steps.push({ cmd: "xcrun", args: ["simctl", "io", device ?? "booted", "screenshot", file], mode });
       } else {
         const s = device ? ["-s", device] : [];
-        steps.push({ cmd: "adb", args: [...s, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url] }, sleep);
+        steps.push({ cmd: "adb", args: [...s, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", `'${url.replaceAll("'", "%27")}'`] }, sleep); // quoted for the device's shell: a query has `&`
         steps.push({ cmd: "adb", args: [...s, "exec-out", "screencap", "-p"], out: file, mode });
       }
     }

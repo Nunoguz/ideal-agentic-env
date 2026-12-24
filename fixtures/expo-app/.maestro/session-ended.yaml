@@ -10,7 +10,8 @@ tags:
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "tasks-item-Private"
+      id: "tasks-item"
+      text: "Private.*"
     timeout: 15000
 - runScript:
     file: scripts/server.js

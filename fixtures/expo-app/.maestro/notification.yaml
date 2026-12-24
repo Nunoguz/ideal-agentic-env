@@ -10,7 +10,8 @@ tags:
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "tasks-item-Water the plants"
+      id: "tasks-item"
+      text: "Water the plants.*"
     timeout: 15000
 - tapOn:
     id: "tasks-settings"

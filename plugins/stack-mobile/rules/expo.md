@@ -19,4 +19,5 @@
 - An app that lets users create an account also lets them delete it in the app (App Store and Play requirement).
 
 ## Routing
-- With `expo-router`, every route file is reachable by deep link. Guard screens that need a session in their layout; the API still authorizes every request.
+- With `expo-router`, every route file is reachable by deep link. Guard screens that need a session with `Stack.Protected` in their layout, and leave only the sign-in screens open; the API still authorizes every request.
+- The root layout exports an `ErrorBoundary`. Without it, an error while a screen renders closes a release build.

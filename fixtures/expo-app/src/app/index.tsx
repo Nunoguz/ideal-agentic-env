@@ -13,7 +13,7 @@ function Row({ task }: { task: Task }) {
   const c = useTheme();
   return (
     <Pressable
-      testID={`tasks-item-${task.title}`}
+      testID="tasks-item"
       accessibilityRole="checkbox"
       accessibilityState={{ checked: task.done }}
       accessibilityLabel={[task.title, NOTE[task.state]].filter(Boolean).join(", ")}

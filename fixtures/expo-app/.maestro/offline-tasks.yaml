@@ -17,7 +17,8 @@ tags:
       id: "tasks-waiting"
     timeout: 15000
 - tapOn:
-    id: "tasks-item-Buy milk"
+    id: "tasks-item"
+    text: "Buy milk.*"
 # The app starts, and the change is still there, without the server.
 - stopApp
 - launchApp
@@ -33,7 +34,8 @@ tags:
 - launchApp
 - extendedWaitUntil:
     visible:
-      id: "tasks-item-Buy milk"
+      id: "tasks-item"
+      text: "Buy milk.*"
     timeout: 30000
 - extendedWaitUntil:
     notVisible:

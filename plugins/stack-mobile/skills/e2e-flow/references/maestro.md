@@ -10,6 +10,8 @@
 
 - Select by `id:`, which matches the React Native `testID` (the accessibility identifier on iOS, the resource id on Android).
 - Visible text changes with copy edits and languages, so it is not a selector. Assert on text only when the text is the result being checked ("Order confirmed").
+- A row of a list has the same `testID` as its neighbours. Add what it shows: `id: "tasks-item"` with `text: "Buy milk.*"`. `text` is a regular expression over the whole text or label.
+- System dialogs have no `testID`: tap their text (`tapOn: "Allow"`), on a device in the language the flow expects.
 - Never select by position (`index:`, `point:`) unless nothing else exists, and add a comment saying why.
 
 ## Waiting
@@ -28,6 +30,8 @@
 ## Data and state
 
 - Start every flow from a known state: `launchApp` with `clearState: true` (add `clearKeychain: true` on iOS when the session lives in the Keychain).
+- **Permissions:** `launchApp` grants all of them unless told otherwise, so the app's own question never shows. Pass `permissions: { all: unset }` in a flow about notifications, camera or location.
+- **The server is part of the state.** Give the test server a reset, and call it from the flow with `runScript` and `http.post(...)`. The script runs on the computer, so `localhost` is right for both platforms. The same way a flow can make the server fail, end a session, or read back what was really saved (`assertTrue: ${output.tasks == "Buy milk:true"}`).
 - Test accounts and fixtures are synthetic and seeded for the test. Pass them with `-e EMAIL=... -e PASSWORD=...` or an `env:` block, never hard-code a real credential in a flow, and never commit a production secret.
 - A flow cleans up what it creates, or makes its data unique with a value passed in (`-e RUN_ID=...`), so two runs never collide.
 
@@ -57,6 +61,12 @@ tags:
 ```
 
 Run it with `maestro test -e EMAIL=tester@example.com -e PASSWORD=<seeded test password> .maestro/login.yaml`.
+
+## Restarts, notifications and crashes
+
+- Stay signed in, offline changes, crash reports: `stopApp`, then `launchApp` without `clearState`. `launchApp` alone starts the app again too; `launchApp: { stopApp: false }` brings it to the front.
+- **Notifications:** on iOS Maestro sees one app at a time, so a banner over your app is not in its tree. Press Home first (`pressKey: Home`) and tap the banner there. On Android open the shade with a swipe from the top, inside `runFlow: { when: { platform: Android } }`. For a push from outside, `xcrun simctl push <udid> <bundle-id> payload.json` works without credentials.
+- **No network:** `setAirplaneMode` works on Android only. For both, let the test server refuse every request, and test a stopped server once by hand.
 
 ## Seeded games and other random journeys
 
