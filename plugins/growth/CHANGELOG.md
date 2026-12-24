@@ -1,5 +1,19 @@
 # Changelog: growth
 
+## 1.3.0
+
+Both parts belong to the store listings, which stay experimental.
+
+- **`store-reviews.mjs`** reads review exports (Google Play's CSV, the App Store Connect API's JSON) and writes
+  `docs/growth/reviews-<date>.md`: ratings per version, language and month, the topics of low ratings, and how many have no answer. No texts and
+  no names; `--texts` writes the low ratings masked, and only to a file that git ignores.
+- **`store-frames.mjs`** draws store pictures from the app's own screenshots and a caption per language, with a local HTML page, in exactly the
+  sizes the stores accept. It fails on a missing caption, one that does not fit or is too weak, and too many pictures.
+- `aso.md` has the screenshot sizes and the export format from Apple's and Google's pages, among them the iPhone Duo pictures required from
+  April 2027.
+
+No real export and no real listing was used. `/growth:setup --refresh` installs `store-reviews.mjs`.
+
 ## 1.2.0
 
 - **Bing exports:** `search-opportunities --engine bing` reads Bing Webmaster Tools' keyword and page exports into reports of their own

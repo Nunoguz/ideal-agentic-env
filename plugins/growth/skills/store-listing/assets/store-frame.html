@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+  <!-- One store picture: a caption above the app's own screenshot. Copy it into the project to change the look; the script fills in
+       the data. No device frame: the stores' rules on showing devices then do not apply, and the picture does not age. -->
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; }
+      body { display: grid; grid-template-rows: auto 1fr; justify-items: center; overflow: hidden; background: var(--background); color: var(--text); font-family: var(--font); }
+      #caption { margin: 0; padding: 7vmin 8vmin 5vmin; width: 100%; text-align: center; font-size: 9vmin; line-height: 1.15; font-weight: 700; text-wrap: balance; }
+      #screen { display: block; width: 78vmin; border-radius: 6vmin; box-shadow: 0 2vmin 8vmin rgb(0 0 0 / 0.35); }
+      body.wide { grid-template: 1fr / 2fr 3fr; align-items: center; }
+      body.wide #caption { text-align: start; font-size: 8vmin; }
+      body.wide #screen { width: 92%; border-radius: 3vmin; }
+    </style>
+  </head>
+  <body>
+    <h1 id="caption"></h1>
+    <img id="screen" alt="" />
+  </body>
+</html>
