@@ -28,8 +28,8 @@ Otherwise ask with one AskUserQuestion call, multiSelect, three questions. Put t
 | Question (header) | Options |
 | --- | --- |
 | Backend (`Backend`) | `stack-node` Node, Fastify, NestJS · `stack-dotnet` .NET, ASP.NET Core · `stack-java-spring` Java, Spring Boot · `ai-features` features of the product that call a language model (experimental; never detected, offer it unticked, and say so when the project already depends on a model provider's SDK) |
-| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo (experimental) |
-| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (experimental; never detected, offer it unticked) · `ui-audit` whole-app UI and UX audit with evidence (experimental; never detected, offer it unticked) |
+| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo |
+| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (never detected, offer it unticked) · `ui-audit` whole-app UI and UX audit with evidence (never detected, offer it unticked) |
 
 `core`, `governance` and `work-github` are always installed; do not offer them. The picked plugins are the project's optional set: everything picked is `--add`, everything detected or enabled but not picked is `--remove`.
 

@@ -226,7 +226,7 @@ The owner accepted all three recommendations on 2026-12-23.
   - [x] A2: ai-features 0.2.0. Not proven: a real provider (the recordings come from an invented one on this machine; the
     adapter's field names come from the documentation), a budget reached in use, an approval in a real interface, the
     `off-topic` and trigger evals (billed, not run). .NET, Java and Python are guidance.
-- [ ] Wave 6: M1, M2, M3, X5, X6
+- [x] Wave 6: M1, M2, M3, X5, X6
   - [x] X5: ui-audit 0.16.0. Proven on a fixture wizard in Chromium, WebKit and Firefox; not yet on a real application, and not in a real
     Safari or Chrome, where steps are refused.
   - [x] M1: stack-mobile 0.5.0. A demo app (`fixtures/expo-app`) as a release build on an iOS 17.5 simulator and an Android 15
@@ -241,4 +241,7 @@ The owner accepted all three recommendations on 2026-12-23.
     eval (billed, not run).
   - [x] M3: stack-mobile 1.0.0 ([ADR-0017](../adr/0017-stack-mobile-e2e-and-releases.md), amendment). `release` and the game
     parts stay experimental: no EAS account and no game on a device.
+  - [x] X6: ui-audit 1.0.0 ([ADR-0028](../adr/0028-ui-audit-plugin.md), amendment). Full audits of four web applications and an Expo
+    app on both platforms: 30 of the first 100 findings were false, from six causes; all fixed. Native `rtl` is in. No rule was
+    raised to an error. Not proven: an application of another team, a physical phone, real Safari and Chrome, WebViews, the AI review.
 - [ ] Wave 7: G4, G5, G6, W4, O3, O4, X2, X3, X4, C3, C4, Q1

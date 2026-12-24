@@ -549,6 +549,8 @@ export function collect(opts) {
     const states = {};
     if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
     for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled", "aria-invalid"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    const current = el.getAttribute("aria-current");
+    if (current !== null && current !== "false") states.current = current || "true";
     if (el.disabled === true) states.disabled = true;
     // Content rules (U5): the language an element is marked with below <html>, code, and a linked description.
     const langEl = el.closest("[lang]");

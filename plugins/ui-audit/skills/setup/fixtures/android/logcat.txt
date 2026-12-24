@@ -4,4 +4,5 @@
 12-16 12:26:17.246  4123  4140 W Looper  : Slow dispatch took 47ms main h=android.os.Handler
 12-16 12:26:17.300  4123  4123 E OrdersRepository: HTTP 500 from /api/orders
 12-16 12:26:17.301  4123  4123 F libc    : Fatal signal 6 (SIGABRT), code -1 in tid 4123 (example.shop)
+12-24 12:36:02.114  4123  4187 E FrameTracker: force finish cuj, time out: J<IME_INSETS_HIDE_ANIMATION::1@0@example.shop>
 --------- beginning of crash

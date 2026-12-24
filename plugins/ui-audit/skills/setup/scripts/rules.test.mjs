@@ -151,3 +151,11 @@ test("repeats of one component are one finding with a count (format, offscreen-x
   assert.equal(off.length, 1);
   assert.equal(off[0].measured.alike, 2);
 });
+
+test("pseudo-loc: an error for an app with two locales, a warning for one that ships a single language", () => {
+  const fx = JSON.parse(readFileSync(join(FIXTURES, "pseudo-loc", "bad.json"), "utf8"));
+  const gates = (oneLocale) => runRules({ ...normalizeSnapshot(fx.snapshot), oneLocale }, { rules: { override: {} } }).filter((i) => i.rule === "pseudo-loc").map((i) => i.gate);
+  assert.ok(gates(true).length > 0);
+  assert.deepEqual([...new Set(gates(true))], ["warning"]);
+  assert.deepEqual([...new Set(gates(false))], ["error"]);
+});

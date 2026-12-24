@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="ui-audit-run" content="alone">
+<title>ui-audit fixture</title>
+<style>
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #fff; }
+main { padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+a { display: inline-flex; align-items: center; height: 44px; padding: 0 16px; border: 1px solid #767676; border-radius: 8px; color: #111; text-decoration: none; }
+a[aria-current] { font-weight: 700; }
+button { font: 600 16px/20px system-ui, sans-serif; color: #fff; background: #0055ff; border: 0; height: 44px; padding: 0 20px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<main><nav aria-label="Status"><a class="filter" href="/a" aria-current="page">All</a> <a class="filter" href="/b">Available</a> <a class="filter" href="/c">On loan</a> <a class="filter" href="/d">Late</a></nav></main>
+</body>
+</html>

@@ -159,6 +159,9 @@ export function toIosNodes(xml, { screen = null, mask = [], skipWebContent = fal
     const placeholder = clean(a.placeholderValue);
     const textual = TEXTUAL.has(type) || role === "heading";
     let text = textual ? (type === "StaticText" || role === "heading" ? value || label : value && value !== placeholder ? value : "") : role === "button" || role === "link" || role === "tab" ? label : "";
+    // React Native gives one text as two elements, one inside the other, both with the whole string: read it once.
+    const outer = parent >= 0 ? out[parent] : null;
+    if (type === "StaticText" && outer?.tag === "StaticText" && outer.text === (masked ? hide(text) : text)) text = "";
     let name = label || placeholder || (interactive ? textBelow(el) : "") || (a.name && a.name !== label ? "" : clean(a.name));
     if (masked) {
       text = hide(text);

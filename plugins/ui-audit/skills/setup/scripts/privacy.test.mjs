@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./engine.mjs";
 
+const { routeIds } = await load("core/record.mjs");
 const { anonymizeHar, fakeLike, findSecrets, scanHar, assertNoSecrets, ANONYMIZED_MARK } = await load("core/privacy.mjs");
 const { SafetyError } = await load("core/safety.mjs");
 
@@ -75,6 +76,17 @@ test("anonymize: request bodies are anonymized like answers; data.anonymize keys
   assert.notEqual(me.loyaltyCode, "GOLD-7781");
   assert.match(me.loyaltyCode, /^[A-Z]{4}-\d{4}$/);
   assert.equal(me.secretAnswer, "xxxx");
+});
+
+test("anonymize: an id that a screen's route names is kept in bodies and URLs, every other id is faked", () => {
+  const id = "586d727b-c470-49f6-8d3c-569bec4a56db";
+  const other = "e377c37d-2c7d-427e-ae9f-2e81f3d7fa74";
+  const h = har(entry("GET", "http://localhost/api/items", json([{ id }, { id: other }])), entry("GET", `http://localhost/api/items/${id}`, json({ id, number: 7, ownerId: 12345 })), entry("GET", `http://localhost/api/items/${other}`, json({ id: other })));
+  const keepIds = routeIds([{ route: `/items/${id}?tab=loans&by=ada@example.com` }, { deepLink: "app://x" }, { route: "/" }]);
+  assert.deepEqual(keepIds, ["items", id, "loans"], "an address in a route is no reason to keep an email");
+  const text = JSON.stringify(anonymizeHar(h, { keepIds }));
+  assert.ok(text.includes(`/api/items/${id}`), "the replay opens the configured address");
+  assert.ok(!text.includes(other) && !text.includes("12345"));
 });
 
 test("anonymize: a malformed recording or URL stops it (fail closed)", () => {

@@ -46,7 +46,7 @@ export const CONFIG_SCHEMA = {
   required: ["targets", "screens"],
   properties: {
     $schema: str,
-    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str, rtl: { type: "boolean", description: "The app ships a right-to-left locale: the rtl rule measures every screen with dir=\"rtl\" (also on when app.locale or matrix.locale is Arabic, Hebrew, Persian or Urdu)" } } },
+    app: { type: "object", additionalProperties: false, properties: { name: str, locale: str, rtl: { type: "boolean", description: "The app ships a right-to-left locale: the rtl rule measures every screen with dir=\"rtl\", and a native app started in Arabic (also on when app.locale or matrix.locale is Arabic, Hebrew, Persian or Urdu)" } } },
     targets: {
       type: "object",
       additionalProperties: false,

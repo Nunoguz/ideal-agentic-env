@@ -245,6 +245,11 @@ test("the XCUITest source becomes nodes in points: stable paths, estimated text 
   const masked = toIosNodes(fx("home-l.xml"), { mask: ["id:summary", "desc:Continue"] });
   assert.ok(!/balance|Continue/.test(JSON.stringify(masked.map((n) => [n.text, n.name]))), "masked text reaches no node");
   assert.equal(masked.find((n) => n.path === "id:summary").text.length, "Your balance is updated every morning at nine".length);
+  // React Native's text: the same string in an element and in the one inside it (recorded from an Expo app, iOS 17.5).
+  const twice = (inner) => `<XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="This screen is not in a production build." label="This screen is not in a production build." x="24" y="121" width="345" height="22"><XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="${inner}" label="${inner}" x="24" y="121" width="345" height="22"/></XCUIElementTypeStaticText>`;
+  const rn = (inner, opts) => toIosNodes(fx("home-l.xml").replace("</XCUIElementTypeWindow>", `${twice(inner)}</XCUIElementTypeWindow>`), opts).filter((n) => n.tag === "StaticText" && n.bounds.y === 121);
+  assert.deepEqual(rn("This screen is not in a production build.").map((n) => n.text), ["This screen is not in a production build.", ""], "one text is read once");
+  assert.deepEqual(rn("not in a production build").map((n) => n.text), ["This screen is not in a production build.", "not in a production build"], "a link inside a sentence is a text of its own");
   // The hybrid driver measures web content itself: the WebView's native children are left out.
   const all = toIosNodes(fx("hybrid-web.xml"));
   const shell = toIosNodes(fx("hybrid-web.xml"), { skipWebContent: true });
@@ -354,6 +359,24 @@ test("the real keyboard: a field it covers is reported at 0.9; a dark run measur
     const dark = JSON.parse(readFileSync(join(p.root, "ui-audit", "out", "snapshots", "home--ios-iphone-17-dark.json"), "utf8"));
     assert.equal(dark.counterpart.theme, "light");
     assert.equal(simctl.sim.appearance, "light");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("rtl: the app is started in Arabic with launch arguments only, then started again without them", async () => {
+  const simctl = fakeSimctl();
+  const fake = await fakeAppium(simctl.sim);
+  const p = project({ raw: { app: { locale: "en-US", rtl: true } }, ios: { launchArguments: ["-demo"] } });
+  try {
+    const { results } = await runAudit({ root: p.root, config: p.config, missing: p.missing, driver: driverFor(p, fake, simctl), platform: "ios" });
+    assert.deepEqual(results.errors, []);
+    assert.equal(results.findings.filter((f) => f.rule === "rtl").length, 1);
+    const launches = fake.calls.filter((c) => c.body?.script === "mobile: launchApp").map((c) => c.body.args[0].arguments);
+    assert.equal(launches.length, 2);
+    assert.deepEqual(launches[0].slice(0, 3), ["-demo", "-AppleLanguages", "(ar)"]);
+    assert.deepEqual(launches[1], ["-demo"], "the last start is without the language");
+    assert.ok(!simctl.sim.log.some((l) => /AppleLanguages|AppleLocale/.test(l)), "the simulator's language is never touched");
   } finally {
     await fake.close();
   }

@@ -177,18 +177,27 @@ const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "yi", "ps", "sd", "ug", "dv",
 /** Whether a locale is written right to left. */
 export const isRtlLocale = (l) => RTL_LANGS.has(String(l ?? "").toLowerCase().split(/[-_]/)[0]);
 
+/**
+ * The right-to-left language a native app is started in for the rtl rule, or null for none: a right-to-left entry of
+ * matrix.locale, or Arabic with app.rtl. An app whose own locale is right to left is measured that way by every rule.
+ */
+export function nativeRtlLocale(config) {
+  if (isRtlLocale(config.app?.locale)) return null;
+  return (config.matrix?.locale ?? []).find(isRtlLocale) ?? (config.app?.rtl === true ? "ar" : null);
+}
+
 export const rtl = {
   id: "rtl",
   class: "bug",
-  platforms: ["web", "mobile-web"],
+  platforms: ["web", "mobile-web", "android", "ios"],
   gate: "warning",
   severity: "medium",
   title: "The layout breaks or does not mirror right to left",
-  recommendation: "Use logical properties (margin-inline-start, inset-inline-end, text-align: start) and flex or grid order instead of left and right, so dir=\"rtl\" mirrors the layout.",
+  recommendation: "Web: use logical properties (margin-inline-start, inset-inline-end, text-align: start) and flex or grid order instead of left and right, so dir=\"rtl\" mirrors the layout. Android: android:supportsRtl=\"true\" and start/end. iOS: leading/trailing. React Native: marginStart, paddingEnd, start and end.",
   references: ["W3C: Structural markup and right-to-left text", "Material Design: Bidirectionality"],
-  defaults: { centred: 0.1, still: 4, wide: 0.6 },
+  defaults: { centred: 0.1, still: 4, wide: 0.6, none: 3 },
   // snap.rtl is the page measured again with dir="rtl" on <html> (when the app ships a right-to-left locale, or
-  // app.rtl is true). Reported: what overflows only right to left, and the outermost element that stayed where it was
+  // app.rtl is true), or a native app started again in a right-to-left language. Reported: what overflows only right to left, and the outermost element that stayed where it was
   // instead of mirroring.
   check(snap, t) {
     const r = snap.rtl;
@@ -198,6 +207,7 @@ export const rtl = {
     const vw = snap.viewport.w;
     const twin = new Map(r.nodes.map((n) => [n.path, n]));
     const stuck = new Set();
+    let mirrors = 0;
     const byId = new Map(snap.nodes.map((n) => [n.id, n]));
     for (const n of snap.nodes.filter((x) => shown(x) && inScope(snap)(x) && (x.text.trim() || x.interactive) && !x.inScroller)) {
       const m = twin.get(n.path);
@@ -206,6 +216,12 @@ export const rtl = {
       if (Math.abs(cx - vw / 2) <= t.centred * vw) continue;
       const mirrored = vw - (n.bounds.x + n.bounds.w);
       if (Math.abs(m.bounds.x - n.bounds.x) < t.still && Math.abs(m.bounds.x - mirrored) > 4 * t.still) stuck.add(n.id);
+      else if (Math.abs(m.bounds.x - mirrored) < t.still) mirrors++;
+    }
+    // A native app that does not support right to left mirrors nothing: one finding, not one per element.
+    if (["android", "ios"].includes(snap.combo.platform) && stuck.size >= t.none && !mirrors) {
+      out.push({ path: "document:rtl", confidence: 0.8, measured: { elements: stuck.size, mirrored: 0, language: r.language ?? "" }, observation: `Started in ${r.language ?? "a right-to-left language"}, the screen does not mirror: ${stuck.size} elements stay where they were and none moves to the other side.` });
+      return out;
     }
     for (const id of stuck) {
       const n = byId.get(id);

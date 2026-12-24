@@ -1,10 +1,11 @@
 # ui-audit
 
-> **Status:** Experimental, 0.16.0. Web in Chromium, WebKit and Firefox, mobile web under Playwright's device
-> emulation and in real Safari (iOS Simulator) and Chrome (Android emulator), Android apps through Appium
-> (UiAutomator2), iOS apps through Appium (XCUITest), hybrid apps' WebViews, content and language rules, design-token,
-> state and performance rules, visual regression, the project's own rules, an on-demand visual AI review, a decision
-> report, a fix plan with work items, a closing comparison and a SARIF export. Becomes stable after a real web app and a real native app have been audited end to end (ADR-0012).
+> **Status:** Stable, 1.x, for web applications (Chromium, WebKit, Firefox and Playwright's emulated phones) and for Android and
+> iOS apps through Appium: it follows the versioning promise of [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). A
+> new or better rule may report more in a minor release, as a warning; a rule starts to fail the gate only in a major one.
+> **Experimental parts,** which may change in a minor release: real Safari and Chrome (`ios-simulator`,
+> `android-emulator`), WebViews inside apps (`hybrid`) and the AI review (`/ui-audit:review`)
+> ([ADR-0028](../../docs/adr/0028-ui-audit-plugin.md), amendment).
 
 `design:ui-verify` answers "does the screen I just changed look right?". `ui-audit` answers "what is wrong with this
 application?": every configured screen and theme is measured by deterministic rules for layout, touch, type, colour,
@@ -162,7 +163,8 @@ The later steps of a wizard, or a result that shows only after a form, have no r
 
 1. **Record.** `node .github/scripts/ui-audit/cli.mjs record` opens every screen of the running app (a local or
    staging build), keeps the API requests that match `data.replayUrls` (default `**/api/**`), anonymizes them and
-   writes `ui-audit/fixtures/app.har`. Review its diff, then commit it.
+   writes `ui-audit/fixtures/app.har`. Review its diff, then commit it. Ids are replaced too, except those a screen's
+   `route` names: the configuration already holds them. An app whose server fetches the data has nothing to record here.
 2. **Replay.** `run --replay` serves those requests from the fixture; the app itself (HTML, scripts) still comes from
    the running build. A request the fixture lacks fails the run with "refresh the fixture"; record again after the API
    changes.
@@ -366,8 +368,14 @@ no CSS and no network log. So `off-token`, `component-drift`, `type-scale`, `nea
 `primary-action-count` (styles), `failed-request`, `broken-image`, `missing-font` and `image-*` (the network and
 image sizes), and `heading-structure` (iOS and Android headings have no level) stay web-only. `case-consistency`,
 `caps-length` and `button-wrap` stay web-only because a native tree gives the text before Android's `textAllCaps`
-and without its line count, so they would judge text the user never sees. `rtl` on native needs a device-wide RTL
-setting and an app restart; it waits for a device trial.
+and without its line count, so they would judge text the user never sees. 
+
+**`rtl` on native** starts the app again in a right-to-left language and puts it back, on light combinations. Only the app
+changes, never the device: Android 13 and newer keep a language per app (saved before the run, restored after it, also after a
+crash; an older Android is not measured and a note says so), and on iOS the language is a launch argument that ends with that start.
+An app that mirrors nothing is one finding per screen, not one per element.
+On iOS the direction is forced, also for React Native, so the layout is measured even before the app has a translation. The
+rule therefore does not notice that an iOS app lacks the right-to-left localization it needs to mirror for its users.
 
 | Rule | Measures | Gate |
 | --- | --- | --- |
@@ -400,7 +408,7 @@ setting and an app restart; it waits for a device trial.
 | `layout-shift` | Cumulative Layout Shift over 0.1 while the screen loads (Chromium reports it) | warning |
 | `color-only` | marks of one component that differ only by colour (no word or shape tells the states apart), or an `aria-invalid` field without a message | warning |
 | `mixed-language` | a sentence in another script, or with another language's function words, than `app.locale` (low confidence; `lang`-marked text and code left out) | warning |
-| `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser | error |
+| `pseudo-loc` | overflow, clipping or overlap once every text is 35% longer and accented in the browser; a warning in an app that ships one language | error |
 | `format` | numbers, currency amounts, numeric dates or 12-hour times against the locale's conventions (`Intl`) | warning |
 | `duplicate-content` | an item repeated in a list of distinct items, or a long passage shown twice | warning |
 | `text-truncated` | native text whose size needs more lines or width than its box gives (estimate) | warning |
@@ -425,7 +433,7 @@ setting and an app restart; it waits for a device trial.
 | `missing-font` | a web font download failed and visible text falls back (`local()`-only faces left out) | warning |
 | `stuck-loading` | a spinner, skeleton, indeterminate progress bar or `aria-busy` region in the first screen still there seconds after the screen settled | error |
 | `placeholder-text` | lorem ipsum, `TODO:` or stand-in copy on screen (`allow` for a deliberate phrase) | error |
-| `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus | warning |
+| `input-zoom` | mobile web: a text field under 16 px, which iOS Safari zooms into on focus (a select or a date field opens a picker and does not zoom) | warning |
 | `input-purpose` | an email, phone, URL, postal code or one-time code field without its `type`, `inputmode` or `autocomplete` (WCAG 1.3.5) | warning |
 | `placeholder-label` | a text field whose only label is its placeholder (search boxes left out) | warning |
 | `dead-link` | a link whose address is empty, `#` or `javascript:` and that no attribute ties to something on the page (back-to-top links left out; to confirm, one finding per screen) | warning |
@@ -451,6 +459,24 @@ steps (`focus-*`; only Tab, and Escape when a dialog is open, are pressed), a se
 (`stuck-loading`), the page with reduced motion emulated (`reduced-motion`; light combinations) and, last, the throttled reload for LCP
 (light Chromium combinations). Thresholds are overridden in `rules.override`: a number, an object of named thresholds
 (`{ "failed-request": { "ignore": ["**/api/optional/**"] } }`), a per-platform value or object, or `"off"`. Each screen also gets an inventory of the font sizes, weights, colours, radii and paddings it uses.
+
+### How often the rules were wrong
+
+Before 1.0.0 the engine ran over four web applications (10 screens, five browser and size configurations, light and
+dark) and one Expo app on an iPhone simulator and an Android emulator (3 screens each). Every finding was judged by hand:
+
+| | First run | After the fixes |
+| --- | --- | --- |
+| Findings | 100 | 69 (one true Android finding was not reported again) |
+| False | 30 | 0 |
+| Right, but no reason to stop a pull request | 43 (`pseudo-loc` in an app with one language, an error then) | 43, a warning now |
+
+The false ones came from six causes, all fixed with a test: a selected filter that is bolder on purpose (`component-drift`,
+12), Safari's own rounding of a `select` (`off-token`, 6), Safari not zooming into a `select` (`input-zoom`, 3), a style
+the auditor itself added against the page's security policy (`console-error`, 6), Android's own log lines
+(`console-error`, 2) and React Native's doubled text on iOS (`duplicate-content`, 1). No rule was raised from warning to
+error: five applications are too few to show that a rule is never wrong. The sample is small and made by one team, so
+expect a wrong finding now and then: `rules stats` counts yours.
 
 ## Files in a project
 
@@ -494,6 +520,8 @@ Chromium.
 
 - **Steps in a real Safari or Chrome** (`ios-simulator`, `android-emulator`): they run only in Playwright's engines,
   where the shield is. A step that opens only after a control on the `neverClick` list cannot be reached either.
-- **Right-to-left layouts in native apps.**
+- **Android and iOS in CI:** the gate runs web and mobile web. Native audits run on a developer's machine, with its Appium.
+- **Replay of an application whose server fetches the data** (server components, server-rendered pages): the browser
+  makes no API request to record. Audit it live, or run it with test data.
 - **Backend, security and SEO defects:** see `governance` and `growth`.
 - **Proof that a UI is good:** it finds measurable defects. People with disabilities and real users still have to try it.

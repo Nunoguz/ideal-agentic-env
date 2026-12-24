@@ -153,6 +153,8 @@ export const pseudoLoc = {
           path,
           node: hit.node,
           bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
+          // Longer text comes with a second language. An app that ships one hears about it, and its gate stays green.
+          ...(snap.oneLocale ? { gate: "warning" } : {}),
           measured: { lengthen: p.factor, check: rule.id, ...(hit.node?.text ? { text: clip(hit.node.text, 80) } : {}) },
           observation: `With text ${Math.round((p.factor - 1) * 100)}% longer, ${rule.id} breaks: ${hit.observation}`,
         });

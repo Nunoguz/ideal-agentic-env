@@ -1,5 +1,9 @@
 # Changelog — core
 
+## 1.15.1
+
+- `/core:init` no longer calls `stack-mobile`, `ui-audit` and `growth` experimental: all three are 1.x now.
+
 ## 1.15.0
 
 - `/core:init` and `/core:plugins` offer the new experimental `ai-features` plugin, for products that call a language model
