@@ -465,7 +465,7 @@ dark) and one Expo app on an iPhone simulator and an Android emulator (3 screens
 
 | | First run | After the fixes |
 | --- | --- | --- |
-| Findings | 100 | 70 |
+| Findings | 100 | 69 (one true Android finding was not reported again) |
 | False | 30 | 0 |
 | Right, but no reason to stop a pull request | 43 (`pseudo-loc` in an app with one language, an error then) | 43, a warning now |
 
