@@ -44,7 +44,7 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
 | `setup` | `/stack-web:setup` | Applies the contract to the project, add-only. |
 | `scaffold` | `/stack-web:scaffold` | Creates and hardens a Next.js, Vite + React, Vue 3 + Vite or Nuxt app with the official tool (pinned version). |
 | `upgrade-deps` | `/stack-web:upgrade-deps` | 14-day cooldown, majors one at a time, with the frameworks' upgrade guides. |
-| `feature` | Automatically | Builds a page, list, form or flow end to end: route, data, form, the four states, access, tests. References for client data and cache, forms, the session in the browser, and languages, dates and money. |
+| `feature` | Automatically | Builds a page, list, form or flow end to end: route, data, form, the four states, access, tests. References for client data and cache, forms, the session in the browser, languages, dates and money, error tracking, and offline or installable apps. |
 | `test` | Automatically | Component tests with Testing Library, end-to-end tests with Playwright. |
 | `perf-budget` | Automatically | Finds the root cause of a bundle budget overrun and checks Core Web Vitals. |
 
@@ -61,7 +61,8 @@ Then `/stack-web:setup`. After the plugin is updated, `/stack-web:setup --refres
 ## What it does not cover
 
 - **Astro, SvelteKit and Angular profiles:** they get the general web rules only.
-- **PWA and service workers,** and adding error tracking.
+- **An app that works offline with its own data,** and push messages: `feature` gives an offline page and says what the rest takes.
+- **Running the error server:** `feature` covers the browser's side, for any server that speaks Sentry's protocol.
 - **Tested code for Vue, Nuxt and Server Actions in `feature`:** the decisions, pitfalls and test lists apply to them, but the
   code in the references is React and was tested as a React app without a server.
 - **Real-user performance:** `web-vitals.mjs` gives lab numbers for the pages you name, not for pages behind sign-in.

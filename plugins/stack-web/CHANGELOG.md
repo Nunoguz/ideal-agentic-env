@@ -1,5 +1,15 @@
 # Changelog — stack-web
 
+## 1.6.0
+
+- **`feature` covers error tracking** (`references/errors.md`): a boundary that keeps the rest of the page, and reports to a server the
+  project runs (GlitchTip or self-hosted Sentry), through a path of the own site, without personal data, sessions or recordings.
+- **`feature` covers installable and offline apps** (`references/offline.md`): when a service worker is not needed, one that keeps an offline
+  page and hashed files only, a new version that waits for the person, and how to take a worker away again.
+- Two rule lines for what fails silently. Run `/stack-web:setup --refresh` to get them.
+- The code is React and runs in CI in a real Chromium and WebKit, on the built app of `fixtures/node-next/apps/web`
+  (`scripts/web-offline-check.mjs`). A real error server, a phone's home screen and push messages were not tried.
+
 ## 1.5.0
 
 - **New skill `feature`** (coverage plan W2, W3): builds a page, list, form or flow end to end. It starts from the behaviour, then
