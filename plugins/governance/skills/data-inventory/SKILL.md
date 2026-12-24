@@ -25,6 +25,7 @@ For each element:
 5. **Recipients and transfers:** a new processor (an e-mail provider, analytics, hosting, an AI API) or a transfer abroad goes into the activity. A transfer abroad also needs a KVKK Art. 9 mechanism. Flag it for the DPO.
 6. **Retention:** link a row in `retention-policy.md`, or add one with the `retention-and-erasure` skill.
 7. Add a **Change log** row with the date and the PR.
+8. If `docs/compliance/privacy-notice.md` exists, run `node .github/scripts/notice-check.mjs`. When it reports `stale` or `uncovered`, the published notice no longer matches: tell the user and use the `privacy-notice` skill.
 
 ## 3. Report
 

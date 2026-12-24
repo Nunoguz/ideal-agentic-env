@@ -27,3 +27,6 @@ jobs:
         with:
           node-version: 24
       - run: node .github/scripts/compliance-gate.mjs
+      # Passes while the project has no docs/compliance/privacy-notice.md.
+      - if: always()
+        run: node .github/scripts/notice-check.mjs
