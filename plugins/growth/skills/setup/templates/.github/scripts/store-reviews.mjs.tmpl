@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// Store review report (ideal-agentic-env/growth, experimental: ADR-0022). Zero dependencies (Node >= 20).
+//
+// Reads review exports the user downloaded and writes docs/growth/reviews-<date>.md: ratings per version, language and month,
+// which topics low ratings speak about, and how many of them have no answer. It reads
+//   Google Play   the monthly reviews_<package>_YYYYMM.csv from the Play Console (UTF-16 or UTF-8)
+//   App Store     the answer of the App Store Connect API's customerReviews (JSON), or a CSV with a rating and a text column
+// Privacy: a review is personal data. The report holds no text and no names. --texts writes the low ratings with addresses,
+// numbers and links masked, for reading and classifying; that file belongs into a git-ignored folder.
+//
+//   node .github/scripts/store-reviews.mjs <file or folder>... [--since YYYY-MM-DD] [--low 3] [--texts exports/reviews-low.json]
+//        [--out <file>] [--date YYYY-MM-DD] [--json]
+// Exit: 0 written, 2 wrong use or nothing to read.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Topics by words, in English and Turkish. A first sorting, not a judgement: a person or Claude reads the texts.
+export const TOPICS = {
+  "crashes or does not open": /crash|freez|frozen|won'?t open|doesn'?t open|not open|black screen|çök|donuyor|dondu|açılmıyor|kapanıyor|siyah ekran/i,
+  "sign-in or account": /log ?in|sign ?in|password|account|verification|code never|giriş yap|oturum|şifre|parola|hesab|doğrulama/i,
+  "payment or price": /refund|charged|subscri|payment|price|expensive|premium|money|iade|ücret|abonel|ödeme|pahalı|para(?:mı|m| )/i,
+  "advertising": /\bads?\b|advert|reklam/i,
+  "slow or uses battery": /slow|lag|battery|loading|yavaş|kasıyor|pil|şarj|yüklen/i,
+  "lost data or sync": /lost (?:my|all)|disappear|sync|deleted (?:my|all)|kayb|silindi|senkron|gitti/i,
+  "after an update": /(?:since|after|last|new|latest) (?:the )?(?:last |new |latest )?update|güncelleme/i,
+  "language": /translat|language|in english|çeviri|türkçe|dil (?:desteği|seçene)/i,
+  "notifications": /notif|reminder|bildirim|hatırlat/i,
+  "missing feature": /please add|wish|would be (?:nice|great)|missing|lacks|no option|eklen|keşke|olsa|özelli/i,
+};
+export const topicsOf = (text) => Object.entries(TOPICS).filter(([, re]) => re.test(text)).map(([name]) => name);
+
+/** A text without addresses, links, numbers and handles. Names in running text can remain: read, do not publish. */
+export const mask = (text) =>
+  String(text ?? "")
+    .replace(/https?:\/\/\S+|www\.\S+/gi, "[link]")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+    .replace(/(^|\s)@\w{3,}/g, "$1[handle]")
+    .replace(/\+?\d(?:[\s().-]?\d){6,}/g, "[number]")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** A file as text: UTF-16 with a byte order mark (Google's exports) or UTF-8. */
+export function decode(buffer) {
+  if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
+  if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer);
+  return new TextDecoder("utf-8").decode(buffer);
+}
+function parseCsv(text) {
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const row = rows.at(-1);
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') row[row.length - 1] += text[++i];
+      else if (c === '"') quoted = false;
+      else row[row.length - 1] += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") row.push("");
+    else if (c === "\n") rows.push([""]);
+    else if (c !== "\r") row[row.length - 1] += c;
+  }
+  return rows.filter((r) => r.some((x) => x !== ""));
+}
+
+const day = (v) => {
+  const d = new Date(v ?? NaN);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+};
+/** [{ store, rating, text, language, version, date, answered }] of one file, or null when it holds no reviews. */
+export function readReviews(name, text) {
+  const body = text.replace(/^\uFEFF/, "");
+  if (/^\s*[[{]/.test(body)) {
+    const doc = JSON.parse(body);
+    const items = Array.isArray(doc) ? doc : doc.data;
+    if (!Array.isArray(items) || !items.some((i) => (i.attributes ?? i).rating !== undefined)) return null;
+    const answered = new Set((doc.included ?? []).filter((x) => x.type === "customerReviewResponses").map((x) => x.id));
+    return items.map((i) => {
+      const a = i.attributes ?? i;
+      const response = i.relationships?.response?.data?.id;
+      return { store: "App Store", rating: Number(a.rating), text: `${a.title ?? ""} ${a.body ?? a.review ?? ""}`.trim(), language: a.territory ?? "", version: a.version ?? "", date: day(a.createdDate), answered: response ? answered.has(response) || !doc.included : null };
+    });
+  }
+  const [head = [], ...rows] = parseCsv(body);
+  const names = head.map((h) => h.trim().toLowerCase());
+  const at = (...res) => res.map((re) => names.findIndex((n) => re.test(n))).find((i) => i >= 0) ?? -1;
+  const col = { rating: at(/^star rating$/, /rating|stars|puan/), title: at(/^review title$/, /^title$/), text: at(/^review text$/, /^(?:review|body|text|content|yorum)$/), language: at(/language/, /territory|country|ülke/), version: at(/^app version name$/, /version name/, /^version$/), date: at(/^review submit date and time$/, /submit.*date|^date$|created|tarih/), reply: at(/^developer reply text$/, /reply|response/) };
+  if (col.rating < 0 || (col.text < 0 && col.title < 0)) return null;
+  const get = (row, i) => (i < 0 ? "" : (row[i] ?? "").trim());
+  return rows.map((r) => ({ store: names.includes("star rating") ? "Google Play" : "App Store", rating: Number(get(r, col.rating)), text: `${get(r, col.title)} ${get(r, col.text)}`.trim(), language: get(r, col.language), version: get(r, col.version), date: day(get(r, col.date)), answered: col.reply < 0 ? null : Boolean(get(r, col.reply)) }));
+}
+
+const average = (list) => list.reduce((n, r) => n + r.rating, 0) / list.length;
+const group = (list, key) => {
+  const out = new Map();
+  for (const r of list) out.set(key(r), [...(out.get(key(r)) ?? []), r]);
+  return [...out].map(([name, items]) => ({ name: name || "unknown", count: items.length, average: average(items), low: 0, items }));
+};
+export function analyse(reviews, { low = 3 } = {}) {
+  const lows = reviews.filter((r) => r.rating <= low);
+  const tidy = (rows) => rows.map(({ items, ...r }) => ({ ...r, low: items.filter((i) => i.rating <= low).length }));
+  const topics = Object.keys(TOPICS)
+    .map((name) => ({ name, items: lows.filter((r) => topicsOf(r.text).includes(name)) }))
+    .filter((t) => t.items.length)
+    .map((t) => ({ name: t.name, count: t.items.length, versions: [...new Set(t.items.map((i) => i.version).filter(Boolean))].slice(-4), last: t.items.map((i) => i.date ?? "").sort().at(-1) }))
+    .sort((a, b) => b.count - a.count);
+  const withText = lows.filter((r) => r.text);
+  const known = lows.filter((r) => r.answered !== null);
+  return {
+    total: reviews.length, average: average(reviews), stars: [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: reviews.filter((r) => r.rating === s).length })),
+    stores: tidy(group(reviews, (r) => r.store)), versions: tidy(group(reviews, (r) => r.version)).sort((a, b) => b.name.localeCompare(a.name, "en", { numeric: true })),
+    languages: tidy(group(reviews, (r) => r.language)).sort((a, b) => b.count - a.count), months: tidy(group(reviews, (r) => (r.date ?? "").slice(0, 7))).sort((a, b) => b.name.localeCompare(a.name, "en")),
+    low: { count: lows.length, unsorted: withText.filter((r) => !topicsOf(r.text).length).length, unanswered: known.length ? known.filter((r) => !r.answered).length : null }, topics,
+  };
+}
+
+const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+const table = (head, rows) => (rows.length ? [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.map(cell).join(" | ")} |`)].join("\n") : "_None._");
+export function toMarkdown(r, { date, files, low, from, to }) {
+  const rows = (list) => list.slice(0, 15).map((x) => [x.name, x.count, x.average.toFixed(1), x.low]);
+  const small = r.versions.filter((v) => v.count < 20 && v.name !== "unknown").length;
+  return `# Store reviews, ${date}
+
+Generated by \`store-reviews.mjs\` from ${files.join(", ")}${from ? `, reviews of ${from} to ${to}` : ""}. Only written reviews are in an export; most
+ratings come without a text, so the average here is not the one in the store. No texts and no names are kept in this file.
+
+${r.total} reviews, ${r.average.toFixed(1)} on average (${r.stars.map((s) => `${s.stars}: ${s.count}`).join(", ")}).
+
+## By version, newest first
+
+A version that is clearly lower than the one before it comes first: fix it before any work on the listing.${small ? ` ${small} version(s) have fewer than 20 reviews; a difference there says little.` : ""}
+
+${table(["Version", "Reviews", "Average", `${low} stars or less`], rows(r.versions))}
+
+## What the low ratings speak about
+
+Sorted by words, so a review can be in several rows or in the wrong one. Read the texts before you decide.
+
+${table(["Topic", "Reviews", "Versions", "Last seen"], r.topics.map((t) => [t.name, t.count, t.versions.join(", ") || "-", t.last || "-"]))}
+
+${r.low.count} low ratings; ${r.low.unsorted} of them fit no topic${r.low.unanswered === null ? "" : `; ${r.low.unanswered} have no answer`}.
+
+## By language or country
+
+${table(["Language or country", "Reviews", "Average", `${low} stars or less`], rows(r.languages))}
+
+## By month
+
+${table(["Month", "Reviews", "Average", `${low} stars or less`], rows(r.months))}
+${r.stores.length > 1 ? `\n## By store\n\n${table(["Store", "Reviews", "Average", `${low} stars or less`], rows(r.stores))}\n` : ""}`;
+}
+
+const USAGE = "usage: node store-reviews.mjs <export file or folder>... [--since YYYY-MM-DD] [--low 3] [--texts <file>] [--out <file>] [--date YYYY-MM-DD] [--json]";
+/** Runs as the CLI does. Returns { code, lines, file? }. */
+export function run(argv, cwd = process.cwd()) {
+  const a = { inputs: [], low: 3, date: new Date().toISOString().slice(0, 10) };
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (["--since", "--low", "--texts", "--out", "--date"].includes(v) && argv[i + 1] !== undefined) a[v.slice(2)] = v === "--low" ? Number(argv[++i]) : argv[++i];
+    else if (v === "--json") a.json = true;
+    else if (v.startsWith("-")) return { code: 2, lines: [USAGE] };
+    else a.inputs.push(v);
+  }
+  const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && day(s) === s;
+  if (!a.inputs.length || !isDay(a.date) || (a.since && !isDay(a.since)) || !(a.low >= 1 && a.low <= 4)) return { code: 2, lines: [USAGE] };
+  const files = a.inputs.flatMap((p) => {
+    const path = resolve(cwd, p);
+    if (!existsSync(path)) throw new Error(`${p} does not exist`);
+    return statSync(path).isDirectory() ? readdirSync(path).filter((f) => /\.(csv|json)$/i.test(f)).sort().map((f) => join(path, f)) : [path];
+  });
+  const unread = [];
+  const seen = new Set();
+  const reviews = [];
+  for (const f of files) {
+    const list = readReviews(basename(f), decode(readFileSync(f)));
+    if (!list) unread.push(basename(f));
+    // Two monthly exports can hold the same review again.
+    for (const r of list ?? []) {
+      const key = JSON.stringify([r.store, r.date, r.rating, r.language, r.text]);
+      if (r.rating >= 1 && r.rating <= 5 && !(a.since && r.date && r.date < a.since) && !(r.text && seen.has(key))) reviews.push(r);
+      seen.add(key);
+    }
+  }
+  if (!reviews.length) return { code: 2, lines: [`store-reviews: no reviews found in ${files.map((f) => basename(f)).join(", ") || a.inputs.join(", ")}. Expected a Play Console review export (a "Star Rating" column), the App Store Connect API's JSON, or a CSV with a rating and a text column`] };
+  const result = analyse(reviews, a);
+  const lines = unread.map((f) => `store-reviews: ${f} holds no reviews and was left out`);
+  if (a.texts) {
+    const path = resolve(cwd, a.texts);
+    // Not in a repository, or ignored by it: both keep the texts out of git.
+    const ignored = spawnSync("git", ["-C", cwd, "check-ignore", "-q", path], { windowsHide: true }).status;
+    if (ignored === 1) return { code: 2, lines: [`store-reviews: ${a.texts} is not ignored by git. Review texts are personal data: add its folder to .gitignore first`] };
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(reviews.filter((r) => r.rating <= a.low && r.text).map(({ store, rating, language, version, date, answered, text }) => ({ store, rating, language, version, date, answered, topics: topicsOf(text), text: mask(text) })), null, 2)}\n`);
+    lines.push(`store-reviews: wrote the masked texts of the low ratings to ${a.texts}; do not commit them`);
+  }
+  if (a.json) return { code: 0, lines: [JSON.stringify(result, null, 2)] };
+  const dates = reviews.map((r) => r.date).filter(Boolean).sort();
+  const file = resolve(cwd, a.out ?? `docs/growth/reviews-${a.date}.md`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, toMarkdown(result, { date: a.date, files: files.map((f) => basename(f)).filter((f) => !unread.includes(f)), low: a.low, from: dates[0], to: dates.at(-1) }));
+  return { code: 0, file, lines: [...lines, `store-reviews: wrote ${file} (${result.total} reviews, ${result.low.count} low, ${result.average.toFixed(1)} on average)`] };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    const r = run(process.argv.slice(2));
+    for (const l of r.lines) (r.code ? console.error : console.log)(l);
+    process.exitCode = r.code;
+  } catch (e) {
+    console.error(`store-reviews: ${e.message}`);
+    process.exitCode = 2;
+  }
+}

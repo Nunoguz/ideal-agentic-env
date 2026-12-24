@@ -43,6 +43,17 @@ captions are indexed.
 | Firebase Dynamic Links | shut down on 2025-08-25 | 2026-12-02 | firebase.google.com/support/dynamic-links-faq |
 | Google Play Instant | shut down: no Instant App publishing since December 2025 | 2026-12-02 | developer.android.com/topic/google-play-instant |
 
+## Screenshots and exports
+
+| Fact | Verified on | Source |
+| --- | --- | --- |
+| App Store: 1 to 10 per size, PNG or JPEG, no alpha channel. Required: iPhone with Dynamic Island, medium display (1206 x 2622 or 1179 x 2556), and iPad 13 inch (2064 x 2752 or 2048 x 2732) when the app runs on iPad. Other sizes are scaled from the next one | 2026-12-24 | App Store Connect Help, screenshot specifications |
+| App Store: iPhone Duo pictures (outer 1398 x 2034, inner 2007 x 2853) are required from April 2027 on for apps built with the iOS 27.1 SDK or later | 2026-12-24 | same |
+| Google Play: 2 to 8 phone pictures, PNG or JPEG up to 8 MB, each side 320 to 3,840 pixels, 9:16 or 16:9; tablets at least 4, from 1,080 pixels; foldables 3 to 8. A feature graphic is required for every listing | 2026-12-24 | support.google.com/googleplay/android-developer/answer/9866151 |
+| Google Play review export: `reviews_<package>_YYYYMM.csv`, UTF-16, with App Version Name, Reviewer Language, Review Submit Date and Time, Star Rating, Review Title, Review Text, Developer Reply Text. Only reviews with a text, 3 to 7 days late | 2026-12-24 | answer/6135870 |
+
+The feature graphic's size (1024 x 500) is long documented and was not re-read on that page.
+
 ## Keyword inputs from the consoles
 
 - **Apple Ads search term reports:** the terms people typed before tapping an ad; exact-match terms with installs are

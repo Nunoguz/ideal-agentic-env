@@ -27,7 +27,7 @@ Run the same command without `--dry-run`. It installs:
   configs), `.github/scripts/seo-check.mjs`, `search-opportunities.mjs`, `gsc-fetch.mjs`, `crawl-log.mjs` and `indexnow.mjs`,
   the settings `growth.site` and `growth.aiCrawlers`, a guarded command (`indexnow.mjs --send` asks first), and the `seo` step in `verify.full` when the root `package.json` has a `seo:check` script.
 - **Store:** the rule `.claude/rules/growth/store-listing.md` (store metadata, fastlane, app config, screenshot flows),
-  `.github/scripts/store-lint.mjs` and `deeplink-check.mjs`, the settings `growth.store` and `growth.deepLinks`, the
+  `.github/scripts/store-lint.mjs`, `deeplink-check.mjs` and `store-reviews.mjs`, the settings `growth.store` and `growth.deepLinks`, the
   `store-lint` step in `verify.fast` when store metadata exists, the `deeplinks` step in `verify.full` when a
   `deeplinks:check` script exists, and guarded commands: `fastlane deliver` / `supply` and `eas metadata:push` ask
   first.

@@ -62,6 +62,14 @@ Advanced Security, so they also work in a private repository on the Free plan.
   green checks. If not, the job fails and a `[change-control]` issue is opened. Where the plan has no branch
   protection, this is the main change-management control ([ADR-0003](../../docs/adr/0003-law-layer-on-github-free.md)).
 
+**Optional: `dast`** (`/governance:setup --parts dast`). `.github/workflows/dast.yml` starts the application on the runner, on the default branch and
+weekly, and `.github/scripts/zap-scan.mjs` looks at it with OWASP ZAP's baseline scan (pinned by digest): security headers, cookies,
+error pages. No attacks, never a remote host, nothing behind sign-in. Settings are in `governance.dast`:
+
+```json
+{ "governance": { "dast": { "prepare": ["npm ci", "npm run build"], "start": "npm run start", "url": "http://localhost:3000", "failAt": "medium" } } }
+```
+
 ### Updating the scanners
 
 Versions and sha256 values are in the `env:` block of `security.yml`
@@ -145,5 +153,5 @@ The hook and the CI gate read these settings the same way.
 - **Legal advice:** it produces records and drafts (KVKK and GDPR). A lawyer or the data protection officer decides.
 - **An approved privacy notice:** `privacy-notice` drafts it from the inventory, a lawyer approves it. Contracts with processors and the
   registration in official registries (VERBİS, İYS) stay with people.
-- **Dynamic security testing:** the scans are static. Nothing attacks a running application, and it replaces no
-  penetration test.
+- **Attacks on a running application:** the optional ZAP scan only reads answers, without signing in. It replaces no penetration test, and
+  an API without pages is not covered.

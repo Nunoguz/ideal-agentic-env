@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// Looks at the running application with OWASP ZAP's baseline scan (ideal-agentic-env/governance, optional part `dast`).
+// ZAP opens the pages it finds and reads the answers: missing security headers, cookies without flags, error details, forms without
+// protection against forged requests. It sends no attacks, and it sees only what a visitor without an account sees.
+//
+// Never a remote host: the address must be this machine, the script starts the application itself, and ZAP is told to leave out
+// every other address, also when the application links or redirects there.
+//
+//   node .github/scripts/zap-scan.mjs [--json]
+// Settings, governance.dast in .claude/ideal-agentic-env.json:
+//   { "start": "npm run start", "url": "http://localhost:3000", "prepare": ["npm ci", "npm run build"], "minutes": 2,
+//     "failAt": "medium", "exceptions": [{ "rule": "10038", "reason": "...", "until": "2027-03-01" }] }
+//   failAt: low, medium or high. Technical errors shown on a page fail in every case. A finding ZAP itself is unsure about (low confidence) is reported and never fails.
+//   exceptions: the repository owner decides them; one without a reason or after its date does not count.
+// Exit: 0 clean, 1 findings that fail, 2 not scanned (fail closed). Needs Linux and Docker. Zero dependencies (Node >= 20).
+import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ZAP 2.17.0 (2025-12). By digest; renew it by hand, 14 days after a release.
+export const IMAGE = "ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af";
+const RISKS = ["info", "low", "medium", "high"];
+// Stack traces and database errors shown to visitors. ZAP calls them "low", but nobody should ship them.
+const ALWAYS_FAIL = new Set(["90022", "10023"]);
+
+/** The checked settings, or an error that says what is wrong. */
+export function settings(text) {
+  const d = JSON.parse(text || "{}").governance?.dast;
+  if (!d || typeof d !== "object") throw new Error("governance.dast is missing in .claude/ideal-agentic-env.json: { \"start\": \"npm run start\", \"url\": \"http://localhost:3000\" }");
+  if (typeof d.start !== "string" || !d.start.trim()) throw new Error("governance.dast.start must be the command that starts the application");
+  if (!URL.canParse(d.url ?? "")) throw new Error("governance.dast.url must be the address on this machine, such as http://localhost:3000");
+  const url = new URL(d.url);
+  if (url.protocol !== "http:" || !/^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)) throw new Error(`${url.origin} is not this machine. This scan never looks at a remote host: start the application here`);
+  const prepare = d.prepare ?? [];
+  if (!Array.isArray(prepare) || prepare.some((c) => typeof c !== "string")) throw new Error("governance.dast.prepare must be a list of commands");
+  const minutes = d.minutes ?? 2;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 30) throw new Error("governance.dast.minutes must be 1 to 30");
+  const failAt = RISKS.indexOf(d.failAt ?? "medium");
+  if (failAt < 1) throw new Error("governance.dast.failAt must be low, medium or high");
+  const exceptions = Array.isArray(d.exceptions) ? d.exceptions : [];
+  return { start: d.start, url: url.href, origin: url.origin, prepare, minutes, failAt, exceptions };
+}
+
+/** The arguments for docker. `leaveOut` matches every address that is not the application's. */
+export function dockerArgs({ url, origin, minutes }, folder) {
+  const leaveOut = `^(?!${origin.replace(/[.[\]]/g, "\\$&")}(?:[/?#]|$)).*$`;
+  const options = ["-silent", "-config globalexcludeurl.url_list.url(0).description=elsewhere", `-config globalexcludeurl.url_list.url(0).regex=${leaveOut}`, "-config globalexcludeurl.url_list.url(0).enabled=true"].join(" ");
+  return ["run", "--rm", "--network", "host", "-v", `${folder}:/zap/wrk:rw`, IMAGE, "zap-baseline.py", "-t", url, "-m", String(minutes), "-J", "report.json", "-I", "--autooff", "-z", options];
+}
+
+/** { failing, reported, excepted } from ZAP's JSON report. The evidence is left out: it may hold data of the application. */
+export function judge(report, { failAt, exceptions }, today = new Date().toISOString().slice(0, 10)) {
+  const out = { failing: [], reported: [], excepted: [] };
+  for (const site of report.site ?? [])
+    for (const a of site.alerts ?? []) {
+      const rule = String(a.alertRef ?? a.pluginid);
+      const risk = Number(a.riskcode);
+      const sure = Number(a.confidence) >= 2;
+      const finding = { rule, name: a.name ?? a.alert, risk: RISKS[risk] ?? "unknown", sure, count: Number(a.count ?? a.instances?.length ?? 0), places: [...new Set((a.instances ?? []).map((i) => `${i.method ?? "GET"} ${URL.canParse(i.uri ?? "") ? new URL(i.uri).pathname : "/"}${i.param ? ` (${i.param})` : ""}`))].slice(0, 5) };
+      // An unknown risk fails: it is better to look once too often.
+      const fails = !(risk in RISKS) || (sure && (risk >= failAt || (risk > 0 && ALWAYS_FAIL.has(String(a.pluginid)))));
+      const exception = exceptions.find((e) => rule === String(e?.rule) || String(a.pluginid) === String(e?.rule));
+      const holds = exception && String(exception.reason ?? "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(exception.until ?? "") && exception.until >= today;
+      if (!fails) out.reported.push(finding);
+      else if (holds) out.excepted.push({ ...finding, reason: exception.reason, until: exception.until });
+      else out.failing.push({ ...finding, ...(exception && { note: "its exception has no reason or is over" }) });
+    }
+  const order = (x, y) => RISKS.indexOf(y.risk) - RISKS.indexOf(x.risk) || y.count - x.count;
+  for (const list of Object.values(out)) list.sort(order);
+  return out;
+}
+
+const answers = async (url) => {
+  try {
+    const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+    await r.body?.cancel();
+    return r.status;
+  } catch {
+    return 0;
+  }
+};
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Starts the application, scans it and stops it. Returns { result, urls }. */
+export async function scan(s, { cwd = process.cwd(), log = console.log } = {}) {
+  if (process.platform !== "linux") throw new Error("the scan runs on Linux (the CI runner): Docker on macOS and Windows cannot reach an application that listens on localhost");
+  if (await answers(s.url)) throw new Error(`something answers at ${s.url} already. Stop it: the scan must see the application it started`);
+  for (const command of s.prepare) {
+    log(`zap-scan: ${command}`);
+    const r = spawnSync(command, { cwd, shell: true, stdio: ["ignore", "inherit", "inherit"] }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own command from its protected settings
+    if (r.status !== 0) throw new Error(`"${command}" ended with ${r.status}`);
+  }
+  const folder = mkdtempSync(join(tmpdir(), "zap-"));
+  chmodSync(folder, 0o777); // ZAP runs as a user of its own inside the container
+  const app = spawn(s.start, { cwd, shell: true, stdio: "ignore", detached: true }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command from its protected settings
+  let ended = false;
+  app.on("exit", () => (ended = true));
+  try {
+    let status = 0;
+    for (let i = 0; i < 120 && !status && !ended; i++) {
+      status = await answers(s.url);
+      if (!status) await wait(1000);
+    }
+    if (!status) throw new Error(`"${s.start}" ${ended ? "ended" : "did not answer"} before ${s.url} could be read`);
+    if (status >= 400) throw new Error(`${s.url} answers ${status}: there is no page to scan`);
+    const r = spawnSync("docker", dockerArgs(s, folder), { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: (s.minutes + 12) * 60_000 });
+    const file = join(folder, "report.json");
+    if (r.error || ![0, 2].includes(r.status) || !existsSync(file)) throw new Error(`ZAP did not finish (${r.error?.message ?? `exit ${r.status}`}): ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-6).join("\n")}`);
+    const urls = Number(/Total of (\d+) URLs/.exec(r.stdout)?.[1] ?? 0);
+    if (!urls) throw new Error(`ZAP opened no page, so nothing was checked: ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-6).join("\n")}`);
+    return { result: judge(JSON.parse(readFileSync(file, "utf8")), s), urls };
+  } finally {
+    try {
+      process.kill(-app.pid, "SIGTERM");
+    } catch {
+      /* it ended by itself */
+    }
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+const cell = (x) => String(x).replace(/\|/g, "\\|").replace(/\s+/g, " ");
+const table = (list, last) => (list.length ? ["", `| Risk | Finding | Rule | Times | Where |${last ? ` ${last[0]} |` : ""}`, `| --- | --- | --- | --- | --- |${last ? " --- |" : ""}`, ...list.map((f) => `| ${[f.risk + (f.sure ? "" : ", unsure"), f.name, f.rule, f.count, f.places.join(", ")].map(cell).join(" | ")} |${last ? ` ${cell(last[1](f))} |` : ""}`)] : ["", "None."]);
+export const summary = ({ failing, reported, excepted }, urls) =>
+  [
+    "## ZAP baseline scan",
+    "",
+    `${urls} addresses of the application on this runner were opened, without signing in and without attacks. This is not a penetration test.`,
+    "",
+    `### Fails (${failing.length})`,
+    ...table(failing),
+    "",
+    `### Reported (${reported.length})`,
+    ...table(reported),
+    ...(excepted.length ? ["", `### Accepted by the owner (${excepted.length})`, ...table(excepted, ["Reason", (f) => `${f.reason} (until ${f.until})`])] : []),
+    ...(failing.length ? ["", "What a rule means and how to fix it: https://www.zaproxy.org/docs/alerts/ followed by the rule number. Fix it in the application or the web server. An exception is the repository owner's decision."] : []),
+  ].join("\n");
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  try {
+    if (process.argv.slice(2).some((a) => a !== "--json")) throw new Error("usage: node zap-scan.mjs [--json]");
+    const file = ".claude/ideal-agentic-env.json";
+    const { result, urls } = await scan(settings(existsSync(file) ? readFileSync(file, "utf8") : ""));
+    const text = summary(result, urls);
+    console.log(process.argv.includes("--json") ? JSON.stringify({ urls, ...result }, null, 2) : text);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+    process.exitCode = result.failing.length ? 1 : 0;
+  } catch (e) {
+    console.error(`zap-scan: ${e.message}`);
+    process.exitCode = 2;
+  }
+}
