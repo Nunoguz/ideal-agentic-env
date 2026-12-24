@@ -26,8 +26,9 @@ Grafana, pinned by digest, about 1.5 GB of memory under light load.
 1. **Agree first:** does it run on the application's server (simple, and blind when that server dies) or on another one? Who gets alerts, by
    which channel, at night too? How long may logs be kept (`docs/compliance/retention-policy.md`)? A small project may need only the site check
    and one alert.
-2. Copy the folder into the project (`ops/monitoring/`), `.env.example` to `.env`. The user fills in the password and the webhook address;
-   never ask for them in the chat.
+2. Copy the folder into the project (`ops/monitoring/`), `.env.example` to `.env`. The user writes the password and the webhook address into the two
+   files of `secrets/` (the top of `compose.yaml` says how); never ask for them in the chat. The webhook takes Alertmanager's JSON by POST: ntfy, a
+   chat's bridge, an endpoint of your own.
 3. The application joins the network `monitoring` and sends OTLP to `http://otel-collector:4318`. Set the retention in `loki.yaml`, `tempo.yaml` and
    `compose.yaml`.
 4. **Alerts** are in `prometheus/rules.yaml`: failing and slow requests, a silent service, the site as a visitor sees it, the end of the

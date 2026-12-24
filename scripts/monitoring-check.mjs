@@ -4,7 +4,7 @@
 // check works, Grafana reaches its sources and lets nobody in without a password, and an alert arrives at the webhook.
 // CI runs it (fixtures.yml): Linux with Docker, about 700 MB of images. It uses the project name `monitoring-check`.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -23,7 +23,11 @@ writeFileSync(join(work, "check.yaml"), `services:
   alertmanager: { ports: ["127.0.0.1:19093:9093"], extra_hosts: ["host.docker.internal:host-gateway"] }
 `);
 const password = randomBytes(12).toString("hex");
-const env = { ...process.env, GRAFANA_PASSWORD: password, SITE_URL: "https://github.com/", ALERT_WEBHOOK_URL: "http://host.docker.internal:4610/alerts" };
+chmodSync(work, 0o755); // the containers' users read the files below it
+writeFileSync(join(work, "secrets/grafana_password"), `${password}\n`, { mode: 0o644 });
+writeFileSync(join(work, "secrets/alert_webhook_url"), "http://host.docker.internal:4610/alerts\n", { mode: 0o644 });
+chmodSync(join(work, "secrets"), 0o700);
+const env = { ...process.env, SITE_URL: "https://github.com/" };
 const docker = (args, options = {}) => spawnSync("docker", args, { cwd: work, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...options });
 const compose = (...args) => docker(["compose", "-p", "monitoring-check", "-f", "compose.yaml", "-f", "check.yaml", ...args]);
 const image = (name) => compose("config", "--images").stdout.split("\n").find((l) => l.includes(name));
@@ -31,7 +35,7 @@ const image = (name) => compose("config", "--images").stdout.split("\n").find((l
 const failures = [];
 const expect = (ok, text, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${text}`);
-  if (!ok) failures.push(`${text}\n${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 3000)}`);
+  if (!ok) failures.push(`${text}\n${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 6000)}`);
   return ok;
 };
 const get = async (url, headers = {}) => {
@@ -52,6 +56,9 @@ const until = async (ask, test, seconds = 90) => {
 const prom = (query) => get(`http://127.0.0.1:19090/api/v1/query?query=${encodeURIComponent(query)}`);
 const found = (r) => r.json?.data?.result?.length > 0;
 
+/** The last lines of each part that complain, so that one noisy container does not hide another. */
+const troubles = () => ["otel-collector", "prometheus", "alertmanager", "loki", "tempo", "grafana"].map((s) => compose("logs", "--no-log-prefix", "--tail", "60", s).stdout.split("\n").filter((l) => /error|fatal|panic|invalid|denied|failed/i.test(l)).slice(-4).map((l) => `${s}: ${l.slice(0, 300)}`).join("\n")).filter(Boolean).join("\n");
+
 const alerts = [];
 const hook = createServer((req, res) => {
   let body = "";
@@ -65,8 +72,10 @@ try {
   const am = tool("amtool", "alertmanager:", ".", "check-config", "alertmanager.yaml");
   expect(am.status === 0, "Alertmanager accepts its file", am.stdout + am.stderr);
 
+  const pulled = compose("pull", "-q");
+  if (pulled.status !== 0) throw new Error(`the images could not be pulled: ${pulled.stderr.slice(-1500)}`);
   const up = compose("up", "-d", "--wait", "--wait-timeout", "180");
-  if (!expect(up.status === 0, "every container starts", `${up.stderr}\n${compose("logs", "--tail", "15").stdout}`)) throw new Error("the stack did not start");
+  if (!expect(up.status === 0, "every container starts", `${up.stderr.slice(-1200)}\n${compose("ps", "-a", "--format", "{{.Service}} {{.State}} {{.Status}}").stdout}\n${troubles()}`)) throw new Error("the stack did not start");
 
   const now = BigInt(Date.now()) * 1_000_000n;
   const traceId = randomBytes(16).toString("hex");
@@ -123,7 +132,7 @@ try {
   const restarts = compose("ps", "-aq").stdout.trim().split("\n").map((id) => docker(["inspect", "-f", "{{.Name}} {{.RestartCount}} {{.State.Status}}", id]).stdout.trim());
   expect(restarts.length === 6 && restarts.every((r) => / 0 running$/.test(r)), "nothing had to restart", restarts.join("\n"));
 } catch (e) {
-  expect(false, "the check ran to its end", `${e.message}\n${compose("logs", "--tail", "25").stdout}`);
+  expect(false, "the check ran to its end", `${e.message}\n${troubles()}`);
 } finally {
   compose("down", "-v", "--remove-orphans");
   hook.close();

@@ -1,5 +1,8 @@
 # Monitoring for one server (ideal-agentic-env, devops-selfhosted:observability). The project owns this folder.
-#   cp .env.example .env     set the password and the addresses
+#   cp .env.example .env                       set the address of the site
+#   chmod 700 secrets                          then write two files into it, readable inside (chmod 644 secrets/*):
+#     secrets/grafana_password                 the password of Grafana's first user
+#     secrets/alert_webhook_url                where alerts go
 #   docker compose up -d --wait
 # The application joins the network `monitoring` and sends OTLP to http://otel-collector:4318 (or :4317 with gRPC). Nothing here is
 # published to the internet: Grafana listens on 127.0.0.1 only. Reach it through an SSH tunnel, or through the proxy with sign-in.
@@ -101,9 +104,11 @@ services:
     healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"], interval: 10s, timeout: 3s, retries: 24 }
     deploy: { resources: { limits: { memory: 512M } } }
 
+# Files, not variables: Compose cannot write a secret from the environment into a read-only container. The containers run as users
+# of their own, so the files are readable for everybody, and the folder around them for its owner only.
 secrets:
-  grafana_password: { environment: GRAFANA_PASSWORD }
-  alert_webhook_url: { environment: ALERT_WEBHOOK_URL }
+  grafana_password: { file: ./secrets/grafana_password }
+  alert_webhook_url: { file: ./secrets/alert_webhook_url }
 
 networks:
   monitoring:

@@ -32,7 +32,9 @@ test("every alert has a section in the runbook, a link to it, and all but the he
 });
 
 test("no secret in the files, and no calls home", () => {
-  assert.match(read("assets/monitoring/.env.example"), /^GRAFANA_PASSWORD=$/m);
+  assert.doesNotMatch(read("assets/monitoring/.env.example"), /^\w*(?:PASSWORD|WEBHOOK|TOKEN)/m);
+  assert.match(read("assets/monitoring/secrets/.gitignore"), /^\*$/m);
+  assert.doesNotMatch(compose, /environment: [A-Z_]+ \}/, "Compose refuses a secret from the environment in a read-only container");
   assert.match(read("assets/monitoring/loki.yaml") + read("assets/monitoring/tempo.yaml"), /reporting_enabled: false[\s\S]*reporting_enabled: false/);
   assert.match(compose, /GF_ANALYTICS_REPORTING_ENABLED: "false"/);
 });
