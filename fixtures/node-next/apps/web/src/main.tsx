@@ -3,10 +3,16 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { z } from "zod";
 import { api } from "./api.ts";
+import { ErrorBoundary } from "./error-boundary.tsx";
+import { startErrorReports } from "./error-reports.ts";
 import { OrderForm } from "./order-form.tsx";
 import { OrdersScreen } from "./orders-screen.tsx";
 import { createQueryClient } from "./queries.ts";
+import { startServiceWorker } from "./service-worker.ts";
 import { createSession } from "./session.ts";
+import { UpdateNotice } from "./update-notice.tsx";
+
+void startErrorReports({ dsn: import.meta.env.VITE_ERROR_DSN, release: import.meta.env.VITE_RELEASE ?? "dev" });
 
 const session = createSession();
 const client = createQueryClient(session.expired);
@@ -16,8 +22,11 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <h1>Orders</h1>
-      <OrderForm />
-      <OrdersScreen filter={filter} />
+      <UpdateNotice start={import.meta.env.PROD ? startServiceWorker : undefined} />
+      <ErrorBoundary>
+        <OrderForm />
+        <OrdersScreen filter={filter} />
+      </ErrorBoundary>
     </QueryClientProvider>
   </StrictMode>,
 );

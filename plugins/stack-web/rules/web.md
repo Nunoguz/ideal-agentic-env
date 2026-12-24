@@ -32,4 +32,6 @@
 - `toLowerCase()` on text people read or search breaks Turkish (`I`); use `toLocaleLowerCase(locale)`, and plain `toLowerCase()` for codes and addresses.
 - After sign-out, a router push keeps cached answers and personal data in memory. Load a page from the server, and tell the other tabs.
 - A timeout does not mean that nothing was saved. Send a creating request again with the same `Idempotency-Key`, or not at all.
+- An error report carries the page's address with its query, and what was written to the console. Clean both before sending.
+- A service worker stays on people's devices after its file is deleted, and what it keeps survives sign-out. Never keep API answers; retire it with a worker that unregisters.
 - `key={index}` on a reorderable list keeps the wrong state on the wrong row.

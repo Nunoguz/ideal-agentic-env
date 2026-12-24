@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/server-setup-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -112,6 +112,34 @@ jobs:
           npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium
       - run: node scripts/web-vitals-check.mjs "$RUNNER_TEMP/pw"
+
+  web-offline:
+    name: error reports and service worker in Chromium and WebKit (stack-web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_VERSION: 1.65.2 # as in web-vitals
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Playwright into a scratch directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium webkit
+      - name: Build the app
+        working-directory: fixtures/node-next
+        env:
+          VITE_ERROR_DSN: https://publickey@errors.example.com/1
+          VITE_RELEASE: web@1.0.0
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build --workspace @fixture/web
+      - run: node scripts/web-offline-check.mjs "$RUNNER_TEMP/pw" chromium webkit
 
   server-setup:
     name: server-setup on a real Ubuntu machine (devops-selfhosted)
