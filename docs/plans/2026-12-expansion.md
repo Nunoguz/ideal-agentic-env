@@ -223,11 +223,13 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
       the path-scoped rules and the PR template carry the essentials.
     - [x] The four trigger and boundary cases of `ui-audit`, whose description changed: 4 of 4, $0.56.
     - [ ] The live checks 1, 2, 5 and 7 to 10.
-- [ ] Wave 3: G0, G6, G1, G2
+- [x] Wave 3: G0, G6, G1, G2
   - [x] G0, 2026-12-24: measured on the web, the iOS simulator and the Android emulator. Real phones are still needed for the mobile rows
   - [x] G6, 2026-12-24: `/core:plugins` offers Unity's and Epic's plugins ([ADR-0035](../adr/0035-plugins-from-a-platforms-maker.md)), and since 2026-12-25 Apple's `xcode`
   - [x] G1, 2026-12-25: game 0.1.0 and core 1.22.0 ([ADR-0037](../adr/0037-game-plugin.md)). The example game is played in Chromium and WebKit in CI, and nine
     planted mistakes are each found. **Not tried:** its evals (billed), a real phone, a gamepad, a game other than the example.
+  - [x] G2, 2026-12-25: game 0.2.0 ([ADR-0038](../adr/0038-2-5d-games.md)). One courtyard as an isometric picture and as a 3D scene, with one simulation; picking and
+    draw order are compared with an independent calculation, and `game-check` taps the picture. **Not tried:** a real phone, a large or turning map.
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

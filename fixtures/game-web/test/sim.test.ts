@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { lamplighter } from "../src/sim/courtyard.ts";
+import { courtyards } from "../src/sim/courtyards.ts";
 import { parseLevel } from "../src/sim/level.ts";
 import { levels } from "../src/sim/levels.ts";
-import { hash, play, RULES, type Recording } from "../src/sim/recording.ts";
-import { createWorld, Input, SIZE, step, TILE, type World } from "../src/sim/world.ts";
+import { hash, play, type Game, type Recording } from "../src/sim/recording.ts";
+import { createWorld, Input, platformer, SIZE, step, TILE, type World } from "../src/sim/world.ts";
 
 const room = (rows: string) => parseLevel("test", rows);
 const run = (w: World, level: ReturnType<typeof room>, bits: number, steps: number) => {
@@ -12,25 +14,29 @@ const run = (w: World, level: ReturnType<typeof room>, bits: number, steps: numb
 };
 
 // Every bug of a run becomes a recording here. A changed rule changes the hash: make the recording again, on purpose.
+const games = [...levels.map(platformer), ...courtyards.map(lamplighter)] as Game<{ won: boolean }>[];
 const folder = new URL("./replays/", import.meta.url);
-for (const file of readdirSync(folder))
+const recordings = readdirSync(folder).map((file) => {
+  const recording = JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Recording;
+  return { file, recording, game: games.find((g) => g.name === recording.level)! };
+});
+
+for (const { file, recording, game } of recordings)
   test(`recording ${file} ends the same, twice`, () => {
-    const recording = JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Recording;
-    const level = levels.find((l) => l.name === recording.level)!;
-    assert.equal(recording.rules, RULES);
-    const [first, second] = [play(level, recording), play(level, recording)];
+    assert.equal(recording.rules, game.rules);
+    const [first, second] = [play(game, recording), play(game, recording)];
     assert.deepEqual(first, second);
     assert.equal(hash(first), recording.hash);
   });
 
 test("every level can be won: a recording proves it", () => {
-  const won = readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), "utf8")) as Recording).filter((r) => play(levels.find((l) => l.name === r.level)!, r).won);
-  assert.deepEqual([...new Set(won.map((r) => r.level))].sort(), levels.map((l) => l.name).sort());
+  const won = recordings.filter(({ game, recording }) => play(game, recording).won).map(({ game }) => game.name);
+  assert.deepEqual([...new Set(won)].sort(), games.map((g) => g.name).sort());
 });
 
 test("another seed is another run, the same seed the same", () => {
   const inputs: Recording["inputs"] = [[Input.right, 400]];
-  const end = (seed: number) => hash(play(levels[0]!, { seed, inputs }));
+  const end = (seed: number) => hash(play(platformer(levels[0]!), { seed, inputs }));
   assert.equal(end(1), end(1));
   assert.notEqual(end(1), end(2));
 });

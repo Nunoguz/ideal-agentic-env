@@ -21,6 +21,7 @@ description: Check a real-time browser game before a release or after a change, 
 | `pause` | The clock goes on in a hidden tab, or makes up for the time |
 | `save` | The save is read without a guard |
 | `phone` | The engine centres the canvas with margins, or the canvas is inline: the page gets higher than the screen |
+| `tap` | The canvas is shown at another size than it has pixels, or the heights of the tiles are not counted (`game-build`, `references/isometric.md`) |
 | `start` | A file is missing in the build, or the picture stays empty |
 
 Find the cause before you change anything. Never make a recording again, widen a budget or remove a key from the settings to get a green run.
@@ -32,6 +33,7 @@ The scripts cannot see everything. Open the built game in the browser, take scre
 - start, win, lose, pause, go on, play again. Reload in the middle.
 - the menu with the keyboard only, and the first instructions: do they fit the device?
 - with reduced motion, and without sound.
+- 2.5D: walk behind and in front of everything that is high, along edges and up and down. Is anything painted over? No script looks for that.
 
 ## 4. A bug that is hard to repeat
 

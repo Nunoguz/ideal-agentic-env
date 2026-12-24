@@ -3,15 +3,15 @@
 type Keys = Record<string, number>; // KeyboardEvent.code → bit: the place of the key, the same on every keyboard layout
 type Pad = { axes: readonly number[]; buttons: readonly { pressed: boolean }[] };
 
-export type Bits = { left: number; right: number; jump: number };
+export type Bits = { left: number; right: number; up?: number; down?: number; jump?: number };
 const DEAD_ZONE = 0.35;
 
 /** The standard mapping: left stick or D-pad, and the lower face button. */
 export function padBits(pad: Pad | null | undefined, bits: Bits): number {
   if (!pad) return 0;
-  const x = pad.axes[0] ?? 0;
-  const down = (i: number) => pad.buttons[i]?.pressed ?? false;
-  return (x < -DEAD_ZONE || down(14) ? bits.left : 0) | (x > DEAD_ZONE || down(15) ? bits.right : 0) | (down(0) ? bits.jump : 0);
+  const [x = 0, y = 0] = pad.axes;
+  const when = (on: boolean, button: number, bit = 0) => (on || pad.buttons[button]?.pressed ? bit : 0);
+  return when(x < -DEAD_ZONE, 14, bits.left) | when(x > DEAD_ZONE, 15, bits.right) | when(y < -DEAD_ZONE, 12, bits.up) | when(y > DEAD_ZONE, 13, bits.down) | when(false, 0, bits.jump);
 }
 
 export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number>, bits: Bits) {

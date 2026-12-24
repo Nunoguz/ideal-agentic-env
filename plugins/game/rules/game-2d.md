@@ -1,4 +1,4 @@
-# Real-time 2D games in the browser
+# Real-time 2D and 2.5D games in the browser
 
 For games with a clock. A turn-based game (chess, cards) follows stack-mobile's `game.md`.
 
@@ -17,6 +17,11 @@ For games with a clock. A turn-based game (chess, cards) follows stack-mobile's 
 - Keyboard (`event.code`, not the letter), touch buttons and gamepad become the same few inputs before they reach the simulation.
 - Let go of everything on `blur` and in a hidden tab. A press shorter than a step still counts once.
 - Touch targets are at least 48 px, stand beside the action, and never cover the player.
+
+## 2.5D
+- The simulation counts in tiles and levels. How they are projected is a matter of the scene.
+- One function finds the tile under a pointer. It counts the heights and the shown size of the canvas, and a test takes every tile there and back.
+- What is drawn first follows from who hides whom, not from `x + y`, as soon as there are heights or things between two tiles.
 
 ## Saves
 - A save has a version and a migration from every older one. A damaged save is kept aside, a newer one is not overwritten, blocked storage does not stop the game.

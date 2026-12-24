@@ -107,6 +107,8 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     [[], /must be an object/],
     [{ keys: ["Space"], url: "https://example.com" }, /on this machine/],
     [{ keys: ["Space"], path: "//evil.example" }, /path starts/],
+    [{ keys: ["Space"], path: ["/", "//evil.example"] }, /path starts/],
+    [{ keys: ["Space"], path: [] }, /path starts/],
     [{ keys: ["Space"], browsers: ["safari"] }, /chromium, webkit, firefox/],
     [{ keys: ["Space"], downloadKb: 0 }, /positive/],
     [{ keys: ["Space"], begins: "#a" }, /begins is unknown/],
@@ -115,7 +117,7 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     assert.match(settings(check).error, message, JSON.stringify(check));
   const files = { "r/a.json": '{"hash":"1"}', "r/readme.md": "" };
   const good = loadSettings(project(files, { check: { keys: ["Space"], replays: "r" } }));
-  assert.deepEqual([good.url, good.path, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", "/", ["chromium"], ["a.json"]]);
+  assert.deepEqual([good.url, good.paths, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", ["/"], ["chromium"], ["a.json"]]);
   assert.match(loadSettings(project({ "r/a.json": "{}" }, { check: { keys: ["Space"], replays: "r" } })).error, /has no hash/);
   assert.match(loadSettings(project({ "r/a.json": "{" }, { check: { keys: ["Space"], replays: "r" } })).error, /not JSON/);
 });

@@ -58,7 +58,7 @@ ideal-agentic-env/
 │   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web, mobile web, Android, iOS)
 │   ├── ai-features/                     # product features that call a language model: limits, injection, tools, personal data
 │   ├── appsec/                          # security headers proven on the running app, vulnerability disclosure
-│   ├── game/                            # real-time 2D games in the browser: repeatable simulation, a check that plays them
+│   ├── game/                            # real-time 2D and 2.5D games in the browser: repeatable simulation, a check that plays them
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -263,9 +263,10 @@ scanners, the threat model and incident response stay with `governance`
 
 ### 4.12 `game` (experimental)
 
-Real-time 2D games in the browser with Phaser. The rules of a game are a simulation without a screen that repeats exactly from a seed and the
+Real-time 2D and 2.5D games in the browser. The rules of a game are a simulation without a screen that repeats exactly from a seed and the
 inputs; `game-sim-check` in `verify --fast` keeps clocks, chance and the engine out of it. `game-check` in `verify --full` plays the built game in real
-browsers: speed, input, pause, saves, recordings, phone screens. Skills: `game-design` (user-only), `game-build`, `game-verify`. It depends only on
+browsers: speed, input, pause, saves, recordings, taps, phone screens. Since 0.2.0 also 2.5D: isometric maps, and Three.js scenes with a fixed
+orthographic camera ([ADR-0038](adr/0038-2-5d-games.md)). Skills: `game-design` (user-only), `game-build`, `game-verify`. It depends only on
 `core` and expects `stack-web`'s build step. Turn-based games stay with stack-mobile and stack-node, scenes on a page with `creative`
 ([ADR-0037](adr/0037-game-plugin.md), [plans/2026-12-expansion.md](plans/2026-12-expansion.md) §3.3).
 

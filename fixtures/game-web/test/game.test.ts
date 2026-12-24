@@ -6,7 +6,7 @@ import { createSave } from "../src/game/save.ts";
 import { createSession } from "../src/game/session.ts";
 import { levels } from "../src/sim/levels.ts";
 import { hash, play } from "../src/sim/recording.ts";
-import { Input } from "../src/sim/world.ts";
+import { Input, platformer } from "../src/sim/world.ts";
 
 test("a second is sixty steps at 30, 60, 120 and 144 pictures a second", () => {
   for (const fps of [30, 60, 120, 144]) {
@@ -78,21 +78,23 @@ test("saves: a newer version is not overwritten, and blocked storage does not st
 test("a session records what it was given, stands still in a pause, and draws between two states", () => {
   let bits: number = Input.right;
   let won = 0;
-  const session = createSession(levels[0]!, 3, () => bits, () => won++);
+  const game = platformer(levels[0]!);
+  const session = createSession(game, 3, () => bits, () => won++);
   for (let i = 0; i < 100; i++) session.frame(7);
   bits = Input.right | Input.jump;
   for (let i = 0; i < 100; i++) session.frame(21);
   const recording = session.recording();
   assert.equal(recording.inputs.length, 2);
-  assert.equal(hash(play(levels[0]!, recording)), recording.hash);
+  assert.equal(hash(play(game, recording)), recording.hash);
 
-  const { step } = session.world;
+  const { steps } = session;
+  assert.equal(session.world.step, steps);
+  assert.equal(session.before.step, steps - 1);
   session.pause(true);
   session.frame(1000);
-  assert.equal(session.world.step, step);
+  assert.equal(session.steps, steps);
   session.pause(false);
-  const a = session.frame(1000 / 60);
-  const b = session.frame(1000 / 120);
-  assert.ok(b.x >= a.x);
+  session.frame(1000 / 60);
+  assert.ok(Math.abs(session.frame(1000 / 120) - 0.5) < 0.01);
   assert.equal(won, 0);
 });

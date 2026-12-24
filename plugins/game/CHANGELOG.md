@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+2.5D games ([ADR-0038](../../docs/adr/0038-2-5d-games.md)).
+
+- **`game-build`:** isometric maps with heights (projection, the tile under a finger, what is drawn first), the same picture as a Three.js scene with
+  an orthographic camera and flat figures, and layered depth. All code from the example game, tested against an independent calculation.
+- **`game-check`** taps the picture at two phone sizes and fails when another tile is reached. The game names what can be tapped with
+  `targets()` and `tapped()` in its hook; without them nothing changes.
+- **`game.check.path`** may be a list of pages.
+- **Changed example code:** session, recordings and hook work for any game (`Game<World>`), not only for the platformer. A game that copied the
+  0.1.0 code goes on working. The start, pause and end menu is a file of its own (`shell.ts`).
+- The rule has a section on 2.5D. Run `/game:setup --refresh`.
+
 ## 0.1.0
 
 First release, experimental ([ADR-0037](../../docs/adr/0037-game-plugin.md)): real-time 2D games in the browser.

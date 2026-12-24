@@ -1,22 +1,29 @@
 :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #0b1512; color: #f1f8e9; overscroll-behavior: none; }
+body { margin: 0; height: 100dvh; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: #0b1512; color: #f1f8e9; overscroll-behavior: none; }
 main { position: relative; min-height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 /* The picture is centred here and not by the engine: its margins make the page a little too high, and then it scrolls. */
-#game { width: 100%; height: 100%; display: grid; place-items: center; }
+/* minmax(0, …) here and above: without it a canvas with many pixels makes the whole page as wide as itself. */
+#game { width: 100%; height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 #menu { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.75rem; padding: 1rem; text-align: center; background: rgb(11 21 18 / 0.85); overflow: auto; }
 #menu[hidden] { display: none; }
 h1, p { margin: 0; max-width: 32rem; }
 button { min-width: 4rem; min-height: 3.5rem; padding: 0 1rem; border: 2px solid #9ccc65; border-radius: 0.75rem; background: #1b3328; color: inherit; font: inherit; }
 button:focus-visible { outline: 3px solid #fff59d; outline-offset: 2px; }
+nav { display: flex; flex-wrap: wrap; justify-content: center; }
+nav a { display: grid; align-content: center; min-height: 3rem; padding: 0 0.75rem; color: inherit; }
+nav a[aria-current] { font-weight: 700; text-decoration: none; }
+a:focus-visible { outline: 3px solid #fff59d; outline-offset: 2px; }
 #pad { display: none; gap: 0.75rem; padding: 0.75rem calc(0.75rem + env(safe-area-inset-right)) calc(0.75rem + env(safe-area-inset-bottom)) calc(0.75rem + env(safe-area-inset-left)); }
 /* No zoom, scrolling or text selection on the buttons that are held. */
 #pad button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #jump { margin-left: auto; }
-@media (pointer: coarse) { #pad { display: flex; } }
+@media (pointer: coarse) { #pad:not([hidden]) { display: flex; } }
+/* Where the picture itself is tapped: no zoom by a double tap. */
+#game.taps canvas { touch-action: none; user-select: none; -webkit-user-select: none; }
 /* A phone on its side: the buttons stand beside the picture, never over the ball. */
 @media (pointer: coarse) and (orientation: landscape) {
-  main { padding-inline: calc(5.5rem + env(safe-area-inset-left)) calc(5.5rem + env(safe-area-inset-right)); }
+  main:has(+ #pad:not([hidden])) { padding-inline: calc(5.5rem + env(safe-area-inset-left)) calc(5.5rem + env(safe-area-inset-right)); }
   #pad { padding: 0; }
   #pad button { position: fixed; bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
   #left, #right { left: calc(0.75rem + env(safe-area-inset-left)); }

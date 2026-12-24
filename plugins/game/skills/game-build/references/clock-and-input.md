@@ -38,15 +38,15 @@ Players hold keys, tap between two pictures, slide a thumb from one button to th
 type Keys = Record<string, number>; // KeyboardEvent.code → bit: the place of the key, the same on every keyboard layout
 type Pad = { axes: readonly number[]; buttons: readonly { pressed: boolean }[] };
 
-export type Bits = { left: number; right: number; jump: number };
+export type Bits = { left: number; right: number; up?: number; down?: number; jump?: number };
 const DEAD_ZONE = 0.35;
 
 /** The standard mapping: left stick or D-pad, and the lower face button. */
 export function padBits(pad: Pad | null | undefined, bits: Bits): number {
   if (!pad) return 0;
-  const x = pad.axes[0] ?? 0;
-  const down = (i: number) => pad.buttons[i]?.pressed ?? false;
-  return (x < -DEAD_ZONE || down(14) ? bits.left : 0) | (x > DEAD_ZONE || down(15) ? bits.right : 0) | (down(0) ? bits.jump : 0);
+  const [x = 0, y = 0] = pad.axes;
+  const when = (on: boolean, button: number, bit = 0) => (on || pad.buttons[button]?.pressed ? bit : 0);
+  return when(x < -DEAD_ZONE, 14, bits.left) | when(x > DEAD_ZONE, 15, bits.right) | when(y < -DEAD_ZONE, 12, bits.up) | when(y > DEAD_ZONE, 13, bits.down) | when(false, 0, bits.jump);
 }
 
 export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number>, bits: Bits) {
@@ -113,31 +113,40 @@ export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number
 
 ## One run
 
+`session` runs one game and knows neither its rules nor the engine. `shell` puts the menu, the pause and the end around it.
+
 ```ts file=game-web/src/game/session.ts
-// One run: the world, the inputs that were given, and whether time passes. It knows nothing of the engine that draws it.
-import { type Level } from "../sim/level.ts";
-import { hash, record, RULES, type Recording } from "../sim/recording.ts";
-import { createWorld, step, STEPS_PER_SECOND } from "../sim/world.ts";
+// One run: the world, the inputs that were given, and whether time passes. It knows neither the rules nor the engine that draws.
+import { hash, record, type Game, type Recording } from "../sim/recording.ts";
 import { createClock } from "./clock.ts";
 
-export function createSession(level: Level, seed: number, read: () => number, onWon: () => void) {
-  const world = createWorld(level, seed);
+export const STEPS_PER_SECOND = 60;
+
+export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void) {
+  const world = game.create(seed);
   const inputs: Recording["inputs"] = [];
-  const before = { x: world.x, y: world.y };
+  let before = structuredClone(world);
+  let steps = 0;
   let paused = false;
+  let part = 0;
   const clock = createClock(1000 / STEPS_PER_SECOND, () => {
-    if (world.won) return;
-    const bits = read();
-    record(inputs, bits);
-    const { falls } = world;
-    Object.assign(before, { x: world.x, y: world.y });
-    step(level, world, bits);
-    if (world.falls !== falls) Object.assign(before, { x: world.x, y: world.y }); // back at the start: do not draw a flight there
-    if (world.won) onWon();
+    if (game.over(world)) return;
+    const input = read();
+    record(inputs, input);
+    before = structuredClone(world);
+    game.step(world, input);
+    steps++;
+    if (game.over(world)) onOver();
   });
   return {
-    level,
-    world,
+    world: world as Readonly<W>,
+    /** The state one step earlier. A scene draws between the two: before + (world - before) * part. */
+    get before(): Readonly<W> {
+      return before;
+    },
+    get steps() {
+      return steps;
+    },
     get paused() {
       return paused;
     },
@@ -145,13 +154,56 @@ export function createSession(level: Level, seed: number, read: () => number, on
       paused = on;
       clock.reset();
     },
-    /** Called once a frame. Returns where to draw the ball: between the last two states. */
-    frame(ms: number): { x: number; y: number } {
-      const part = paused ? 1 : clock.advance(ms);
-      return { x: before.x + (world.x - before.x) * part, y: before.y + (world.y - before.y) * part };
+    /** Called once a frame. Returns `part`, how far the next step has come. */
+    frame(ms: number): number {
+      if (!paused) part = clock.advance(ms);
+      return part;
     },
-    recording: (): Recording => ({ rules: RULES, level: level.name, seed, inputs: inputs.map(([b, n]) => [b, n]), hash: hash(world) }),
+    recording: (): Recording => ({ rules: game.rules, level: game.name, seed, inputs: inputs.map(([i, n]) => [i, n]), hash: hash(world) }),
   };
 }
-export type Session = ReturnType<typeof createSession>;
+export type Session<W> = ReturnType<typeof createSession<W>>;
+```
+
+```ts file=game-web/src/game/shell.ts
+// Start, pause and end around a run: a menu in HTML, so that it can be read aloud, translated and used with the keyboard.
+import type { Game } from "../sim/recording.ts";
+import { createSession, type Session } from "./session.ts";
+
+type Input = { read(): number; release(): void };
+
+/** `ended` gets the run and returns what the menu says. */
+export function createShell<W>(game: Game<W>, input: Input, intro: string, ended: (session: Session<W>) => string) {
+  const at = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const [menu, text, start] = [at("menu"), at("text"), at<HTMLButtonElement>("start")];
+  let session: Session<W> | null = null;
+
+  function show(message: string, button: string): void {
+    text.textContent = message;
+    start.textContent = button;
+    menu.hidden = false;
+    start.focus();
+  }
+
+  start.addEventListener("click", () => {
+    if (session?.paused && !game.over(session.world)) session.pause(false);
+    else session = createSession(game, crypto.getRandomValues(new Int32Array(1))[0]!, input.read, () => show(ended(session!), "Play again"));
+    input.release();
+    menu.hidden = true;
+    start.blur();
+  });
+
+  function pause(): void {
+    if (!session || session.paused || game.over(session.world)) return;
+    session.pause(true);
+    show("Paused", "Continue");
+  }
+  // The player decides when it goes on: nobody comes back to a run that has already started again.
+  document.addEventListener("visibilitychange", () => document.hidden && pause());
+  addEventListener("blur", pause);
+  addEventListener("keydown", (e) => e.code === "Escape" && pause());
+
+  show(intro, "Start");
+  return { session: () => session };
+}
 ```

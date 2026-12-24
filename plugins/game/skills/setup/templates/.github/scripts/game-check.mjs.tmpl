@@ -9,15 +9,17 @@
 //   replay     the run on the screen, or a recording, does not give the same end when it is played again
 //   save       a damaged save stops the game
 //   phone      the picture is cut off, or the page scrolls, on a phone held upright or on its side
+//   tap        a tap on the picture reaches another tile or thing than the one that is seen there
 //   download   more than the budget
 //
 // The game shows what is needed at globalThis.__game, only when the address has ?verify:
 //   { stepsPerSecond, step(), paused(), input(), recording(), play(recording) → hash }     (game-build has the code)
+// and, when things on the picture are tapped: { targets() → [{ name, x, y }] in the window, tapped() → name of the last one }
 //
 // Settings, in .claude/ideal-agentic-env.json:
 //   "game": { "check": {
 //     "start": "npm run preview",                    serves the production build; without it, url must already answer
-//     "url": "http://127.0.0.1:4173", "path": "/",   this machine only
+//     "url": "http://127.0.0.1:4173", "path": "/",   this machine only; a list of paths plays each one
 //     "begin": "#start",                             the button that starts a run
 //     "keys": ["ArrowRight", "Space"],               as KeyboardEvent.code; each must reach the simulation
 //     "replays": "test/replays",                     a folder of recordings
@@ -62,8 +64,8 @@ export function loadSettings(root) {
   }
   if (url.protocol !== "http:" || !LOCAL.has(url.hostname)) return error(`url must be http on this machine (localhost or 127.0.0.1), not ${url.origin}`);
   for (const k of ["start", "begin", "replays", "saveKey"]) if (c[k] !== undefined && (typeof c[k] !== "string" || !c[k].trim())) return error(`${k} must be text`);
-  const path = c.path ?? "/";
-  if (typeof path !== "string" || !/^\/(?!\/)/.test(path)) return error('path starts with "/"');
+  const paths = [c.path ?? "/"].flat();
+  if (!paths.length || paths.some((p) => typeof p !== "string" || !/^\/(?!\/)/.test(p))) return error('path starts with "/", or is a list of such paths');
   if (!Array.isArray(c.keys) || !c.keys.length || c.keys.some((k) => typeof k !== "string" || !k)) return error('keys names at least one key, as KeyboardEvent.code: ["ArrowRight", "Space"]');
   const browsers = c.browsers ?? ["chromium"];
   if (!Array.isArray(browsers) || !browsers.length || browsers.some((b) => !BROWSERS.includes(b))) return error(`browsers is a list of ${BROWSERS.join(", ")}`);
@@ -83,7 +85,7 @@ export function loadSettings(root) {
       }
     }
   }
-  return { start: c.start ?? null, url: url.origin, path, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null };
+  return { start: c.start ?? null, url: url.origin, paths, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null };
 }
 
 /** Whether the steps in a time fit the speed the game promises. */
@@ -161,7 +163,25 @@ async function drawn(tab) {
   }, png);
 }
 
-/** All checks in one browser: [{ name, problem }], problem null when it is fine. */
+/** Taps things all over the picture. Null when each tap reached its thing, undefined when the game has nothing to tap. */
+async function tapProblem(tab) {
+  const targets = () => tab.evaluate(() => (typeof globalThis.__game.targets === "function" && typeof globalThis.__game.tapped === "function" ? globalThis.__game.targets() : null));
+  const all = await targets();
+  if (!all) return undefined;
+  if (!all.length) return "targets() names nothing to tap";
+  const names = [...new Set(Array.from({ length: Math.min(12, all.length) }, (_, i) => all[Math.floor((i * all.length) / Math.min(12, all.length))].name))];
+  const wrong = [];
+  for (const name of names) {
+    const target = (await targets()).find((t) => t.name === name); // again: it may have moved
+    if (!target) continue;
+    await tab.touchscreen.tap(target.x, target.y);
+    const reached = await tab.waitForFunction((n) => globalThis.__game.tapped() === n, name, { timeout: 500 }).then(() => true, () => false);
+    if (!reached) wrong.push(`${name} (the game took it for ${(await game(tab, "tapped")) ?? "nothing"})`);
+  }
+  return wrong.length ? `${wrong.length} of ${names.length} taps went wrong: ${wrong.slice(0, 3).join(", ")}` : null;
+}
+
+/** All checks of one page in one browser: [{ name, problem }], problem null when it is fine. */
 async function checkIn(browser, settings) {
   const results = [];
   const add = (name, problem) => results.push({ name, problem: problem || null });
@@ -274,6 +294,8 @@ async function checkIn(browser, settings) {
         return { out: r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1, size: `${Math.round(r.width)}x${Math.round(r.height)}`, empty: r.width < 50 || r.height < 50, scrolls: page.scrollHeight > innerHeight + 1 || page.scrollWidth > innerWidth + 1 };
       });
       add(name, m.empty ? `the picture is only ${m.size}` : m.out ? `the picture (${m.size}) does not fit the screen` : m.scrolls ? "the page scrolls: a swipe moves the page instead of the game" : null);
+      const tap = await tapProblem(tab);
+      if (tap !== undefined) add(`tap ${viewport.width}x${viewport.height}`, tap);
     }));
   }
   await Promise.all(together.map((work) => work()));
@@ -336,13 +358,13 @@ export async function run(root) {
     for (const name of settings.browsers) {
       const browser = await playwright[name].launch();
       try {
-        results.push(...(await checkIn(browser, settings)).map((r) => ({ browser: name, ...r })));
+        for (const path of settings.paths) results.push(...(await checkIn(browser, { ...settings, path })).map((r) => ({ browser: name, ...(settings.paths.length > 1 ? { path } : {}), ...r })));
       } finally {
         await browser.close().catch(() => {});
       }
     }
     const failed = results.filter((r) => r.problem);
-    const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.name}${r.problem ? `: ${r.problem}` : ""}`);
+    const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.path ? `${r.path} ` : ""}${r.name}${r.problem ? `: ${r.problem}` : ""}`);
     if (!settings.recordings.length) lines.push("note    no recordings: set game.check.replays, so that a change of the rules is noticed");
     lines.push(`game-check: ${results.length - failed.length} of ${results.length} checks passed`);
     return { code: failed.length ? 1 : 0, lines, results };

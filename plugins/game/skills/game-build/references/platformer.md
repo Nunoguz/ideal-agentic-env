@@ -8,12 +8,12 @@ What makes a jump feel fair is in here: a jump still counts a few steps after th
 - What hits the player is removed in the same step, or it hits again at the start.
 
 ```ts file=game-web/src/sim/world.ts
-// The whole game without a screen: a ball of moss collects seeds and lights the lantern, while drops fall from the ceiling.
+// The whole platformer without a screen: a ball of moss collects seeds and lights the lantern, while drops fall from the ceiling.
 // Rules of this folder (sim-check enforces them): no engine, no clock, no Math.random, no Math.sin and the like, no page.
 import { type Level } from "./level.ts";
 import { pick, random } from "./random.ts";
+import { type Game } from "./recording.ts";
 
-export const STEPS_PER_SECOND = 60;
 export const TILE = 16;
 export const SIZE = 12; // the ball's box
 
@@ -49,6 +49,15 @@ export type World = {
   won: boolean;
   trail: number; // a checksum of the whole way: the end alone can be the same after a rule changed
 };
+
+/** One level as a game that can be played, recorded and replayed. */
+export const platformer = (level: Level): Game<World> => ({
+  name: level.name,
+  rules: 1,
+  create: (seed) => createWorld(level, seed),
+  step: (world, input) => step(level, world, input),
+  over: (world) => world.won,
+});
 
 export function createWorld(level: Level, seed: number): World {
   return { step: 0, random: seed | 0, ...startAt(level), vx: 0, vy: 0, onGround: false, coyote: 0, buffer: 0, jumpHeld: false, seeds: [], drops: [], falls: 0, won: false, trail: 0 };

@@ -1,5 +1,5 @@
 {
-  "$comment": "A small game made for this repository (plugin game). verify --full builds it and plays it in Chromium; the proof then plants nine mistakes, one at a time, and each must be found.",
+  "$comment": "A small game made for this repository (plugin game): a platformer, and a courtyard as an isometric picture and as a 3D scene. verify --full builds it and plays all three pages; the proof then plants eleven mistakes, one at a time, and each must be found.",
   "setups": [
     "stack-web",
     "game"
@@ -17,11 +17,16 @@
       "check": {
         "start": "npm run preview",
         "url": "http://127.0.0.1:4327",
+        "path": [
+          "/",
+          "/?view=iso",
+          "/?view=3d"
+        ],
         "begin": "#start",
         "keys": [
           "ArrowLeft",
           "ArrowRight",
-          "Space"
+          "ArrowUp"
         ],
         "replays": "test/replays",
         "saveKey": "moss-lantern",
