@@ -60,6 +60,12 @@ Then run `/growth:setup` in Claude Code.
   one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
   rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
   below has no such limit).
+- **`crawl-log`** (`.github/scripts/crawl-log.mjs`): reads the web server's access log (nginx or Apache combined, JSON of Caddy, Traefik
+  or nginx; `.gz` too) and writes `docs/growth/crawl-<date>.md`: the crawlers and what they were answered, the requests that search
+  crawlers wasted on missing pages, redirects, errors and URL parameters, and the sitemap pages none of them asked for. It never
+  stores an IP address or a parameter value. `--verify` finds impostors through DNS.
+- **`indexnow`** (`.github/scripts/indexnow.mjs`): tells the IndexNow engines (Bing, Yandex and others; not Google) which pages
+  changed since a date. It shows the list; only `--send` sends it, core asks before that, and a missing key file on the site stops it.
 - **`site-migration`** skill: a move to another domain, URL structure or framework. A redirect map, a check of every
   redirect before and after the switch (`redirect-check.mjs`), and a watch plan.
 - **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
@@ -195,7 +201,8 @@ Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta
 
 ## What it does not cover or promise
 
-- **Server log analysis, sending IndexNow pings, Bing exports,** and local, product, video, news or image search.
+- **Bing exports,** and local, product, video, news or image search.
+- **Crawl logs of a CDN.** `crawl-log` reads web server logs; a page the CDN answers never reaches that log.
 - **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
 - It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.

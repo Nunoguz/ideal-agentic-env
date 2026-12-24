@@ -35,6 +35,17 @@ blocks search.
 | Apple | Applebot | `Applebot-Extended` (a token, not a crawler) | `Applebot-Extended` is not a Search ranking input. | 2026-12-02 | support.apple.com/en-us/119829 |
 | Common Crawl | none | CCBot | An open web corpus that many model builders train on. | 2026-12-02 | commoncrawl.org/ccbot |
 
+**Is it really that crawler?** A user agent can be copied. Google, Microsoft, Apple and Yandex document the same check: a reverse DNS lookup
+of the address gives a name under the vendor's domain (`googlebot.com`, `google.com`, `googleusercontent.com`; `search.msn.com`;
+`applebot.apple.com`; `yandex.ru`, `yandex.net`, `yandex.com`), and that name resolves back to the address. Google's and Apple's pages
+were read on 2026-12-24 (developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests,
+support.apple.com/en-us/119829); the Bing and Yandex domains are long documented and were not re-read. OpenAI, Anthropic and
+Perplexity publish address lists instead, which `crawl-log --verify` does not read.
+
+**Crawl budget** is a topic for sites with a million pages, or 10,000 that change daily (Google's own thresholds, 2026-12-24,
+developers.google.com/search/docs/crawling-indexing/large-site-managing-crawl-budget). `robots.txt` saves requests; `noindex` does not,
+because the page must be fetched to see it.
+
 Example `robots.txt` for a site whose owner blocks training and keeps search:
 
 ```text
@@ -56,7 +67,8 @@ Sitemap: https://example.com/sitemap.xml
 | Fact | Verified on | Source |
 | --- | --- | --- |
 | Participating engines: Bing, Yandex, Seznam, Naver, Yep, Internet Archive and Amazonbot. Google does not participate. | 2026-12-02 | indexnow.org/searchengines.json |
-| The key is 8-128 characters (letters, digits, dashes), served as `/<key>.txt` at the host root or at a `keyLocation` on the same host. Submitting does not guarantee crawling or indexing. | 2026-12-02 | indexnow.org/documentation; bing.com/indexnow/getstarted |
+| The key is 8-128 characters (letters, digits, dashes), served as `/<key>.txt` at the host root or at a `keyLocation` on the same host. Submitting does not guarantee crawling or indexing. | 2026-12-24 | indexnow.org/documentation; bing.com/indexnow/getstarted |
+| At most 10,000 URLs per request, all on the key's host. Submit pages that were added, changed, redirected or removed, not the whole site again; wait at least 5 minutes before the same URL. 200 means received, 429 too many requests. | 2026-12-24 | indexnow.org/documentation; indexnow.org/faq |
 
 ## Heuristics used by seo-check (not vendor rules)
 
