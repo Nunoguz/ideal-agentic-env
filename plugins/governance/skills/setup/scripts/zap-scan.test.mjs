@@ -57,6 +57,7 @@ test("medium and high fail when ZAP is sure; the rest is reported; an unknown ri
   assert.deepEqual(r.failing.map((f) => f.rule), ["2", "10038-1", "1"]);
   assert.deepEqual(r.reported.map((f) => f.rule), ["10202", "10010"]);
   assert.deepEqual(judge([alert()], { failAt: "high" }).failing, []);
+  assert.equal(judge([alert({ pluginid: "90022", alertRef: "90022", riskcode: "1" })], { failAt: "high" }).failing.length, 1, "a database error on a page always fails");
   assert.equal(judge([alert({ riskcode: "1" })], { failAt: "low" }).failing.length, 1);
   assert.ok(!JSON.stringify(r).includes("secret") && !JSON.stringify(r).includes("ada"), "no evidence and no query in the report");
 });

@@ -3,7 +3,8 @@
 ## 1.4.0
 
 - **Optional part `dast`** (`/governance:setup --parts dast`): a workflow that starts the application on the CI runner and looks at it with OWASP
-  ZAP's baseline scan. Medium and high findings that ZAP is sure about fail; the rest is reported. Exceptions need a reason and a date.
+  ZAP's baseline scan. Medium and high findings that ZAP is sure about fail, and technical
+  errors shown on a page; the rest is reported. Exceptions need a reason and a date.
   It sends no attacks, and it never looks at a remote host: the address must be this machine, and ZAP leaves out every other one, also when the
   application links or redirects there. CI proves that with a second server that must not be asked.
 - Without `--parts dast` nothing changes for a project.

@@ -10,7 +10,7 @@
 // Settings, governance.dast in .claude/ideal-agentic-env.json:
 //   { "start": "npm run start", "url": "http://localhost:3000", "prepare": ["npm ci", "npm run build"], "minutes": 2,
 //     "failAt": "medium", "exceptions": [{ "rule": "10038", "reason": "...", "until": "2027-03-01" }] }
-//   failAt: low, medium or high. A finding ZAP itself is unsure about (low confidence) is reported and never fails.
+//   failAt: low, medium or high. Technical errors shown on a page fail in every case. A finding ZAP itself is unsure about (low confidence) is reported and never fails.
 //   exceptions: the repository owner decides them; one without a reason or after its date does not count.
 // Exit: 0 clean, 1 findings that fail, 2 not scanned (fail closed). Needs Linux and Docker. Zero dependencies (Node >= 20).
 import { spawn, spawnSync } from "node:child_process";
@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 // ZAP 2.17.0 (2025-12). By digest; renew it by hand, 14 days after a release.
 export const IMAGE = "ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af";
 const RISKS = ["info", "low", "medium", "high"];
+// Stack traces and database errors shown to visitors. ZAP calls them "low", but nobody should ship them.
+const ALWAYS_FAIL = new Set(["90022", "10023"]);
 
 /** The checked settings, or an error that says what is wrong. */
 export function settings(text) {
@@ -58,7 +60,7 @@ export function judge(report, { failAt, exceptions }, today = new Date().toISOSt
       const sure = Number(a.confidence) >= 2;
       const finding = { rule, name: a.name ?? a.alert, risk: RISKS[risk] ?? "unknown", sure, count: Number(a.count ?? a.instances?.length ?? 0), places: [...new Set((a.instances ?? []).map((i) => `${i.method ?? "GET"} ${URL.canParse(i.uri ?? "") ? new URL(i.uri).pathname : "/"}${i.param ? ` (${i.param})` : ""}`))].slice(0, 5) };
       // An unknown risk fails: it is better to look once too often.
-      const fails = !(risk in RISKS) || (risk >= failAt && sure);
+      const fails = !(risk in RISKS) || (sure && (risk >= failAt || (risk > 0 && ALWAYS_FAIL.has(String(a.pluginid)))));
       const exception = exceptions.find((e) => rule === String(e?.rule) || String(a.pluginid) === String(e?.rule));
       const holds = exception && String(exception.reason ?? "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(exception.until ?? "") && exception.until >= today;
       if (!fails) out.reported.push(finding);
