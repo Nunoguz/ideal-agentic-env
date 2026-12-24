@@ -36,14 +36,14 @@ tags:
       - extendedWaitUntil: # the icon in the status bar
           visible: ".*notification: A task changed"
           timeout: 15000
-      - repeat: # open the shade; the system drops a swipe while the home screen still moves
+      - repeat: # open the shade
           times: 3
           while:
             notVisible: "(?!.*notification:).*A task changed.*"
           commands:
             - swipe:
-                start: "50%, 0%"
-                end: "50%, 60%"
+                start: "25%, 1%" # from 0% the system drops every third one
+                end: "25%, 75%"
             - waitForAnimationToEnd
 # The notification itself, not the icon, whose label ends with the same words.
 - extendedWaitUntil:
