@@ -19,7 +19,8 @@ A design language and UI quality per project, so that no app looks generically "
   - A justified exception: `token-lint: allow <reason>`.
 - **`contrast-check`:** computes every pair in DESIGN.md's contrast table from the token files (CSS, or a React Native
   theme module), in light and dark, and turns red under WCAG 2.2 AA. It checks the pairs you list, not where the
-  components use them; `ui-verify`'s axe scan looks at the real pages.
+  components use them; `ui-verify`'s axe scan looks at the real pages. Chart colors (`--chart-1` …) are also compared with each other, as
+  people with color blindness see them.
 - **Rules (path-scoped):** `ui.md`.
   - All four data states (loading, empty, error, filled) are required.
   - Keyboard use and focus.
@@ -28,7 +29,7 @@ A design language and UI quality per project, so that no app looks generically "
   - `prefers-reduced-motion`.
   - A designed dark mode.
 - **`ui-verify`:**
-  - Takes light and dark screenshots at 375 and 1280 px with Playwright.
+  - Takes light and dark screenshots at 375, 768 and 1280 px with Playwright, in Chromium and WebKit.
   - Runs an axe WCAG 2.2 AA scan; a single violation turns the test red.
   - Checks horizontal overflow and focus.
   - No MCP server needed.
@@ -41,7 +42,7 @@ A design language and UI quality per project, so that no app looks generically "
 | `setup` | `/design:setup` | Installs the rules, token-lint, contrast-check and the design settings. |
 | `design-direction` | `/design:design-direction` | Produces `DESIGN.md` and the token file. |
 | `component-inventory` | Automatically | Lists components, variants and possible duplicates in `docs/design/components.md`; a local gallery page of all of them. |
-| `ui-build` | Automatically | Ties UI work to DESIGN.md and the tokens. |
+| `ui-build` | Automatically | Ties UI work to DESIGN.md and the tokens. References with tested examples for forms, tables, charts, icons and e-mail templates, and `mail-check`. |
 | `ui-verify` | Automatically | Screenshots, the axe scan and a critique. |
 | `design-critic` | Agent | Critiques screenshots, read-only. |
 
@@ -59,7 +60,8 @@ Then `/design:setup` and `/design:design-direction`.
 
 - **Where tokens are used:** `contrast-check` computes the pairs you list. Only `ui-verify`'s axe scan sees real pages,
   and only the pages you open.
-- **Detailed guidance for charts, complex tables, icons and e-mail templates.**
+- **How mail programs draw an e-mail:** `mail-check` reads the HTML; Outlook and Gmail must be looked at.
+- **Data grids** with editing, grouping or frozen columns, and maps.
 - **Storybook:** the gallery is a page of the app. `component-inventory` reads text, not types, and can miss a component.
-- **Other browsers and widths:** `ui-verify` uses Chromium at 375 and 1280 px. `ui-audit` does the deep audit.
+- **Firefox, the real Safari and more widths:** `ui-verify` uses Chromium and WebKit at three widths. `ui-audit` does the deep audit.
 - **Images, illustrations, logos and motion:** see `creative` for motion and 3D.

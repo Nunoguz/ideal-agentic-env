@@ -26,6 +26,7 @@ Defined in `<path to tokens.css>`. Components use only these.
 | Group | Tokens | Notes |
 | --- | --- | --- |
 | Color | `--color-bg`, `--color-surface`, `--color-surface-raised`, `--color-border`, `--color-text`, `--color-text-muted`, `--color-accent`, `--color-accent-contrast`, `--color-focus`, `--color-success`, `--color-warning`, `--color-danger` | Light and dark values; contrast pairs listed below |
+| Chart | `--chart-1` … `--chart-6` | Series, always in this order; never for status |
 | Type | `--font-sans`, `--font-mono`, `--text-xs` … `--text-2xl`, `--leading-tight`, `--leading-normal`, `--weight-regular`, `--weight-medium`, `--weight-bold`, `--tracking-tight`, `--tracking-normal`, `--tracking-wide` | Scale ratio <1.2> |
 | Space | `--space-1` … `--space-8` | 4 px base |
 | Shape | `--radius-sm`, `--radius-md`, `--radius-lg`, `--border-width` | |
@@ -49,6 +50,7 @@ Defined in `<path to tokens.css>`. Components use only these.
 | `--color-accent-contrast` | `--color-accent` | <ratio> | <ratio> | 4.5 |
 | `--color-success` / `warning` / `danger` | `--color-bg` | <ratios> | <ratios> | 4.5 |
 | `--color-focus` | `--color-bg` | <ratio> | <ratio> | 3 |
+| `--chart-1` / `--chart-2` / `--chart-3` / `--chart-4` / `--chart-5` / `--chart-6` | `--color-surface` | <ratios> | <ratios> | 3 |
 
 ## Components
 

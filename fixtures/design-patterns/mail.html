@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Your order is on its way</title>
+    <style>
+      @media (prefers-color-scheme: dark) {
+        .page, .card { background: #171a20 !important; }
+        .text { color: #e8ebf0 !important; }
+        .small { color: #a3acb9 !important; }
+      }
+    </style>
+  </head>
+  <body class="page" style="margin: 0; background: #f6f7f9">
+    <div style="display: none; max-height: 0; overflow: hidden">It should arrive on Tuesday. You can follow it here.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td align="center" style="padding: 24px 12px">
+          <table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; background: #ffffff">
+            <tr>
+              <td class="text" style="padding: 32px; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; color: #15181d">
+                <img src="https://www.example.com/mail/logo.png" width="120" height="32" alt="Harbour Shop" style="display: block; border: 0" />
+                <h1 style="font-size: 22px; line-height: 1.25; margin: 24px 0 8px">Your order is on its way</h1>
+                <p style="margin: 0 0 24px">It should arrive on Tuesday, 29 December.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="background: #0b5cad; border-radius: 4px">
+                      <a href="https://www.example.com/orders/track" style="display: inline-block; padding: 12px 24px; color: #ffffff; text-decoration: none; font-weight: 500">Follow the delivery</a>
+                    </td>
+                  </tr>
+                </table>
+                <p class="small" style="margin: 32px 0 0; font-size: 14px; color: #4f5866">You get this message because you placed an order. Harbour Shop, 1 Quay Street, Example Town.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

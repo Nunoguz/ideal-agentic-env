@@ -1,5 +1,28 @@
 # Changelog — design
 
+## 1.6.0
+
+- **`ui-verify` looks at a tablet width (768) and in WebKit,** the engine of Safari and of every browser on an iPhone. The spec has a third
+  viewport; `playwright.config.ts` has a second project. Screenshots of WebKit end in `-webkit.png`.
+- In a project that has the files already: copy the new viewport into the spec and the `webkit` project into the config, run
+  `npx playwright install webkit` once per machine, and `/stack-web:setup --refresh` (stack-web 1.6.1), so CI installs it too.
+- This repository's CI runs the shipped spec and config on the examples of `ui-build`, and on pages that must fail.
+
+WebKit in Playwright is not Safari: a page can still differ there. The deep audit (more devices, right-to-left, real apps) stays in `ui-audit`.
+
+## 1.5.0
+
+- **`ui-build` has references for forms, tables, charts, icons and e-mail templates,** each with a tested example built from the token
+  template (`fixtures/design-patterns` in the marketplace repository).
+- **`mail-check.mjs`** reads a rendered e-mail and fails on what mail programs remove, pictures without `alt` or width, unsafe addresses, a
+  missing text version and more than 102 KB.
+- **`contrast-check` compares chart colors with each other** (`--chart-1`, `--chart-2` …), as people with color blindness see them. Colors that
+  look alike are a warning; they are an error once `DESIGN.md` lists a chart token in its contrast table.
+- The token template has six chart colors per theme that pass this, and `DESIGN.template.md` lists them.
+
+Existing projects keep their tokens. Run `/design:setup --refresh` (or `/core:update`) for the new check. The e-mail example was not sent to a real
+mail program.
+
 ## 1.4.0
 
 - **New skill `component-inventory`:** lists the components of a React, React Native, Vue or Svelte project with props, variants and uses in

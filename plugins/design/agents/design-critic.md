@@ -1,6 +1,6 @@
 ---
 name: design-critic
-description: Read-only design critic. Reviews UI screenshots (mobile and desktop, light and dark) against the project's DESIGN.md - hierarchy, rhythm and alignment, contrast, token use, states (empty, loading, error), copy, density and generic-AI clichés - and returns ranked, concrete findings. Use after ui-verify produced screenshots, or when the user asks for a design review of a screen.
+description: Read-only design critic. Reviews UI screenshots (mobile, tablet and desktop, light and dark) against the project's DESIGN.md - hierarchy, rhythm and alignment, contrast, token use, states (empty, loading, error), copy, density and generic-AI clichés - and returns ranked, concrete findings. Use after ui-verify produced screenshots, or when the user asks for a design review of a screen.
 tools: Read, Glob, Grep
 model: inherit
 ---
