@@ -88,7 +88,7 @@ checking its facts again (§8).
 | G1 | L | **`game` 0.1.0, 2D on the web:** rule, `setup`, `game-design` (user-only: one-page design document, core loop, scope cut), `game-build` (fixed time step, simulation apart from rendering, input for touch, keyboard and gamepad, versioned saves, pause when hidden), `game-verify` | A small original 2D game in `fixtures/game-web`; a recorded input run gives the same final state twice |
 | G2 | M | **2.5D for games:** isometric maps (coordinates, draw order, picking), 3D scenes with an orthographic camera and flat characters, layered depth | One isometric level in the fixture; tests for coordinate conversion and draw order |
 | G3 | L | **3D on the web:** character and camera control, physics, collisions, levels from glTF, level of detail, instancing, compressed textures, budgets for draw calls, triangles and texture memory | One 3D level in the fixture within its budgets |
-| G4 | L | **2.5D and 3D on mobile** with G0's defaults: lifecycle, touch controls, heat and battery tiers, asset loading, the way back when the GL context is lost | The levels of G2 and G3 run in `fixtures/expo-app` as release builds on both simulators |
+| G4 | L | **2.5D and 3D on mobile** with G0's defaults (ADR-0034: the web game in a WebView shell, then WebGPU for scenes without physics): lifecycle, touch controls, heat and battery tiers, asset loading, the way back when the GL context is lost | The levels of G2 and G3 run in `fixtures/expo-app` as release builds on both simulators |
 | G5 | M | **`game-verify` complete:** simulation tests without a screen, a bot that plays seeded levels, screenshots of fixed frames, frame time and memory limits, accessibility (remapping, subtitles, reduced motion, colour) | A planted slow scene and a planted memory leak both fail |
 | G6 | S | **Vendor plugins offered:** Unity, Unreal and Xcode, when the project is one of theirs. ADR that amends the admission rule: only the platform's own maker, from the official catalog, reviewed by us, never pre-ticked | ADR, reviewed list, detection tests |
 | G7 | M | **`creative` 1.2.0:** 2.5D for product scenes on web and React Native (layered depth, CSS 3D, isometric scenes, orthographic camera) and the native renderer choice from G0. Evals prove the border between `creative:webgl` and `game` | Both routing directions pass |
@@ -117,7 +117,7 @@ until the owner names the one a project uses (§7, E6): an unproven plugin helps
 
 ## 4. 2.5D and 3D: candidates
 
-Defaults are proposals; G0 decides. Versions are npm's on 2026-12-24.
+These were the candidates. **[ADR-0034](../adr/0034-3d-and-2-5d-defaults.md) decided with measurements** and replaces the mobile 2.5D and 3D rows. Versions are npm's on 2026-12-24.
 
 | | Web | React Native and Expo |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ Defaults are proposals; G0 decides. Versions are npm's on 2026-12-24.
 | Watch | WebGPU | `react-native-webgpu` 0.30 |
 | Large 3D game | Unity or Unreal with the maker's plugin (G6) | the same |
 
-What the spike must answer, because no source did:
+What the spike had to answer, because no source did (answers in the ADR):
 
 - **Physics on mobile.** Rapier's JavaScript build is WebAssembly. Whether it runs in React Native's engine is unknown;
   if not, Filament's own physics or a small collision module replaces it.
@@ -221,8 +221,10 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
     - **Two cases fail and stay as they are:** `creative` (a small CSS fade) and `work-github` (only a PR description). The results are usable, but
       Claude does not open the skill for work this small. Longer descriptions did not change that, so they were taken back. In a project
       the path-scoped rules and the PR template carry the essentials.
-    - [ ] The boundary cases of `ui-audit`, whose description changed, and the live checks 1, 2, 5 and 7 to 10.
+    - [x] The four trigger and boundary cases of `ui-audit`, whose description changed: 4 of 4, $0.56.
+    - [ ] The live checks 1, 2, 5 and 7 to 10.
 - [ ] Wave 3: G0, G6, G1, G2
+  - [x] G0, 2026-12-24: measured on the web, the iOS simulator and the Android emulator. Real phones are still needed for the mobile rows
 - [ ] Wave 4: G3, G4, G5, G7
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request
