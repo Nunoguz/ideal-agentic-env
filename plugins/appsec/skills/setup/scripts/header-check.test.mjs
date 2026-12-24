@@ -72,9 +72,10 @@ test("a nonce that repeats fails", () => {
 });
 
 test("a policy that blocks the page's own inline script fails", () => {
-  const hash = createHash("sha256").update("window.start = 1;").digest("base64");
-  assert.match(csp("script-src 'self'", { body: "<script>window.start = 1;</script>" }).join(), /^fail csp: the policy blocks 1 inline script.*window\.start/);
-  assert.deepEqual(csp(`script-src 'self' 'sha256-${hash}'`, { body: "<script>window.start = 1;</script>" }), []);
+  const page = { body: "<script>window.start = 1;</script>" };
+  const allowed = `script-src 'self' 'sha256-${createHash("sha256").update("window.start = 1;").digest("base64")}'`;
+  assert.match(csp("script-src 'self'", page).join(), /^fail csp: the policy blocks 1 inline script.*window\.start/);
+  assert.deepEqual(csp(allowed, page), []);
   assert.deepEqual(csp("script-src 'nonce-abc'", { body: '<script type="module" nonce="abc">window.start = 1;</script>' }), []);
   assert.equal(csp("script-src 'nonce-abc'", { body: '<script nonce="old">window.start = 1;</script>' }).length, 1);
   assert.deepEqual(csp("script-src 'self'", { body: '<script type="application/json">{"a":1}</script><script src="/a.js"></script><!-- <script>x</script> -->' }), []);
