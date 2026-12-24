@@ -1,5 +1,15 @@
 # Changelog — stack-mobile
 
+## 1.2.0
+
+- **`release` checks the app config against dated store rules** (expansion plan M1): `store-check.mjs` reads the resolved Expo
+  config and reports the target API level, minimum iOS, Xcode image, restricted Android permissions (also those a library
+  adds), purpose strings, encryption and the privacy manifest. Each finding has its date and the official page.
+- Rules that start within 90 days warn before they fail, for example Play's location rule on 2027-01-27. The facts carry the
+  date they were checked, and the script says when that is more than 60 days ago.
+- A permission whose declaration Play accepted is listed in `store.declared` of `.claude/ideal-agentic-env.json`.
+- The checklist gained trader status, user-generated content, 16 KB pages, technical quality and the current age questions.
+
 ## 1.1.0
 
 - **Install protection** (expansion plan A1): `.github/scripts/install-guard.mjs` checks in `verify --fast` that the package
