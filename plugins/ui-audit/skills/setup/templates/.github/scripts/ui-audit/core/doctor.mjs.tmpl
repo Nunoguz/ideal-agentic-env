@@ -12,12 +12,22 @@ const tryRunWith = (run) => async (file, args) => {
 };
 const firstLine = (s) => s.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
 
+// The first driver major that needs Appium 4 (their peerDependencies, read on npm on 2026-12-22).
+const NEEDS_APPIUM_4 = { uiautomator2: 9, xcuitest: 13 };
+const APPIUM_FIX = "npm install -g appium@<a 4.x version past the 14-day cooldown> (current drivers need Appium 4, which needs Node 22.22.2+, 24.15+ or 26+; ask first)";
+
+/** Why this Appium cannot load this driver, or null. */
+export function driverMismatch(driverKey, driverVersion, appiumVersion) {
+  const major = (v) => Number(/^v?(\d+)\./.exec(v ?? "")?.[1] ?? NaN);
+  return major(driverVersion) >= NEEDS_APPIUM_4[driverKey] && major(appiumVersion) < 4 ? `needs Appium 4, found ${appiumVersion}` : null;
+}
+
 /** Appium and one of its drivers (`appium driver list --installed --json`): [appium item, driver item]. */
 async function appiumItems(tryRun, platform, driverKey, driverName, fix) {
   const appium = platform === "win32" ? "appium.cmd" : "appium";
   const ap = await tryRun(appium, ["-v"]);
   const apVersion = ap.ok ? firstLine(ap.out) : null;
-  const items = [{ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: "npm install -g appium@<a version past the 14-day cooldown> (Appium 2 or later; ask first)" }];
+  const items = [{ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: APPIUM_FIX }];
   let driver = null;
   if (ap.ok) {
     const list = await tryRun(appium, ["driver", "list", "--installed", "--json"]);
@@ -28,7 +38,8 @@ async function appiumItems(tryRun, platform, driverKey, driverName, fix) {
       /* not JSON: an old Appium */
     }
   }
-  items.push({ key: driverKey, ok: Boolean(driver), detail: driver ? `${driverName} driver ${driver}` : "not installed", fix });
+  const mismatch = driverMismatch(driverKey, driver, apVersion);
+  items.push({ key: driverKey, ok: Boolean(driver) && !mismatch, detail: driver ? `${driverName} driver ${driver}${mismatch ? `: ${mismatch}` : ""}` : "not installed", fix: mismatch ? APPIUM_FIX : fix });
   return items;
 }
 
@@ -77,44 +88,22 @@ export async function iosDoctor({ run, platform = process.platform } = {}) {
 export async function androidDoctor({ run, env = process.env, platform = process.platform, exists } = {}) {
   const sdk = exists ? sdkRoot(env, platform, undefined, exists) : sdkRoot(env, platform);
   const tools = exists ? sdkTools(sdk, platform, exists) : sdkTools(sdk, platform);
-  const appium = platform === "win32" ? "appium.cmd" : "appium";
-  const tryRun = async (file, args) => {
-    try {
-      return { ok: true, out: String(await run(file, args)).trim() };
-    } catch (err) {
-      return { ok: false, out: err.message };
-    }
-  };
-  const first = (s) => s.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+  const tryRun = tryRunWith(run);
   const items = [];
 
-  const ap = await tryRun(appium, ["-v"]);
-  const apVersion = ap.ok ? first(ap.out) : null;
-  items.push({ key: "appium", ok: ap.ok && /^\d+\./.test(apVersion), detail: ap.ok ? `Appium ${apVersion}` : "not found", fix: "npm install -g appium@<a version past the 14-day cooldown> (Appium 2 or later; ask first)" });
-
-  let driver = null;
-  if (ap.ok) {
-    const list = await tryRun(appium, ["driver", "list", "--installed", "--json"]);
-    try {
-      const json = JSON.parse(list.out.slice(list.out.indexOf("{")));
-      if (json.uiautomator2) driver = json.uiautomator2.version ?? "installed";
-    } catch {
-      /* not JSON: an old Appium */
-    }
-  }
-  items.push({ key: "uiautomator2", ok: Boolean(driver), detail: driver ? `UiAutomator2 driver ${driver}` : "not installed", fix: "appium driver install uiautomator2 (ask first)" });
+  items.push(...(await appiumItems(tryRun, platform, "uiautomator2", "UiAutomator2", "appium driver install uiautomator2 (ask first)")));
 
   const java = await tryRun("java", ["-version"]);
-  const javaVersion = java.ok ? /version "([^"]+)"/.exec(java.out)?.[1] ?? first(java.out) : null;
+  const javaVersion = java.ok ? /version "([^"]+)"/.exec(java.out)?.[1] ?? firstLine(java.out) : null;
   items.push({ key: "java", ok: java.ok, detail: java.ok ? `Java ${javaVersion}` : "not found", fix: "install a JDK 17 or later and put java on PATH (or set JAVA_HOME)" });
 
   items.push({ key: "android-sdk", ok: Boolean(sdk), detail: sdk ?? "not found (ANDROID_HOME, ANDROID_SDK_ROOT, the default location)", fix: "install Android Studio or the command-line tools, then set ANDROID_HOME to the SDK" });
 
   const adb = await tryRun(tools.adb, ["version"]);
-  items.push({ key: "adb", ok: adb.ok, detail: adb.ok ? first(adb.out) : "not found", fix: "install the SDK's platform-tools (sdkmanager \"platform-tools\")" });
+  items.push({ key: "adb", ok: adb.ok, detail: adb.ok ? firstLine(adb.out) : "not found", fix: "install the SDK's platform-tools (sdkmanager \"platform-tools\")" });
 
   const emu = await tryRun(tools.emulator, ["-version"]);
-  items.push({ key: "emulator", ok: emu.ok, detail: emu.ok ? first(emu.out) : "not found", fix: "install the SDK's emulator (sdkmanager \"emulator\")" });
+  items.push({ key: "emulator", ok: emu.ok, detail: emu.ok ? firstLine(emu.out) : "not found", fix: "install the SDK's emulator (sdkmanager \"emulator\")" });
 
   const avds = emu.ok ? (await tryRun(tools.emulator, ["-list-avds"])).out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^(INFO|WARNING|ERROR)\b/.test(l)) : [];
   items.push({ key: "avd", ok: avds.length > 0, detail: avds.length ? avds.join(", ") : "none", fix: "create an AVD in Android Studio's Device Manager (ui-audit never creates one)" });

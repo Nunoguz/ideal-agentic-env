@@ -1,0 +1,57 @@
+{
+ "rule": "small-target",
+ "description": "The sliver of a collapsed menu's entry that its container leaves",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "a",
+    "role": "link",
+    "name": "General",
+    "interactive": true,
+    "bounds": {
+     "x": 36,
+     "y": 177,
+     "w": 208,
+     "h": 32
+    },
+    "visibleBounds": {
+     "x": 36,
+     "y": 177,
+     "w": 208,
+     "h": 3
+    },
+    "clippedBy": "nav",
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "button",
+    "role": "button",
+    "name": "Forms",
+    "interactive": true,
+    "bounds": {
+     "x": 8,
+     "y": 181,
+     "w": 236,
+     "h": 32
+    },
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   }
+  ]
+ }
+}

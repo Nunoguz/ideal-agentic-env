@@ -1,5 +1,54 @@
 # Changelog — design
 
+## 1.6.0
+
+- **`ui-verify` looks at a tablet width (768) and in WebKit,** the engine of Safari and of every browser on an iPhone. The spec has a third
+  viewport; `playwright.config.ts` has a second project. Screenshots of WebKit end in `-webkit.png`.
+- In a project that has the files already: copy the new viewport into the spec and the `webkit` project into the config, run
+  `npx playwright install webkit` once per machine, and `/stack-web:setup --refresh` (stack-web 1.6.1), so CI installs it too.
+- This repository's CI runs the shipped spec and config on the examples of `ui-build`, and on pages that must fail.
+
+WebKit in Playwright is not Safari: a page can still differ there. The deep audit (more devices, right-to-left, real apps) stays in `ui-audit`.
+
+## 1.5.0
+
+- **`ui-build` has references for forms, tables, charts, icons and e-mail templates,** each with a tested example built from the token
+  template (`fixtures/design-patterns` in the marketplace repository).
+- **`mail-check.mjs`** reads a rendered e-mail and fails on what mail programs remove, pictures without `alt` or width, unsafe addresses, a
+  missing text version and more than 102 KB.
+- **`contrast-check` compares chart colors with each other** (`--chart-1`, `--chart-2` …), as people with color blindness see them. Colors that
+  look alike are a warning; they are an error once `DESIGN.md` lists a chart token in its contrast table.
+- The token template has six chart colors per theme that pass this, and `DESIGN.template.md` lists them.
+
+Existing projects keep their tokens. Run `/design:setup --refresh` (or `/core:update`) for the new check. The e-mail example was not sent to a real
+mail program.
+
+## 1.4.0
+
+- **New skill `component-inventory`:** lists the components of a React, React Native, Vue or Svelte project with props, variants and uses in
+  `docs/design/components.md`, and names candidates for a clean-up: several components for one job, nearly the same markup, native elements
+  beside a component made for them, repeated class lists, unused components. A person decides; the table of decisions is kept.
+- **A local gallery page** of every shared component in every variant and state (`references/gallery.md`), outside the production build.
+  `inventory.mjs --gallery <file>` fails while a shared component is missing on it.
+- `ui-build` looks into the inventory before it writes a new component.
+
+Tried on two sample applications (Next.js; Expo with Vue) and the fixtures. The script reads text, not types, and can miss components.
+
+## 1.3.0
+
+- **`contrast-check`:** a new `verify.fast` step computes the contrast pairs in DESIGN.md from the token files, in every
+  theme, and fails under 4.5:1 or the row's `Minimum` (3, 4.5 or 7). Until now the table was filled in by hand and
+  nothing noticed a token that changed later. It reads CSS custom properties and TypeScript, JavaScript or JSON theme
+  modules, follows `var()` and `light-dark()`, and warns about outdated ratios and colors in no pair.
+- `DESIGN.template.md` lists more pairs and has a `Minimum` column.
+- After the update, run `/design:setup` once: it adds the script and the step. A row for a control outline or a focus
+  ring needs `3` in a fifth column, `Minimum`; without it 4.5 applies.
+
+## 1.2.1
+
+- `ui-build` no longer asks for the `design-critic` review twice (`ui-verify` already runs it), and `design-critic` knows the newer generic style too.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.2.0
 
 - **Breakpoint, tracking and layout tokens.** The token template adds `--bp-sm` … `--bp-xl` (mobile first),

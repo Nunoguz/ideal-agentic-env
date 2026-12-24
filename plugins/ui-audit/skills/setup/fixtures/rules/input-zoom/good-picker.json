@@ -1,0 +1,83 @@
+{
+ "rule": "input-zoom",
+ "description": "A select and a date field with 14 px text open a picker, and Safari does not zoom",
+ "snapshot": {
+  "viewport": {
+   "w": 393,
+   "h": 852,
+   "dpr": 3
+  },
+  "combo": {
+   "id": "mobile-web-iphone-15-webkit-light",
+   "platform": "mobile-web",
+   "engine": "webkit",
+   "cls": "mobile-web:compact"
+  },
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 800
+    }
+   },
+   {
+    "path": "role=combobox[name=\"Category\"]",
+    "id": 1,
+    "parent": 0,
+    "tag": "select",
+    "role": "combobox",
+    "bounds": {
+     "x": 16,
+     "y": 120,
+     "w": 361,
+     "h": 40
+    },
+    "name": "Category",
+    "interactive": true,
+    "style": {
+     "fontSize": 14
+    },
+    "field": {
+     "type": "select-one",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": ""
+    }
+   },
+   {
+    "path": "role=textbox[name=\"Due date\"]",
+    "id": 2,
+    "parent": 0,
+    "tag": "input",
+    "role": "textbox",
+    "bounds": {
+     "x": 16,
+     "y": 180,
+     "w": 361,
+     "h": 40
+    },
+    "name": "Due date",
+    "interactive": true,
+    "style": {
+     "fontSize": 14
+    },
+    "field": {
+     "type": "date",
+     "inputmode": "",
+     "autocomplete": "",
+     "readOnly": false,
+     "disabled": false,
+     "hints": ""
+    }
+   }
+  ]
+ }
+}

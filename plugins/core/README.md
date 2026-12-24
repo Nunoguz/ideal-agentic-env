@@ -35,6 +35,8 @@ One command:
 
 `/core:update` updates every plugin the project uses (and installs any this clone lacks), re-runs their setups with `--refresh` and runs `verify --fast`. Files the project edited are kept and reported. `/core:plugins` adds or removes plugins later. Removing a plugin takes back its rules, CI blocks, verify and format entries and unedited managed files. Edited files and Dependabot entries stay and are reported. The script behind both is `skills/init/scripts/bootstrap.mjs`; `--no-install` prints the `claude plugin install` commands instead of running them.
 
+Claude Code (2.1.349 and newer) does not load a project's plugins before they are installed on that machine. A session with core warns when another plugin of the project is missing. For a session without core, the scaffolded `CLAUDE.md` has a "Required plugins" section that makes Claude say so. See [joining a project](../../docs/GETTING-STARTED.md#joining-a-project-that-is-already-set-up).
+
 ## Hooks
 
 All hooks run as exec-form Node and behave the same on Windows, macOS and Linux ([ADR-0002](../../docs/adr/0002-cross-platform-hooks.md)). They act only in set-up projects.
@@ -43,8 +45,9 @@ All hooks run as exec-form Node and behave the same on Windows, macOS and Linux 
 
 - **`shell-guard`** (PreToolUse, Bash and PowerShell):
   - **Blocks:** deleting the root or home directory, piping a download into a shell (`curl | sh`), force-pushing a protected branch, `DROP DATABASE`, reading secret files.
-  - **Asks first:** a direct push to a protected branch (also `git push` while on `main`), `reset --hard`, force push, `TRUNCATE` and `DELETE` without `WHERE`, `kubectl delete`, `terraform destroy`, `publish`, `gh pr merge`, `sudo`.
+  - **Asks first:** a direct push to a protected branch (also `git push` while on `main`), pushing a version tag, `reset --hard`, force push, `TRUNCATE` and `DELETE` without `WHERE`, `kubectl delete`, `terraform destroy`, `publish`, `gh pr merge`, `sudo`.
   - **Typed confirmation:** a project rule with `"decision": "confirm"` (for example data-sql's rules for destructive commands against a production-looking database) blocks the command and shows a danger notice with a one-time code. It runs only after the user types `I understand and confirm this operation: <code>` (or `Anladım ve bu işlemi onaylıyorum: <code>`) in their own message, once, for that exact command, within 10 minutes. No further prompt follows the typed phrase ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
+- **`mcp-guard`** (PreToolUse, MCP tools): the same answers when an action comes through an MCP server instead of the shell. **Asks first** for merges, releases, deleting repositories, branches, databases and similar, changing secrets, deploys, database migrations and writes to a protected branch; destructive SQL and shell commands in the input follow shell-guard's rules (`DROP DATABASE` is blocked). Read tools pass. It recognises clear tool names, not every server ([ADR-0029](../../docs/adr/0029-mcp-guard.md)).
 - **`skill-shell-guard`** (PreSkillShellCommand, Bash and PowerShell): the shell commands a skill or command injects as it loads get the same rules. This event can block but cannot ask, so anything shell-guard would block, ask about or want typed confirmation for is not run; Claude runs it as a normal command instead, where you are asked ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).
 - **`confirm-gate`** (UserPromptSubmit): reads the user's own message for that phrase and approves the matching command. Claude cannot write the user's message, so it cannot approve itself. A crash approves nothing.
 - **`read-guard`** (PreToolUse, Read and Grep): blocks reading secret files such as `.env`, `*.pem` and SSH keys; `.env.example` is allowed.
@@ -84,6 +87,7 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 | `plan` | An approved plan before code (`docs/plans/`) |
 | `implement` | Executing an approved plan slice by slice, test first |
 | `verify` | Running the checks and finding the root cause of a red one |
+| `debug` | From a bug report to a proven cause, a fix and a regression test |
 | `pre-pr` | The last gate before a pull request |
 | `adr` | Recording a hard-to-reverse decision |
 | `guardrail` | Turning a recurring trap into a path-scoped rule, enforced by a test or lint where possible |
@@ -115,3 +119,8 @@ In an emergency `git push --no-verify` bypasses it; governance's `change-audit` 
 ```
 
 The safety lists (`protectedPaths`, `migrations`, `secretFiles`) can only **add** to the defaults: a broken or malicious config cannot turn protection off. When a command differs between Windows and Unix, give `run` as `{ "posix": "./mvnw verify", "win32": "mvnw.cmd verify" }`.
+
+## What it does not cover
+
+- **Releases:** they belong to `work-github`'s `release` skill; core only asks before a tag is pushed or a release is created.
+- **Safety beyond Claude's own tools:** the hooks see what Claude runs. CI and branch protection cover everyone else.

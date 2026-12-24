@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Wire stack-web into the current project - path-scoped web, React and Next.js rules for the frontend packages it detects, formatter and verify steps, the bundle budget, the npm Dependabot entry and an LSP check. Add-only. Use only when the user runs /stack-web:setup or explicitly asks to set up the web frontend stack.
+description: Wire stack-web into the current project - path-scoped web, React, Next.js, Vue and Nuxt rules for the frontend packages it detects, formatter and verify steps, the bundle budget, the npm Dependabot entry and an LSP check. Add-only. Use only when the user runs /stack-web:setup or explicitly asks to set up the web frontend stack.
 disable-model-invocation: true
-argument-hint: "[--profiles web,react,next] [--refresh] [--adopt a,b]"
+argument-hint: "[--profiles web,react,next,vue,nuxt] [--refresh] [--adopt a,b]"
 ---
 
 # Set up the web frontend stack
@@ -26,7 +26,7 @@ Run the same command without `--dry-run`. It installs:
 - rules under `.claude/rules/stack-web/`, loaded only for files of the frontend packages,
 - formatter and verify entries in `.claude/ideal-agentic-env.json`, including `bundle-budget` after `build` in `verify.full`,
 - the default budget in `web.budget`: 200 KB gzip for the largest chunk, 600 KB in total,
-- `.github/scripts/bundle-budget.mjs`,
+- `.github/scripts/bundle-budget.mjs` and `.github/scripts/web-vitals.mjs`,
 - the `npm` Dependabot entry with the 14-day cooldown,
 - with `@playwright/test`, a CI step before `verify --full` that installs the browser (the version comes from the lockfile).
 

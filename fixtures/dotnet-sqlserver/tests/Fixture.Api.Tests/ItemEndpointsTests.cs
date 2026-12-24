@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Fixture.Api.Infrastructure;
 using Fixture.Api.Items;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 }
 
+[Collection("database")]
 public sealed class ItemEndpointsTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]

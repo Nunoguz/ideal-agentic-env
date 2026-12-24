@@ -18,6 +18,7 @@
       "plugins/governance/hooks/lib/state.mjs"
     ],
     "scaffold-lib.mjs": [
+      "plugins/ai-features/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/creative/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/data-sql/skills/setup/scripts/scaffold-lib.mjs",
       "plugins/design/skills/setup/scripts/scaffold-lib.mjs",
@@ -33,6 +34,7 @@
       "plugins/work-github/skills/setup/scripts/scaffold-lib.mjs"
     ],
     "stack-lib.mjs": [
+      "plugins/ai-features/skills/setup/scripts/stack-lib.mjs",
       "plugins/creative/skills/setup/scripts/stack-lib.mjs",
       "plugins/data-sql/skills/setup/scripts/stack-lib.mjs",
       "plugins/design/skills/setup/scripts/stack-lib.mjs",
@@ -45,7 +47,22 @@
       "plugins/stack-web/skills/setup/scripts/stack-lib.mjs",
       "plugins/ui-audit/skills/setup/scripts/stack-lib.mjs"
     ],
+    "support.mjs": [
+      "plugins/ai-features/skills/setup/scripts/support.mjs",
+      "plugins/creative/skills/setup/scripts/support.mjs",
+      "plugins/data-sql/skills/setup/scripts/support.mjs",
+      "plugins/design/skills/setup/scripts/support.mjs",
+      "plugins/devops-selfhosted/skills/setup/scripts/support.mjs",
+      "plugins/growth/skills/setup/scripts/support.mjs",
+      "plugins/stack-dotnet/skills/setup/scripts/support.mjs",
+      "plugins/stack-java-spring/skills/setup/scripts/support.mjs",
+      "plugins/stack-mobile/skills/setup/scripts/support.mjs",
+      "plugins/stack-node/skills/setup/scripts/support.mjs",
+      "plugins/stack-web/skills/setup/scripts/support.mjs",
+      "plugins/ui-audit/skills/setup/scripts/support.mjs"
+    ],
     "stack-setup.mjs": [
+      "plugins/ai-features/skills/setup/scripts/setup.mjs",
       "plugins/creative/skills/setup/scripts/setup.mjs",
       "plugins/data-sql/skills/setup/scripts/setup.mjs",
       "plugins/design/skills/setup/scripts/setup.mjs",
@@ -72,28 +89,91 @@
       "plugins/core/evals/plan-trigger/scaffold.sh",
       "plugins/governance/evals/access-matrix-trigger/scaffold.sh",
       "plugins/data-sql/evals/db-explore-trigger/scaffold.sh",
-      "plugins/work-github/evals/spec-trigger/scaffold.sh"
+      "plugins/work-github/evals/spec-trigger/scaffold.sh",
+      "plugins/core/evals-output/plan-output/scaffold.sh",
+      "plugins/stack-node/evals-output/api-endpoint-output/scaffold.sh",
+      "plugins/devops-selfhosted/evals-output/observability-output/scaffold.sh"
     ],
     "evals/scaffold-expo-app.sh": [
+      "plugins/stack-mobile/evals/app-feature-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/e2e-flow-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/release-trigger/scaffold.sh",
       "plugins/stack-mobile/evals/game-engine-trigger/scaffold.sh",
       "plugins/growth/evals/launch-trigger/scaffold.sh",
       "plugins/growth/evals/store-listing-trigger/scaffold.sh",
       "plugins/growth/evals/growth-loop-trigger/scaffold.sh",
-      "plugins/governance/evals/tracking-plan-trigger/scaffold.sh"
+      "plugins/governance/evals/tracking-plan-trigger/scaffold.sh",
+      "plugins/stack-mobile/evals-output/e2e-flow-output/scaffold.sh"
     ],
     "evals/scaffold-site.sh": [
       "plugins/growth/evals/keyword-map-trigger/scaffold.sh",
       "plugins/growth/evals/seo-audit-trigger/scaffold.sh",
+      "plugins/growth/evals/site-migration-trigger/scaffold.sh",
+      "plugins/growth/evals/content-brief-trigger/scaffold.sh",
       "plugins/growth/evals/rank-tracking-trigger/scaffold.sh",
       "plugins/growth/evals/experiment-trigger/scaffold.sh",
       "plugins/creative/evals/experience-build-trigger/scaffold.sh",
-      "plugins/creative/evals/experience-build-trigger-tr/scaffold.sh"
+      "plugins/creative/evals/experience-build-trigger-tr/scaffold.sh",
+      "plugins/growth/evals-output/content-brief-output/scaffold.sh"
     ],
     "evals/scaffold-ui-audit-app.sh": [
       "plugins/ui-audit/evals/audit-trigger/scaffold.sh",
       "plugins/ui-audit/evals/audit-trigger-tr/scaffold.sh"
+    ],
+    "load-test/SKILL.md": [
+      "plugins/stack-dotnet/skills/load-test/SKILL.md",
+      "plugins/stack-java-spring/skills/load-test/SKILL.md",
+      "plugins/stack-node/skills/load-test/SKILL.md"
+    ],
+    "load-test/load-test.mjs": [
+      "plugins/stack-dotnet/skills/load-test/scripts/load-test.mjs",
+      "plugins/stack-java-spring/skills/load-test/scripts/load-test.mjs",
+      "plugins/stack-node/skills/load-test/scripts/load-test.mjs"
+    ],
+    "load-test/scenario.js.tmpl": [
+      "plugins/stack-dotnet/skills/load-test/templates/scenario.js.tmpl",
+      "plugins/stack-java-spring/skills/load-test/templates/scenario.js.tmpl",
+      "plugins/stack-node/skills/load-test/templates/scenario.js.tmpl"
+    ],
+    "service-feature/jobs.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/jobs.md",
+      "plugins/stack-java-spring/skills/service-feature/references/jobs.md",
+      "plugins/stack-node/skills/service-feature/references/jobs.md"
+    ],
+    "service-feature/cache.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/cache.md",
+      "plugins/stack-java-spring/skills/service-feature/references/cache.md",
+      "plugins/stack-node/skills/service-feature/references/cache.md"
+    ],
+    "service-feature/email.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/email.md",
+      "plugins/stack-java-spring/skills/service-feature/references/email.md",
+      "plugins/stack-node/skills/service-feature/references/email.md"
+    ],
+    "service-feature/realtime.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/realtime.md",
+      "plugins/stack-java-spring/skills/service-feature/references/realtime.md",
+      "plugins/stack-node/skills/service-feature/references/realtime.md"
+    ],
+    "service-feature/auth.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/auth.md",
+      "plugins/stack-java-spring/skills/service-feature/references/auth.md",
+      "plugins/stack-node/skills/service-feature/references/auth.md"
+    ],
+    "service-feature/webhooks.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/webhooks.md",
+      "plugins/stack-java-spring/skills/service-feature/references/webhooks.md",
+      "plugins/stack-node/skills/service-feature/references/webhooks.md"
+    ],
+    "service-feature/uploads.md": [
+      "plugins/stack-dotnet/skills/service-feature/references/uploads.md",
+      "plugins/stack-java-spring/skills/service-feature/references/uploads.md",
+      "plugins/stack-node/skills/service-feature/references/uploads.md"
+    ],
+    "contract-check.mjs.tmpl": [
+      "plugins/stack-dotnet/skills/setup/templates/.github/scripts/contract-check.mjs.tmpl",
+      "plugins/stack-java-spring/skills/setup/templates/.github/scripts/contract-check.mjs.tmpl",
+      "plugins/stack-node/skills/setup/templates/.github/scripts/contract-check.mjs.tmpl"
     ]
   }
 }

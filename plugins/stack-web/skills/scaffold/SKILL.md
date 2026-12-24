@@ -21,7 +21,7 @@ Confirm with the user:
 3. For Vite + React, use `npm create vite@<version> <dir> -- --template react-ts` instead.
 4. For Vue, use `npm create vue@<version> <dir> -- --typescript --router --pinia --vitest --playwright --eslint`.
 5. For Nuxt, use `npm create nuxt@<version> <dir> -- --packageManager npm --gitInit false`.
-6. Pin `typescript` to 6.0.x in the generated `package.json`: TypeScript 7 has no JS API, so `vue-tsc`, `typescript-eslint` and the language server do not run on it.
+6. Pin `typescript` to 6.0.x in the generated `package.json`: `vue-tsc`, `typescript-eslint` and the language server do not support TypeScript 7 yet.
 
 ## 3. Harden the generated app
 

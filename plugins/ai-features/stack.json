@@ -1,0 +1,58 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0030). Applied add-only by /ai-features:setup; validated by scripts/validate.mjs. The profile has no `detect`: whoever installs this plugin has an AI feature or is about to build the first one.",
+  "profiles": {
+    "ai": {
+      "scope": "repo",
+      "paths": [
+        "ai-features.json",
+        "**/{ai,Ai,AI,llm,prompts}/**",
+        "**/*{prompt,Prompt,llm,Llm,LLM}*.{ts,tsx,js,mjs,vue,svelte,cs,java,kt,py}"
+      ],
+      "rules": [
+        "ai-features.md"
+      ]
+    }
+  },
+  "verify": {
+    "fast": [
+      {
+        "name": "ai features",
+        "run": "node .github/scripts/ai-check.mjs"
+      }
+    ],
+    "full": [
+      {
+        "name": "ai evals",
+        "run": "node .github/scripts/ai-eval.mjs"
+      }
+    ]
+  },
+  "config": {
+    "aiFeatures": {
+      "register": "ai-features.json",
+      "providerPaths": [
+        "**/ai/provider/**"
+      ],
+      "paths": [
+        "**/ai/**"
+      ],
+      "eval": {
+        "dir": "evals/ai",
+        "command": "",
+        "providers": {
+          "anthropic": "https://api.anthropic.com",
+          "openai": "https://api.openai.com",
+          "google": "https://generativelanguage.googleapis.com"
+        }
+      }
+    },
+    "guardedCommands": [
+      {
+        "pattern": "ai-eval\\.mjs\\b.*--live\\b",
+        "decision": "ask",
+        "reason": "a live eval run: billed calls to a model provider"
+      }
+    ]
+  },
+  "templates": true
+}

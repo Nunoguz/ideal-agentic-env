@@ -7,6 +7,7 @@ import { baselineOf, buildFindings, clusters, gateFailures, minConfidence, resol
 import { findingsMarkdown } from "./report.mjs";
 import { SafetyError, assertHostAllowed } from "./safety.mjs";
 import { mergePerf, normalizeProbe, normalizeSnapshot } from "./snapshot.mjs";
+import { StepError } from "./steps.mjs";
 import { applySuppressions, loadSuppressions } from "./suppressions.mjs";
 import { RULES, inventory, runRules } from "../rules/index.mjs";
 import { colorKey, controlsOf } from "../rules/design.mjs";
@@ -40,7 +41,12 @@ export const aiExcluded = (screen, config) => (config.safety?.aiExcludeScreens ?
  */
 export async function runAudit({ root = ".", config, missing = [], driver, now = today(), generatedAt = new Date().toISOString(), only = null, log = () => {}, mode = "live", edges = [], edgeCases = [], platform = "web" }) {
   const native = platform === "android" || platform === "ios";
-  const need = missing.filter((m) => m.path.startsWith(native ? `targets.${platform}` : "targets.web"));
+  // A variable that a selected screen's steps or answers need: null would be typed into the page as an empty field.
+  const inSteps = (path) => {
+    const m = /^screens\[(\d+)\]\.(steps|answers)/.exec(path);
+    return Boolean(m) && !native && (!only || only.includes(config.screens[Number(m[1])]?.key));
+  };
+  const need = missing.filter((m) => m.path.startsWith(native ? `targets.${platform}` : "targets.web") || inSteps(m.path));
   if (need.length) throw new ConfigError(`set ${[...new Set(need.map((m) => m.name))].join(", ")} (used by ${need.map((m) => m.path).join(", ")})`);
   if (platform === "android" && !config.targets?.android?.package) throw new ConfigError("targets.android.package is required for an android audit");
   if (platform === "ios" && !config.targets?.ios?.bundleId) throw new ConfigError("targets.ios.bundleId is required for an ios audit");
@@ -75,6 +81,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   for (const r of fixtureResults.filter((x) => !x.ok)) errors.push({ kind: "custom-rule", rule: r.rule, message: `custom rule ${r.rule}: fixture ${r.fixture} (${r.kind}) failed: ${r.message}` });
   const perScreen = [...RULES.filter((r) => !r.crossScreen), ...custom.filter((r) => !broken.has(r.id))];
   const crossScreen = RULES.filter((r) => r.crossScreen);
+  const oneLocale = !config.app?.rtl && new Set([config.app?.locale, ...(config.matrix?.locale ?? [])].filter(Boolean)).size < 2; // pseudo-loc
   const offTokenOn = config.rules?.override?.["off-token"] !== "off";
   const fileTokens = !native && offTokenOn ? loadFileTokens(root, config) : null;
   const kept = [];
@@ -82,6 +89,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   const metrics = {};
   const audited = new Set();
   const notRecorded = new Map();
+  const notReached = [];
   let discovered = false;
   try {
     for (const combo of combos) {
@@ -101,6 +109,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           }
           const snap = normalizeSnapshot({ ...(await driver.snapshot()), screen: screen.key, combo });
           snap.aiExcluded = aiExcluded(screen, config);
+          snap.oneLocale = oneLocale;
           snap.a11yViolations = await driver.runA11yEngine();
           snap.textOverImage = driver.textOverImage?.() ?? null;
           // Last, because they change the page: the theme counterpart, 200% zoom, the keyboard walk.
@@ -109,7 +118,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
           snap.perf = mergePerf(snap.perf, perfProbe);
           if (screen.primary && !snap.primary) snap.primary = { selector: screen.primary, found: false, bounds: null };
           // U8: the design tokens, the edge case's normal twin, the baseline image comparison.
-          if (snap.pageTokens || fileTokens) snap.tokens = mergeTokens(snap.pageTokens ? { colors: (snap.pageTokens.colors ?? []).map(colorKey).filter(Boolean), lengths: snap.pageTokens.lengths ?? [], count: snap.pageTokens.count ?? 0 } : null, fileTokens);
+          if (snap.pageTokens || fileTokens) snap.tokens = mergeTokens(snap.pageTokens ? { colors: (snap.pageTokens.colors ?? []).map(colorKey).filter(Boolean), lengths: snap.pageTokens.lengths ?? [], count: snap.pageTokens.count ?? 0, unit: snap.pageTokens.unit ?? 0, spacing: snap.pageTokens.spacing } : null, fileTokens);
           delete snap.pageTokens;
           const texts = snap.nodes.filter((n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.text.trim()).map((n) => n.text);
           if (combo.edge) {
@@ -149,7 +158,10 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
             (inv[screen.key] ??= {})[wc.id] = inventory(ws);
           }
         } catch (err) {
-          errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
+          // An edge case (an empty list, an API error) may well close the way to a later step: that is no audit error,
+          // but the report says that the screen was not measured there.
+          if (combo.edge && err instanceof StepError) notReached.push({ screen: screen.key, combo: combo.id, message: err.message });
+          else errors.push({ screen: screen.key, combo: combo.id, kind: err instanceof SafetyError ? "safety" : "error", message: err.message });
         } finally {
           for (const m of driver.takeMissing?.() ?? []) {
             const k = `${m.method} ${m.url}`;
@@ -165,7 +177,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
   }
   // Rules over several screens (component-drift): each screen against the others of the same combination.
   for (const snap of kept) {
-    const peers = kept.filter((k) => k !== snap && k.combo.id === snap.combo.id).map((k) => ({ screen: k.screen, controls: k.controls }));
+    const peers = kept.filter((k) => k !== snap && k.combo.id === snap.combo.id).map((k) => ({ screen: k.screen, controls: k.controls, title: k.page?.title ?? null }));
     issues.push(...runRules({ ...snap, peers }, config, crossScreen));
   }
 
@@ -216,6 +228,7 @@ export async function runAudit({ root = ".", config, missing = [], driver, now =
     customRules: custom.map((r) => ({ id: r.id, file: r.file, gate: r.gate, fixtures: fixtureResults.filter((x) => x.rule === r.id).every((x) => x.ok) ? "pass" : "fail" })),
     blocked,
     errors,
+    ...(notReached.length ? { notReached } : {}),
     engines: driver.engines?.() ?? {},
   };
   writeFileSync(join(outDir, "results.json"), `${JSON.stringify(results, null, 2)}\n`);
@@ -264,7 +277,7 @@ export function updateBaseline({ root = ".", config, now = today(), images = fal
   writeFileSync(resolve(root, config.output.baseline), `${JSON.stringify(baseline, null, 2)}\n`);
   const first = keepFirstAudit({ root, config, results });
   const imgs = images ? updateBaselineImages({ root, config, results }) : null;
-  return Object.assign(baseline, { firstAudit: first ? config.output.firstAudit ?? "ui-audit/first-audit.json" : null, images: imgs });
+  return Object.assign(baseline, { auditErrors: results.errors?.length ?? 0, firstAudit: first ? config.output.firstAudit ?? "ui-audit/first-audit.json" : null, images: imgs });
 }
 
 /** New and resolved findings of the last run against the baseline, as text. */

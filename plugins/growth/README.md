@@ -1,6 +1,9 @@
 # growth
 
-> **Status:** Experimental, 0.6.3. Becomes stable after a real project has used it through one release (ADR-0012).
+> **Status:** Stable, 1.x, for websites and growth work (profiles `site` and `ux`): it follows the versioning promise of
+> [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). **Experimental parts,** which may change in a minor release:
+> store listings (`store-lint`, `store-listing`), `deeplink-check`, the Search Console API fetch (`gsc-fetch.mjs`) and the
+> routines. They have not been tried with a real app or property ([ADR-0022](../../docs/adr/0022-growth-plugin.md)).
 
 Good engineering does not make a product visible. This plugin makes being found part of the build, with the same
 discipline as the rest of the marketplace: checked in CI, stored as code, based on the platforms' own documentation,
@@ -35,11 +38,18 @@ Then run `/growth:setup` in Claude Code.
   - `hreflang` links to pages that do not exist or do not link back;
   - JSON-LD that is not valid JSON or has no `@type`;
   - sitemap URLs that are missing, redirected, not canonical, `noindex` or on another host;
-  - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages.
+  - orphan pages (in the sitemap, linked from nowhere) and near-duplicate pages;
+  - broken internal links, with the pages they are on;
+  - structured data without a property Google requires for its type (events, products, recipes, videos, job postings,
+    breadcrumbs, reviews and others), or with a date that is not ISO 8601;
+  - an `og:image` on this site that does not exist or is not an image;
+  - with `--url`: a home page that does not answer with a page (a 4xx or 5xx, or a redirect off the site), a linked
+    page that answers 5xx, and a redirect loop.
 
   It warns about missing share images, title and description lengths, a missing `lang` or a missing or extra `<h1>`,
   `hreflang` without `x-default`, articles without a visible date, `FAQPage` and `HowTo` markup (no rich result any
-  more), an undecided training-crawler policy, and an AI search crawler blocked together with its vendor's training
+  more), images without `alt`, pages more than `growth.site.maxClickDepth` (4) clicks from the home page or cut off from
+  it, redirect chains, missing or implausible sitemap `lastmod`, an undecided training-crawler policy, and an AI search crawler blocked together with its vendor's training
   crawler.
 - **`search-opportunities`** (`.github/scripts/search-opportunities.mjs`): turns Search Console exports (CSV or JSON,
   downloaded by the user; English or Turkish headers) into `docs/growth/opportunities-<date>.md`: striking distance,
@@ -48,19 +58,33 @@ Then run `/growth:setup` in Claude Code.
   monthly exports in dated subfolders) it also writes `docs/growth/rankings-<date>.md`: each target query's average
   position, its change since the previous export, a trend and a status (up, down, steady, reached or dropped off page
   one, gone from the export, ranking with another page than intended). These are Search Console averages, not a live
-  rank tracker; the UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
+  rank tracker; `--engine bing` does the same for Bing Webmaster Tools exports, in reports of their own, and `--citations` adds what
+  Bing's AI answers cite; Google's UI export keeps 1,000 rows, so a long-tail query missing from it may still rank (`gsc-fetch.mjs`
   below has no such limit).
-- **`seo-audit`** skill: runs `seo-check` and fixes what it reports, works through the opportunities one pull request at
+- **`crawl-log`** (`.github/scripts/crawl-log.mjs`): reads the web server's access log (nginx or Apache combined, JSON of Caddy, Traefik
+  or nginx; `.gz` too) and writes `docs/growth/crawl-<date>.md`: the crawlers and what they were answered, the requests that search
+  crawlers wasted on missing pages, redirects, errors and URL parameters, and the sitemap pages none of them asked for. It never
+  stores an IP address or a parameter value. `--verify` finds impostors through DNS.
+- **`indexnow`** (`.github/scripts/indexnow.mjs`): tells the IndexNow engines (Bing, Yandex and others; not Google) which pages
+  changed since a date. It shows the list; only `--send` sends it, core asks before that, and a missing key file on the site stops it.
+- **`site-migration`** skill: a move to another domain, URL structure or framework. A redirect map, a check of every
+  redirect before and after the switch (`redirect-check.mjs`), and a watch plan.
+- **`seo-audit`** skill: runs `seo-check` and fixes what it reports, knows what local, product, image, video and news search need, works through the opportunities one pull request at
   a time, keeps a manual AI-answer prompt panel (`docs/growth/ai-panel.md`), and lists the console steps still missing.
 - **`keyword-map`** skill: writes `docs/growth/keywords.md`, clusters by intent with the evidence for each and the one
   page or store field that targets it.
-- **Law layer: `store-lint`** (`.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
+- **`content-brief`** skill: takes one page from a query to a finished text. A brief with intent, evidence (source and date for
+  each claim), links and structured data comes first, then the page, then `content-check.mjs`, which compares the built page
+  with the brief and fails on unsourced percentages and prices, open gaps and missing links.
+- **Law layer: `store-lint`** (experimental; `.github/scripts/store-lint.mjs`, verify step `store-lint` in `verify.fast` when
   `store.config.json` or `fastlane/metadata` exists). It reads EAS Metadata and fastlane deliver and supply and fails
   on fields over the store limits (Apple's keyword field counts bytes), words repeated across name, subtitle and
   keywords, spaces after keyword commas, keywords under three characters, empty required fields in a configured
   locale, and Firebase Dynamic Links (`*.page.link`) in the source. It warns about locales without screenshots,
   promotional text that only repeats keywords, and custom pages or events in `store.extras.json` over their limits.
-- **Law layer: `deeplink-check`** (`.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
+- **`store-reviews`** (experimental; `.github/scripts/store-reviews.mjs`): turns review exports into `docs/growth/reviews-<date>.md`: ratings per
+  version, language and month, topics of low ratings, unanswered ones. It keeps no text and no names.
+- **Law layer: `deeplink-check`** (experimental; `.github/scripts/deeplink-check.mjs`, verify step `deeplinks` when the project
   defines `deeplinks:check`). It compares the app config (`npx expo config --type public --json`) with
   `apple-app-site-association` and `assetlinks.json` from the site folder (`--dir`) or the live hosts (`--live`) and
   fails on missing, redirected or invalid files, a missing `TEAMID.bundleId`, package name or certificate fingerprint
@@ -68,7 +92,7 @@ Then run `/growth:setup` in Claude Code.
   not covered.
 - **Guards:** `fastlane deliver`, `supply`, `upload_to_app_store`, `upload_to_play_store` and `eas metadata:push` ask
   before they run: they publish a public listing. A custom fastlane lane that calls them internally is not caught.
-- **`store-listing`** skill: metadata per locale, Maestro screenshot flows, custom pages and store tests from the keyword
+- **`store-listing`** skill (experimental): metadata per locale, Maestro screenshot flows, store pictures with captions drawn from a local HTML page (`store-frames.mjs`), custom pages and store tests from the keyword
   map, review exports turned into reply drafts and backlog proposals.
 - **`launch`** skill: checks that activation is measured, clears the pre-launch blockers (name search, Play closed test,
   beta, pre-registration, store checklist), writes `docs/growth/launch-<version>.md`, a `/press` page and featuring
@@ -90,7 +114,7 @@ Then run `/growth:setup` in Claude Code.
   configs: indexing, robots and sitemaps, facets, internal links, AI crawlers, entity consistency, structured data,
   share images, `hreflang`, Core Web Vitals, pages at scale, citable content, human review of AI-assisted content.
 
-## Search Console API (optional)
+## Search Console API (optional, experimental)
 
 The UI export keeps 1,000 rows, so long-tail queries fall off it. `.github/scripts/gsc-fetch.mjs` (installed for
 websites) reads the same report through the Search Analytics API, read-only, and writes the query, page and query +
@@ -125,7 +149,7 @@ gcloud's default client may be blocked for this scope). The script never writes 
 `--type` (`web`, `image`, `video`, `news`, `discover`, `googleNews`), `--force` (replace an existing folder).
 Anonymized queries are not returned by the API either.
 
-## Routines (optional)
+## Routines (optional, experimental)
 
 `/growth:setup --optional routines` writes self-contained prompts to `docs/routines/` (index: `docs/routines/growth.md`).
 You create each schedule with `/schedule` (cloud) or a desktop scheduled task.
@@ -150,7 +174,7 @@ watched. A cloud run sees only committed files, so commit the exports a routine 
 ```json
 {
   "growth": {
-    "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9 },
+    "site": { "outDir": "out", "baseUrl": "https://example.com", "locales": ["en", "tr"], "duplicateThreshold": 0.9, "maxClickDepth": 4, "ignoreLinks": [] },
     "aiCrawlers": { "search": "allow", "training": "decide" },
     "searchConsole": { "property": "sc-domain:example.com" },
     "store": { "metadata": ["store.config.json", "fastlane/metadata"], "extras": "store.extras.json", "locales": ["en-US", "tr"] },
@@ -168,6 +192,9 @@ Add the script that the verify step runs:
 ```
 
 For a server-rendered site: `node .github/scripts/seo-check.mjs --url http://localhost:3000 --serve "npm run start"`.
+In a monorepo, start the site's workspace: `--serve "npm run start --workspace <site>"`. The check sees what the server
+renders at that moment: if pages need a backend or a database, start them in the same environment, or it reads the
+error state. `--serve` fails when something already answers at the address.
 
 For an app with a website in the same repository, a `deeplinks:check` script such as
 `npx expo config --type public --json > app-config.json && node .github/scripts/deeplink-check.mjs --app-config app-config.json --dir apps/site/public`.
@@ -175,14 +202,21 @@ For an app with a website in the same repository, a `deeplinks:check` script suc
 Expo projects keep App Store metadata in `store.config.json` (EAS Metadata, beta). Google Play metadata as code needs
 `fastlane supply` (Ruby); setup prints a hint when fastlane is missing and never installs it.
 
-## What it does not do or promise
+## What it does not cover or promise
 
+- **Accounts:** a Google Business Profile, Merchant Center and Bing Webmaster Tools belong to the owner; `seo-audit` says what to do there. Bing's
+  export format is not documented, and no real export was tried.
+- **Crawl logs of a CDN.** `crawl-log` reads web server logs; a page the CDN answers never reaches that log.
+- **Paid advertising and backlink buying or outreach.**
 - It cannot verify rankings, AI citations or traffic, and no skill promises them.
 - It never estimates search volume, scrapes search results or autocomplete, or queries AI assistants automatically.
 - It never asks for, stores or prints Search Console credentials. You download the exports, or put a read-only
   credential in the environment for `gsc-fetch.mjs`.
 - It never publishes, posts or sends: generated pages, listings, pitches and posts end in a pull request or a draft
   file, and the publish commands ask first.
+- **Experience on a live site.** The skills were tried on a sample without a public address: nobody has published a page,
+  moved a domain or run an A/B test with traffic through this plugin yet.
+- **Illustrated store pictures and videos:** `store-frames` puts a caption above a screenshot; the rest is a design tool's work.
 - It cannot verify a real metadata push, a live association file, featuring or store rankings.
 - `llms.txt` and special "AI" markup are not ranking levers; the rule says so.
 

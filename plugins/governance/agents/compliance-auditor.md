@@ -1,6 +1,6 @@
 ---
 name: compliance-auditor
-description: Read-only compliance auditor for a diff, branch or PR against the data inventory, retention policy, access matrix, audit-logging catalogue, threat model and control map (KVKK/GDPR, SOC 2, ISO 27001). Returns a compliance report and a PR summary. Use in pre-PR review when a change touches data models, logging, authorization, integrations, retention or CI.
+description: Read-only compliance auditor - checks a diff, branch or PR against the compliance and security records (KVKK/GDPR, SOC 2, ISO 27001). Returns a report and a PR summary. Use in pre-PR review when a change touches data models, logging, authorization, integrations, retention or CI.
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---

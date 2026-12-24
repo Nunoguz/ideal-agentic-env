@@ -13,4 +13,4 @@ Follow the project's style (an ADR records minimal APIs or controllers). The pat
 4. **Handler.** Thin: call a service, map the result to `TypedResults`. Errors are ProblemDetails with a stable `type`, never an exception message.
 5. **Personal data.** If the endpoint returns or changes data the inventory marks as personal, write an audit log entry (governance `audit-logging`) and check `docs/compliance/data-inventory.md`.
 6. **Tests.** Integration tests for success, validation, 401/403 and not-found (the `test` skill).
-7. **Prove it.** `node scripts/verify.mjs --full`.
+7. **Prove it.** `node scripts/verify.mjs --full`. Its `api contract` step lists what the change breaks for existing clients.

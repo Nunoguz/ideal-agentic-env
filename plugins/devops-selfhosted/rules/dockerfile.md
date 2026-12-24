@@ -1,7 +1,7 @@
 # Dockerfile rules (devops-selfhosted)
 
 - Multi-stage: build in an SDK image, run in a minimal runtime image (distroless, .NET `-chiseled`, `nginx-unprivileged` for static sites). The runtime stage has no compiler, package manager or shell unless it needs one.
-- Pin every base image by digest: `FROM node:22.19-alpine@sha256:…`. Dependabot (`docker` ecosystem) proposes digest updates with the 14-day cooldown. A same-line patch image that fixes a finding the container gate blocks may be taken at once; name the finding in the pull request.
+- Pin every base image by digest: `FROM node:24.24-alpine@sha256:…`. Dependabot (`docker` ecosystem) proposes digest updates with the 14-day cooldown. A same-line patch image that fixes a finding the container gate blocks may be taken at once; name the finding in the pull request.
 - Run as a non-root user (`USER 10001`, or the image's `app` / `nonroot` user). The container scan fails a root runtime image (Trivy DS-0002).
 - A `.dockerignore` excludes `.git`, `node_modules`, `bin`, `obj`, build output, `.env*` and test data, so neither secrets nor junk reach the build context.
 - No secrets in the image: no `ENV` or `ARG` with keys, no copied `.env`. Build-time secrets use `RUN --mount=type=secret`. The container scan fails on secrets found in image layers.

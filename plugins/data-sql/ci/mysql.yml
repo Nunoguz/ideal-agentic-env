@@ -1,0 +1,14 @@
+# MySQL for integration tests in `verify --full` (data-sql). Pinned by digest; match the version the project
+# runs in production (8.4 and 9.7 are the LTS lines).
+mysql:
+  image: mysql:9.7.2@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
+  env:
+    MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    MYSQL_DATABASE: app
+  ports:
+    - 3306:3306
+  options: >-
+    --health-cmd "mysqladmin ping -h 127.0.0.1 -u root --silent"
+    --health-interval 5s
+    --health-timeout 5s
+    --health-retries 24

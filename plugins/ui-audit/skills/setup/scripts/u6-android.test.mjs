@@ -25,7 +25,7 @@ const { resolveConfig, androidCombos, ConfigError } = await load("core/config.mj
 const { runAudit } = await load("core/run.mjs");
 const { encodePng, decodePng } = await load("core/png.mjs");
 const { sampleTextColors, paintRects, dominantColor } = await load("core/sample.mjs");
-const { androidDoctor } = await load("core/doctor.mjs");
+const { androidDoctor, driverMismatch } = await load("core/doctor.mjs");
 const { main } = await load("cli.mjs");
 const { grownTextBreaks } = await load("rules/layout.mjs");
 
@@ -91,6 +91,7 @@ function fakeAdb({ serials = ["emulator-5554"], avd = "Pixel_8_API_35", avds = [
   const device = {
     settings: settings ?? { system: { font_scale: "1.0", accelerometer_rotation: "1", user_rotation: "0" }, global: { window_animation_scale: "1.0", transition_animation_scale: "1.0", animator_duration_scale: "1.0" } },
     night: "no",
+    appLocales: "",
     log: [],
     serials: [...serials],
     spawned: [],
@@ -112,6 +113,11 @@ function fakeAdb({ serials = ["emulator-5554"], avd = "Pixel_8_API_35", avds = [
     if (sh[0] === "cmd" && sh[1] === "uimode") {
       if (sh[3]) device.night = sh[3];
       return `Night mode: ${device.night}`;
+    }
+    if (sh[0] === "cmd" && sh[1] === "locale") {
+      if (device.appLocales === null) return "cmd: Can't find service: locale";
+      if (sh[2] === "set-app-locales") device.appLocales = sh[4] === "--locales" ? sh[5] : "";
+      return sh[2] === "get-app-locales" ? `Locales for ${sh[3]} for user 0 are [${device.appLocales}]` : "";
     }
     if (sh[0] === "settings") {
       const [, op, ns, key, value] = sh;
@@ -342,6 +348,44 @@ test("an android run: font-scale 2.0 finds the cut-off text, orientation the lan
   }
 });
 
+test("rtl: the app alone is started in Arabic, a screen that does not mirror is one finding, and its language is put back", async () => {
+  const adb = fakeAdb();
+  adb.device.appLocales = "tr-TR";
+  const fake = await fakeAppium(adb.device);
+  const p = project({ raw: { app: { locale: "en-US", rtl: true } } });
+  try {
+    const { results } = await runAudit({ root: p.root, config: p.config, missing: p.missing, driver: driverFor(p, fake, adb), platform: "android" });
+    assert.deepEqual(results.errors, []);
+    const rtl = results.findings.filter((f) => f.rule === "rtl");
+    assert.equal(rtl.length, 1, "one finding for the screen, not one per element");
+    assert.match(rtl[0].observation, /Started in ar, the screen does not mirror/);
+    const sets = adb.device.log.filter((l) => /set-app-locales/.test(l));
+    assert.match(sets[0], /set-app-locales com\.android\.settings --locales ar$/);
+    assert.equal(adb.device.appLocales, "tr-TR", "the language the app had is back");
+    assert.ok(!adb.device.log.some((l) => /persist\.sys\.locale|system_locales/.test(l)), "the device's language is never touched");
+  } finally {
+    await fake.close();
+  }
+  // Not asked for: the app is not restarted. An Android without the setting: said, not guessed.
+  const off = fakeAdb();
+  const fake2 = await fakeAppium(off.device);
+  const old = fakeAdb();
+  old.device.appLocales = null;
+  const fake3 = await fakeAppium(old.device);
+  try {
+    const p2 = project();
+    await runAudit({ root: p2.root, config: p2.config, driver: driverFor(p2, fake2, off), platform: "android" });
+    assert.ok(!off.device.log.some((l) => /set-app-locales/.test(l)));
+    const p3 = project({ raw: { app: { rtl: true } } });
+    const { results } = await runAudit({ root: p3.root, config: p3.config, driver: driverFor(p3, fake3, old), platform: "android" });
+    assert.ok(!results.findings.some((f) => f.rule === "rtl"));
+    assert.ok(!old.device.log.some((l) => /set-app-locales/.test(l)));
+  } finally {
+    await fake2.close();
+    await fake3.close();
+  }
+});
+
 test("a crash in the middle of a run still restores the device; a dark run measures the light twin", async () => {
   const adb = fakeAdb();
   const before = JSON.parse(JSON.stringify(adb.device.settings));
@@ -369,6 +413,17 @@ test("settings left by a crashed run are restored before anything changes; `rest
     assert.equal(adb.device.settings.global.window_animation_scale, "1.0");
   } finally {
     await fake.close();
+  }
+  // A run killed while the app was in Arabic: its language comes back too.
+  const adb1 = fakeAdb();
+  adb1.device.appLocales = "ar";
+  const fake1 = await fakeAppium(adb1.device);
+  writeFileSync(join(p.root, "ui-audit", "out", "android-restore.json"), JSON.stringify({ serial: "emulator-5554", saved: { appLocales: { package: "com.android.settings", locales: "" } } }));
+  try {
+    await runAudit({ root: p.root, config: p.config, driver: driverFor(p, fake1, adb1), platform: "android" });
+    assert.equal(adb1.device.appLocales, "");
+  } finally {
+    await fake1.close();
   }
   // By hand: cli.mjs restore android.
   const adb2 = fakeAdb({ settings: { system: { font_scale: "2" }, global: {} } });
@@ -441,6 +496,14 @@ test("doctor android names what is missing and reads only", async () => {
   const items = await androidDoctor({ run: all, env: { ANDROID_HOME: "/sdk" }, platform: "linux", exists });
   assert.ok(items.every((i) => i.ok), JSON.stringify(items.filter((i) => !i.ok)));
   assert.equal(items.find((i) => i.key === "avd").detail, "Pixel_8_API_35", "emulator log lines are not AVDs");
+  // Drivers from UiAutomator2 9 and XCUITest 13 on do not load in Appium 3 or older.
+  const old = await androidDoctor({ run: (f, args) => (/appium/.test(f) && args[0] === "-v" ? Promise.resolve("3.1.0") : all(f, args)), env: { ANDROID_HOME: "/sdk" }, platform: "linux", exists });
+  const bad = old.filter((i) => !i.ok);
+  assert.deepEqual(bad.map((i) => i.key), ["uiautomator2"]);
+  assert.match(bad[0].detail, /10\.4\.1: needs Appium 4, found 3\.1\.0/);
+  assert.match(bad[0].fix, /4\.x/);
+  for (const [k, d, a, ok] of [["uiautomator2", "8.1.0", "3.1.0", true], ["xcuitest", "12.22.3", "3.1.0", true], ["xcuitest", "13.8.5", "3.1.0", false], ["xcuitest", "13.8.5", "4.0.2", true], ["xcuitest", "installed", "3.1.0", true], ["xcuitest", null, null, true]])
+    assert.equal(driverMismatch(k, d, a) === null, ok, `${k} ${d} on ${a}`);
   const none = await androidDoctor({ run: async () => { throw new Error("ENOENT"); }, env: {}, platform: "linux", exists: () => false });
   assert.deepEqual(none.filter((i) => !i.ok).map((i) => i.key), ["appium", "uiautomator2", "java", "android-sdk", "adb", "emulator", "avd"]);
   assert.match(none.find((i) => i.key === "avd").fix, /never creates one/);

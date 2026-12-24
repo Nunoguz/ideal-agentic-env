@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, track the target queries' positions month over month, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, which pages to improve, or how its keywords rank over time.
+description: Check and improve how a website is found in search and AI answers - run seo-check on the built site and fix what it reports, turn Search Console exports into striking-distance, low-CTR, cannibalization and decay lists, track the target queries' positions month over month, read crawlers in the server log, keep an AI-answer prompt panel, and list the console steps still missing. Use when the user asks why the site is not found, for an SEO check or audit, about visibility in Google, ChatGPT, Perplexity or AI Overviews, which pages to improve, or how its keywords rank over time.
 ---
 
 # SEO and AI-search audit
@@ -23,6 +23,10 @@ Facts that change (crawler names, rich result status, limits) are in `references
 2. Fix every error at its source (layout metadata, the sitemap generator, `robots.txt`, links), not by editing build
    output. Follow `.claude/rules/growth/seo.md`. Re-run until there are no errors.
 3. Judge each warning; fix the ones that apply and say why you left the others.
+   - `broken-link` names the pages with the link: fix the link, or redirect the old address if others may use it. Only a
+     path the host answers itself (an API, a proxy) belongs in `growth.site.ignoreLinks`, a protected file.
+   - `jsonld-required`: add the property only with a true, visible value. If there is none, remove the markup; never
+     invent a rating, a price or a date.
 4. Near-duplicates and orphans are content decisions: propose merging, a canonical, real per-page data, or links from
    the hub page, and ask before deleting a page.
 
@@ -38,7 +42,12 @@ Facts that change (crawler names, rich result status, limits) are in `references
 3. For the top rows, propose concrete changes (title, description, an answer near the top of the page, internal links,
    merging cannibalizing pages), one pull request at a time. Name the row and the export each change comes from.
 4. Unmet-intent rows are candidates only: say whether an existing page should answer the query or a new page is worth
-   it. A new page goes through the rule's "pages at scale" and "AI-assisted content" bullets.
+   it. A new page goes through the `content-brief` skill; many pages from data through `references/data-driven-pages.md`.
+
+5. **Bing** (also the base of many ChatGPT and Copilot answers): Search Performance, Download, for keywords and for pages, in a folder
+   of its own; then the same command with `--engine bing`. The export of the AI Performance report goes into another folder and is read
+   with `--citations <folder>`. Never mix the engines in one folder or add up their numbers.
+6. For a shop, a place with customers, pictures, videos or news, also read the fitting part of `references/other-searches.md`.
 
 ## 2b. Track the target queries
 
@@ -56,6 +65,14 @@ When the user asks how their keywords rank or move over time:
    rank. A query missing from a UI export may still rank (it keeps 1,000 rows); `gsc-fetch.mjs` closes that gap. Never
    fetch result pages or rank trackers to fill gaps.
 5. For a monthly report, point to the search opportunities routine (`/growth:setup --optional routines`).
+
+## 2c. What crawlers do on the server
+
+When the user asks what Googlebot or an AI crawler does on the site, why new pages are not picked up, or about crawl budget, follow
+`references/crawl-logs.md`: `node .github/scripts/crawl-log.mjs <access log> --sitemap <sitemap>` writes
+`docs/growth/crawl-<date>.md`. The log is personal data: it stays where it is or in a git-ignored folder, never in the chat or the
+repository. Changed pages are announced with `.github/scripts/indexnow.mjs` (same reference): show its list, and send only after the
+user's yes.
 
 ## 3. AI-answer visibility
 

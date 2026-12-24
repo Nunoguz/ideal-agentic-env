@@ -19,8 +19,8 @@ never used in Vue.
   `vite.config` so Three elements are not treated as unknown components.
 - **The Nuxt module is heavy to install.** `@tresjs/nuxt` 5.10.0 depends on `@nuxt/ui` ^4.11 (with Tailwind 4, reka-ui
   and about 65 direct dependencies of its own). The client bundle of a page that does not use Nuxt UI is not affected
-  (C7 trial), but install size, the audit surface and the licence gate are. Say so when you propose it. The lighter
-  path, not built in the C7 trial: `@tresjs/core` alone, its compiler options in `nuxt.config.ts`
+  (measured), but install size, the audit surface and the licence gate are. Say so when you propose it. The lighter
+  path, not tested here: `@tresjs/core` alone, its compiler options in `nuxt.config.ts`
   (`vue: { compilerOptions: templateCompilerOptions.template.compilerOptions }`, imported from
   `@tresjs/core/template-compiler-options`), and the scene in a `.client.vue` component or inside `<ClientOnly>`, with
   `TresCanvas` imported from `@tresjs/core`.

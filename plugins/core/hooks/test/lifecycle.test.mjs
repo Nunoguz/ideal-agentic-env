@@ -87,3 +87,30 @@ test("compact-context: gives compaction instructions with recent plans; silent w
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, "");
 });
+
+test("session-context: names enabled plugins that are not installed; silent when all are, or the registry is unknown", () => {
+  const root = tempDir();
+  const on = (...names) => Object.fromEntries(names.map((n) => [`${n}@ideal-agentic-env`, true]));
+  writeFile(root, ".claude/settings.json", JSON.stringify({ enabledPlugins: { ...on("core", "governance", "work-github", "design", "growth"), "other@elsewhere": true } }));
+  writeFile(root, ".claude/settings.local.json", JSON.stringify({ enabledPlugins: { "growth@ideal-agentic-env": false } }));
+  const config = tempDir("iae-config-", { managed: false });
+  const context = (dir) =>
+    runHook("session-context.mjs", { session_id: "s1", hook_event_name: "SessionStart", source: "startup" }, { env: { ...env(dir), CLAUDE_CONFIG_DIR: config } }).json.hookSpecificOutput.additionalContext;
+  const registry = (plugins) => writeFile(config, "plugins/installed_plugins.json", JSON.stringify({ version: 2, plugins }));
+
+  assert.doesNotMatch(context(root), /not installed on this machine/, "no registry: nothing is claimed");
+  registry({
+    "governance@ideal-agentic-env": [{ scope: "user" }],
+    "work-github@ideal-agentic-env": [{ scope: "project", projectPath: root }],
+    "design@ideal-agentic-env": [{ scope: "project", projectPath: join(root, "elsewhere") }],
+  });
+  assert.match(context(root), /not installed on this machine[^\n]*: design\. Tell the user to run \/core:update/);
+  registry(Object.fromEntries(["governance", "work-github", "design"].map((n) => [`${n}@ideal-agentic-env`, [{ scope: "project", projectPath: root }]])));
+  assert.doesNotMatch(context(root), /not installed on this machine/);
+
+  // A git worktree uses the main checkout's project-scope installs.
+  const tree = tempDir();
+  writeFile(tree, ".git", `gitdir: ${join(root, ".git", "worktrees", "t")}\n`);
+  writeFile(tree, ".claude/settings.json", JSON.stringify({ enabledPlugins: on("design") }));
+  assert.doesNotMatch(context(tree), /not installed on this machine/);
+});

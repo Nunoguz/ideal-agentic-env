@@ -48,7 +48,7 @@ On Team and Enterprise plans, Anthropic's managed Code Review is an alternative 
 ## Flow
 
 ```
-spec → write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (a person merges)
+spec → write-issue → take-issue → core:plan → core:implement → core:pre-pr → pr → (a person merges) → release
 ```
 
 | Skill | When |
@@ -58,9 +58,10 @@ spec → write-issue → take-issue → core:plan → core:implement → core:pr
 | `write-issue` | "Make this an issue", "record this bug", "add it to the backlog" |
 | `take-issue` | "Take #42", "work on PBI-0007", "pick up the next ready item" |
 | `pr` | "Open the PR", "push and create a pull request" |
+| `release` | "Cut a release", "yeni sürüm çıkar", "write the changelog": version, notes and changelog from the merged pull requests, tag after your yes |
 | `triage` | "Triage the backlog", "what is ready to work on" |
 
-Every step that reaches outside asks first: opening an issue, claiming it, adding labels, pushing and opening a PR. Merging is always a person's decision.
+Every step that reaches outside asks first: opening an issue, claiming it, adding labels, pushing and opening a PR, pushing a tag and creating a release. Merging is always a person's decision.
 
 ## Work-item schema
 
@@ -85,3 +86,9 @@ node plugins/work-github/skills/write-issue/scripts/pbi.mjs set PBI-0001 --statu
 ```
 
 The skills call this script themselves. The commands above are for manual use.
+
+## What it does not cover
+
+- **Trackers other than GitHub** (Jira, Linear, Azure Boards). Without GitHub Issues it keeps work items in local files.
+- **Sub-issues, issue dependencies and milestones.**
+- **Publishing packages and deploying:** `release` ends at the tag and the GitHub release. What the tag sets off is the project's own workflow.

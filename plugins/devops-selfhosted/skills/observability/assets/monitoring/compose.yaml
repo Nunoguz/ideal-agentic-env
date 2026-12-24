@@ -1,0 +1,122 @@
+# Monitoring for one server (ideal-agentic-env, devops-selfhosted:observability). The project owns this folder.
+#   cp .env.example .env                       set the address of the site
+#   chmod 700 secrets                          then write two files into it, readable inside (chmod 644 secrets/*):
+#     secrets/grafana_password                 the password of Grafana's first user
+#     secrets/alert_webhook_url                where alerts go
+#   docker compose up -d --wait
+# The application joins the network `monitoring` and sends OTLP to http://otel-collector:4318 (or :4317 with gRPC). Nothing here is
+# published to the internet: Grafana listens on 127.0.0.1 only. Reach it through an SSH tunnel, or through the proxy with sign-in.
+name: monitoring
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [monitoring]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  otel-collector:
+    <<: *hardened
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      SITE_URL: ${SITE_URL:?set it in .env}
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      prometheus: { condition: service_healthy }
+      loki: { condition: service_started }
+      tempo: { condition: service_started }
+    deploy: { resources: { limits: { memory: 512M } } }
+    # The image has no shell, so there is no healthcheck here. Prometheus asks the collector and raises MonitoringDown.
+
+  prometheus:
+    <<: *hardened
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=10GB
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"], interval: 10s, timeout: 3s, retries: 12 }
+    deploy: { resources: { limits: { memory: 1G } } }
+
+  alertmanager:
+    <<: *hardened
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command: ["--config.file=/etc/alertmanager/alertmanager.yaml", "--storage.path=/alertmanager", "--cluster.listen-address="]
+    volumes:
+      - ./alertmanager.yaml:/etc/alertmanager/alertmanager.yaml:ro
+      - alertmanager-data:/alertmanager
+    secrets: [alert_webhook_url]
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"], interval: 10s, timeout: 3s, retries: 12 }
+    deploy: { resources: { limits: { memory: 128M } } }
+
+  loki:
+    <<: *hardened
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    deploy: { resources: { limits: { memory: 1G } } }
+
+  tempo:
+    <<: *hardened
+    image: grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    deploy: { resources: { limits: { memory: 1G } } }
+
+  grafana:
+    <<: *hardened
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # No calls home, no plugins from the internet.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3300}:3000"]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    tmpfs: [/tmp]
+    secrets: [grafana_password]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"], interval: 10s, timeout: 3s, retries: 24 }
+    deploy: { resources: { limits: { memory: 512M } } }
+
+# Files, not variables: Compose cannot write a secret from the environment into a read-only container. The containers run as users
+# of their own, so the files are readable for everybody, and the folder around them for its owner only.
+secrets:
+  grafana_password: { file: ./secrets/grafana_password }
+  alert_webhook_url: { file: ./secrets/alert_webhook_url }
+
+networks:
+  monitoring:
+    name: monitoring
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  loki-data:
+  tempo-data:
+  grafana-data:

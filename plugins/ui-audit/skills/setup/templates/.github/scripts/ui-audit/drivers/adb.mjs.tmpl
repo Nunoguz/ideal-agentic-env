@@ -94,7 +94,10 @@ export function parseGfxinfo(out) {
 
 const LEVELS = { E: "error", F: "error", W: "warning" };
 // Errors the Android runtime logs in every release app's process, whatever the app does.
-const RUNTIME_NOISE = [/Not starting debugger since process cannot load the jdwp agent/];
+const RUNTIME_NOISE = [
+  /Not starting debugger since process cannot load the jdwp agent/,
+  /^FrameTracker: force finish cuj/, // Android timing its own keyboard animation, on a device too slow for it
+];
 /**
  * `logcat -v threadtime` lines → console entries: errors (E, F) and warnings (W). The line is
  * "MM-DD HH:MM:SS.mmm  PID  TID L TAG: message"; the timestamp and ids are dropped so a message keeps one identity.
@@ -104,7 +107,7 @@ export function parseLogcat(out, { levels = ["E", "F"] } = {}) {
   for (const line of String(out).split(/\r?\n/)) {
     const m = /^\d\d-\d\d\s+\d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s+(.*?)\s*:\s?(.*)$/.exec(line);
     if (!m || !levels.includes(m[1])) continue;
-    if (RUNTIME_NOISE.some((re) => re.test(m[3]))) continue;
+    if (RUNTIME_NOISE.some((re) => re.test(`${m[2]}: ${m[3]}`))) continue;
     entries.push({ type: LEVELS[m[1]], text: `${m[2]}: ${m[3]}`.slice(0, 500) });
   }
   return entries;
@@ -127,13 +130,23 @@ export async function readDeviceState(shell) {
   return state;
 }
 
-/** Apply part of a device state ({ night, fontScale, animations, accelerometerRotation, userRotation, httpProxy }). */
+/**
+ * The languages Android 13 and newer keeps for one app ("" when it follows the device), or null when the device has no
+ * such setting. The rtl rule changes only this one, never the device's language.
+ */
+export async function readAppLocales(shell, pkg) {
+  const m = /\bare \[([^\]]*)\]/.exec(await shell(["cmd", "locale", "get-app-locales", pkg]).catch(() => ""));
+  return m ? m[1].trim() : null;
+}
+
+/** Apply part of a device state ({ night, fontScale, animations, accelerometerRotation, userRotation, httpProxy, appLocales }). */
 export async function applyDeviceState(shell, s) {
   if (s.night !== undefined && s.night !== null) await shell(["cmd", "uimode", "night", s.night]);
   if (s.fontScale !== undefined) await shell(s.fontScale === null ? ["settings", "delete", "system", "font_scale"] : ["settings", "put", "system", "font_scale", String(s.fontScale)]);
   for (const [k, v] of Object.entries(s.animations ?? {})) await shell(v === null ? ["settings", "delete", "global", k] : ["settings", "put", "global", k, String(v)]);
   if (s.accelerometerRotation !== undefined) await shell(s.accelerometerRotation === null ? ["settings", "delete", "system", "accelerometer_rotation"] : ["settings", "put", "system", "accelerometer_rotation", String(s.accelerometerRotation)]);
   if (s.userRotation !== undefined) await shell(s.userRotation === null ? ["settings", "delete", "system", "user_rotation"] : ["settings", "put", "system", "user_rotation", String(s.userRotation)]);
+  if (s.appLocales) await shell(["cmd", "locale", "set-app-locales", s.appLocales.package, ...(s.appLocales.locales ? ["--locales", s.appLocales.locales] : [])]);
   // Deleting the key does not stop a proxy in use: ":0" stops it, then an unset value is deleted again.
   if (s.httpProxy !== undefined) {
     await shell(["settings", "put", "global", "http_proxy", s.httpProxy ?? ":0"]);
@@ -187,6 +200,7 @@ export function createAdb({ adb = "adb", serial, run = execRunner() }) {
     avdName: async () => (await a(["emu", "avd", "name"]).catch(() => "")).split(/\r?\n/)[0].trim() || null,
     bootCompleted: async () => (await shell(["getprop", "sys.boot_completed"]).catch(() => "")) === "1",
     apiLevel: async () => Number(await shell(["getprop", "ro.build.version.sdk"]).catch(() => "0")) || null,
+    appLocales: (pkg) => readAppLocales(shell, pkg),
     kill: () => a(["emu", "kill"]).catch(() => ""),
     readState: () => readDeviceState(shell),
     applyState: (s) => applyDeviceState(shell, s),

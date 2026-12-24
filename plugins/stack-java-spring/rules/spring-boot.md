@@ -10,6 +10,7 @@
 - Controllers are thin: validate (`@Valid` on request records), call a service, map the result. Bind and return DTO records, never JPA entities (over-posting, lazy-loading exceptions, leaked columns).
 - Errors are ProblemDetails (RFC 9457): `spring.mvc.problemdetails.enabled=true` and a `@RestControllerAdvice` that maps domain exceptions to a stable `type`. Never return an exception message or a stack trace.
 - Version the API in the path or a header, and keep the OpenAPI document (springdoc) accurate.
+- When a web or mobile client uses the API, commit the document as `openapi.json`: a MockMvc test reads `/v3/api-docs` and writes the file, so it always matches the code (the `api-endpoint` skill has the test). Controller method names are unique in the application: springdoc makes operation ids from them. The `api contract` verify step compares it with the base branch and fails on a breaking change. An intended break goes into `apiContract.accept` in `.claude/ideal-agentic-env.json` with a reason; the repository owner decides.
 
 ## Data
 - `@Transactional` belongs on service methods, not on controllers or repositories. It only works on public methods called through the proxy: a call from the same class bypasses it. Read paths use `@Transactional(readOnly = true)`.

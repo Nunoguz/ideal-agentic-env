@@ -13,8 +13,8 @@ never overwrites a file the project owns. Run `/core:init` first.
 ## 1. Dry run
 
 Run `node "<this skill's directory>/scripts/setup.mjs" --target . --dry-run`. Show the user every `create`, `update`
-and `skip` line and the notes, and ask them to confirm. A project with neither a web framework nor an Android app
-(an `AndroidManifest.xml`, or React Native or Expo) gets nothing. iOS apps come in a later release.
+and `skip` line and the notes, and ask them to confirm. A project with neither a web framework nor a mobile app
+(an `AndroidManifest.xml`, an Xcode project, or React Native or Expo) gets nothing.
 
 ## 2. Apply
 
@@ -55,7 +55,10 @@ silently.
    without signing in. Missing items are advice, not blockers.
 3. Help the user list the screens in `ui-audit/config.json`: a stable `key`, a `route` (or `discover` to take a few
    detail pages from a list), `primary` for the element that must be in the first screen, and `state.click` for a
-   dialog or tab. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
+   dialog or tab. A screen with no address (a wizard's later step) takes `steps` from its route: `click`, `fill`,
+   `select`, `check`, each move followed by a `waitFor` on something only the next screen shows, and `answers` for a
+   write the wizard waits for (read the plugin README, "Screens without an address"). Read the page's code for the
+   selectors, use made-up values, and give each step its own `key`. `targets.web.baseUrl` takes `${UI_AUDIT_BASE_URL}`; set it when the app runs elsewhere than
    `http://localhost:3000`. Only local, preview and staging hosts are allowed.
 
 4. For the CI gate: set `targets.web.start` (and `targets.web.build`) to the commands that serve a production-like
@@ -65,7 +68,7 @@ silently.
 
 ## 5. Android apps
 
-1. Run `node .github/scripts/ui-audit/cli.mjs doctor android`. It checks Appium (2 or newer), the UiAutomator2
+1. Run `node .github/scripts/ui-audit/cli.mjs doctor android`. It checks Appium (4 for current drivers), the UiAutomator2
    driver, a JDK, the Android SDK, adb, the emulator and an AVD, and prints the fix for each one that is missing. Ask
    the user before installing anything; ui-audit installs nothing itself.
 2. Fill `targets.android` in `ui-audit/config.json`: `package` (required), `activity` or a built `app` (.apk),

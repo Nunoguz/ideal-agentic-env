@@ -30,9 +30,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - run: npm run validate
       - run: npm test
+      # The security workflow never reads *.tmpl files; in a consuming project governance's Semgrep gate does.
+      # A step of this job, so that it is part of a required check. Once is enough, on Linux.
+      - name: Semgrep over the shipped templates
+        if: ${{ matrix.os == 'ubuntu-latest' }}
+        run: |
+          set -euo pipefail
+          pipx install "semgrep==$(node scripts/template-scan.mjs --semgrep-version)"
+          node scripts/template-scan.mjs
 
   official-validate:
     name: claude plugin validate --strict
@@ -42,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       # Pinned for reproducible validation; bump deliberately.
-      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - run: npm install -g @anthropic-ai/claude-code@2.1.355
       - run: claude plugin validate . --strict

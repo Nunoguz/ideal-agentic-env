@@ -8,12 +8,12 @@ skill's `references/seo-facts.md`, not here. Appearing in AI Overviews and AI Mo
   JavaScript. Each has a unique `<title>`, a meta description, a self-referencing canonical on the production host, one
   `<h1>` and a `lang` attribute. Staging and preview builds send `noindex` and sit behind auth; production never does.
 - **robots.txt and sitemaps:** never `Disallow: /` in production. Sitemaps list only canonical, indexable, useful URLs
-  with a real `lastmod`. Verify the site in Google Search Console **and** Bing Webmaster Tools. Content sites ping
-  IndexNow on deploy.
+  with a real `lastmod`. Verify the site in Google Search Console **and** Bing Webmaster Tools. Content sites
+  announce changed pages through IndexNow (`.github/scripts/indexnow.mjs`), after the owner's yes.
 - **Facets and parameters:** sort, filter and tracking parameters canonicalize to the base page or are `noindex`. Only
   curated combinations with their own value are indexable.
 - **Internal links:** every indexable page has at least one internal link to it (no orphans). Hub pages link to their
-  spokes, and spokes link back.
+  spokes, and spokes link back. A moved page gets one redirect to its new address, and links point there directly.
 - **AI crawlers:** search crawlers stay allowed. Training crawlers follow `growth.aiCrawlers.training` in
   `.claude/ideal-agentic-env.json`, the owner's decision. Blocking a training crawler must never block the same
   vendor's search crawler: give each its own `User-agent` group.

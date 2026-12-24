@@ -25,15 +25,22 @@ export function pxList(value) {
     .map((m) => Number(m[1]));
 }
 
+// A token colour at another opacity (white at 50%, a tint of the brand colour) is still that token's colour, and black
+// and white at an opacity are how overlays, dividers and quiet text are made.
 const nearColor = (key, keys) => {
   const [r, g, b, a] = key.split(",").map(Number);
+  if (a < 100 && ((r <= 2 && g <= 2 && b <= 2) || (r >= 253 && g >= 253 && b >= 253))) return true;
   return keys.some((k) => {
     const [r2, g2, b2, a2] = k.split(",").map(Number);
-    return Math.abs(r - r2) <= 2 && Math.abs(g - g2) <= 2 && Math.abs(b - b2) <= 2 && Math.abs(a - a2) <= 2;
+    return Math.abs(r - r2) <= 2 && Math.abs(g - g2) <= 2 && Math.abs(b - b2) <= 2 && (a < 100 || Math.abs(a - a2) <= 2);
   });
 };
+// Fewer lengths than this are single values, not a spacing scale to hold a page to.
+const MIN_SCALE = 3;
 const nearLength = (v, list, tol) => list.some((l) => Math.abs(l - v) <= tol);
 
+// Safari draws a select it styles itself with this radius, and reports it as the select's own.
+const SAFARI_SELECT_RADIUS = 5;
 const NATIVE_TRACK = new Set(["progress", "meter"]);
 
 export const offToken = {
@@ -56,6 +63,7 @@ export const offToken = {
     const colors = tokens.colors ?? [];
     const lengths = tokens.lengths ?? [];
     if (!colors.length && !lengths.length) return [];
+    const onUnit = (v) => tokens.unit > 0 && Math.abs(v / (tokens.unit / 2) - Math.round(v / (tokens.unit / 2))) < 0.02;
     const byId = new Map(snap.nodes.map((n) => [n.id, n]));
     const seen = new Map();
     const note = (prop, value, n) => {
@@ -74,9 +82,10 @@ export const offToken = {
         const bk = NATIVE_TRACK.has(n.tag) ? null : colorKey(n.style.background);
         if (bk && !nearColor(bk, colors)) note("background", n.style.background, n);
       }
-      if (lengths.length) {
-        for (const v of pxList(n.style.radius)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
-        for (const v of pxList(n.style.padding)) if (v > 0 && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
+      if (lengths.length >= MIN_SCALE) {
+        for (const v of pxList(n.style.radius)) if (v > 0 && !(n.tag === "select" && v === SAFARI_SELECT_RADIUS) && !nearLength(v, lengths, t.lengthTolerance)) note("radius", `${v}px`, n);
+        // A page that names no spacing token has no spacing scale; steps of a unit (Tailwind's --spacing) are its scale.
+        if (tokens.spacing !== false) for (const v of pxList(n.style.padding)) if (v > 1 && !onUnit(v) && !nearLength(v, lengths, t.lengthTolerance)) note("padding", `${v}px`, n);
       }
     }
     return [...seen.values()].slice(0, t.maxPerScreen).map((e) => ({
@@ -115,12 +124,15 @@ export function controlsOf(snap) {
       // Different components share a tag and role: a toggle (a chip, a segmented control: pressed, selected, checked)
       // is not an action button, and a glyph-only control (‹, ×, +) is an icon button (Q1).
       const toggle = ["pressed", "selected", "checked"].some((k) => k in (n.states ?? {}));
+      // The chosen one of a set (the current page, tab or filter) looks different on purpose: it is compared with the
+      // chosen ones of other screens.
+      const on = ["current", "pressed", "selected", "checked"].some((k) => { const v = n.states?.[k]; return v !== undefined && v !== false && v !== "false"; });
       const glyph = !/\p{L}|\p{N}/u.test(n.text);
       return {
         path: n.path,
         // With class names the component is the class list: the same classes looking different is drift, other
         // classes are another variant (a large or a danger button). Without them, tag, role and fill.
-        kind: n.classes ? `${n.tag}|${n.role}|.${n.classes.replace(/ /g, ".")}` : `${n.tag}|${n.role}|${filled(n) ? "filled" : "plain"}${toggle ? "|toggle" : ""}${glyph ? "|glyph" : ""}`,
+        kind: `${n.classes ? `${n.tag}|${n.role}|.${n.classes.replace(/ /g, ".")}` : `${n.tag}|${n.role}|${filled(n) ? "filled" : "plain"}${toggle ? "|toggle" : ""}${glyph ? "|glyph" : ""}`}${on ? "|on" : ""}`,
         bounds: n.bounds,
         // Heights are compared only for labels that cannot have wrapped: short ones, or a box under two lines tall.
         singleLine: n.text.trim().length <= 24 || n.bounds.h - padY(n) < 1.8 * n.style.lineHeight,

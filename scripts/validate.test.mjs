@@ -24,9 +24,11 @@ function fixture({ marketplace, plugins = {} }) {
 
 const ENGINES = { "claude-code": ">=2.1.332" };
 
+const SCOPE = "\n## What it does not cover\n\n- x\n";
+
 const okPlugin = (name, extra = {}) => ({
   ".claude-plugin/plugin.json": { name, version: "1.0.0", description: "d", engines: ENGINES },
-  "README.md": "# r\n\n> **Status:** Stable, 1.0.0.\n",
+  "README.md": `# r\n\n> **Status:** Stable, 1.0.0.\n${SCOPE}`,
   "CHANGELOG.md": "## 1.0.0\n",
   ...extra,
 });
@@ -225,7 +227,7 @@ test("a complete stack plugin passes", () => {
 test("a released stack plugin without stack.json fails; a 0.0.x skeleton is exempt", () => {
   const released = okPlugin("stack-y");
   assert.match(runOne("stack-y", released).errors.join("\n"), /need a stack\.json contract/);
-  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.0.1\n", "README.md": "# s\n\n> **Status:** Experimental, 0.0.1, skeleton.\n" };
+  const skeleton = { ...okPlugin("stack-y"), ".claude-plugin/plugin.json": { name: "stack-y", version: "0.0.1", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.0.1\n", "README.md": `# s\n\n> **Status:** Experimental, 0.0.1, skeleton.\n${SCOPE}` };
   assert.deepEqual(runOne("stack-y", skeleton).errors.filter((e) => !/\[experimental\]/.test(e)), []);
 });
 
@@ -293,7 +295,7 @@ test("the always-on budget counts model-invocable skills and agents only", () =>
 });
 
 test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the README; 1.x is not", () => {
-  const young = (readme) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "0.3.0", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.3.0\n", "README.md": readme });
+  const young = (readme) => okPlugin("a", { ".claude-plugin/plugin.json": { name: "a", version: "0.3.0", description: "d", engines: ENGINES }, "CHANGELOG.md": "## 0.3.0\n", "README.md": readme + SCOPE });
   const untagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "d" }]), plugins: { a: young("# a\n\n> **Status:** Stable.\n") } });
   assert.ok(untagged.errors.some((e) => /experimental \(ADR-0012\): start the description/.test(e)));
   assert.ok(untagged.errors.some((e) => /Status:\*\* Experimental/.test(e)));
@@ -301,6 +303,13 @@ test("maturity (ADR-0012): 0.x is tagged experimental in the catalog and the REA
   assert.deepEqual(tagged.errors, []);
   const stableTagged = run({ marketplace: mp([{ name: "a", source: "./plugins/a", description: "[experimental] d" }]), plugins: { a: okPlugin("a") } });
   assert.ok(stableTagged.errors.some((e) => /is stable \(ADR-0012\)/.test(e)));
+});
+
+test("a README says what the plugin does not cover, as a list", () => {
+  const readme = (end) => runOne("a", okPlugin("a", { "README.md": `# a\n\n> **Status:** Stable, 1.0.0.\n${end}` })).errors.join("\n");
+  assert.match(readme(""), /README\.md: needs a "## What it does not cover" section/);
+  assert.match(readme("\n## What it does not cover\n\n## Next\n"), /needs a "## What it does not cover"/);
+  assert.equal(readme("\n## What it does not cover or promise\n\n- Cloud.\n"), "");
 });
 
 // ---------- engines and the core dependency (ADR-0014) ----------

@@ -1,0 +1,22 @@
+{
+  "name": "ai-features",
+  "version": "0.2.0",
+  "description": "AI features inside your own product: rules, tested code and CI checks for prompt injection, output validation, tool approval, personal data, timeouts and cost limits, and evals with recorded answers, for any model provider.",
+  "author": {
+    "name": "Nunoguz"
+  },
+  "repository": "https://github.com/Nunoguz/ideal-agentic-env",
+  "keywords": [
+    "llm",
+    "ai",
+    "prompt-injection",
+    "cost-limits",
+    "evals"
+  ],
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
+  "dependencies": [
+    "core"
+  ]
+}

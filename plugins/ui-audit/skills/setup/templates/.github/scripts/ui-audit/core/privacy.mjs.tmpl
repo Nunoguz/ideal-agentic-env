@@ -5,7 +5,8 @@
 //   request and response cookies are emptied.
 // - Bodies: names, emails, ids and other personal fields are replaced with fixed fake values of the SAME length and
 //   character classes, because overflow rules need real lengths. The same original always maps to the same fake, in
-//   bodies and in URLs, so a detail request built from a faked id still finds its recorded answer.
+//   bodies and in URLs, so a detail request built from a faked id still finds its recorded answer. An id that a
+//   screen's `route` names is kept: the configuration is committed with it, and the replay opens that very address.
 // - The secret scan runs on what would be written: a JWT, a Bearer token, a connection string with a password or a
 //   known token pattern stops the recording. Its message names the entry, never the secret.
 import { SafetyError } from "./safety.mjs";
@@ -47,9 +48,10 @@ export function fakeLike(value, seed) {
 }
 
 /** The anonymizer's state for one recording: original → fake, unique per kind. */
-export function createAnonymizer({ fakeKeys = [], dropKeys = [] } = {}) {
+export function createAnonymizer({ fakeKeys = [], dropKeys = [], keepIds = [] } = {}) {
   const maps = { name: new Map(), id: new Map(), email: new Map() };
-  const used = new Set();
+  const keep = new Set(keepIds.map(String));
+  const used = new Set(keep);
   const extraFake = new Set(fakeKeys.map((k) => k.toLowerCase()));
   const extraDrop = new Set(dropKeys.map((k) => k.toLowerCase()));
   let seed = 1;
@@ -78,11 +80,11 @@ export function createAnonymizer({ fakeKeys = [], dropKeys = [] } = {}) {
     const lower = key.toLowerCase();
     if (extraDrop.has(lower)) return typeof value === "string" ? "x".repeat(value.length) : typeof value === "number" ? 0 : value;
     if (typeof value === "string") {
-      if (ID_KEY.test(key)) return value.length >= MIN_ID ? fake("id", value) : value;
+      if (ID_KEY.test(key)) return value.length >= MIN_ID && !keep.has(value) ? fake("id", value) : value;
       if (NAME_KEY.test(key) || PII_KEY.test(key) || extraFake.has(lower)) return IS_EMAIL.test(value) ? emails(value) : fake("name", value);
       return emails(value);
     }
-    if (typeof value === "number" && Number.isInteger(value) && ID_KEY.test(key) && String(Math.abs(value)).length >= MIN_ID) {
+    if (typeof value === "number" && Number.isInteger(value) && ID_KEY.test(key) && String(Math.abs(value)).length >= MIN_ID && !keep.has(String(value))) {
       return Number(fake("id", String(value)));
     }
     if (typeof value === "number" && (PII_KEY.test(key) || extraFake.has(lower))) return Number(fake("name", String(value)));
@@ -154,10 +156,10 @@ function contentText(content) {
  * Anonymize a HAR (parsed). Keeps only completed entries (aborted and blocked requests have no answer to replay) whose
  * URL `keep(url)` accepts. Returns a new HAR marked as anonymized. Throws SafetyError when an entry cannot be processed.
  */
-export function anonymizeHar(har, { keep = () => true, fakeKeys = [], dropKeys = [], recordedAt = null } = {}) {
+export function anonymizeHar(har, { keep = () => true, fakeKeys = [], dropKeys = [], keepIds = [], recordedAt = null } = {}) {
   const entries = har?.log?.entries;
   if (!Array.isArray(entries)) throw new SafetyError("the recording is not a HAR file (log.entries is missing); nothing was written");
-  const an = createAnonymizer({ fakeKeys, dropKeys });
+  const an = createAnonymizer({ fakeKeys, dropKeys, keepIds });
   const kept = entries.filter((e) => e?.request?.url && e?.response && Number(e.response.status) > 0 && keep(e.request.url));
   // Pass 1: bodies (builds the id and email maps). Pass 2: URLs, which use those maps.
   const bodies = kept.map((e, i) => {

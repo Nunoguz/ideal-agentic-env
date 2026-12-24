@@ -1,5 +1,45 @@
 # Changelog — stack-dotnet
 
+## 1.8.0
+
+- **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that
+  the project has listed and the user has confirmed for this run. This repository's CI runs it with a real k6.
+- After `/stack-dotnet:setup --refresh`, a direct `k6 run` asks first (core's shell-guard).
+
+## 1.7.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/dotnet-sqlserver` tests it on SQL Server.
+
+## 1.6.0
+
+- **Module boundary test** (coverage plan S6): `module-boundaries.md` in the `scaffold` skill has a test that reads the compiled code and fails when
+  a feature uses another feature's `Internal` types or features depend on each other in a circle. No package needed. CI proves it on a
+  module that breaks the rule in six ways: base class, attribute, generic field, method body, async lambda and generic call.
+- `aspnetcore.md` names the convention. Run `/stack-dotnet:setup --refresh` to get it.
+
+## 1.5.0
+
+- **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.
+
+## 1.4.0
+
+- **`service-feature`: webhooks and repeated requests.** Signatures over the raw body with a time limit and two secrets, one effect per event id or `Idempotency-Key` in one transaction, an outbox for effects outside the database, and sending to customer addresses without reaching the internal network. The `dotnet-sqlserver` fixture compiles and tests the code, with eight parallel requests against SQL Server.
+
+## 1.3.0
+
+- **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The session code is compiled and tested in the `dotnet-sqlserver` fixture, including the case where the cookie handler would keep a planted session key at sign-in. The OpenID Connect part is not tested.
+
+## 1.2.0
+
+- **API contract check.** For ASP.NET Core projects, setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document with the base branch and fails on a change that breaks existing clients. Without a document it says `NOTHING CHECKED` and passes.
+- The scaffold reference has a test that writes `openapi.json` from the running API. In CI the step fails when that differs from the committed file. The `dotnet-sqlserver` fixture runs both.
+- After the update, run `/stack-dotnet:setup` once: it adds the script and the step.
+
+## 1.1.0
+
+- Setup says when the project declares a .NET version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI.
+
 ## 1.0.6
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

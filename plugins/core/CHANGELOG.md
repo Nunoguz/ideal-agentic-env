@@ -1,5 +1,50 @@
 # Changelog — core
 
+## 1.15.1
+
+- `/core:init` no longer calls `stack-mobile`, `ui-audit` and `growth` experimental: all three are 1.x now.
+
+## 1.15.0
+
+- `/core:init` and `/core:plugins` offer the new experimental `ai-features` plugin, for products that call a language model
+  ([ADR-0030](../../docs/adr/0030-ai-features-plugin.md)). It is never detected, only picked. `/core:update` refreshes its setup like the others'.
+
+## 1.14.0
+
+- **shell-guard asks before a release tag is pushed** (`git push origin v1.2.3`, `--tags`, `--follow-tags`, `refs/tags/...`): others keep a pushed tag, and in many projects it
+  deploys. `git push --tags` went through without a question before.
+
+## 1.13.0
+
+- **New skill `debug`** (coverage plan C1): from a bug report to a proven cause: reproduce, narrow down, prove, regression test. Its `repeat.mjs` runs a command many
+  times, prints the failure rate of a flaky test and keeps the first failing output.
+- The descriptions of `adr`, `env-request` and `plan` are shorter, so the always-on cost stays inside the budget.
+
+## 1.12.1
+
+- The official-plugins list says what `pre-pr` really runs: `/code-review`, not `/simplify`.
+- The CI workflow that `/core:init` scaffolds sets up Node 24 (npm 11) instead of Node 22. An existing `ci.yml` is not changed; raise its `node-version` by hand.
+
+## 1.12.0
+
+- New safety hook **`mcp-guard`** (PreToolUse on `mcp__*`, fail closed). `gh pr merge` asked first, but the same merge
+  through a GitHub MCP server did not. Merges, releases, deleting repositories, branches or databases, secrets,
+  deploys, migrations and writes to a protected branch now ask; destructive SQL and shell commands sent through an MCP
+  tool follow shell-guard's rules. Read tools pass without a prompt
+  ([ADR-0029](../../docs/adr/0029-mcp-guard.md)). Restart Claude Code after the update to load the hook.
+
+## 1.11.0
+
+- **Teammates must install the plugins themselves, and the docs now say so.** Since Claude Code 2.1.349 an interactive
+  session does not load a project's plugins until they are installed on that machine, and it shows this only in
+  `/plugin`'s Errors tab. A clone that worked on an older version loses core's hooks after an update of Claude Code.
+  The fix, once per machine: `claude plugin install core --marketplace Nunoguz/ideal-agentic-env`, then `/core:update` and a
+  restart.
+- The session start warns when the project enables plugins of this marketplace that are not installed (worktrees count
+  as their main checkout).
+- The scaffolded `CLAUDE.md` has a "Required plugins" section, so Claude says when core itself is missing. Existing
+  projects: `/core:update` notes that the section is absent and offers it.
+
 ## 1.10.0
 
 - `/core:init`, `/core:plugins` and `/core:update` know the experimental `ui-audit` plugin (a whole-app UI and UX audit

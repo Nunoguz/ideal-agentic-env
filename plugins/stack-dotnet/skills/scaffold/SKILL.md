@@ -25,7 +25,7 @@ Confirm with the user:
 
 ## 3. Harden it
 
-Apply `references/aspnetcore-service.md`: remove the weather sample, add the feature folder, options validation, ProblemDetails, health checks, OpenTelemetry, rate limiting and the integration test with `WebApplicationFactory`. Add `Directory.Build.props` (`/stack-dotnet:setup` creates it) and `Directory.Packages.props` for central package management.
+Apply `references/aspnetcore-service.md`: remove the weather sample, add the feature folder, options validation, ProblemDetails, health checks, OpenTelemetry, rate limiting and the integration test with `WebApplicationFactory`. When it will have more than one or two features, add the module boundary test from `references/module-boundaries.md`. Add `Directory.Build.props` (`/stack-dotnet:setup` creates it) and `Directory.Packages.props` for central package management.
 
 ## 4. Prove it
 

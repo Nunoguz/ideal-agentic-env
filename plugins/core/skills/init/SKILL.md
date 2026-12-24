@@ -27,9 +27,9 @@ Otherwise ask with one AskUserQuestion call, multiSelect, three questions. Put t
 
 | Question (header) | Options |
 | --- | --- |
-| Backend (`Backend`) | `stack-node` Node, Fastify, NestJS · `stack-dotnet` .NET, ASP.NET Core · `stack-java-spring` Java, Spring Boot |
-| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo (experimental) |
-| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (experimental; never detected, offer it unticked) · `ui-audit` whole-app UI and UX audit with evidence (experimental; never detected, offer it unticked) |
+| Backend (`Backend`) | `stack-node` Node, Fastify, NestJS · `stack-dotnet` .NET, ASP.NET Core · `stack-java-spring` Java, Spring Boot · `ai-features` features of the product that call a language model (experimental; never detected, offer it unticked, and say so when the project already depends on a model provider's SDK) |
+| Frontend and mobile (`Frontend`) | `stack-web` React, Next.js, Vue, Nuxt · `design` design language, accessibility, visual checks · `creative` art-directed experiences, motion and WebGL on top of design (never detected, offer it unticked; it brings `design`) · `stack-mobile` React Native, Expo |
+| Data, operations and growth (`More`) | `data-sql` SQL databases and migrations · `devops-selfhosted` Dockerfile, Compose, deploy · `growth` search, AI search and keyword checks for websites (never detected, offer it unticked) · `ui-audit` whole-app UI and UX audit with evidence (never detected, offer it unticked) |
 
 `core`, `governance` and `work-github` are always installed; do not offer them. The picked plugins are the project's optional set: everything picked is `--add`, everything detected or enabled but not picked is `--remove`.
 
@@ -56,5 +56,5 @@ The core hooks ask for approval on these writes (protected paths). If approval i
 Tell the user, briefly:
 - what was installed and set up, and the `verify --fast` result (say plainly when it ran no checks: an empty repository has none until code or a scaffold exists, for example `/stack-java-spring:scaffold`);
 - **restart Claude Code** to load the new plugins' skills and hooks;
-- commit on a branch and open a PR (ask before committing or pushing). Teammates who clone the project get the plugins offered by Claude Code when they trust the folder;
+- commit on a branch and open a PR (ask before committing or pushing). Each teammate installs the plugins once per machine, because Claude Code does not do it for them: `claude plugin install core --marketplace Nunoguz/ideal-agentic-env` in a terminal, then `/core:update` in the project and a restart;
 - to add or remove plugins later: `/core:plugins`.

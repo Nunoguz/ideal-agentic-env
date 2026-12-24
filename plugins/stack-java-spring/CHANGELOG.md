@@ -1,5 +1,51 @@
 # Changelog — stack-java-spring
 
+## 1.8.1
+
+- **The cache reference evicted too late.** Spring Data Redis 4 sends `put` and `evict` in the background, so a read right after
+  a change could still get the old value, and a failed write was not logged. The code now uses `immediateWrites()`. A project that copied the
+  reference should add it. Found by a test that failed now and then in this repository's CI.
+
+## 1.8.0
+
+- **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that
+  the project has listed and the user has confirmed for this run. This repository's CI runs it with a real k6.
+- After `/stack-java-spring:setup --refresh`, a direct `k6 run` asks first (core's shell-guard).
+
+## 1.7.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/spring-postgres` tests it on PostgreSQL and Redis.
+
+## 1.6.0
+
+- **New skill `api-endpoint`** (coverage plan S6), as in the other two backend stacks. Its reference is a complete feature: a controller, a
+  service, a repository whose every query names the owner, field errors, paging and a conflict. `fixtures/spring-postgres` compiles and tests it.
+- **The OpenAPI document of springdoc is proven:** a test writes `openapi.json`, and the contract check reads it. Found on the way and in the
+  reference now: springdoc numbers equal method names (`get_1`), says 200 for `ResponseEntity.created`, and an exception of another module
+  needs an advice, not a handler in one controller.
+
+## 1.5.0
+
+- **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.
+
+## 1.4.0
+
+- **`service-feature`: webhooks and repeated requests.** Signatures over the raw body with a time limit and two secrets, one effect per event id or `Idempotency-Key` in one transaction, an outbox for effects outside the database, and sending to customer addresses without reaching the internal network. The `spring-postgres` fixture compiles and tests the code, with eight parallel requests against PostgreSQL. Sending to customer addresses is text only.
+
+## 1.3.0
+
+- **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The session code is compiled and tested in the `spring-postgres` fixture against PostgreSQL. The OpenID Connect part is not tested.
+
+## 1.2.0
+
+- **API contract check.** For Spring Boot projects, setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document with the base branch and fails on a change that breaks existing clients. Without a document it says `NOTHING CHECKED` and passes. It was not run against a document springdoc wrote yet.
+- After the update, run `/stack-java-spring:setup` once: it adds the script and the step.
+
+## 1.1.0
+
+- Setup says when the project declares a Spring Boot version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI.
+
 ## 1.0.5
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

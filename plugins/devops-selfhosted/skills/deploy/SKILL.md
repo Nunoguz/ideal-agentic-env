@@ -12,8 +12,9 @@ Deploying changes a running system. Every command that touches the target needs 
 ## 1. Preflight
 
 - The version is a commit on the default branch with green `ci`, `security`, `container` and `change-audit` checks: `gh run list --branch <default> --commit <sha>`.
-- The image for that commit exists in the registry and is referenced by digest.
+- The image for that commit exists in the registry and is referenced by digest. The summary of the `publish` run names it (optional workflow of `/devops-selfhosted:setup --optional publish`). `docker buildx imagetools inspect <ref> --format '{{ json .Provenance }}'` shows which commit it was built from; for a public repository `gh attestation verify oci://<ref> --repo <owner>/<repo>` checks the signature.
 - Migrations in this release are backward compatible with the running version (expand/contract). If not, stop and plan two releases.
+- The server passed the checks of `server-setup`.
 - A recent backup exists and a restore was tested (`backup-restore`).
 - Write the plan in the PR or the change ticket: version, steps, smoke test, rollback, who approves.
 

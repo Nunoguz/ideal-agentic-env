@@ -34,7 +34,20 @@ Starting from an empty folder? There is nothing to check yet. Create the service
 
 The new plugins' skills and hooks load on restart. Then commit the setup on a branch and open a pull request.
 
-**Teammates who clone the project** do not repeat any of this. When they open the folder and trust it, Claude Code offers to install the project's plugins.
+## Joining a project that is already set up
+
+You do not run `/core:init` again, but you do install the plugins once per machine. Since version 2.1.349 Claude Code no longer loads a project's plugins until they are installed, and it says so only in the Errors tab of `/plugin`. **Without core none of the safety hooks run.** This also applies to a clone that worked before you updated Claude Code.
+
+1. In a terminal, add the marketplace and install core:
+
+   ```bash
+   claude plugin install core --marketplace Nunoguz/ideal-agentic-env
+   ```
+
+2. Open the project in Claude Code, trust the folder and run `/core:update`. It installs the project's other plugins and may refresh managed files.
+3. Restart Claude Code.
+
+If a plugin is still missing, core says so at the start of the session.
 
 ## Changing plugins later
 
@@ -65,20 +78,31 @@ Stable plugins never break a project in a minor or patch update. A breaking chan
 
 ## Being found
 
-A website that works can still be invisible. The experimental `growth` plugin makes search part of the build: tick it
+A website that works can still be invisible. The `growth` plugin makes search part of the build: tick it
 in `/core:plugins`, then run `/growth:setup`. It installs `seo-check`, which fails CI on a production `noindex`, a
 `robots.txt` that blocks everything, missing titles, descriptions or canonicals, broken `hreflang`, invalid JSON-LD,
 orphan and near-duplicate pages. Setup asks once whether AI vendors may train on the site; search crawlers stay allowed
 either way.
 
-For a mobile app it installs `store-lint`, which checks the store listings kept in the repository against the store
+For a mobile app (experimental) it installs `store-lint`, which checks the store listings kept in the repository against the store
 limits, and `deeplink-check` for Universal Links and App Links; pushing listings to the stores asks first.
 
-Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch" or "which keywords should we target". It works from your own Search Console exports
+Then ask Claude "SEO kontrolü yap", "mağaza açıklamasını yaz", "plan the launch", "which
+keywords should we target", "write a guide page for this search" or "we are moving to a new domain". It works from your own Search Console exports
 (you download them; no credentials) and never estimates search volume or promises rankings. Keep one export a month
 and ask "how are our keywords doing": it compares each target query's average position with the month before. The
 optional Search Console API fetch replaces the download and lifts the export's 1,000-row limit (growth README). See the
 [growth README](../plugins/growth/README.md).
+
+## Features that call a language model
+
+A summary, a classification or an assistant inside your product: tick `ai-features` (experimental) in `/core:plugins`, then run
+`/ai-features:setup`. It adds a rule that loads with AI code, the register `ai-features.json` (models, limits, budgets, tools) and
+`ai-check`, which fails CI on a call without limits, a tool that acts without the user's approval, or a provider key in a browser
+or in an automatic CI job. Then ask Claude for the feature ("summarise the
+customer's messages") and for its tests ("did my new prompt get worse?"). `ai-eval` replays recorded answers in CI. It works with any
+provider, and nothing billed runs without your yes. See the
+[ai-features README](../plugins/ai-features/README.md).
 
 ## Optional extras
 

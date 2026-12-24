@@ -1,5 +1,16 @@
 # Changelog — work-github
 
+## 1.3.0
+
+- **New skill `release`** (coverage plan C2): the next version, the changelog section and the release notes from the merged pull requests, a release pull request, and the tag and
+  GitHub release only after an explicit yes. A project that already has a release tool keeps it.
+- core 1.14.0 also asks before a version tag is pushed.
+
+## 1.2.2
+
+- `triage` fetches the oldest open issues first, as its text promised; `gh` lists the newest by default.
+- `take-issue` says in the plan's approval question that a yes also comments the plan link on the issue.
+
 ## 1.2.1
 
 - Requires Claude Code 2.1.332 or newer (`engines`). Update Claude Code (`claude update`), then run `/core:update` in your projects. On an older Claude Code this plugin stays at its current version and gets no further updates ([ADR-0021](../../docs/adr/0021-claude-code-floor-2-1-332.md)).

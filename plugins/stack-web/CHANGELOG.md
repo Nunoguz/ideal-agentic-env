@@ -1,5 +1,46 @@
 # Changelog — stack-web
 
+## 1.6.1
+
+- The CI step for packages with `@playwright/test` installs WebKit besides Chromium, because design 1.6.0's `ui-verify` uses both. Run
+  `/stack-web:setup --refresh` to get it. It adds about a minute to a CI run.
+
+## 1.6.0
+
+- **`feature` covers error tracking** (`references/errors.md`): a boundary that keeps the rest of the page, and reports to a server the
+  project runs (GlitchTip or self-hosted Sentry), through a path of the own site, without personal data, sessions or recordings.
+- **`feature` covers installable and offline apps** (`references/offline.md`): when a service worker is not needed, one that keeps an offline
+  page and hashed files only, a new version that waits for the person, and how to take a worker away again.
+- Two rule lines for what fails silently. Run `/stack-web:setup --refresh` to get them.
+- The code is React and runs in CI in a real Chromium and WebKit, on the built app of `fixtures/node-next/apps/web`
+  (`scripts/web-offline-check.mjs`). A real error server, a phone's home screen and push messages were not tried.
+
+## 1.5.0
+
+- **New skill `feature`** (coverage plan W2, W3): builds a page, list, form or flow end to end. It starts from the behaviour, then
+  route, data, the four states, form, access, texts and tests, for React, Next.js, Vue and Nuxt.
+- Four references with the decisions, the pitfalls that give no error and code: `data.md` (one place that calls `fetch`, query keys,
+  retries, a list that keeps its rows when a refresh fails), `forms.md` (field errors, focus, kept input, two clicks, the same
+  `Idempotency-Key` after a timeout), `session.md` (sign-out in every tab, expired sessions, Back after sign-out) and `i18n.md` (dates,
+  money, typed numbers, a check of the message files).
+- The code is React. It is compiled in strict mode and tested in `fixtures/node-next/apps/web`.
+- Rules: new lines only for mistakes that fail silently (calendar days, Turkish `I`, cached data after sign-out, repeats after a timeout, React's form
+  reset and queued submits, incomplete query keys, one query client for all users). Run `/stack-web:setup --refresh` to get them.
+
+## 1.4.0
+
+- **Core Web Vitals are measured.** Setup installs `.github/scripts/web-vitals.mjs`, a `verify --full` step in projects with `@playwright/test` and a build. It opens the pages named in `web.vitals` in the project's own Chromium as a phone on slow 4G and fails when the median LCP, CLS or click time is over budget, naming the element. Until now `perf-budget` said to check them by hand.
+  - It measures only a site on this machine. Without configured pages it says `NOTHING MEASURED` and passes; a wrong configuration fails.
+  - The click time is a lab stand-in for INP. Pages behind sign-in are not covered.
+  - This repository's CI runs it in a real Chromium against good and bad pages (`scripts/web-vitals-check.mjs`).
+- After the update, run `/stack-web:setup` once: it adds the script and the step.
+
+## 1.3.0
+
+- `setup` names the Vue and Nuxt profiles in its description and argument hint.
+- Setup says when the project declares a Node.js version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI. It reads `.nvmrc`, `.node-version` and Dockerfiles.
+- The npm rule is right about TypeScript 7.1 again: it has a JS API now, but `typescript-eslint` and the language server do not support it, so the 6.0 pin stays.
+
 ## 1.2.0
 
 - Setup notes a `typescript` declared as 7.x (create-vite scaffolds it): stack-web's rules target 6.0, because

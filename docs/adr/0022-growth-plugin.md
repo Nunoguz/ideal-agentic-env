@@ -87,3 +87,28 @@ completely and keeping them correct, which this marketplace already does with ru
 - **Rules for external purchase links.** The legal position is contested and region-specific; a reference note only.
 - **Engagement-maximizing mechanics** (variable reward schedules, loss-framed pressure, mandatory invites). Manipulative
   and a legal risk.
+
+## Amendment (2026-12-22): a demo trial is enough for the web layer
+
+Decision 1 kept the plugin experimental until one real project had used it through a release. No such project is
+available, so the owner accepted the bar `creative` met ([ADR-0012](0012-v1-versioning-promise.md), "a real sample
+project"): the **web layer** (profiles `site` and `ux`) may become stable after a trial in a demo project that runs
+setup, gets `seo-check` green in CI, uses the skills, and has its findings fixed. The store layer (`store-lint`,
+`deeplink-check`, `store-listing`), the Search Console API fetch and the routines stay experimental parts until they
+are tried with a real app and a real property.
+
+The first trial ran on a Next.js and Fastify sample (2026-12-22). It found that `seo-check --url` passed a site whose
+home page failed, and that the script did not pass governance's Semgrep gate; both are fixed in growth 0.7.0. It could
+not try Search Console data, the AI-answer panel or an experiment with traffic, and the sample has no production host.
+
+## Amendment (2026-12-23): growth 1.0.0
+
+The owner decided to release the web layer as stable after the gaps G1 to G3 of the
+[coverage plan](../plans/2026-12-coverage.md) were closed. Before the release the skills `seo-audit`, `keyword-map`, `content-brief`,
+`site-migration`, `experiment`, `growth-loop` and `launch` each ran once in a fresh headless session with growth 0.10.0 loaded as
+a plugin, on the same sample. Each was picked from a plain Turkish request. The search data and support notes were invented and
+marked as such, and the sessions said so where they used them. The findings are in the changelog of 1.0.0. The script fixes have
+tests, and `content-check` was run again on the page of the trial; the two changed skill texts were not run again.
+
+What is still unproven: a published page, a real move, an experiment with traffic, and a search property. The README says so. The
+experimental parts named above stay outside the promise.

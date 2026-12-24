@@ -1,5 +1,39 @@
 # Changelog — devops-selfhosted
 
+## 1.4.0
+
+- **`observability` ships a monitoring stack** for one server (`assets/monitoring/`): OpenTelemetry Collector, Prometheus, Loki, Tempo, Alertmanager and
+  Grafana in one Compose file, pinned by digest, read-only and without a published port besides Grafana on 127.0.0.1. The collector
+  masks e-mail addresses, tokens and card numbers and drops query strings.
+- **Alert rules with tests:** failing and slow requests, a silent service, the site as a visitor sees it, the end of the certificate, blind
+  monitoring, and a heartbeat for an outside service. A runbook template has a section per alert.
+- CI starts the real containers, sends a trace, a log line and metrics with invented personal data, finds them masked, and sees an alert
+  arrive.
+
+It has not run on a real server under load. Loki, Tempo and Grafana are AGPL-3.0; running them unchanged asks nothing of the project.
+
+## 1.3.0
+
+- **Optional set `publish`** (`/devops-selfhosted:setup --optional publish`, [ADR-0031](../../docs/adr/0031-publishing-images.md)): a workflow
+  that runs on a version tag or by hand, and `image-publish.mjs`. It builds each image once with an SBOM and provenance, scans that build
+  with the policy of the container workflow, copies the same bytes to the registry and names the digest to deploy. It refuses a commit
+  outside the default branch, a tag that would move and an image with a blocking finding. Public repositories also get a signed
+  provenance. CI proves it against a registry on the runner; a real registry and the signature were not tried.
+- `deploy` says where the digest comes from and how to check it.
+
+## 1.2.0
+
+- **`backup-restore` ships a script:** `db-backup.sh run` dumps a PostgreSQL or SQL Server container, checks the dump and stores it encrypted with restic; `db-backup.sh test-restore` restores the newest backup into a throwaway container without internet access, counts tables and rows, runs a question of your own, times it and records the result. It fails when the newest backup is too old, empty, unreadable or slower than the target. CI proves both databases and each failure with restic. An example config and systemd timers come with it. Point-in-time recovery stays guidance.
+
+## 1.1.0
+
+- **New skill `server-setup`:** prepares an Ubuntu or Debian server before the first deployment. It has the steps for SSH, firewall, updates and Docker, a Caddy reverse proxy with automatic HTTPS (`Caddyfile`, `compose.proxy.yaml`), and two read-only checks: `server-check.sh` on the server and `outside-check.mjs` from outside. CI applies the settings to a fresh Ubuntu machine, starts the proxy and expects both checks to pass; then it publishes a port past ufw and expects both to fail. A public certificate from Let's Encrypt was not part of that test.
+
+## 1.0.6
+
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22. The Dockerfile rule's example uses Node 24.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 1.0.5
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

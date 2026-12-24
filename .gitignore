@@ -8,3 +8,4 @@ node_modules/
 coverage/
 evals-results/
 plugins/*/evals/results/
+plugins/*/evals-output/results/

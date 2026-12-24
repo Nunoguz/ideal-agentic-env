@@ -8,7 +8,7 @@ description: Write and run React Native and Expo tests - component tests with je
 ## Choose the level
 
 - **Unit:** utilities, formatters, schema parsing and state logic.
-- **Component** (`jest-expo` with `@testing-library/react-native`): render the screen and act as a user does. Query with `getByRole` and `getByLabelText`, then assert what is visible. Do not query by test ids when a role or label works.
+- **Component** (`jest-expo` with `@testing-library/react-native`): render the screen and act as a user does. Query with `getByRole` and `getByLabelText`, then assert what is visible. Do not query by test ids when a role or label works. From version 14 on, `render`, `fireEvent` and `act` are asynchronous: `await` every one, or the assertion runs before the screen changed.
 - **End to end:** the `e2e-flow` skill writes a Maestro flow for a whole journey on a simulator, selected by `testID`. Use it for the few journeys that must always work.
 - **On device:** the `device-verify` skill runs the app on the iOS simulator and the Android emulator, in light and dark mode. Use it for every new screen; Jest does not render native layout.
 
@@ -26,6 +26,8 @@ For a bug, write the failing test first.
 
 - Mock the network at the boundary (a mocked `fetch` or MSW), not inside components.
 - Mock native modules only through the Jest preset or `jest.mock` at the module boundary.
+- A package that ships ES modules only (`SyntaxError: Unexpected token 'export'`) goes into `transformIgnorePatterns`; extend the preset's pattern, do not replace it.
+- Test the parts together once: the real session, store and client with only `fetch` and the database file replaced. Two correct parts can still wait for each other.
 - Fixtures use synthetic data only, never real personal data.
 - Use `findBy*` and `waitFor`, never fixed timeouts.
 

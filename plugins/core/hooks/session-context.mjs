@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH } from "./lib/config.mjs";
+import { missingPlugins } from "./lib/installed.mjs";
 import { soft } from "./lib/io.mjs";
 import { isManaged } from "./lib/managed.mjs";
 import { projectDir } from "./lib/paths.mjs";
@@ -33,6 +34,10 @@ await soft("session-context", (input) => {
   if (!initialized || !hasVerify)
     lines.push("- This project is not initialized for ideal-agentic-env. Suggest running /core:init before substantial work.");
   else lines.push("- Fast check: `node scripts/verify.mjs --fast`. Full gate before a PR: `node scripts/verify.mjs --full`.");
+
+  const missing = missingPlugins(root);
+  if (missing.length)
+    lines.push(`- WARNING: this project uses plugins that are not installed on this machine, so their skills, agents and hooks are missing: ${missing.join(", ")}. Tell the user to run /core:update and restart Claude Code.`);
 
   const major = Number(process.versions.node.split(".")[0]);
   if (major < MIN_NODE_MAJOR) lines.push(`- WARNING: Node ${process.versions.node} is older than ${MIN_NODE_MAJOR}; core hooks may misbehave. Tell the user.`);

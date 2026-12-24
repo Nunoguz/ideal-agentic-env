@@ -1,5 +1,66 @@
 # Changelog — stack-node
 
+## 1.12.0
+
+- **New skill `load-test`** (coverage plan S7): a k6 scenario with thresholds and a runner that accepts only this machine, or a staging host that
+  the project has listed and the user has confirmed for this run. This repository's CI runs it with a real k6.
+- After `/stack-node:setup --refresh`, a direct `k6 run` asks first (core's shell-guard).
+
+## 1.11.0
+
+- **`service-feature` covers background jobs with an outbox, cache, transactional e-mail and live updates** (coverage plan S4). Each topic has a
+  shared reference with decisions, rules and a test list, and one with this stack's code. `fixtures/node-next` tests it on PostgreSQL and Redis.
+
+## 1.10.0
+
+- **NestJS has a scaffold reference** (coverage plan S6): `nest-service.md` with the complete files of a NestJS 12 service on Fastify. Closed by
+  default, zod schemas on every parameter, problem details for every failure, only documented fields in answers, a rate limit per client,
+  graceful shutdown and a generated OpenAPI document. `fixtures/nest` compiles and tests the files over HTTP in CI.
+- `nest.md`: how NestJS 12 validates, and two mistakes that give no error (a `schema` without the pipe, `import type` of an injected class). Run
+  `/stack-node:setup --refresh` to get it.
+- **Fix:** a NestJS package that also lists `fastify` no longer gets Fastify's own rules, which ask for hooks and plugins instead of guards and
+  modules. In a project that already has both, delete `.claude/rules/stack-node/fastify.md`.
+
+## 1.9.0
+
+- **`service-feature`: the Fastify wiring is complete code now,** not a sketch: `requireSessions` (cookie, session hook,
+  sign-in and sign-out), `receiveWebhook`, `answerOnce` for `Idempotency-Key`, `pgTransaction`, and the upload and download
+  routes. The marketplace's new `node-next` fixture compiles all of it in strict mode and tests it over HTTP on PostgreSQL in
+  CI, with 30 parallel requests per key.
+- What the fixture settled:
+  - `await app.register(cookie)` before the session hook is required; without the `await` the hook runs before the cookies
+    are read.
+  - `@fastify/multipart` does not report a file that it cut at its own limit when `request.file()` is streamed. The parser's
+    limit now sits one byte above ours, so a cut file is always refused.
+  - After a refusal the rest of the body has to be read. Without that a client that was still sending waited 72 seconds and
+    then saw a broken connection instead of the 413.
+- The fixture does not cover the OpenID Connect part, NestJS and the rate limits.
+
+## 1.8.0
+
+- **`service-feature`: file uploads.** A size limit while streaming, the type by content, random names, access checks and safe headers at download, metadata removal, scanning and presigned uploads. The code that stores a file and writes the download headers is tested; image processing, scanning and object storage are text only.
+
+## 1.7.0
+
+- **`service-feature`: webhooks and repeated requests.** Signatures over the raw body with a time limit and two secrets, one effect per event id or `Idempotency-Key` in one transaction, an outbox for effects outside the database, and sending to customer addresses without reaching the internal network. This repository's tests run the code. The table is tested with SQLite, so the behaviour under parallel requests is proven only for the .NET and Spring versions.
+
+## 1.6.0
+
+- **New skill `service-feature`,** first topic sign-in: sessions, cookies, cross-site requests, passwords, one-time links, OAuth and OpenID Connect, refresh token rotation, passkeys and second factors. It has a decision table, code for this stack and a list of attack tests the project keeps. The TypeScript in the reference is run by this repository's tests. The OpenID Connect and Fastify parts are not.
+
+## 1.5.0
+
+- **API contract check.** Setup installs `.github/scripts/contract-check.mjs` and the `api contract` step of `verify --full`. It compares the committed OpenAPI document (JSON, 3.x) with the base branch and fails on a change that breaks existing clients: removed operations, response fields and enum inputs, new required inputs, tighter limits, changed types, new sign-in demands. Until now the rule described this and no script did it.
+  - `apiContract.generate` regenerates the document and fails when the committed copy was out of date.
+  - `apiContract.accept` accepts one named break with a reason and an optional end date.
+  - Without a document it says `NOTHING CHECKED` and passes. An existing `contract:check` script stays and runs too.
+- After the update, run `/stack-node:setup` once: it adds the script and the step.
+
+## 1.4.0
+
+- Setup says when the project declares a Node.js version that no longer gets free security fixes, or stops getting them within 90 days (dates in `shared/support.mjs`, no network call). The note changes nothing and never fails CI. It reads `.nvmrc`, `.node-version` and Dockerfiles.
+- The npm rule is right about TypeScript 7.1 again: it has a JS API now, but `typescript-eslint` and the language server do not support it, so the 6.0 pin stays.
+
 ## 1.3.4
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

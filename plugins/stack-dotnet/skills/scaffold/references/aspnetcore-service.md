@@ -12,6 +12,7 @@ src/<Name>.Api/
     LoanEndpoints.cs            MapGroup("/api/loans").RequireAuthorization()
     LoanService.cs              business rules; no HttpContext here
     LoanDtos.cs                 request and response records
+    Internal/                   what no other feature may use (see module-boundaries.md)
   Infrastructure/               DbContext, external clients
   appsettings.json              non-secret defaults only
 tests/<Name>.Api.Tests/
@@ -91,6 +92,30 @@ public sealed class LoanEndpointsTests(ApiFactory factory) : IClassFixture<ApiFa
         var client = factory.CreateClient();
         var response = await client.GetAsync($"/api/loans/{Guid.NewGuid()}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}
+```
+
+## The committed OpenAPI document
+
+A test writes what the API serves, so `openapi.json` cannot drift from the code, and the `api contract` step of `verify --full` can compare it with the base branch. It needs no database.
+
+```csharp
+public sealed class OpenApiDocumentTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    [Fact]
+    public async Task Writes_the_committed_document()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var json = await factory.CreateClient().GetStringAsync("/openapi/v1.json", ct);
+        await File.WriteAllTextAsync(Path.Combine(RepositoryRoot(), "openapi.json"), json.ReplaceLineEndings("\n") + "\n", ct);
+    }
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && dir.GetFiles("*.slnx").Length == 0) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("No solution file above the test output.");
     }
 }
 ```

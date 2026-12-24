@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+// What must never ship in a feature that calls a language model (ideal-agentic-env/ai-features, ADR-0030). Runs as a verify step, so the same
+// command guards Claude's Stop hook, the developer's terminal and CI. It makes no network call and costs nothing.
+//
+//   node .github/scripts/ai-check.mjs
+//
+// It reads the register (ai-features.json: models, limits, budgets, personal data, tools) and searches the source and the workflows.
+// Settings in .claude/ideal-agentic-env.json: "aiFeatures": { "register", "providerPaths", "paths" }. `register` can be a list (one per service).
+// A finding in a file that is really safe is accepted on its line or the line above it: `ai-check: allow <rule> <reason>`.
+// The source rules match text. They find imports, hosts and calls, not the way data flows.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const INVENTORY = "docs/compliance/data-inventory.md";
+const PRICE_DAYS = 90;
+const MAX_BYTES = 2 * 1024 * 1024;
+const CODE = /\.([cm]?[jt]sx?|vue|svelte|astro|cs|cshtml|razor|java|kt|kts|py)$/i;
+const SKIP = /(^|\/)(node_modules|vendor|dist|build|bin|obj|target|\.next|\.nuxt|\.output)\/|\.min\.js$|^\.github\/scripts\//i;
+
+// ---------- the register ----------
+
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const text = (v) => typeof v === "string" && v.trim() !== "";
+const between = (v, min, max) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+const whole = (v, min, max) => Number.isInteger(v) && between(v, min, max);
+
+/** Findings { rule, level, message } of one parsed register. `inventory` is the text of the data inventory, or null. */
+export function checkRegister(register, { inventory = null, today = new Date() } = {}) {
+  const found = [];
+  const error = (rule, message) => found.push({ rule, level: "error", message });
+  const warn = (rule, message) => found.push({ rule, level: "warning", message });
+  if (!isObj(register) || !isObj(register.models) || !isObj(register.features)) {
+    error("register", 'needs two objects: "models" and "features"');
+    return found;
+  }
+  for (const [alias, m] of Object.entries(register.models)) {
+    const at = `models.${alias}`;
+    if (!isObj(m)) {
+      error("model", `${at} must be an object`);
+      continue;
+    }
+    if (!text(m.provider)) error("model", `${at}.provider is missing, for example "anthropic"`);
+    if (!text(m.id) || /[<>\s]/.test(m.id)) error("model", `${at}.id must be the exact model id from the provider's documentation`);
+    for (const k of ["usdPerMillionInput", "usdPerMillionOutput"]) if (!between(m[k], 0, 10_000)) error("model", `${at}.${k} must be the price in US dollars for a million tokens (0 for a model you host)`);
+    if (!/^https:\/\/\S+$/.test(m.source ?? "")) error("model", `${at}.source must be the https address of the page the price was read on`);
+    const checked = /^\d{4}-\d{2}-\d{2}$/.test(m.checkedOn ?? "") ? Date.parse(`${m.checkedOn}T00:00:00Z`) : NaN;
+    const days = (today.getTime() - checked) / 86_400_000;
+    if (Number.isNaN(checked)) error("model", `${at}.checkedOn must be the day the id and the price were checked (YYYY-MM-DD)`);
+    else if (days < -1) error("model", `${at}.checkedOn is in the future`);
+    else if (days > PRICE_DAYS) warn("stale-price", `${at}: id and price were checked ${Math.floor(days)} days ago. Read ${m.source} again and update checkedOn`);
+  }
+  for (const [name, f] of Object.entries(register.features)) {
+    const at = `features.${name}`;
+    if (!isObj(f)) {
+      error("limit", `${at} must be an object`);
+      continue;
+    }
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) error("register", `${at}: write the name in kebab-case`);
+    if (!text(f.purpose)) error("register", `${at}.purpose is missing: one sentence on what the feature is for`);
+    const model = isObj(register.models[f.model]) ? register.models[f.model] : null;
+    if (!model) error("model", `${at}.model must name an entry of "models"`);
+    if (!whole(f.maxInputBytes, 1, 5_000_000)) error("limit", `${at}.maxInputBytes: the longest request that is sent, in bytes of UTF-8`);
+    if (!whole(f.maxOutputTokens, 1, 1_000_000)) error("limit", `${at}.maxOutputTokens: without it one answer can be as long and as expensive as the model allows`);
+    if (!whole(f.timeoutMs, 100, 3_600_000)) error("limit", `${at}.timeoutMs: the longest time one user request may wait for the model, retries and tool calls included`);
+    if (!whole(f.maxCalls, 1, 100)) error("limit", `${at}.maxCalls: how many model calls one user request may cause (1 without tools)`);
+    for (const k of ["dailyUsd", "dailyUsdPerUser"]) if (!between(f[k], 0.000001, 1_000_000)) error("limit", `${at}.${k}: a budget in US dollars for a day`);
+    if (f.dailyUsdPerUser > f.dailyUsd) error("limit", `${at}.dailyUsdPerUser is higher than dailyUsd: one user could use up the day for everybody`);
+    if (model && between(f.dailyUsdPerUser, 0, Infinity)) {
+      // A token of text is at least one byte, so bytes are an upper bound for the input tokens in every language.
+      const most = (f.maxInputBytes * model.usdPerMillionInput + f.maxOutputTokens * model.usdPerMillionOutput) / 1_000_000;
+      if (most > f.dailyUsdPerUser) error("limit", `${at}: one call can cost $${most.toFixed(4)}, more than dailyUsdPerUser, so the longest allowed input is always refused. Lower the limits or raise the budget`);
+    }
+    if (!Array.isArray(f.personalData) || f.personalData.some((d) => !text(d))) error("personal-data", `${at}.personalData must list the categories that are sent, in the words of the data inventory; [] when there are none`);
+    else if (f.personalData.length && model && text(model.provider)) {
+      if (inventory === null) error("personal-data", `${at} sends ${f.personalData.join(", ")}, but there is no ${INVENTORY}. Run /governance:setup, then the data-inventory skill`);
+      else if (!inventory.toLowerCase().includes(model.provider.toLowerCase())) error("personal-data", `${at} sends ${f.personalData.join(", ")} to ${model.provider}, which ${INVENTORY} does not name. Add it as a recipient, with the transfer abroad (governance's data-inventory skill)`);
+    }
+    if (f.tools !== undefined && !isObj(f.tools)) error("tool", `${at}.tools must be an object: tool name to { "effect", "approval" }`);
+    for (const [tool, t] of Object.entries(isObj(f.tools) ? f.tools : {})) {
+      const where = `${at}.tools.${tool}`;
+      if (!isObj(t) || !["read", "write"].includes(t.effect)) error("tool", `${where}.effect must be "read" or "write". Sending, paying, deleting, changing and calling another system are "write"`);
+      else if (t.effect === "write" && t.approval !== "user" && !(t.approval === "none" && String(t.reason ?? "").trim().length >= 20))
+        error("tool", `${where} has an effect, and text in the conversation can cause the call. Set "approval": "user", or "approval": "none" with a "reason" (what limits the damage, and how it is undone)`);
+    }
+  }
+  return found;
+}
+
+// ---------- source files ----------
+
+const NPM = String.raw`@anthropic-ai/(?:sdk|bedrock-sdk|vertex-sdk|foundry-sdk)|openai|@openai/agents|@azure/openai|@google/genai|@google/generative-ai|@mistralai/mistralai|cohere-ai|groq-sdk|ollama|ai|@ai-sdk/[\w-]+|@langchain/[\w-]+|langchain|@aws-sdk/client-bedrock-runtime`;
+const PROVIDER = [
+  new RegExp(String.raw`(?:\bfrom\s*|\bimport\s*|\brequire\(\s*|\bimport\(\s*)["'](?:${NPM})(?:/[\w./-]+)?["']`), // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the constant above
+  /^\s*(?:global\s+)?using\s+(?:static\s+)?(?:\w+\s*=\s*)?(?:Anthropic|OpenAI|Azure\.AI\.OpenAI|Google\.GenAI|Microsoft\.Extensions\.AI|Microsoft\.SemanticKernel|Microsoft\.Agents\.AI|Amazon\.BedrockRuntime)(?:\.[\w.]+)?\s*;/,
+  /^\s*import\s+(?:static\s+)?(?:com\.anthropic|com\.openai|com\.google\.genai|org\.springframework\.ai|dev\.langchain4j|software\.amazon\.awssdk\.services\.bedrockruntime)\./,
+  /^\s*(?:from|import)\s+(?:anthropic|openai|google\.genai|mistralai|cohere|groq|ollama|litellm|langchain\w*)\b/,
+  /\b(?:api\.anthropic\.com|api\.openai\.com|[\w-]+\.openai\.azure\.com|generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|api\.mistral\.ai|api\.cohere\.(?:com|ai)|api\.groq\.com|api\.deepseek\.com|api\.x\.ai|openrouter\.ai\/api|bedrock-runtime\.[\w-]+\.amazonaws\.com)\b/,
+];
+/** `import type { Message } from "..."`, also over several lines, is erased by the compiler: it cannot call anything. */
+function typeOnly(lines, i) {
+  let start = i;
+  while (start > 0 && i - start < 100 && /^\s*[}\w]/.test(lines[start]) && !/^\s*(?:import|export|const|let|var|using|from)\b/.test(lines[start])) start--;
+  return /^\s*(?:import|export)\s+type\s/.test(lines[start]);
+}
+const callsProvider = (lines, i) => PROVIDER.some((re) => re.test(lines[i])) && !typeOnly(lines, i);
+const OUTPUT_LIMIT = /max_?(?:output|completion)?_?tokens/i;
+const TIME_LIMIT = /timeout|AbortSignal|CancelAfter|CancellationToken|\bsignal\b|\bdeadline\b/i;
+
+const NAMES = "ANTHROPIC|OPENAI|GEMINI|GOOGLE_AI|GENAI|MISTRAL|COHERE|GROQ|OPENROUTER|DEEPSEEK|XAI";
+const BROWSER_KEY = [
+  new RegExp(String.raw`\b(?:NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|REACT_APP|GATSBY|VITE|PUBLIC)_\w*(?:${NAMES}|LLM|(?<=_)AI(?=_))\w*_(?:KEY|TOKEN|SECRET)\b`), // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the constant above
+  /\bdangerouslyAllowBrowser\s*:\s*true\b/,
+];
+const SINK = [
+  [/(?<![\w.$])eval\s*\(|\bnew\s+Function\s*\(/, "runs text as code"],
+  [/["'](?:node:)?child_process["']|\bProcess\.Start\s*\(|\bRuntime\.getRuntime\(\)\s*\.exec\b|\bnew\s+ProcessBuilder\b|^\s*(?:from|import)\s+subprocess\b|\bos\.system\s*\(/, "starts programs"],
+  [/\bdangerouslySetInnerHTML\b|\.(?:inner|outer)HTML\s*=(?!=)|\binsertAdjacentHTML\s*\(|\bv-html\s*=|\{@html\b|\bset:html\s*=|\bHtml\.Raw\s*\(/, "puts text into a page as HTML"],
+  [/\$(?:query|execute)RawUnsafe\b|\bsql\.(?:raw|unsafe)\s*\(|\b(?:FromSqlRaw|ExecuteSqlRaw|SqlQueryRaw)(?:Async)?\s*[(<]/, "sends text to the database as SQL"],
+];
+const MODEL_ID = /["'`](?:(?:[\w-]+\.)*(?:anthropic\.)?claude-[a-z]+-\d[\w.@:-]*|gpt-\d[\w.-]*|o\d(?:-mini|-pro)?|gemini-\d[\w.-]*|mistral-(?:large|medium|small)[\w.-]*|command-[ar][\w.-]*|deepseek-(?:chat|reasoner|v\d)[\w.-]*|grok-\d[\w.-]*)["'`]/;
+
+function globRe(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    if (glob.startsWith("**/", i)) {
+      re += "(?:.*/)?";
+      i += 2;
+    } else if (glob.startsWith("**", i)) {
+      re += ".*";
+      i += 1;
+    } else re += glob[i] === "*" ? "[^/]*" : glob[i].replace(/[.+^${}()|[\]\\?]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- every metacharacter of the glob is escaped, and each * becomes one class
+}
+
+const accepted = (lines, i, rule) => {
+  const reason = [lines[i], lines[i - 1] ?? ""].map((l) => l.split(`ai-check: allow ${rule} `)[1]).find((r) => r !== undefined);
+  return reason !== undefined && reason.replace(/(\*\/|-->|\*\})\s*\}?\s*$/, "").trim().length >= 10;
+};
+
+/** Findings { rule, level, line, message } of one source file. `provider` and `ai`: whether the path is in providerPaths and in paths. */
+export function checkSource(body, { provider = false, ai = false } = {}) {
+  const lines = body.split(/\r?\n/);
+  const found = [];
+  const add = (rule, i, message, level = "error") => {
+    if (!accepted(lines, i, rule)) found.push({ rule, level, line: i + 1, message });
+  };
+  let calls = -1;
+  lines.forEach((line, i) => {
+    if (/^\s*(?:\/\/|#|\*|\/\*|<!--)/.test(line)) return;
+    if (callsProvider(lines, i)) {
+      if (!provider) add("outside-provider", i, "calls a model provider here, where no limit or budget of the register applies. Use the gateway; provider code lives in aiFeatures.providerPaths");
+      else if (calls < 0) calls = i;
+    }
+    if (BROWSER_KEY.some((re) => re.test(line))) add("key-in-browser", i, "a provider key that reaches a browser or an app belongs to everybody. Call the provider from the server");
+    if (ai) for (const [re, what] of SINK) if (re.test(line)) add("answer-sink", i, `${what}, next to text a model wrote. An answer is input from a stranger: parse it, check it, choose from a fixed list`);
+    if (MODEL_ID.test(line)) add("model-id", i, "a model id outside the register: nobody sees when it is retired or gets another price. Take it from the register", "warning");
+  });
+  // Several lines can make one import, so the limits are looked for in the whole file.
+  if (calls >= 0) {
+    const code = lines.filter((l) => !/^\s*(?:\/\/|#|\*|\/\*)/.test(l)).join("\n");
+    if (!OUTPUT_LIMIT.test(code)) add("no-output-limit", calls, "this file calls a provider and sets no output limit (max_tokens, max_output_tokens, maxOutputTokens)");
+    if (!TIME_LIMIT.test(code)) add("no-time-limit", calls, "this file calls a provider and sets no time limit (timeout, AbortSignal, CancellationToken)");
+  }
+  return found;
+}
+
+// ---------- CI ----------
+
+const KEY_LINE = new RegExp(String.raw`(?:^|[\s;"'])[A-Z][A-Z0-9_]*["']?\s*[:=]\s*["']?\$\{\{[^}]*\bsecrets\.\w*(?:${NAMES})\w*`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the constant above
+
+/** A workflow that starts by itself and puts a provider key into the environment of its commands. An action's `with:` input is not that. */
+export function checkWorkflow(body) {
+  const lines = body.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^["']?on["']?\s*:/.test(l));
+  if (start < 0) return [];
+  let end = start + 1;
+  while (end < lines.length && !/^[^\s#]/.test(lines[end])) end++;
+  const triggers = lines.slice(start, end).map((l) => l.replace(/#.*/, "")).join("\n");
+  const events = triggers.match(/\b(?:pull_request_target|pull_request|push|schedule|merge_group|workflow_run|workflow_call|issue_comment|issues)\b/g);
+  if (!events) return [];
+  return lines.flatMap((l, i) =>
+    !/^\s*#/.test(l) && KEY_LINE.test(l) && !accepted(lines, i, "key-in-ci")
+      ? [{ rule: "key-in-ci", level: "error", line: i + 1, message: `a provider key in a workflow that starts by itself (${[...new Set(events)].join(", ")}): every run can make billed calls, and code of a pull request can read the key. Use recorded answers, and workflow_dispatch for a live run` }]
+      : [],
+  );
+}
+
+const KEY_VARS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "AZURE_OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "MISTRAL_API_KEY", "COHERE_API_KEY", "CO_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY", "XAI_API_KEY"];
+
+/** In CI: provider keys this job holds. A value under 20 characters is a placeholder such as "test". */
+export function keysInCi(env) {
+  if (!env.CI || env.CI === "false" || env.GITHUB_EVENT_NAME === "workflow_dispatch") return [];
+  return KEY_VARS.filter((k) => (env[k] ?? "").length >= 20);
+}
+
+// ---------- the project ----------
+
+function settings(root) {
+  let cfg = {};
+  try {
+    cfg = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).aiFeatures ?? {};
+  } catch {
+    cfg = {}; // core's config check reports a broken file
+  }
+  const list = (v, fallback) => {
+    const items = [v].flat().filter((x) => typeof x === "string" && x);
+    return items.length ? items : fallback;
+  };
+  return { registers: list(cfg.register, ["ai-features.json"]), provider: list(cfg.providerPaths, ["**/ai/provider/**"]).map(globRe), ai: list(cfg.paths, ["**/ai/**"]).map(globRe) };
+}
+
+export function run(root, { env = process.env, today = new Date() } = {}) {
+  const git = spawnSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (git.status !== 0) return { code: 2, lines: ["ai-check: not a git repository, or git is missing"] };
+  const files = [...new Set(git.stdout.split("\0"))].filter((f) => f && !SKIP.test(f) && existsSync(join(root, f)) && statSync(join(root, f)).isFile() && statSync(join(root, f)).size <= MAX_BYTES);
+  const read = (f) => readFileSync(join(root, f), "utf8");
+  const { registers, provider, ai } = settings(root);
+  const lines = [];
+  const count = { error: 0, warning: 0 };
+  const report = (where, found) => {
+    for (const f of found) {
+      count[f.level]++;
+      lines.push(`${f.level === "error" ? "error  " : "warning"} ${where}${f.line ? `:${f.line}` : ""}: [${f.rule}] ${f.message}`);
+    }
+  };
+
+  const inventory = existsSync(join(root, INVENTORY)) ? read(INVENTORY) : null;
+  let features = 0;
+  const present = registers.filter((r) => existsSync(join(root, r)));
+  for (const r of present) {
+    let parsed;
+    try {
+      parsed = JSON.parse(read(r));
+    } catch (e) {
+      report(r, [{ rule: "register", level: "error", message: `not valid JSON (${e.message})` }]);
+      continue;
+    }
+    features += isObj(parsed?.features) ? Object.keys(parsed.features).length : 0;
+    report(r, checkRegister(parsed, { inventory, today }));
+  }
+
+  let callers = 0;
+  for (const f of files) {
+    if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)) report(f, checkWorkflow(read(f)));
+    const isEnv = /(^|\/)\.env(\.[\w.-]+)?$/.test(f);
+    if (!CODE.test(f) && !isEnv) continue;
+    const body = read(f);
+    const inProvider = provider.some((re) => re.test(f));
+    if (inProvider && body.split(/\r?\n/).some((_, i, all) => callsProvider(all, i))) callers++;
+    report(f, checkSource(body, { provider: inProvider, ai: !isEnv && ai.some((re) => re.test(f)) }));
+  }
+  if (callers && !features) report(registers[0], [{ rule: "register", level: "error", message: `${callers} file(s) call a model provider, but the register names no feature. Add the models and the features with their limits` }]);
+  for (const k of keysInCi(env)) report("CI environment", [{ rule: "key-in-ci", level: "error", message: `${k} is set in a job that started by itself: a test here can make billed calls. Remove it; recorded answers need no key` }]);
+
+  lines.push(`ai-check: ${features} feature(s) in ${present.length} register(s), ${files.length} file(s) searched, ${count.error} error(s), ${count.warning} warning(s)`);
+  if (count.error) lines.push("A line that is really safe is accepted next to it: ai-check: allow <rule> <reason>");
+  return { code: count.error ? 1 : 0, lines };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const result = run(process.cwd());
+  for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

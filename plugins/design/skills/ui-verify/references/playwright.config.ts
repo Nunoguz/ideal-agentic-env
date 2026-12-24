@@ -23,8 +23,13 @@ export default defineConfig({
   // The HTML report goes to playwright-report/, which design's CI step uploads with artifacts/ui/.
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
-  // experience-verify is Chromium only; ui-verify runs in every project listed here.
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // ui-verify runs in every project listed here; experience-verify skips all but Chromium. WebKit is the engine of Safari and of
+  // every browser on an iPhone. It is close to Safari, not the same: fonts, forms and video can still differ there.
+  // Once per machine: npx playwright install chromium webkit
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: {
     command: SERVE.vite,
     url: `http://localhost:${PORT}`,

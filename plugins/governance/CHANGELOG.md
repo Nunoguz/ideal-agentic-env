@@ -1,5 +1,30 @@
 # Changelog — governance
 
+## 1.4.0
+
+- **Optional part `dast`** (`/governance:setup --parts dast`): a workflow that starts the application on the CI runner and looks at it with OWASP
+  ZAP's baseline scan. Medium and high findings that ZAP is sure about fail, and technical
+  errors shown on a page; the rest is reported. Exceptions need a reason and a date.
+  It sends no attacks, and it never looks at a remote host: the address must be this machine, and ZAP leaves out every other one, also when the
+  application links or redirects there. CI proves that with a second server that must not be asked.
+- Without `--parts dast` nothing changes for a project.
+
+## 1.3.0
+
+- **New skill `privacy-notice`:** drafts the privacy notice from the data inventory, with what KVKK and GDPR ask for and what the KVKK
+  Board objected to (decision 2026/347), and builds consent for cookies, statistics and marketing without a paid service. Legal approves
+  the text.
+- **`notice-check.mjs`** in the compliance workflow: an approved notice fails when the inventory changed afterwards, when an activity is in
+  no notice, or when the text asks for consent, holds a placeholder or leaves out a transfer abroad. Without
+  `docs/compliance/privacy-notice.md` it checks nothing and passes.
+- `tracking-plan` and `compliance-auditor` have shorter descriptions, so the always-on cost stays under the limit.
+
+Run `/governance:setup --refresh` to get the script and the updated `compliance.yml`.
+
+## 1.2.3
+
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22.
+
 ## 1.2.2
 
 - The personal-data rules that `compliance-gate.mjs` embeds no longer trip oxlint's default `unicorn/no-new-array`

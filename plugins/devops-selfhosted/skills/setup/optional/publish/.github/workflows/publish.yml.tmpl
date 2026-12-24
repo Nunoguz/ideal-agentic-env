@@ -1,0 +1,100 @@
+name: publish
+
+# Publishes the container images (ideal-agentic-env/devops-selfhosted, optional). Runs when a version tag (v1.2.3) is pushed,
+# or by hand for the newest commit of the default branch. Each image is built once with an SBOM and provenance, scanned, and
+# only then copied to the registry; the run's summary names the digest to deploy.
+#
+# Registry: devops.publish in .claude/ideal-agentic-env.json. GitHub's own (ghcr.io) needs no secret. For another one add the
+# repository secrets REGISTRY_USER and REGISTRY_PASSWORD, with the right to push to this namespace only.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TRIVY_VERSION: "0.76.2"
+  TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+  # By digest. Dependabot does not see these two: renew them with the other pins, 14 days after a release.
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+  SBOM_GENERATOR: docker/buildkit-syft-scanner:1.12.0@sha256:ae4f3b554449e7e25548e7d8ccc029d17357348e30c6e3df01b92bc93654d6a9
+
+jobs:
+  images:
+    name: list the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+      registry: ${{ steps.list.outputs.registry }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: list
+        run: node .github/scripts/image-publish.mjs --list
+
+  publish:
+    name: ${{ matrix.image }}
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Add protection rules to this environment (reviewers) where the plan has them: then a person approves each publish.
+    environment: registry
+    permissions:
+      contents: read
+      packages: write # ghcr.io
+      id-token: write # the signature below
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.images.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to see that the commit is on the default branch
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install pinned Trivy (sha256-verified)
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$bin" trivy
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Create the builder
+        run: docker buildx create --name publish --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --bootstrap
+      - name: Sign in to the registry
+        env:
+          REGISTRY: ${{ needs.images.outputs.registry }}
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD || github.token }}
+        run: printf '%s' "$REGISTRY_PASSWORD" | skopeo login "$REGISTRY" --username "$REGISTRY_USER" --password-stdin
+      - id: publish
+        env:
+          IMAGE: ${{ matrix.image }}
+          BUILDER: publish
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node .github/scripts/image-publish.mjs --image "$IMAGE"
+      # A signature that says: this repository's workflow built this digest. GitHub offers it for public repositories (and on
+      # Enterprise plans for private ones). It enters the name of the repository into a public log.
+      - name: Sign the provenance (public repositories)
+        if: ${{ github.event.repository.visibility == 'public' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.publish.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}

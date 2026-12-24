@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+// API contract check (ideal-agentic-env: stack-node, stack-dotnet, stack-java-spring). A step of verify --full.
+// Zero dependencies (Node >= 20).
+//
+//   1. Fresh: the committed OpenAPI document is the one the code produces. With apiContract.generate the check runs
+//      that command and fails when the document changes. Without it, a CI run fails when an earlier step (the build
+//      or a test that writes the document) changed the committed file.
+//   2. Compatible: compared with the base branch, no change may break a client that is already installed.
+//
+//   node .github/scripts/contract-check.mjs [--base <ref>]
+//
+// Settings, in .claude/ideal-agentic-env.json (all optional):
+//   "apiContract": {
+//     "documents": ["apps/api/openapi.json"],        globs; default: openapi.json, *.openapi.json, openapi/*.json
+//     "generate": "npm run openapi:generate",
+//     "accept": [{ "change": "<the id printed with the finding>", "reason": "...", "until": "2027-01-31" }]
+//   }
+// OpenAPI 3.x as JSON. An operation marked deprecated with an x-sunset date in the past may be removed.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const DEFAULT_DOCUMENTS = ["**/openapi.json", "**/*.openapi.json", "**/openapi/*.json"];
+const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace", "query"];
+
+// ---------- git and settings ----------
+
+function globRe(glob) {
+  const body = glob
+    .split(/(\*\*\/|\*\*|\*)/)
+    .map((p) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*" })[p] ?? p.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join("");
+  return new RegExp(`^${body}$`); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the project's own reviewed settings, every special character escaped
+}
+
+export function loadSettings(root) {
+  let cfg = {};
+  try {
+    cfg = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).apiContract ?? {};
+  } catch {
+    cfg = {};
+  }
+  const documents = Array.isArray(cfg.documents) ? cfg.documents.filter((g) => typeof g === "string") : [];
+  return {
+    explicit: documents.length > 0,
+    documents: documents.length ? documents : DEFAULT_DOCUMENTS,
+    generate: typeof cfg.generate === "string" && cfg.generate.trim() ? cfg.generate : null,
+    accept: Array.isArray(cfg.accept) ? cfg.accept : [],
+  };
+}
+
+function git(root, args) {
+  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true, timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** The commit to compare against, { skip } or { error }. The same rules as data-sql's migration-check. */
+export function resolveBase(root, { base, env = process.env } = {}) {
+  const exists = (ref) => git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !== null;
+  if (base) return exists(base) ? { ref: base } : { error: `base ${base} not found` };
+  if (env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "push") return { skip: "push to the default branch; the pull request already compared it" };
+  if (env.GITHUB_BASE_REF) {
+    const ref = `origin/${env.GITHUB_BASE_REF}`;
+    if (!exists(ref)) git(root, ["fetch", "--no-tags", "--depth=1", "origin", `+refs/heads/${env.GITHUB_BASE_REF}:refs/remotes/${ref}`]);
+    return exists(ref) ? { ref } : { error: `cannot fetch ${ref}` };
+  }
+  const head = git(root, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])?.trim();
+  for (const candidate of [head, "origin/main", "origin/master", "main", "master"].filter(Boolean)) {
+    if (!exists(candidate)) continue;
+    const mb = git(root, ["merge-base", "HEAD", candidate])?.trim();
+    if (mb) return { ref: mb };
+  }
+  return { skip: "no base branch found" };
+}
+
+// ---------- comparing two documents ----------
+
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const stable = (v) => JSON.stringify(v, (_, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+function resolveRef(doc, node) {
+  const seen = new Set();
+  let cur = node;
+  while (isObj(cur) && typeof cur.$ref === "string") {
+    if (seen.has(cur.$ref) || !cur.$ref.startsWith("#/")) return {};
+    seen.add(cur.$ref);
+    const target = cur.$ref
+      .slice(2)
+      .split("/")
+      .map((p) => decodeURIComponent(p).replace(/~1/g, "/").replace(/~0/g, "~"))
+      .reduce((o, k) => (isObj(o) || Array.isArray(o) ? o[k] : undefined), doc);
+    cur = target ?? {};
+  }
+  return cur;
+}
+
+/** A schema as one flat object: $ref followed, allOf merged, `anyOf: [X, null]` and `nullable` as type "null". */
+function flat(doc, schema, depth = 0) {
+  let s = resolveRef(doc, schema);
+  if (s === true || s === undefined || s === null) return {};
+  if (s === false) return { not: {} };
+  if (depth > 20) return {};
+  if (Array.isArray(s.allOf)) {
+    const { allOf, ...own } = s;
+    s = [...allOf, own].reduce((acc, part) => {
+      const f = flat(doc, part, depth + 1);
+      return {
+        ...acc,
+        ...f,
+        ...(acc.properties || f.properties ? { properties: { ...acc.properties, ...f.properties } } : {}),
+        ...(acc.required || f.required ? { required: [...new Set([...(acc.required ?? []), ...(f.required ?? [])])] } : {}),
+      };
+    }, {});
+  }
+  for (const key of ["anyOf", "oneOf"]) {
+    if (!Array.isArray(s[key])) continue;
+    const isNull = (v) => resolveRef(doc, v)?.type === "null";
+    const rest = s[key].filter((v) => !isNull(v));
+    if (rest.length !== 1) continue;
+    const { [key]: _, ...own } = s;
+    const inner = flat(doc, rest[0], depth + 1);
+    const types = typesOf(inner);
+    s = { ...inner, ...own, ...(types && !own.type ? { type: s[key].some(isNull) ? [...types, "null"] : types } : {}) };
+  }
+  return s;
+}
+
+/** The JSON types a flat schema allows, or null for any. */
+function typesOf(s) {
+  let types = Array.isArray(s.type) ? [...s.type] : s.type ? [s.type] : s.properties ? ["object"] : null;
+  if (types && s.nullable === true) types = [...types, "null"];
+  return types ? [...new Set(types)] : null;
+}
+const typeFits = (type, allowed) => allowed === null || allowed.includes(type) || (type === "integer" && allowed.includes("number"));
+
+const LIMITS = { maxLength: 1, maximum: 1, exclusiveMaximum: 1, maxItems: 1, maxProperties: 1, minLength: -1, minimum: -1, exclusiveMinimum: -1, minItems: -1, minProperties: -1 };
+
+/**
+ * Report where `next` breaks a client written against `base`.
+ * request: everything a client may send today must still be accepted.
+ * response: everything the server may answer must still be what the client expects.
+ */
+function compareSchemas(ctx, direction, base, next, at, trail = []) {
+  const refs = `${base?.$ref ?? ""}|${next?.$ref ?? ""}`;
+  if (refs !== "|" && trail.includes(refs)) return;
+  if (trail.length > 60) return;
+  const path = refs === "|" ? trail : [...trail, refs];
+  const b = flat(ctx.base, base);
+  const n = flat(ctx.next, next);
+  const request = direction === "request";
+  const { breaking, note } = ctx;
+
+  // With variants on one side only, types and properties live in the variants, which are compared below.
+  const variants = (s) => Boolean(s.oneOf ?? s.anyOf);
+  const comparable = variants(b) === variants(n);
+  const bt = typesOf(b);
+  const nt = typesOf(n);
+  if (comparable && request) {
+    const lost = bt === null ? (nt === null ? [] : ["any type"]) : bt.filter((t) => !typeFits(t, nt));
+    if (lost.length) return breaking("type-changed", at, `no longer accepts ${lost.join(", ")} (now ${nt.join(" or ")})`);
+  } else if (comparable) {
+    const added = nt === null ? (bt === null ? [] : ["any type"]) : nt.filter((t) => !typeFits(t, bt));
+    if (added.length) return breaking("type-changed", at, `may now be ${added.join(", ")} (was ${bt.join(" or ")})`);
+  }
+
+  if (b.format !== n.format && (b.format && n.format ? true : request && n.format)) breaking("format-changed", at, `format ${b.format ?? "none"} became ${n.format}`);
+
+  const values = (s) => (Array.isArray(s.enum) ? s.enum : "const" in s ? [s.const] : null);
+  const be = values(b);
+  const ne = values(n);
+  if (request && ne) {
+    if (!be) breaking("enum-added", at, `only accepts ${ne.map((v) => JSON.stringify(v)).join(", ")} now`);
+    else for (const v of be) if (!ne.some((x) => stable(x) === stable(v))) breaking("enum-value-removed", at, `no longer accepts ${JSON.stringify(v)}`, JSON.stringify(v));
+  }
+  if (!request && be) {
+    if (!ne) note(at, "is no longer limited to a list of values; a client that switches on them needs a default case");
+    else for (const v of ne) if (!be.some((x) => stable(x) === stable(v))) note(at, `may now be ${JSON.stringify(v)}; a client that switches on the value needs a default case`);
+  }
+
+  if (request) {
+    for (const [key, sign] of Object.entries(LIMITS)) {
+      if (typeof n[key] !== "number") continue;
+      const before = typeof b[key] === "number" ? b[key] : null;
+      if (before === null ? !(sign < 0 && key.startsWith("min") && key !== "minimum" && n[key] === 0) : (before - n[key]) * sign > 0) breaking("limit-tightened", at, `${key} ${before ?? "none"} became ${n[key]}`, key);
+    }
+    if (n.pattern && n.pattern !== b.pattern) breaking("pattern-changed", at, `pattern ${b.pattern ?? "none"} became ${n.pattern}`);
+  }
+
+  const bp = comparable ? b.properties ?? {} : {};
+  const np = comparable ? n.properties ?? {} : {};
+  const hidden = (doc, s) => flat(doc, s)[request ? "readOnly" : "writeOnly"] === true;
+  const required = (s, name) => (s.required ?? []).includes(name);
+  for (const [name, schema] of Object.entries(bp)) {
+    if (hidden(ctx.base, schema)) continue;
+    const where = `${at}.${name}`;
+    if (!(name in np) || hidden(ctx.next, np[name])) {
+      if (!request) breaking("property-removed", where, "is gone from the response");
+      else if (n.additionalProperties === false) breaking("property-removed", where, "is refused now (additionalProperties is false)");
+      else note(where, "is no longer read from the request");
+      continue;
+    }
+    if (request && required(n, name) && !required(b, name) && flat(ctx.next, np[name]).default === undefined) breaking("property-required", where, "became required");
+    if (!request && required(b, name) && !required(n, name)) breaking("property-optional", where, "may be missing now");
+    compareSchemas(ctx, direction, schema, np[name], where, path);
+  }
+  if (request && comparable)
+    for (const name of n.required ?? []) if (!(name in bp) && !required(b, name) && !hidden(ctx.next, np[name] ?? {}) && flat(ctx.next, np[name] ?? {}).default === undefined) breaking("property-required", `${at}.${name}`, "is a new required property");
+  if (request && b.additionalProperties !== false && n.additionalProperties === false && (b.additionalProperties !== undefined || Object.keys(bp).length === 0)) breaking("additional-properties", at, "no longer accepts additional properties");
+  if (isObj(b.additionalProperties) && isObj(n.additionalProperties)) compareSchemas(ctx, direction, b.additionalProperties, n.additionalProperties, `${at}.*`, path);
+  if (b.items !== undefined && n.items !== undefined) compareSchemas(ctx, direction, b.items, n.items, `${at}[]`, path);
+
+  for (const key of ["oneOf", "anyOf"]) {
+    if (!b[key] && !n[key]) continue;
+    // A schema without variants is the case of exactly one.
+    const list = (s, original) => s[key] ?? [original];
+    const id = (v, i) => v?.$ref ?? v?.title ?? stable(v) ?? String(i);
+    const [must, have] = request ? [list(b, base), list(n, next)] : [list(n, next), list(b, base)];
+    const known = new Map(have.map((v, i) => [id(v, i), v]));
+    must.forEach((v, i) => {
+      const match = known.get(id(v, i));
+      if (match === undefined) breaking("variant-changed", at, request ? `no longer accepts the variant ${id(v, i).slice(0, 80)}` : `may now be the variant ${id(v, i).slice(0, 80)}`, id(v, i).slice(0, 80));
+      else compareSchemas(ctx, direction, request ? v : match, request ? match : v, `${at}<${String(id(v, i)).split("/").pop().slice(0, 40)}>`, path);
+    });
+  }
+}
+
+const operations = (doc) => {
+  const out = new Map();
+  for (const [path, raw] of Object.entries(doc.paths ?? {})) {
+    const item = resolveRef(doc, raw);
+    for (const method of METHODS) if (isObj(item?.[method])) out.set(`${method.toUpperCase()} ${path.replace(/\{[^}]*\}/g, "{}")}`, { label: `${method.toUpperCase()} ${path}`, op: item[method], item, path });
+  }
+  return out;
+};
+
+/** Parameters by "in name". Path parameters are keyed by position, because their names are not part of the URL. */
+function parameters(doc, { op, item, path }) {
+  const order = [...path.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
+  const out = new Map();
+  for (const raw of [...(item.parameters ?? []), ...(op.parameters ?? [])]) {
+    const p = resolveRef(doc, raw);
+    if (!p?.name) continue;
+    const name = p.in === "header" ? p.name.toLowerCase() : p.in === "path" ? `#${order.indexOf(p.name) + 1}` : p.name;
+    out.set(`${p.in} ${name}`, p);
+  }
+  return out;
+}
+
+const schemaOf = (p) => p.schema ?? Object.values(p.content ?? {})[0]?.schema ?? {};
+
+/** Every way of signing in that worked before must still be enough. */
+function securityBreaks(base, next) {
+  if (!next?.length || next.some((alt) => !Object.keys(alt).length)) return null;
+  if (!base?.length) return "now requires sign-in";
+  const enough = (have, need) => Object.entries(need).every(([scheme, scopes]) => scheme in have && scopes.every((s) => (have[scheme] ?? []).includes(s)));
+  const lost = base.filter((have) => !next.some((need) => enough(have, need)));
+  return lost.length ? `no longer accepts ${lost.map((a) => Object.entries(a).map(([k, v]) => (v.length ? `${k} (${v.join(", ")})` : k)).join(" + ") || "anonymous calls").join(" or ")}` : null;
+}
+
+/** { breaking: [{ id, at, text }], notes: [text] } for the change from `base` to `next`. */
+export function compareDocuments(base, next, { today = new Date() } = {}) {
+  const found = new Map();
+  const notes = new Set();
+  const ctx = {
+    base,
+    next,
+    breaking: (rule, at, text, detail) => {
+      const id = `${rule} ${at}${detail ? ` ${detail}` : ""}`;
+      if (!found.has(id)) found.set(id, { id, at, text });
+    },
+    note: (at, text) => notes.add(`${at}: ${text}`),
+  };
+  const now = operations(next);
+  for (const [key, b] of operations(base)) {
+    const n = now.get(key);
+    const at = b.label;
+    if (!n) {
+      const sunset = Date.parse(b.op["x-sunset"] ?? "");
+      if (b.op.deprecated === true && sunset <= today.getTime()) ctx.note(at, `removed after its sunset date ${b.op["x-sunset"]}`);
+      else ctx.breaking("operation-removed", at, "is gone. Keep it, or mark it deprecated with an x-sunset date and remove it after that date");
+      continue;
+    }
+
+    const bp = parameters(base, b);
+    const np = parameters(next, n);
+    for (const [k, p] of np) {
+      const before = bp.get(k);
+      const where = `${at} ${p.in} ${p.name}`;
+      if (p.in !== "path" && p.required === true && before?.required !== true) ctx.breaking("parameter-required", where, before ? "became required" : "is a new required parameter");
+      if (before) compareSchemas(ctx, "request", schemaOf(before), schemaOf(p), where);
+    }
+    for (const [k, p] of bp) if (!np.has(k)) ctx.note(`${at} ${p.in} ${p.name}`, "is no longer read");
+
+    const bb = resolveRef(base, b.op.requestBody);
+    const nb = resolveRef(next, n.op.requestBody);
+    if (nb?.required === true && bb?.required !== true) ctx.breaking("body-required", `${at} request`, bb ? "the body became required" : "a body is required now");
+    if (bb && nb)
+      for (const [type, media] of Object.entries(bb.content ?? {})) {
+        if (!nb.content?.[type]) ctx.breaking("media-type-removed", `${at} request`, `no longer accepts ${type}`, type);
+        else compareSchemas(ctx, "request", media.schema ?? {}, nb.content[type].schema ?? {}, `${at} request`);
+      }
+
+    for (const [status, raw] of Object.entries(b.op.responses ?? {})) {
+      const br = resolveRef(base, raw);
+      const nr = resolveRef(next, n.op.responses?.[status]);
+      const where = `${at} ${status}`;
+      if (!nr) {
+        if (/^2/.test(status)) ctx.breaking("response-removed", where, "this success status is gone");
+        else ctx.note(where, "is no longer documented");
+        continue;
+      }
+      for (const [type, media] of Object.entries(br?.content ?? {})) {
+        if (!nr.content?.[type]) ctx.breaking("media-type-removed", where, `no longer answers with ${type}`, type);
+        else compareSchemas(ctx, "response", media.schema ?? {}, nr.content[type].schema ?? {}, where);
+      }
+    }
+
+    const security = securityBreaks(b.op.security ?? base.security, n.op.security ?? next.security);
+    if (security) ctx.breaking("security", at, security);
+  }
+  return { breaking: [...found.values()], notes: [...notes] };
+}
+
+// ---------- main ----------
+
+function parseDocument(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { error: `is not valid JSON (${e.message})` };
+  }
+  if (typeof doc?.openapi !== "string" || !doc.openapi.startsWith("3.")) return { error: doc?.swagger ? "is Swagger 2.0; generate OpenAPI 3.x" : "is not an OpenAPI 3.x document" };
+  return { doc };
+}
+
+export function run(root, { base, env = process.env, today = new Date() } = {}) {
+  const settings = loadSettings(root);
+  const res = settings.documents.map(globRe);
+  const find = (names) => (names ?? "").split("\n").filter((p) => p && res.some((re) => re.test(p)));
+  const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
+  const list = () => find(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((p) => existsSync(join(root, p)));
+  const lines = [];
+  const errors = [];
+  const done = (code) => ({ code, lines: [...lines, ...errors.map((e) => `error   ${e}`)] });
+
+  const before = new Map(list().map((p) => [p, read(p)]));
+  if (settings.generate) {
+    const r = spawnSync(settings.generate, { cwd: root, shell: true, encoding: "utf8", windowsHide: true, timeout: 10 * 60000, env }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own reviewed command, like its verify steps
+    if (r.status !== 0) {
+      errors.push(`apiContract.generate failed (${settings.generate})\n${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-20).join("\n")}`);
+      return done(1);
+    }
+  }
+  const documents = list();
+  if (settings.explicit) for (const [i, glob] of settings.documents.entries()) if (!documents.some((p) => res[i].test(p))) errors.push(`${glob}: no such document, though apiContract.documents lists it`);
+
+  // Fresh
+  const text = (s) => s?.replace(/\r\n/g, "\n");
+  for (const path of documents) {
+    const committed = git(root, ["show", `HEAD:${path}`]);
+    if (settings.generate) {
+      if (text(before.get(path)) !== text(read(path))) errors.push(`${path}: was out of date. apiContract.generate has updated it; review the change and commit it`);
+    } else if (env.GITHUB_ACTIONS === "true" && text(committed) !== text(read(path))) errors.push(`${path}: the build or the tests produce a different document. Run them locally and commit it`);
+  }
+
+  // Compatible
+  const b = resolveBase(root, { base, env });
+  if (b.error) {
+    errors.push(b.error);
+    return done(2);
+  }
+  let compared = 0;
+  const accepted = new Map(settings.accept.filter((a) => a?.change && a?.reason).map((a) => [a.change, a]));
+  for (const a of settings.accept) if (!a?.change || !a?.reason) errors.push("apiContract.accept: every entry needs a change and a reason");
+  const old = b.skip ? [] : find(git(root, ["ls-tree", "-r", "--name-only", b.ref]));
+  for (const path of new Set([...documents, ...old])) {
+    const now = read(path);
+    if (now === null) {
+      const id = `document-removed ${path}`;
+      if (!accepted.has(id)) errors.push(`${path}: the contract is gone, though ${b.ref.slice(0, 12)} has it  [${id}]`);
+      continue;
+    }
+    const next = parseDocument(now);
+    if (next.error) {
+      errors.push(`${path}: ${next.error}`);
+      continue;
+    }
+    if (!old.includes(path)) continue;
+    const prev = parseDocument(git(root, ["show", `${b.ref}:${path}`]) ?? "");
+    if (prev.error) {
+      lines.push(`note    ${path}: the version on the base branch ${prev.error}, so nothing was compared`);
+      continue;
+    }
+    compared++;
+    const result = compareDocuments(prev.doc, next.doc, { today });
+    for (const n of result.notes) lines.push(`note    ${path}: ${n}`);
+    for (const f of result.breaking) {
+      const a = accepted.get(f.id);
+      const expired = a?.until && Date.parse(a.until) < today.getTime();
+      if (a && !expired) lines.push(`accepted ${path}: ${f.at} ${f.text} (${a.reason})`);
+      else errors.push(`${path}: ${f.at} ${f.text}  [${f.id}]${expired ? " (the acceptance has expired)" : ""}`);
+    }
+  }
+
+  if (!documents.length && !old.length) lines.push("contract-check: NOTHING CHECKED, no OpenAPI document found. Commit the generated document as openapi.json, or list it in apiContract.documents");
+  else lines.push(`contract-check: ${documents.length} document(s), ${b.skip ? `not compared (${b.skip})` : `${compared} compared with ${b.ref.slice(0, 12)}`}, ${errors.length} error(s)`);
+  if (errors.length && compared) lines.push("Add the new shape next to the old one, or version the endpoint. A break that no client can notice goes into apiContract.accept with its [id] and a reason; the repository owner decides.");
+  return done(errors.length ? 1 : 0);
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const i = process.argv.indexOf("--base");
+  const result = run(process.cwd(), { base: i >= 0 ? process.argv[i + 1] : undefined });
+  for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+// IndexNow (ideal-agentic-env/growth). Zero dependencies (Node >= 20).
+//
+// Tells the search engines that take part in IndexNow (Bing, Yandex and others; not Google) which pages were added,
+// changed or removed. Without --send it only shows what it would send. With --send it first checks that the site
+// serves the key file, then sends. core's shell-guard asks before a command with --send runs.
+//
+//   node .github/scripts/indexnow.mjs --new-key public                       (once: writes public/<key>.txt)
+//   node .github/scripts/indexnow.mjs --sitemap <file or https URL> --since 2026-12-01        (changed pages)
+//   node .github/scripts/indexnow.mjs https://example.com/a https://example.com/old           (these pages)
+//   flags: --all (the whole sitemap; only the first time)  --base-url <origin>  --key-file <file>  --send  --json
+//
+// The site comes from growth.site.baseUrl in .claude/ideal-agentic-env.json. The key comes from --key-file, the
+// environment variable INDEXNOW_KEY, or the key file in public/ or static/.
+// Exit: 0 shown or sent, 1 the key file or an engine refused, 2 wrong use.
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Verified on 2026-12-24: indexnow.org/documentation and /faq.
+export const ENDPOINT = "https://api.indexnow.org/indexnow";
+export const MAX_URLS = 10_000;
+const KEY = /^[A-Za-z0-9-]{8,128}$/;
+const ANSWERS = {
+  200: "received",
+  202: "received; the key is still being checked",
+  400: "bad request: the format is wrong",
+  403: "the key is not valid for this site: the engine could not find it in the key file",
+  422: "refused: a URL is not on this host, or the key does not match",
+  429: "too many requests: wait before sending again",
+};
+
+const usage = (text) => Object.assign(new Error(text), { usage: true });
+const day = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+/** The site's origin. Only a public https site can be announced. */
+export function siteOf(value) {
+  if (!value || !URL.canParse(value)) throw usage("no site: set growth.site.baseUrl in .claude/ideal-agentic-env.json, or pass --base-url https://example.com");
+  const url = new URL(value);
+  const host = url.hostname;
+  if (url.protocol !== "https:" || !host.includes(".") || /^[\d.]+$|^\[|\.(?:localhost|local|test|internal|example|invalid)$/i.test(host)) throw usage(`${url.origin} is not a public https site`);
+  return url;
+}
+
+function keyIn(file) {
+  const key = readFileSync(file, "utf8").trim();
+  if (!KEY.test(key)) throw usage(`${file} holds no IndexNow key (8 to 128 letters, digits or dashes)`);
+  return key;
+}
+/** { key, name }: `name` is the path the site serves the key file at. */
+export function findKey(cwd, { keyFile, env = process.env } = {}) {
+  if (keyFile) {
+    const file = resolve(cwd, keyFile);
+    if (!existsSync(file)) throw usage(`${keyFile} does not exist`);
+    return { key: keyIn(file), name: basename(file) };
+  }
+  if (env.INDEXNOW_KEY) {
+    if (!KEY.test(env.INDEXNOW_KEY)) throw usage("INDEXNOW_KEY is not a valid key (8 to 128 letters, digits or dashes)");
+    return { key: env.INDEXNOW_KEY, name: `${env.INDEXNOW_KEY}.txt` };
+  }
+  for (const dir of ["public", "static"]) {
+    const folder = join(cwd, dir);
+    if (!existsSync(folder)) continue;
+    for (const f of readdirSync(folder)) {
+      const name = f.replace(/\.txt$/, "");
+      if (f !== name && KEY.test(name) && readFileSync(join(folder, f), "utf8").trim() === name) return { key: name, name: f };
+    }
+  }
+  throw usage("no key: run --new-key <the site's public folder> once and deploy it, or set INDEXNOW_KEY");
+}
+
+const decodeXml = (s) => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, n) => ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" })[n]);
+/** [{ url, lastmod }] of a sitemap file or address. An index is followed one level, on the same host. */
+export async function readSitemap(source, cwd, fetch) {
+  const remote = /^https?:\/\//i.test(source);
+  const get = async (where) => {
+    if (!remote) {
+      if (!existsSync(where)) throw usage(`${where} does not exist`);
+      return readFileSync(where, "utf8");
+    }
+    const r = await fetch(where, { signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) throw usage(`${where} answers ${r.status}`);
+    return r.text();
+  };
+  const entries = (xml, tag) =>
+    xml.split(tag).slice(1).map((part) => ({
+      url: decodeXml(/<loc>\s*(?:<!\[CDATA\[)?([^<\]]+)/i.exec(part)?.[1].trim() ?? ""),
+      lastmod: /<lastmod>([^<]+)/i.exec(part)?.[1].trim() ?? null,
+    }));
+  const xml = await get(remote ? source : resolve(cwd, source));
+  if (!/<sitemapindex[\s>]/i.test(xml)) return entries(xml, /<url[\s>]/i);
+  if (!remote) throw usage(`${source} is a sitemap index: give its https address, or one of the sitemaps it lists`);
+  const out = [];
+  for (const { url } of entries(xml, /<sitemap[\s>]/i)) if (URL.canParse(url) && new URL(url).host === new URL(source).host) out.push(...entries(await get(url), /<url[\s>]/i));
+  return out;
+}
+
+/** The URLs to announce and what was left out: { urls, noDate, unchanged }. */
+export function choose(entries, { since, all }) {
+  if (all) return { urls: entries.map((e) => e.url), noDate: 0, unchanged: 0 };
+  const from = Date.parse(since);
+  const dated = entries.filter((e) => e.lastmod && !Number.isNaN(Date.parse(e.lastmod)));
+  const urls = dated.filter((e) => Date.parse(e.lastmod) >= from).map((e) => e.url);
+  return { urls, noDate: entries.length - dated.length, unchanged: dated.length - urls.length };
+}
+
+/** Sends the URLs. Returns { ok, lines }. Nothing is sent when the site does not serve the key. */
+export async function send(site, { key, name }, urls, fetch) {
+  const keyLocation = new URL(`/${name}`, site).href;
+  let served;
+  try {
+    const r = await fetch(keyLocation, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+    served = r.status === 200 ? (await r.text()).trim() : `answer ${r.status}`;
+  } catch (e) {
+    served = e.message;
+  }
+  if (served !== key) return { ok: false, lines: [`the site does not serve the key at ${keyLocation}${/^answer \d+$/.test(served) ? ` (${served})` : ""}. Deploy the key file first. Nothing was sent`] };
+  const lines = [];
+  for (let i = 0; i < urls.length; i += MAX_URLS) {
+    const urlList = urls.slice(i, i + MAX_URLS);
+    const r = await fetch(ENDPOINT, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify({ host: site.host, key, keyLocation, urlList }), signal: AbortSignal.timeout(30_000) });
+    lines.push(`${urlList.length} URL(s): ${r.status} ${ANSWERS[r.status] ?? "unexpected answer"}`);
+    if (r.status !== 200 && r.status !== 202) return { ok: false, lines };
+  }
+  lines.push("A search engine that received a URL still decides itself whether it crawls or indexes it.");
+  return { ok: true, lines };
+}
+
+function parseArgs(argv) {
+  const a = { urls: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (["--sitemap", "--since", "--base-url", "--key-file", "--new-key"].includes(v)) {
+      if (argv[i + 1] === undefined) throw usage(`${v} needs a value`);
+      a[v.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = argv[++i];
+    } else if (["--all", "--send", "--json"].includes(v)) a[v.slice(2)] = true;
+    else if (v.startsWith("-")) throw usage(`unknown option ${v}`);
+    else a.urls.push(v);
+  }
+  return a;
+}
+
+function newKey(cwd, dir) {
+  const folder = resolve(cwd, dir);
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) throw usage(`${dir} is not a folder`);
+  let existing = null;
+  try {
+    existing = findKey(cwd, { env: {} }).name;
+  } catch {}
+  if (existing) throw usage(`there is a key already: ${existing}. Delete it first if you want a new one`);
+  const key = randomBytes(16).toString("hex");
+  writeFileSync(join(folder, `${key}.txt`), key);
+  return [`indexnow: wrote ${join(dir, `${key}.txt`)}. Deploy the site, then announce pages. The key only proves that the site is yours; it opens nothing`];
+}
+
+/** Runs as the CLI does. Returns { code, lines }. */
+export async function run(argv, { cwd = process.cwd(), env = process.env, fetch = globalThis.fetch } = {}) {
+  try {
+    const a = parseArgs(argv);
+    if (a.newKey) return { code: 0, lines: newKey(cwd, a.newKey) };
+    if (!a.sitemap && !a.urls.length) throw usage("nothing to announce: give URLs, or --sitemap <file or URL> with --since YYYY-MM-DD");
+    if (a.sitemap && !a.since && !a.all) throw usage("--sitemap needs --since YYYY-MM-DD: announce only what changed (--all is for the first time)");
+    if (a.since && !day(a.since)) throw usage("--since must be YYYY-MM-DD");
+    let baseUrl = a.baseUrl;
+    const config = join(cwd, ".claude", "ideal-agentic-env.json");
+    if (!baseUrl && existsSync(config)) baseUrl = JSON.parse(readFileSync(config, "utf8")).growth?.site?.baseUrl;
+    const site = siteOf(baseUrl);
+    const picked = a.sitemap ? choose(await readSitemap(a.sitemap, cwd, fetch), a) : { urls: [], noDate: 0, unchanged: 0 };
+    const urls = [...new Set([...picked.urls, ...a.urls].map((u) => (URL.canParse(u) ? new URL(u).href.split("#")[0] : u)))];
+    const foreign = urls.filter((u) => !URL.canParse(u) || new URL(u).host !== site.host);
+    if (foreign.length) throw usage(`${foreign.length} URL(s) are not on ${site.host}, for example ${foreign[0]}`);
+    const key = findKey(cwd, { keyFile: a.keyFile, env });
+
+    const lines = [];
+    if (picked.unchanged) lines.push(`${picked.unchanged} page(s) did not change since ${a.since}`);
+    if (picked.noDate) lines.push(`${picked.noDate} page(s) have no lastmod in the sitemap and are left out: name them on the command line if they changed`);
+    let code = 0;
+    let sent = false;
+    if (!urls.length) lines.push("nothing to announce");
+    else if (!a.send) lines.push(`would announce ${urls.length} URL(s) of ${site.host} to ${ENDPOINT}:`, ...urls.slice(0, 20).map((u) => `  ${u}`), ...(urls.length > 20 ? [`  and ${urls.length - 20} more`] : []), "nothing was sent. Add --send to send it");
+    else {
+      const r = await send(site, key, urls, fetch);
+      sent = r.ok;
+      code = r.ok ? 0 : 1;
+      lines.push(...r.lines);
+    }
+    return { code, lines: a.json ? [JSON.stringify({ host: site.host, sent, urls, notes: lines }, null, 2)] : lines.map((l) => (l.startsWith("  ") ? l : `indexnow: ${l}`)) };
+  } catch (e) {
+    return { code: e.usage ? 2 : 1, lines: [`indexnow: ${e.message}`] };
+  }
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const r = await run(process.argv.slice(2));
+  for (const l of r.lines) (r.code ? console.error : console.log)(l);
+  process.exitCode = r.code;
+}

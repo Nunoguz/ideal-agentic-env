@@ -115,6 +115,7 @@ export function collect(opts) {
     // be recorded in its focused look and seem to show no ring. Focus goes back where it was afterwards.
     const wasActive = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     if (wasActive) wasActive.blur();
+    finishMotion();
     const rest = new Map();
     const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=true], [contenteditable='']";
     for (const e of document.querySelectorAll(FOCUSABLE)) {
@@ -132,7 +133,20 @@ export function collect(opts) {
     if (wasActive && findModal()) wasActive.focus({ preventScroll: true });
     return { focusable: rest.size, first };
   }
+  // A transition or a short entrance still running is not how the element looks: jump to its end. Endless and
+  // scroll-driven animations are left alone. Reading before a focus ring has faded in found no ring.
+  function finishMotion() {
+    for (const a of document.getAnimations ? document.getAnimations() : []) {
+      try {
+        const end = a.effect && a.effect.getComputedTiming ? Number(a.effect.getComputedTiming().endTime) : Infinity;
+        if (a.playState === "running" && a.timeline === document.timeline && end <= 2000) a.finish();
+      } catch {
+        /* an animation that cannot finish */
+      }
+    }
+  }
   if (opts.mode === "focus-step") {
+    finishMotion();
     let el = document.activeElement;
     while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
     if (!el || el === document.body || el === document.documentElement) return null;
@@ -275,6 +289,7 @@ export function collect(opts) {
     return { look: [look(e), c.opacity, c.transform, c.filter].join("|"), cursor: c.cursor, color: c.color, backdrop: backdropOf(e), fontSize: px(c.fontSize), fontWeight: Number(c.fontWeight) || 400, bounds: { x: r.left + sx, y: r.top + sy, w: r.width, h: r.height } };
   };
   if (opts.mode === "states-mark") {
+    finishMotion();
     const out = [];
     const SEL = "a[href], button, [role=button], [role=link], [role=tab], [role=menuitem], input[type=button], input[type=submit], summary";
     const open = findModal();
@@ -295,6 +310,7 @@ export function collect(opts) {
     return { pointer: window.matchMedia("(hover: hover)").matches, items: out };
   }
   if (opts.mode === "states-read") {
+    finishMotion();
     const els = [...document.querySelectorAll("[data-ui-audit-state]")];
     const target = els.find((e) => e.getAttribute("data-ui-audit-state") === String(opts.index));
     const boxes = els.map((e) => {
@@ -346,6 +362,12 @@ export function collect(opts) {
     const rootStyle = getComputedStyle(document.documentElement);
     const colors = new Set();
     const lengths = new Set();
+    // Lengths that are not a spacing or radius scale: breakpoints, containers, type, shadows, borders, transforms.
+    const NOT_SPACING = /breakpoint|screen|container|viewport|font|text|line-?height|leading|tracking|letter|shadow|blur|ring|outline|border-width|stroke|width|height|size|offset|translate|z-?index|duration|delay/i;
+    // --spacing: 0.25rem (Tailwind 4) is the unit of a scale whose steps are its multiples. `spacing` says whether the
+    // page names any spacing token at all; without one its paddings have no scale to be held to.
+    let unit = 0;
+    let spacing = false;
     let n = 0;
     for (const [name, raw] of declared) {
       if (n++ > 3000) break;
@@ -357,16 +379,18 @@ export function collect(opts) {
         if (CSS.supports("color", v)) {
           probe.style.color = v;
           colors.add(getComputedStyle(probe).color);
-        } else if (CSS.supports("width", v)) {
+        } else if (!NOT_SPACING.test(name) && CSS.supports("width", v)) {
           probe.style.width = v;
           const w = px(getComputedStyle(probe).width);
           if (w > 0) lengths.add(Math.round(w * 100) / 100);
+          if (w > 0 && name === "--spacing") unit = w;
+          if (w > 0 && /spac|gap|pad|gutter|inset/i.test(name)) spacing = true;
           probe.style.width = "";
         }
       }
     }
     probe.remove();
-    pageTokens = { colors: [...colors], lengths: [...lengths], count: declared.size };
+    pageTokens = { colors: [...colors], lengths: [...lengths], count: declared.size, unit, spacing };
   }
 
   const all = [];
@@ -385,6 +409,30 @@ export function collect(opts) {
   }
 
   const modal = findModal();
+
+  // The list item a text belongs to (duplicate-content): its nearest ancestor with two or more siblings of the same
+  // tag and classes. A table cell belongs to its row. `text` is a hash of all the item says, so two items that share
+  // only a value (a city, a date, a price) are told apart, and no content is stored twice.
+  const listIds = new Map();
+  const alike = new Map();
+  const itemOf = (el) => {
+    for (let p = el; p && p !== document.body && p.parentElement; p = p.parentElement) {
+      if (p.tagName === "TD" || p.tagName === "TH") continue;
+      const parent = p.parentElement;
+      if (!alike.has(parent)) alike.set(parent, [...parent.children].map((c) => `${c.tagName}.${c.getAttribute("class") || ""}`));
+      const kinds = alike.get(parent);
+      const at = [...parent.children].indexOf(p);
+      if (kinds.filter((k) => k === kinds[at]).length < 3) continue;
+      const key = `${kinds[at]}`;
+      if (!listIds.has(parent)) listIds.set(parent, new Map());
+      const lists = listIds.get(parent);
+      if (!lists.has(key)) lists.set(key, `${structural(parent)}|${lists.size}`);
+      let h = 5381;
+      for (const c of clean(p.textContent).toLowerCase()) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;
+      return { list: lists.get(key), index: at, text: h.toString(36) };
+    }
+    return null;
+  };
 
   // Content a touch screen cannot reach: a :hover rule that reveals an element hidden at rest. Rules inside media
   // queries count only when the query matches, so @media (hover: hover) reveals do not count on a touch device.
@@ -474,7 +522,10 @@ export function collect(opts) {
     let centerHit = "outside";
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
-    if (interactive && !hidden && cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
+    // A centre its container cuts away (an entry of a collapsed menu, a row below a scroller's edge) is not on screen:
+    // what is drawn there belongs to something else and covers nothing.
+    const centreShown = cx + sx >= vis.x && cx + sx <= vis.x + vis.w && cy + sy >= vis.y && cy + sy <= vis.y + vis.h;
+    if (interactive && !hidden && centreShown && cx >= 0 && cy >= 0 && cx < vw && cy < vh) {
       const hit = document.elementFromPoint(cx, cy);
       if (!hit || hit === el || el.contains(hit)) centerHit = "self";
       else {
@@ -498,6 +549,8 @@ export function collect(opts) {
     const states = {};
     if (el.matches("input[type=checkbox], input[type=radio]")) states.checked = el.checked;
     for (const a of ["aria-checked", "aria-selected", "aria-expanded", "aria-pressed", "aria-disabled", "aria-invalid"]) if (el.hasAttribute(a)) states[a.slice(5)] = el.getAttribute(a);
+    const current = el.getAttribute("aria-current");
+    if (current !== null && current !== "false") states.current = current || "true";
     if (el.disabled === true) states.disabled = true;
     // Content rules (U5): the language an element is marked with below <html>, code, and a linked description.
     const langEl = el.closest("[lang]");
@@ -509,7 +562,14 @@ export function collect(opts) {
     // checkbox's or radio's whole hit area, its labels included (a click on the label toggles it; WCAG 2.5.8).
     const ariaHidden = Boolean(el.closest('[aria-hidden="true"], [inert]'));
     // Form fields (input-zoom, input-purpose, Q2): what the field is and what keyboard and autofill it asks for.
-    const field = el.matches("input, select, textarea") ? { type: (el.getAttribute("type") || (el.tagName === "INPUT" ? "text" : el.tagName.toLowerCase())).toLowerCase(), inputmode: (el.getAttribute("inputmode") || "").toLowerCase(), autocomplete: (el.getAttribute("autocomplete") || "").toLowerCase(), readOnly: Boolean(el.readOnly), disabled: Boolean(el.disabled), hints: [el.getAttribute("name"), el.id, el.getAttribute("placeholder")].filter(Boolean).join(" ").slice(0, 120) } : null;
+    const field = el.matches("input, select, textarea") ? { type: (el.getAttribute("type") || (el.tagName === "INPUT" ? "text" : el.tagName.toLowerCase())).toLowerCase(), inputmode: (el.getAttribute("inputmode") || "").toLowerCase(), autocomplete: (el.getAttribute("autocomplete") || "").toLowerCase(), readOnly: Boolean(el.readOnly), disabled: Boolean(el.disabled), placeholder: clean(el.getAttribute("placeholder")).slice(0, 80), labelled: Boolean((el.labels && [...el.labels].some((l) => clean(l.textContent))) || clean(el.getAttribute("aria-label")) || el.hasAttribute("aria-labelledby") || clean(el.getAttribute("title"))), hints: [el.getAttribute("name"), el.id, el.getAttribute("placeholder")].filter(Boolean).join(" ").slice(0, 120) } : null;
+    // A link that leads nowhere (dead-link): only its empty, "#" or javascript: address is recorded, never a real one.
+    // A link that drives something in the page (a menu, a tab, a dialog) says so in its attributes; one in a column
+    // header sorts the table.
+    const rawHref = el.tagName === "A" && el.hasAttribute("href") ? el.getAttribute("href").trim() : null;
+    const drives = rawHref !== null && (el.hasAttribute("onclick") || el.hasAttribute("role") || el.closest("th, [role=columnheader]") || [...el.attributes].some((a) => /^(aria-(expanded|haspopup|controls|pressed|selected|current)|data-|x-|@|v-on|hx-|ng-|up-|\(click\))/i.test(a.name)));
+    const href = rawHref !== null && !drives && /^(#!?|javascript:.*)?$/i.test(rawHref) ? rawHref.slice(0, 40) : null;
+    const item = text && !isMasked ? itemOf(el) : null;
     // Lines one text of a control breaks over (button-wrap, Q2): the most lines of any single text node, so a label
     // set on two lines on purpose (<br>, a title and a subtitle) does not count.
     let textLines = 0;
@@ -567,6 +627,8 @@ export function collect(opts) {
       ...(hitBounds ? { hitBounds } : {}),
       ...(interactive && classes ? { classes } : {}),
       ...(field ? { field } : {}),
+      ...(href !== null ? { href } : {}),
+      ...(item ? { item } : {}),
       // The DOM parent as a number (Q3): siblings of one parent form a stack (near-alignment, spacing-rhythm).
       pid: parentIds.get(el.parentElement) ?? parentIds.set(el.parentElement, parentIds.size).get(el.parentElement),
       ...(textLines > 1 ? { textLines } : {}),
@@ -801,6 +863,7 @@ export function collect(opts) {
     pinned: pinnedOut,
     cues,
     page: {
+      title: clean(document.title).slice(0, 120),
       viewportFit: vp["viewport-fit"] || "auto",
       interactiveWidget: vp["interactive-widget"] || "resizes-visual",
       keyboardOverlays: Boolean(navigator.virtualKeyboard && navigator.virtualKeyboard.overlaysContent),
@@ -827,6 +890,8 @@ export function pseudoLocalize(opts) {
     if (MASK && p.closest(MASK)) continue;
     const v = t.nodeValue || "";
     if (!/\p{L}/u.test(v)) continue;
+    // Initials ("MR" in an avatar) and two-letter codes stay as long in any language.
+    if (/^\s*\p{Lu}{1,2}\s*$/u.test(v)) continue;
     const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(v);
     const core = m[2];
     const extra = Math.ceil(core.length * ((opts.factor || 1.35) - 1));
@@ -859,6 +924,15 @@ export async function settleInPage(opts) {
   for (let i = 0; i < 30 && Date.now() < deadline; i++) {
     await frame();
     await frame();
+    // A drawer sliding out after a resize, a fade after a theme change: measure where it ends, not the moment.
+    for (const a of document.getAnimations ? document.getAnimations() : []) {
+      try {
+        const end = a.effect && a.effect.getComputedTiming ? Number(a.effect.getComputedTiming().endTime) : Infinity;
+        if (a.playState === "running" && a.timeline === document.timeline && end <= 2000) a.finish();
+      } catch {
+        /* an animation that cannot finish */
+      }
+    }
     const now = `${window.scrollX},${window.scrollY},${document.documentElement.scrollHeight}`;
     if (now === last) break;
     last = now;

@@ -14,6 +14,11 @@ on:
         description: "Comma-separated cases, <plugin>/<case> or a unique case name (empty: every case of the selected plugins)"
         required: false
         default: ""
+      suite:
+        description: "trigger: does the skill run; output: is its result good (several times the cost per case)"
+        type: choice
+        options: [trigger, output]
+        default: trigger
       runs:
         description: "Runs per case"
         required: false
@@ -37,6 +42,7 @@ jobs:
     timeout-minutes: 60
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SUITE: ${{ inputs.suite }}
       PLUGINS: ${{ inputs.plugins }}
       CASES: ${{ inputs.cases }}
       RUNS: ${{ inputs.runs }}
@@ -45,7 +51,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Require the API key secret
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
@@ -53,11 +59,11 @@ jobs:
             exit 1
           fi
       # Same pin as validate.yml.
-      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - run: npm install -g @anthropic-ai/claude-code@2.1.355
       - name: Run eval suites
         run: |
           set -o pipefail
-          args=(--runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
+          args=(--suite "$SUITE" --runs "$RUNS" --max-cost-usd "$MAX_COST_USD" --out evals-results)
           if [ -n "$PLUGINS" ]; then args+=(--plugins "$PLUGINS"); fi
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           node scripts/evals.mjs "${args[@]}" | tee evals-summary.txt

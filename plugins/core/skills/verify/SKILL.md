@@ -15,7 +15,7 @@ argument-hint: "[--fast | --full]"
 
 1. Read the failing step's output. Locate the **first** real error; later errors are often consequences.
 2. Reproduce it with the narrowest command you can, such as a single test file or a single project.
-3. Find the root cause in the code under change. Do not patch the symptom.
+3. Find the root cause in the code under change. Do not patch the symptom. When it is not obvious, use the `debug` skill.
 4. Fix it and re-run the narrow command, then `--fast`.
 5. If the failure is pre-existing or unrelated to the current task, do not fix it silently. Tell the user, show the evidence (for example, it fails on `main` too), and ask.
 

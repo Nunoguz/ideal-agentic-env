@@ -1,0 +1,54 @@
+appId: dev.example.taskdemo
+name: Sign in, stay signed in, sign out
+tags:
+  - smoke
+---
+- runScript: scripts/reset.js
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 30000
+- tapOn:
+    id: "sign-in-email"
+- inputText: "ada@example.com"
+- pressKey: Enter
+- inputText: "wrong"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-problem"
+    timeout: 15000
+- tapOn:
+    id: "sign-in-password"
+- eraseText
+- inputText: "correct horse battery"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "tasks-new"
+    timeout: 15000
+# The session survives a restart.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tasks-new"
+    timeout: 30000
+- tapOn:
+    id: "tasks-settings"
+- tapOn:
+    id: "settings-sign-out"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 15000
+# And so does the sign-out.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "sign-in-email"
+    timeout: 30000

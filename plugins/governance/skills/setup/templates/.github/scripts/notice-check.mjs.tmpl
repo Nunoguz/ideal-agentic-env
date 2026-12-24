@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// Privacy notice check (ideal-agentic-env/governance). Zero dependencies (Node >= 20). Runs in the compliance workflow.
+//
+// docs/compliance/privacy-notice.md lists every published notice text: its file, the processing activities (PA-n) of the data
+// inventory it covers, the fingerprint of their facts and who approved it. For an approved text this check fails when
+//   - the inventory changed afterwards (another recipient, purpose, period ...), so the text may say something untrue;
+//   - an activity is in no text and not excused;
+//   - its file is missing or still holds a placeholder;
+//   - it asks the reader to accept or consent, which belongs into a text of its own (KVKK Board decision 2026/347);
+//   - the inventory names a transfer abroad and the text does not, or a legal basis is still "to confirm".
+// A text without an approval is a draft and only gives warnings. Whether the text is right in law is for a lawyer to say.
+//
+//   node .github/scripts/notice-check.mjs [--json]
+//   node .github/scripts/notice-check.mjs --facts [PA-1,PA-2]     the facts to write about, and their fingerprint
+// Exit: 0 no error, 1 errors, 2 wrong use.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const RECORD = "docs/compliance/privacy-notice.md";
+const FACTS = ["purpose", "groups", "categories", "special", "basis", "retention", "recipients", "transfer"];
+const LABELS = [
+  ["purpose", /^purpose/i], ["groups", /^data subject/i], ["categories", /^data categor/i], ["special", /^special/i], ["basis", /^legal basis/i],
+  ["retention", /^retention/i], ["recipients", /^recipients/i], ["transfer", /^cross-border/i],
+];
+const plain = (s) => s.replace(/<!--[\s\S]*?-->/g, "").replace(/[`*_]/g, "").replace(/\s+/g, " ").trim();
+const NONE = /^(?:none|no|yok|-|—)?\.?$/i;
+
+/** The processing activities of the inventory: Map<"PA-1", { title, purpose, ... }>. */
+export function activities(inventory) {
+  const out = new Map();
+  for (const part of inventory.replaceAll("\r\n", "\n").split(/^### /m).slice(1)) {
+    const head = /^(PA-\d+)\s*:?\s*(.*)$/m.exec(part.split("\n", 1)[0]);
+    if (!head) continue;
+    const facts = { title: plain(head[2]) };
+    // A field may go on in the next lines, until the next field or heading.
+    for (const m of part.split(/^#{1,3} /m)[0].matchAll(/^- \*\*([^*]+?):?\*\*:?([\s\S]*?)(?=^- \*\*|(?![\s\S]))/gm)) {
+      const key = LABELS.find(([, re]) => re.test(m[1]))?.[0];
+      if (key) facts[key] = plain(m[2]);
+    }
+    if (facts.title || facts.purpose) out.set(head[1], facts);
+  }
+  return out;
+}
+
+/** Changes when a fact of one of these activities changes; not with the order, the title or the spacing. */
+export const fingerprint = (all, ids) =>
+  createHash("sha256").update(JSON.stringify([...ids].sort().map((id) => [id, ...FACTS.map((f) => (all.get(id)?.[f] ?? "").toLowerCase())]))).digest("hex").slice(0, 12);
+
+function tableRows(text, heading) {
+  const section = text.split(/^## /m).find((s) => s.toLowerCase().startsWith(heading)) ?? "";
+  const rows = section.split("\n").filter((l) => l.trim().startsWith("|")).map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map(plain));
+  return rows.slice(2).filter((r) => r.some(Boolean));
+}
+const idsIn = (s) => [...new Set((s ?? "").match(/PA-\d+/g) ?? [])];
+/** { texts: [{ language, file, covers, facts, approved }], excused: Map<id, reason> } */
+export function readRecord(text) {
+  const doc = text.replaceAll("\r\n", "\n");
+  const texts = tableRows(doc, "texts").map(([language = "", file = "", covers = "", facts = "", approved = ""]) => ({ language, file, covers: idsIn(covers), facts, approved: /^(?:|-|draft|no|taslak)$/i.test(approved) ? "" : approved }));
+  const excused = new Map(tableRows(doc, "not in a notice").filter(([id, reason]) => idsIn(id).length && reason).map(([id, reason]) => [idsIn(id)[0], reason]));
+  return { texts, excused };
+}
+
+const PLACEHOLDER = /<!--\s*fill|\bTODO\b|\bXXX\b|\bto confirm\b|\[(?:company|şirket|unvan|address|adres|e-?mail|e-?posta|date|tarih)[^\]]*\]/i;
+const CONSENT = /\b(?:I (?:hereby )?(?:accept|agree|consent)|by (?:using|continuing)[^.]{0,80}you (?:accept|agree|consent))\b|(?:kabul ediyorum|kabul ederim|kabul etmiş (?:sayılır|olur)|rıza veriyorum|onay veriyorum|onaylıyorum)/i;
+const VAGUE = /including but not limited to|and (?:other )?similar purposes|for various purposes|(?:may|might) be shared with third parties|(?:5|5['’]?inci) ve 6['’]?(?:ncı|nci|ıncı)? madde\S* (?:belirtilen|sayılan)|gibi amaçlarla|ve benzeri amaç|sınırlı olmamak üzere|gerektiğinde üçüncü (?:kişi|taraf)/i;
+const ABROAD = /abroad|outside (?:the )?(?:EU|EEA|European|Türkiye|Turkey|UK)|third countr|international(?:ly)? transfer|yurt ?dışı/i;
+/** The text speaks of the transfer: in general, or by a word the inventory uses for it, such as the country. */
+const namesTransfer = (words, transfer) => ABROAD.test(words) || (transfer.match(/\p{Lu}\p{L}{3,}/gu) ?? []).some((w) => words.includes(w));
+const LONG = 1500;
+
+const reader = (root) => (rel) => (existsSync(join(root, rel)) ? readFileSync(join(root, rel), "utf8") : null);
+function inventoryOf(read) {
+  try {
+    return JSON.parse(read(".claude/ideal-agentic-env.json") ?? "{}").governance?.inventoryPath ?? "docs/compliance/data-inventory.md";
+  } catch {
+    return "docs/compliance/data-inventory.md"; // core's own checks report a broken config
+  }
+}
+
+/** { texts, problems: [{ level, code, where, text }] } */
+export function check(root) {
+  const problems = [];
+  const read = reader(root);
+  const record = read(RECORD);
+  if (record === null) return { texts: null, problems };
+  const inventoryPath = inventoryOf(read);
+  const all = activities(read(inventoryPath) ?? "");
+  const { texts, excused } = readRecord(record);
+  const say = (level, code, where, text) => problems.push({ level, code, where, text });
+  if (!all.size) say("ERROR", "no-inventory", inventoryPath, "holds no processing activity (### PA-1: ...), so there is nothing to compare a notice with");
+  if (!texts.length) say("WARN", "no-text", RECORD, "lists no text yet");
+
+  for (const t of texts) {
+    const level = t.approved ? "ERROR" : "WARN";
+    const where = t.file || `${RECORD} (${t.language || "a row without a file"})`;
+    const text = t.file ? read(t.file) : null;
+    const unknown = t.covers.filter((id) => !all.has(id));
+    if (!t.covers.length) say(level, "covers-nothing", where, "names no activity (PA-n) in the Covers column");
+    if (unknown.length) say(level, "unknown-activity", where, `covers ${unknown.join(", ")}, which the inventory does not have`);
+    const now = fingerprint(all, t.covers);
+    if (t.approved && t.facts !== now) say("ERROR", "stale", where, `the facts of ${t.covers.join(", ")} are not the approved ones (recorded ${t.facts || "none"}, now ${now}). Update the text, have it approved again, then record ${now}`);
+    const open = t.covers.filter((id) => /to confirm/i.test(all.get(id)?.basis ?? "") || (all.has(id) && !all.get(id).basis));
+    if (open.length) say(level, "basis-open", where, `the legal basis of ${open.join(", ")} is not confirmed in the inventory`);
+    if (text === null) {
+      say(level, "missing-file", where, "does not exist");
+      continue;
+    }
+    const words = text.replace(/<[^>]+>|\{[^}]*\}/g, " ");
+    const hit = (re) => re.exec(words)?.[0].replace(/\s+/g, " ").trim();
+    if (PLACEHOLDER.test(text)) say(level, "unfinished", where, `still holds "${PLACEHOLDER.exec(text)[0]}"`);
+    if (CONSENT.test(words)) say(level, "asks-consent", where, `says "${hit(CONSENT)}": a notice informs. Consent is a text of its own, with its own heading and its own answer`);
+    if (VAGUE.test(words)) say("WARN", "vague", where, `says "${hit(VAGUE)}": name the purposes, legal bases and recipients`);
+    const abroad = t.covers.filter((id) => !NONE.test(all.get(id)?.transfer ?? ""));
+    const unsaid = abroad.filter((id) => !namesTransfer(words, all.get(id).transfer));
+    if (unsaid.length) say(level, "transfer-missing", where, `does not mention the transfer abroad of ${unsaid.join(", ")}`);
+    if (!abroad.length && ABROAD.test(words)) say("WARN", "transfer-claimed", where, `says "${hit(ABROAD)}", but the inventory has no transfer abroad for these activities`);
+    const length = words.split(/\s+/).filter(Boolean).length;
+    if (length > LONG) say("WARN", "long", where, `has ${length} words; give a short first layer and link the rest`);
+  }
+  const covered = new Set(texts.flatMap((t) => t.covers));
+  const level = texts.some((t) => t.approved) ? "ERROR" : "WARN";
+  for (const id of all.keys()) if (!covered.has(id) && !excused.has(id)) say(level, "uncovered", inventoryPath, `${id} (${all.get(id).title}) is in no notice. Cover it, or list it under "Not in a notice" with the reason`);
+  return { texts, problems };
+}
+
+/** Runs as the CLI does. Returns { code, lines }. */
+export function run(argv, root = process.cwd()) {
+  const json = argv.includes("--json");
+  const at = argv.indexOf("--facts");
+  const known = argv.every((a, i) => a === "--json" || a === "--facts" || (at >= 0 && i === at + 1 && /^PA-\d+(?:,PA-\d+)*$/.test(a)));
+  if (!known) return { code: 2, lines: ["usage: node notice-check.mjs [--json] | --facts [PA-1,PA-2]"] };
+  if (at >= 0) {
+    const read = reader(root);
+    const all = activities(read(inventoryOf(read)) ?? "");
+    const ids = argv[at + 1]?.startsWith("PA-") ? argv[at + 1].split(",") : [...all.keys()];
+    const missing = ids.filter((id) => !all.has(id));
+    if (!ids.length || missing.length) return { code: 2, lines: [`notice-check: ${missing.length ? `${missing.join(", ")} is not` : "there is no activity"} in the inventory`] };
+    const lines = ids.flatMap((id) => [`${id}: ${all.get(id).title}`, ...FACTS.map((f) => `  ${f}: ${all.get(id)[f] || "MISSING"}`)]);
+    return { code: 0, lines: [...lines, `fingerprint of ${ids.join(", ")}: ${fingerprint(all, ids)}`] };
+  }
+  const { texts, problems } = check(root);
+  if (texts === null) return { code: 0, lines: [`notice-check: NOTHING CHECKED, there is no ${RECORD} (governance's privacy-notice skill writes it)`] };
+  const errors = problems.filter((p) => p.level === "ERROR").length;
+  if (json) return { code: errors ? 1 : 0, lines: [JSON.stringify({ texts, problems }, null, 2)] };
+  return { code: errors ? 1 : 0, lines: [...problems.map((p) => `${p.level.padEnd(5)} ${p.code}  ${p.where}: ${p.text}`), `notice-check: ${texts.length} text(s), ${texts.filter((t) => t.approved).length} approved, ${errors} error(s), ${problems.length - errors} warning(s)`] };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const r = run(process.argv.slice(2));
+  for (const l of r.lines) (r.code ? console.error : console.log)(l);
+  process.exitCode = r.code;
+}

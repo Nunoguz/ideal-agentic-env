@@ -1,0 +1,438 @@
+#!/usr/bin/env node
+// Contrast check (ideal-agentic-env/design). Runs as a verify step. DESIGN.md lists which color token sits on which,
+// and this computes the WCAG 2.2 contrast of every listed pair from the token files, in every theme they define:
+//
+//   | Text | Background | Light | Dark | Minimum |
+//   | --- | --- | --- | --- | --- |
+//   | `--color-text` | `--color-bg` | 17.4 | 15.8 | 4.5 |
+//   | `--color-focus` | `--color-bg` | 6.6 | 9.7 | 3 |
+//
+// A pair is a table row whose first two cells hold a `--token`; `--color-success` / `warning` in one cell is short
+// for two tokens. Minimum is 4.5 (text), 3 (large text, control outlines, focus rings, icons) or 7; without it 4.5
+// applies. The ratios in the table are information: an outdated one is a warning.
+//
+// Token files (design.tokenFiles) are CSS custom properties, or a TypeScript, JavaScript or JSON module with light
+// and dark values, as React Native uses: `textMuted` there is `--color-text-muted` or `--text-muted` here.
+// Colors: hex, rgb(), hsl(), oklch(), oklab(), light-dark(), white, black, and var() of those. A pair that cannot
+// be computed fails: silence is not a pass. A page in a browser is still the axe scan's job (ui-verify).
+//
+// Chart colors (--chart-1, --chart-2 ...) are also compared with each other, as people with red, green or blue color
+// blindness see them. Two that look alike are a warning, and an error once DESIGN.md lists a chart token in the table.
+//
+//   node .github/scripts/contrast-check.mjs [--list]      --list prints every pair, to fill the table
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TOKEN_FILES = ["**/tokens.{css,scss,ts,js,json}", "**/design-tokens.*", "**/theme.{ts,js}", "DESIGN.md"];
+const IGNORED = /(^|\/)(node_modules|dist|build|\.next|\.nuxt|\.output|coverage|__tests__)\/|\.(test|spec|stories)\./;
+const MINIMUMS = [3, 4.5, 7];
+
+// ---------- colors ----------
+
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toGamma = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+
+function oklab(L, a, b) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((c) => clamp(toGamma(clamp(c))));
+}
+
+/** [r, g, b, alpha] from 0 to 1, or null when the text is not a color this script can compute. */
+export function parseColor(text) {
+  const t = text.trim().toLowerCase();
+  if (t === "white") return [1, 1, 1, 1];
+  if (t === "black") return [0, 0, 0, 1];
+  const hex = /^#([0-9a-f]{3,8})$/.exec(t)?.[1];
+  if (hex) {
+    if (hex.length === 5 || hex.length === 7) return null;
+    const h = hex.length < 6 ? [...hex].map((c) => c + c).join("") : hex;
+    const [r, g, b, a = 1] = h.match(/../g).map((x) => parseInt(x, 16) / 255);
+    return [r, g, b, a];
+  }
+  const fn = /^(rgb|hsl|oklch|oklab)a?\(([^()]*)\)$/.exec(t);
+  if (!fn) return null;
+  const parts = fn[2].split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 3 || parts.length > 4) return null;
+  /** A number, or a percentage of `whole`. */
+  const num = (s, whole) => {
+    const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?)(%|deg|turn|rad)?$/.exec(s);
+    if (s === "none") return 0;
+    if (!m) return NaN;
+    return Number(m[1]) * (m[2] === "%" ? whole / 100 : m[2] === "turn" ? 360 : m[2] === "rad" ? 180 / Math.PI : 1);
+  };
+  const alpha = parts[3] === undefined ? 1 : clamp(num(parts[3], 1));
+  let rgb;
+  if (fn[1] === "rgb") rgb = parts.slice(0, 3).map((p) => clamp(num(p, 255) / 255));
+  else if (fn[1] === "hsl") {
+    const [h, s, l] = [num(parts[0], 360), clamp(num(parts[1], 100) / 100), clamp(num(parts[2], 100) / 100)];
+    const k = (n) => (((n + h / 30) % 12) + 12) % 12;
+    rgb = [0, 8, 4].map((n) => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+  } else if (fn[1] === "oklch") {
+    const [L, C, h] = [num(parts[0], 1), num(parts[1], 0.4), (num(parts[2], 360) * Math.PI) / 180];
+    rgb = oklab(L, C * Math.cos(h), C * Math.sin(h));
+  } else rgb = oklab(num(parts[0], 1), num(parts[1], 0.4), num(parts[2], 0.4));
+  return [...rgb, alpha].some(Number.isNaN) ? null : [...rgb, alpha];
+}
+
+const luminance = ([r, g, b]) => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
+/** WCAG contrast; a translucent foreground is painted on the background first. */
+export function contrast(fg, bg) {
+  const over = fg.slice(0, 3).map((c, i) => c * fg[3] + bg[i] * (1 - fg[3]));
+  const [a, b] = [luminance(over), luminance(bg)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+// ---------- colors of a chart ----------
+
+// Machado, Oliveira and Fernandes 2009, full severity, on linear RGB.
+const SEEN_BY = {
+  everybody: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  "people without red cones": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  "people without green cones": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  "people without blue cones": [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+const APART = 0.08; // distance in OKLab; about four times what is just noticeable side by side, because a legend is not side by side
+function labOf(color, matrix) {
+  const linear = color.slice(0, 3).map(toLinear);
+  const [r, g, b] = matrix.map((row) => clamp(row.reduce((sum, x, i) => sum + x * linear[i], 0)));
+  const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+/** Pairs of colors that somebody cannot tell apart: [{ a, b, who, distance }], the worst viewer per pair. */
+export function alike(colors) {
+  const out = [];
+  colors.forEach((a, i) => {
+    for (const b of colors.slice(i + 1)) {
+      const worst = Object.entries(SEEN_BY)
+        .map(([who, matrix]) => {
+          const [x, y] = [labOf(a.color, matrix), labOf(b.color, matrix)];
+          return { a: a.name, b: b.name, who, distance: Math.hypot(...x.map((v, k) => v - y[k])) };
+        })
+        .sort((x, y) => x.distance - y.distance)[0];
+      if (worst.distance < APART) out.push(worst);
+    }
+  });
+  return out;
+}
+
+// ---------- token files ----------
+
+/** Splits at `separator` outside brackets and quotes. */
+function split(text, separator) {
+  const out = [""];
+  let depth = 0;
+  let quote = null;
+  for (const c of text) {
+    if (quote) quote = c === quote ? null : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === separator && !depth) {
+      out.push("");
+      continue;
+    }
+    out[out.length - 1] += c;
+  }
+  return out.map((s) => s.trim());
+}
+
+const BASE = /^(?::root|html|:host|body|\*)$/i;
+const THEMED = /^(?::root|html|:host|body)?(?:\[[\w-]+[~|^$*]?=["']?(dark|light)["']?\]|\.(?:theme-)?(dark|light)(?:-theme|-mode)?)$/i;
+
+/** The themes a declaration belongs to, from the blocks around it: base, media-dark, selector-dark, and so on. */
+function themesOf(stack) {
+  let media = null;
+  let themes = null;
+  for (const prelude of stack) {
+    if (/^@(layer|supports)\b/i.test(prelude)) continue;
+    if (/^@theme\b/i.test(prelude)) themes = ["base"];
+    else if (/^@media\b/i.test(prelude)) {
+      const m = /^@media\s*(?:screen\s+and\s*)?\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)$/i.exec(prelude);
+      if (!m) return [];
+      media = m[1].toLowerCase();
+    } else {
+      const found = split(prelude.replace(/:not\([^)]*\)/gi, ""), ",").flatMap((s) => {
+        const themed = THEMED.exec(s);
+        return themed ? [`selector-${(themed[1] ?? themed[2]).toLowerCase()}`] : BASE.test(s) ? ["base"] : [];
+      });
+      if (themes) return []; // a nested selector: not the page's own theme
+      themes = found;
+    }
+  }
+  if (!themes) return [];
+  return media ? (themes.includes("base") ? [`media-${media}`] : []) : [...new Set(themes)];
+}
+
+/** theme → Map(name without the leading dashes → value) of a CSS or SCSS file. */
+export function cssTokens(text) {
+  const out = {};
+  const stack = [];
+  let part = "";
+  const declare = () => {
+    const m = /^--([\w-]+)\s*:\s*([\s\S]+)$/.exec(part.trim());
+    if (m) for (const theme of themesOf(stack)) (out[theme] ??= new Map()).set(m[1], m[2].replace(/\s*!important$/, "").trim());
+    part = "";
+  };
+  for (const c of text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|\s)\/\/.*$/gm, "$1")) {
+    if (c === "{") {
+      stack.push(part.trim().replace(/\s+/g, " "));
+      part = "";
+    } else if (c === "}") {
+      declare();
+      stack.pop();
+    } else if (c === ";") declare();
+    else part += c;
+  }
+  return out;
+}
+
+const kebab = (s) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/[_\s]+/g, "-").toLowerCase();
+const themeOfKey = (key) => /^(?:.*[-_])?(dark|light)(?:[-_](?:theme|colors?|palette|mode|scheme|tokens))?$/.exec(kebab(key))?.[1] ?? null;
+
+/** The same for a module: every string in an object literal, by its keys. A `light` or `dark` key names the theme. */
+export function moduleTokens(text) {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[\s,{;])\/\/.*$/gm, "$1");
+  const out = {};
+  const ambiguous = new Set();
+  const stack = [];
+  let key = null;
+  const add = (value) => {
+    let theme = "base";
+    const path = [];
+    for (const k of [...stack, key]) {
+      const t = k === null ? null : themeOfKey(k);
+      if (t) theme = `selector-${t}`;
+      else if (k !== null && !/^\$?value$|^default$/i.test(k)) path.push(kebab(k));
+    }
+    // colors.text.muted answers to "muted", "text-muted" and "colors-text-muted"; two values for one name to none.
+    for (let i = 0; i < path.length; i++) {
+      const name = path.slice(i).join("-");
+      const map = (out[theme] ??= new Map());
+      if (map.has(name) && map.get(name) !== value) ambiguous.add(`${theme} ${name}`);
+      map.set(name, value);
+    }
+    key = null;
+  };
+  const token = /(?:const|let|var)\s+([\w$]+)[^={;]*=\s*(?=[{(\w])|(["'`])((?:\\.|(?!\2)[^\\])*)\2\s*(:?)|([\w$]+)\s*:|([{}])|,/g;
+  for (const m of code.matchAll(token)) {
+    if (m[1] || m[5]) key = m[1] ?? m[5];
+    else if (m[2]) {
+      if (m[4]) key = m[3];
+      else if (key !== null && parseColor(m[3])) add(m[3]);
+      else key = null;
+    } else if (m[6] === "{") {
+      stack.push(key);
+      key = null;
+    } else {
+      if (m[6] === "}") stack.pop();
+      key = null;
+    }
+  }
+  for (const a of ambiguous) out[a.split(" ")[0]].delete(a.split(" ")[1]);
+  return out;
+}
+
+/** The themes a set of tokens can show: [{ scheme, tokens }]. A theme's values lie over the base values. */
+export function themesFrom(sets) {
+  const base = sets.base ?? new Map();
+  const has = (scheme) => ["media", "selector"].filter((k) => sets[`${k}-${scheme}`]);
+  const over = (scheme) => has(scheme).map((k) => ({ scheme, tokens: new Map([...base, ...sets[`${k}-${scheme}`]]) }));
+  const themes = [...over("light"), ...over("dark")];
+  if (!has("light").length) themes.unshift({ scheme: "light", tokens: base });
+  else if (!has("dark").length) themes.push({ scheme: "dark", tokens: base });
+  if (!has("dark").length && !has("light").length && [...base.values()].some((v) => /^light-dark\(/i.test(v))) themes.push({ scheme: "dark", tokens: base });
+  return themes;
+}
+
+/** { color } or { missing } or { unknown }: follows var() and light-dark(). */
+export function resolve(name, theme, depth = 0) {
+  const value = theme.tokens.get(name) ?? theme.tokens.get(name.replace(/^color-/, ""));
+  if (value === undefined) return { missing: name };
+  return resolveValue(value, theme, depth);
+}
+function resolveValue(value, theme, depth) {
+  if (depth > 20) return { unknown: value };
+  const ref = /^var\(\s*--([\w-]+)\s*(?:,([\s\S]+))?\)$/i.exec(value);
+  if (ref) {
+    const r = resolve(ref[1], theme, depth + 1);
+    return r.missing && ref[2] ? resolveValue(ref[2].trim(), theme, depth + 1) : r;
+  }
+  const both = /^light-dark\(([\s\S]+)\)$/i.exec(value);
+  if (both) return resolveValue(split(both[1], ",")[theme.scheme === "dark" ? 1 : 0] ?? "", theme, depth + 1);
+  const color = parseColor(value);
+  return color ? { color } : { unknown: value };
+}
+
+// ---------- DESIGN.md ----------
+
+/** The tokens a table cell names: `--color-success` / `warning` is --color-success and --color-warning. */
+function cellTokens(cell) {
+  const names = [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1].trim());
+  if (!names[0]?.startsWith("--")) return [];
+  const stem = names[0].slice(2, names[0].lastIndexOf("-") + 1);
+  return names.filter((n) => /^(--)?[\w-]+$/.test(n)).map((n) => (n.startsWith("--") ? n.slice(2) : stem + n));
+}
+const number = (cell) => {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(?::\s*1)?$/.exec((cell ?? "").replace(/[*`]/g, "").trim());
+  return m ? Number(m[1].replace(",", ".")) : null;
+};
+
+/** [{ line, text, background, minimum, recorded: { light, dark } }] from the Markdown tables. */
+export function pairsOf(markdown) {
+  const out = [];
+  let header = null;
+  markdown.split("\n").forEach((raw, i) => {
+    if (!raw.trim().startsWith("|")) {
+      header = null;
+      return;
+    }
+    const cells = raw.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    header ??= cells;
+    const texts = cellTokens(cells[0]);
+    const backgrounds = cellTokens(cells[1] ?? "");
+    if (!texts.length || !backgrounds.length) return;
+    const named = header.findIndex((h) => /^(min|threshold|required)/i.test(h));
+    const value = number(cells[named >= 0 ? named : Math.max(4, cells.length - 1)]);
+    const single = texts.length === 1 && backgrounds.length === 1 && cells.length >= 4 && (named < 0 || named >= 4);
+    for (const text of texts)
+      for (const background of backgrounds)
+        out.push({ line: i + 1, text, background, minimum: MINIMUMS.includes(value) ? value : 4.5, recorded: single ? { light: number(cells[2]), dark: number(cells[3]) } : {} });
+  });
+  return out;
+}
+
+// ---------- the check ----------
+
+function expand(glob) {
+  const m = /\{([^{}]*)\}/.exec(glob);
+  return m ? m[1].split(",").flatMap((alt) => expand(glob.slice(0, m.index) + alt + glob.slice(m.index + m[0].length))) : [glob];
+}
+function globRe(glob) {
+  const re = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (t) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]" })[t] ?? `\\${t}`);
+  return new RegExp(`^${re}$`, "i"); // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- globs from the protected project config, metacharacters escaped
+}
+
+function loadGlobs(root) {
+  try {
+    const v = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).design?.tokenFiles;
+    if (Array.isArray(v) && v.length && v.every((g) => typeof g === "string")) return v;
+  } catch {
+    // no settings: the defaults
+  }
+  return TOKEN_FILES;
+}
+
+/** Token sources: a package's style sheets together, each module alone. [{ name, dir, themes }] */
+function sourcesOf(root, files) {
+  const res = loadGlobs(root).flatMap(expand).map(globRe);
+  const packages = files.filter((f) => /(^|\/)package\.json$/.test(f)).map((f) => f.slice(0, -"package.json".length)).sort((a, b) => b.length - a.length);
+  const styles = new Map();
+  const out = [];
+  for (const f of files) {
+    if (!res.some((re) => re.test(f)) || !/\.(css|scss|[cm]?[jt]s|json)$/i.test(f)) continue;
+    const text = readFileSync(join(root, f), "utf8");
+    if (/\.s?css$/i.test(f)) {
+      const dir = packages.find((p) => f.startsWith(p)) ?? "";
+      const group = styles.get(dir) ?? { name: f, dir: f, sets: {} };
+      if (!styles.has(dir)) styles.set(dir, group);
+      else group.name += `, ${f}`;
+      for (const [theme, map] of Object.entries(cssTokens(text))) group.sets[theme] = new Map([...(group.sets[theme] ?? []), ...map]);
+    } else out.push({ name: f, dir: f, sets: moduleTokens(text) });
+  }
+  return [...styles.values(), ...out].filter((s) => Object.keys(s.sets).length).map((s) => ({ ...s, themes: themesFrom(s.sets) }));
+}
+
+const show = (ratio) => (Math.floor(ratio * 100) / 100).toFixed(2);
+
+export function run(root, { list = false } = {}) {
+  const r = spawnSync("git", ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", windowsHide: true, timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) return { code: 2, lines: ["contrast-check: git ls-files failed; run it in the repository"] };
+  const files = [...new Set(r.stdout.split("\n"))].filter((f) => f && !IGNORED.test(f) && existsSync(join(root, f)));
+  const designs = files.filter((f) => /(^|\/)DESIGN\.md$/.test(f)).map((f) => ({ file: f, dir: f.slice(0, -"DESIGN.md".length), pairs: pairsOf(readFileSync(join(root, f), "utf8")) }));
+  if (!designs.some((d) => d.pairs.length)) {
+    const why = designs.length ? `${designs.map((d) => d.file).join(", ")} lists no contrast pairs` : "there is no DESIGN.md";
+    return { code: 0, lines: [`contrast-check: NOTHING CHECKED, ${why}. Add a table | Text | Background | Light | Dark | Minimum | with a token in each of the first two cells`] };
+  }
+  const sources = sourcesOf(root, files);
+  const errors = [];
+  const warnings = [];
+  const listed = [];
+  let checked = 0;
+  for (const { file, dir, pairs } of designs) {
+    const own = sources.filter((s) => s.dir.startsWith(dir));
+    const mine = own.length ? own : sources;
+    if (pairs.length && !mine.length) errors.push(`error   ${file}: lists contrast pairs, but no token file has colors; name it in design.tokenFiles of .claude/ideal-agentic-env.json`);
+    const absent = new Map();
+    for (const pair of mine.length ? pairs : []) {
+      const at = `${file}:${pair.line}: --${pair.text} on --${pair.background}`;
+      const ratios = { light: [], dark: [] };
+      const missing = new Map();
+      let known = 0;
+      for (const source of mine) {
+        for (const theme of source.themes) {
+          const [fg, bg] = [resolve(pair.text, theme), resolve(pair.background, theme)];
+          const gone = [fg, bg].find((x) => x.missing);
+          if (gone) {
+            missing.set(source.name, gone.missing);
+            continue;
+          }
+          known++;
+          const where = `${theme.scheme}, ${source.name}`;
+          const unknown = [fg, bg].find((x) => x.unknown !== undefined);
+          if (unknown) errors.push(`error   ${at}: cannot compute "${unknown.unknown}" (${where}); write it as hex, rgb(), hsl() or oklch()`);
+          else if (bg.color[3] < 1) errors.push(`error   ${at}: the background is translucent (${where}); list the color it ends up as`);
+          else {
+            const ratio = contrast(fg.color, bg.color);
+            ratios[theme.scheme].push(ratio);
+            if (ratio < pair.minimum) errors.push(`error   ${at}: ${show(ratio)}:1, needs ${pair.minimum}:1 (${where})`);
+          }
+        }
+      }
+      if (!known) errors.push(`error   ${at}: --${[...missing.values()][0] ?? pair.text} is in no token file`);
+      else {
+        checked++;
+        for (const [name, token] of missing) absent.set(name, (absent.get(name) ?? new Set()).add(`--${token}`));
+      }
+      for (const scheme of ["light", "dark"]) {
+        const written = pair.recorded[scheme];
+        if (typeof written === "number" && ratios[scheme].length && !ratios[scheme].some((x) => Math.abs(x - written) < 0.06)) warnings.push(`warning ${at}: the table says ${written} (${scheme}), it is ${show(ratios[scheme][0])}`);
+      }
+      if (list && known) listed.push(`${at}: light ${[...new Set(ratios.light.map(show))].join(" / ") || "-"}, dark ${[...new Set(ratios.dark.map(show))].join(" / ") || "-"}, minimum ${pair.minimum}`);
+    }
+    for (const [name, tokens] of absent) warnings.push(`warning ${name} has no ${[...tokens].join(", ")}, so those pairs were not checked there`);
+    for (const s of pairs.length ? mine : []) if (!s.themes.some((t) => t.scheme === "dark")) warnings.push(`warning ${s.name} has no dark theme; only the light one was checked`);
+    const chartListed = pairs.some((p) => /(?:^|-)chart-\d+$/.test(p.text));
+    for (const s of pairs.length ? mine : [])
+      for (const theme of s.themes) {
+        const colors = [...theme.tokens.keys()].filter((n) => /^(?:color-)?chart-\d+$/.test(n)).map((name) => ({ name, color: resolve(name, theme).color })).filter((c) => c.color);
+        for (const x of alike(colors)) (chartListed ? errors : warnings).push(`${chartListed ? "error  " : "warning"} --${x.a} and --${x.b} look alike to ${x.who} (${theme.scheme}, ${s.name}): change one, mostly in lightness`);
+      }
+    if (pairs.length) {
+      const used = new Set(pairs.flatMap((p) => [p.text, p.background]));
+      const unlisted = [...new Set(mine.flatMap((s) => s.themes.flatMap((t) => [...t.tokens.keys()])))].filter((n) => n.startsWith("color-") && !used.has(n));
+      if (unlisted.length) warnings.push(`note    ${file}: in no pair: ${unlisted.sort().map((n) => `--${n}`).join(", ")}`);
+    }
+  }
+  const lines = [...listed, ...new Set(errors), ...new Set(warnings), `contrast-check: ${checked} pair(s) checked, ${new Set(errors).size} problem(s)`];
+  if (errors.length) lines.push("Change the token's value, or the pair. A lower Minimum is only for large text, control outlines, focus rings and icons (3:1).");
+  return { code: errors.length ? 1 : 0, lines };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const result = run(process.cwd(), { list: process.argv.includes("--list") });
+  for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

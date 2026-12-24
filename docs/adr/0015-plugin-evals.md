@@ -33,3 +33,20 @@ A skill fails in two ways that reviewers cannot see in a diff:
 - A full run is 48 agent runs. With one run per case it costs about $4.50 at list price. The last full run passed 47 of 48. The one failing case, `governance:access-matrix`, then passed 3 of 3 runs with the scaffold.
 - One run per case catches a skill that never triggers. A flaky trigger needs `--runs 3`, which triples the cost.
 - The eval files ship inside each installed plugin. They are small Markdown files and change no behavior.
+
+## Amendment 2026-12-24: output cases (coverage plan, Q1)
+
+A trigger case proves that a skill runs, not that its result is good.
+
+1. **Every plugin has one output case** in `plugins/<name>/evals-output/<case>/`: a small codebase from a scaffold script, a request as a teammate would
+   write it, and graders on the file that comes out. They look for what the plugin promises and an unguided answer often misses: a lock
+   timeout, a legal basis left open, the other tenant's record.
+2. **A folder of its own,** because one output case takes many turns and costs several times a trigger case. `npm run evals` does not touch
+   it; `npm run evals -- --suite output --plugins <one> --max-cost-usd <n>` does. Output cases may write files and get no shell.
+3. **Free graders only** (`regex`, `file_exists`). Point 5 of the decision stays: no judge model yet. A pattern measures whether a needed thing is
+   there, not whether the text is well written.
+4. **The graders are tested without a model** (`scripts/evals-output.test.mjs`): each case has an invented good and a bad answer, the good one must
+   pass every grader and the bad one must fail the named ones. On the first run this found a grader that accepted a plain `<button>` as the
+   project's `<Button>`.
+5. **No case has been run yet.** Runs are billed and need the owner's yes, one plugin at a time. Until then the patterns may be too strict for a
+   good answer nobody thought of: after a first run, read the files before you blame the skill.

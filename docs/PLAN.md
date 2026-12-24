@@ -55,7 +55,8 @@ ideal-agentic-env/
 │   ├── design/                          # design language, UI quality, accessibility, visual checks
 │   ├── creative/                        # art direction, motion, WebGL experiences on top of design
 │   ├── growth/                          # search, AI search, app stores, launch, activation, experiments
-│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web first, native later)
+│   ├── ui-audit/                        # whole-app UI and UX audit with evidence (web, mobile web, Android, iOS)
+│   ├── ai-features/                     # product features that call a language model: limits, injection, tools, personal data
 │   ├── devops-selfhosted/               # Docker, Compose, Kubernetes/Helm, observability, backups
 │   ├── data-sql/                        # PostgreSQL, SQL Server, MySQL
 │   ├── stack-dotnet/
@@ -191,8 +192,8 @@ Focus per stack:
 - **stack-web:** React Server Components boundaries, bundle budgets, Core Web Vitals, Vue and Nuxt profiles.
 - **stack-node:** strict TypeScript, zod at boundaries, Nest and Fastify patterns, API contracts, a game-server and a
   billing profile.
-- **stack-mobile** (experimental): React Native and Expo, device checks, Maestro end-to-end flows, EAS releases,
-  turn-based games.
+- **stack-mobile:** React Native and Expo, device checks, Maestro end-to-end flows, sign-in, offline sync, push and crash
+  reports. Stable since 1.0.0; EAS releases and turn-based games are experimental parts.
 - **data-sql:** migration safety (locks, backfills, expand/contract), index review, RLS, query plans, read-only
   database exploration, the `db-reviewer` agent.
 
@@ -206,11 +207,12 @@ Focus per stack:
   (`cloud-aws`, `cloud-azure`, `cloud-gcp`) fulfils a contract: `setup`, `deploy`, `secrets`, `iac`,
   `observability` and `cost-guard` skills, plus guarded commands for the provider's destructive CLI calls.
 
-### 4.7 `growth` (experimental)
+### 4.7 `growth`
 
 Search and AI search, app stores, launch, activation, monetization and experiments, with the same discipline as the
 rest: checks in verify, sources for every claim, drafts instead of automatic posting
-([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)).
+([ADR-0022](adr/0022-growth-plugin.md), [plans/2026-12-growth.md](plans/2026-12-growth.md)). The web layer is stable since
+1.0.0; store listings, deep links, the Search Console API fetch and the routines are experimental parts.
 
 ### 4.8 `creative`
 
@@ -224,16 +226,27 @@ texture, model or font over budget, fails CI. Product UI stays with `design:ui-b
 rules, on top of stack-mobile. Stable since 1.0.0 for the web and since 1.1.0 for React Native
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 
-### 4.9 `ui-audit` (experimental)
+### 4.9 `ui-audit`
 
 A whole-app UI and UX auditor: every configured screen and theme is turned into a platform-neutral Snapshot and
 measured by deterministic rules (layout, touch, type, contrast through axe-core, content, console errors). Every
 finding has evidence and a fingerprint, and runs are diffed against a baseline. The engine is zero-dependency code that
 setup installs as managed files in `.github/scripts/ui-audit/`; Playwright and axe are the project's devDependencies.
 A mutation shield in code blocks every write, refuses production hosts and never clicks `neverClick` controls. It
-depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Web ships
-first; mobile web, Android and iOS (Appium), the AI review and the decision report follow
+depends only on `core` and uses `design` when present; `design:ui-verify` stays the quick per-change check. Stable since
+1.0.0; real Safari and Chrome, WebViews in apps and the AI review are experimental parts
 ([ADR-0028](adr/0028-ui-audit-plugin.md), [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md)).
+
+### 4.10 `ai-features` (experimental)
+
+For products that call a language model, with any provider. The project keeps one register, `ai-features.json`: models with
+price and date, and every feature with its limits, budgets, personal data and tools. The product reads its limits from it
+and `ai-check` in `verify --fast` checks it, together with provider calls outside one folder, tools that write without
+approval, answers that become code, HTML or SQL, and provider keys in a browser or an automatic CI job. `ai-eval` in `verify --full`
+runs a golden set per feature with recorded answers, so CI makes no billed call. Skills: `ai-feature` (tested gateway,
+budget, tools with approval) and `ai-eval`. It depends only on
+`core`; the data inventory and the threat model stay with `governance`
+([ADR-0030](adr/0030-ai-features-plugin.md), [plans/2026-12-coverage.md](plans/2026-12-coverage.md) §3.9).
 
 ---
 
@@ -478,6 +491,7 @@ PRs: [plans/2026-12-growth.md](plans/2026-12-growth.md), [ADR-0022](adr/0022-gro
 - **growth 0.5.0:** tracked queries and month-over-month rankings.
 - **growth 0.6.0:** `gsc-fetch.mjs`, the read-only Search Console API, credentials from the environment only
   ([ADR-0023](adr/0023-search-console-api-read-only.md)).
+- **growth 1.0.0 (2026-12-23):** the web layer is stable after a trial of its skills on a sample site.
 
 ### 8.7 Backend and database safety (2026-12-02)
 
@@ -602,3 +616,6 @@ real-world trials that only a person can run (§6) and the watch list (§8). Ear
 [plans/2026-12-creative.md](plans/2026-12-creative.md). The planned `ui-audit` plugin (a whole-app UI and UX auditor
 with evidence, web and native) is in [plans/2026-12-ui-audit.md](plans/2026-12-ui-audit.md), decided in
 [ADR-0028](adr/0028-ui-audit-plugin.md).
+
+The gaps found in a review of all 14 plugins on 2026-12-23, and the order to close them, are in
+[plans/2026-12-coverage.md](plans/2026-12-coverage.md).

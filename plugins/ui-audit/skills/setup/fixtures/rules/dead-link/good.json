@@ -1,0 +1,71 @@
+{
+ "rule": "dead-link",
+ "description": "Links with an address (never recorded), and a back-to-top link",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "a",
+    "role": "link",
+    "text": "Pricing",
+    "name": "Pricing",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 160,
+     "h": 24
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "a",
+    "role": "link",
+    "text": "Back to top",
+    "name": "Back to top",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 80,
+     "w": 160,
+     "h": 24
+    },
+    "href": "#",
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   },
+   {
+    "tag": "a",
+    "role": "link",
+    "text": "Hidden",
+    "name": "Hidden",
+    "interactive": true,
+    "bounds": {
+     "x": 24,
+     "y": 120,
+     "w": 160,
+     "h": 24
+    },
+    "hidden": true,
+    "href": "#",
+    "parent": 0,
+    "id": 3,
+    "path": "el-3"
+   }
+  ]
+ }
+}

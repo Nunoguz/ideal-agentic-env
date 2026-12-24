@@ -1,5 +1,125 @@
 # Changelog: growth
 
+## 1.3.0
+
+Both parts belong to the store listings, which stay experimental.
+
+- **`store-reviews.mjs`** reads review exports (Google Play's CSV, the App Store Connect API's JSON) and writes
+  `docs/growth/reviews-<date>.md`: ratings per version, language and month, the topics of low ratings, and how many have no answer. No texts and
+  no names; `--texts` writes the low ratings masked, and only to a file that git ignores.
+- **`store-frames.mjs`** draws store pictures from the app's own screenshots and a caption per language, with a local HTML page, in exactly the
+  sizes the stores accept. It fails on a missing caption, one that does not fit or is too weak, and too many pictures.
+- `aso.md` has the screenshot sizes and the export format from Apple's and Google's pages, among them the iPhone Duo pictures required from
+  April 2027.
+
+No real export and no real listing was used. `/growth:setup --refresh` installs `store-reviews.mjs`.
+
+## 1.2.0
+
+- **Bing exports:** `search-opportunities --engine bing` reads Bing Webmaster Tools' keyword and page exports into reports of their own
+  (`opportunities-bing-<date>.md`). A folder that mixes the engines is refused, because their numbers must not be added up.
+  `--citations <folder>` adds which phrases and pages Bing's AI answers cite.
+- **Local, product, image, video and news search:** `seo-audit` has a reference (`references/other-searches.md`) with what each needs besides
+  ordinary SEO, what only the owner can do, and how to measure it.
+- An export with two position columns now uses the position of all appearances, not the one of the clicks.
+
+Microsoft does not document its column names, and no real Bing export was read. `/growth:setup --refresh` updates the script.
+
+## 1.1.0
+
+Two scripts for websites. Run `/growth:setup --refresh` (or `/core:update`) to install them.
+
+- **`crawl-log.mjs`:** reads the web server's access log (nginx, Apache, Caddy or Traefik) and writes `docs/growth/crawl-<date>.md`:
+  which crawlers came and what they were answered, the requests search crawlers wasted on missing pages, redirects, errors and
+  parameters, and with `--sitemap` the pages none of them asked for. IP addresses are never stored or printed, parameter values are
+  dropped, and addresses and tokens in a path are masked. `--verify` checks through DNS whether Googlebot, Bingbot, Applebot and
+  YandexBot are who they say.
+- **`indexnow.mjs`:** tells Bing, Yandex and the other IndexNow engines which pages changed. It shows the list first and sends only with
+  `--send`, after it saw that the site serves the key file; setup adds a guard, so core asks before such a command runs.
+- `seo-audit` uses both (`references/crawl-logs.md`).
+
+Tried on a log written by a local Apache server and with a real DNS lookup. No real site's log was read, and no page was announced to an
+engine.
+
+## 1.0.0
+
+**Stable for websites and growth work.** From this release the web layer follows the versioning promise of ADR-0012. These
+change only in a major release with a migration note:
+
+- skill names (`setup`, `seo-audit`, `keyword-map`, `content-brief`, `site-migration`, `growth-loop`, `experiment`, `launch`) and
+  the profiles `site` and `ux`;
+- the `growth.site` and `growth.aiCrawlers` keys in `.claude/ideal-agentic-env.json`, and the `seo` and `experiments` verify steps;
+- the options, exit codes and finding codes of `seo-check`, `search-opportunities`, `experiment`, `content-check` and
+  `redirect-check`. A new check may come in a minor release, as in 0.8.0, and can turn a green project red;
+- the files the skills keep in `docs/growth/`: keyword map, tracked queries, briefs, redirect map, loops, experiment records.
+
+**Experimental parts, outside the promise:** `store-lint`, `store-listing` and the `store` profile, `deeplink-check`,
+`gsc-fetch.mjs` and the routines. Each says so. They become stable after a trial with a real app and a real property.
+
+**Evidence.** Seven skills ran in fresh Claude Code sessions with the plugin installed, on a Next.js sample with invented support
+notes and search data (2026-12-23). `/growth:setup` was run as its script, `store-listing` was not tried. What the sessions showed
+is fixed here:
+
+- `content-check` reads `/guide (proposal)` in the brief as the page `/guide`; the remark was taken as part of the path.
+- `content-check --serve "<start command>"` starts a server-rendered site, checks the page and stops the site, like `seo-check`.
+- `redirect-check`: a third cell `noindex` marks a page that is out of search on purpose, such as a form. Before, its redirect was
+  always an error. If such a target can be indexed, that is the new error `target-indexable`.
+- `growth-loop` writes its plan to `docs/growth/loops.md` also when no code may change. `experiment` looks for the project's flag tool
+  first and says that a test without an assignment has not started.
+
+Nothing to migrate from 0.10.0: `/core:update` picks the release up.
+
+## 0.10.0
+
+- **New skill `content-brief`:** one page or article from a search query to a finished text. The brief
+  (`docs/growth/briefs/<slug>.md`) holds intent, answer, evidence with source and date, links and structured data, and the
+  user agrees to it before anything is written. Its `content-check.mjs` compares the built page with the brief: open gaps,
+  evidence without source or date, percentages, prices and multiples that no evidence row or facts file holds, planned links in both
+  directions, and planned structured data. Whether a source really says what the page claims stays a person's check.
+
+## 0.9.0
+
+- **New skill `site-migration`:** a move to another domain, URL structure or framework, from the list of old URLs to the watch plan after the switch. Its `redirect-check.mjs` compares a redirect map with the running site: one permanent step to the right target, no loop, a target that answers 200, is indexable and names itself as canonical, pages that are really gone, and old URLs that nobody mapped. It can ask a test server before the DNS changes. Tested against local servers; no real site was moved with it yet.
+
+## 0.8.0
+
+`seo-check` looks deeper. Run `/growth:setup --refresh` (or `/core:update`) to update the managed script. A check that was
+green can turn red; the existing codes mean what they meant before.
+
+- **New errors:**
+  - `broken-link`: an internal link to a page or file that does not exist, with the pages it is on. For paths that only
+    the host answers (an API, a proxy), set `growth.site.ignoreLinks`, a list of path prefixes. A `_redirects` file in
+    the export is read.
+  - `jsonld-required`: structured data without a property Google requires for its type, or with a date that is not ISO
+    8601. The list was read from Google's documentation on 2026-12-23.
+  - `og-image-broken`: an `og:image` on this site that does not exist or is not an image. Other hosts are not requested.
+  - `redirect-loop` (with `--url`).
+- **New warnings:** `img-alt`, `click-depth` (more than `growth.site.maxClickDepth` clicks from the home page, 4 by
+  default, or not reachable from it), `redirect-chain`, `sitemap-lastmod`, `og-image-relative` and `rich-result-none`
+  (a product or app without offers or ratings: valid, but no rich result).
+
+## 0.7.0
+
+Findings of the web layer's trial in a demo project (Next.js in a monorepo). Run `/growth:setup --refresh` (or
+`/core:update`) to update the managed `seo-check.mjs`. A check that was green can turn red: it now reports what it
+skipped before.
+
+- **`seo-check --url` no longer passes with nothing checked.** A home page that answered 404 or 500, or redirected,
+  gave "0 pages, 0 errors". Now a redirect to another page of the site is followed and that page is checked as the home
+  page; anything else is the error `home-unreachable`.
+- A linked page that answers 5xx or does not answer is the error `server-error`.
+- A site that redirects to trailing slashes is crawled in full: before, the redirected pages were skipped, and sitemap
+  URLs written with the slash were reported as redirects.
+- `--serve` fails when something already answers at the address, instead of checking that other server.
+- The `--serve` line carries a `nosemgrep` note: governance's security workflow failed on it in any project with both
+  plugins.
+- Setup and README say how to serve a monorepo's site and that the check sees only what renders.
+
+## 0.6.4
+
+- `keyword-map` hands store listings to the `store-listing` skill.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
 ## 0.6.3
 
 - The shared setup library (`stack-lib.mjs`) was updated (wrap-up W3):

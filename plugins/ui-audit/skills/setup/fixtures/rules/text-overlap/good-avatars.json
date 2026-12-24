@@ -1,0 +1,74 @@
+{
+ "rule": "text-overlap",
+ "description": "An avatar stack: equal discs with initials that overlap a little",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "span",
+    "text": "SK",
+    "bounds": {
+     "x": 24,
+     "y": 40,
+     "w": 22,
+     "h": 22
+    },
+    "style": {
+     "fontSize": 9,
+     "lineHeight": 13,
+     "radius": "50%"
+    },
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "span",
+    "text": "MR",
+    "bounds": {
+     "x": 42,
+     "y": 40,
+     "w": 22,
+     "h": 22
+    },
+    "style": {
+     "fontSize": 9,
+     "lineHeight": 13,
+     "radius": "50%"
+    },
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   },
+   {
+    "tag": "span",
+    "text": "EW",
+    "bounds": {
+     "x": 60,
+     "y": 40,
+     "w": 22,
+     "h": 22
+    },
+    "style": {
+     "fontSize": 9,
+     "lineHeight": 13,
+     "radius": "50%"
+    },
+    "parent": 0,
+    "id": 3,
+    "path": "el-3"
+   }
+  ]
+ }
+}

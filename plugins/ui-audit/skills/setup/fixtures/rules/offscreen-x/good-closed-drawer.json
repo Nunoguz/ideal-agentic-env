@@ -1,0 +1,73 @@
+{
+ "rule": "offscreen-x",
+ "description": "A closed drawer parked outside the viewport, and a skip link far to the left",
+ "snapshot": {
+  "nodes": [
+   {
+    "path": "body",
+    "id": 0,
+    "parent": -1,
+    "tag": "body",
+    "bounds": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 2000
+    }
+   },
+   {
+    "tag": "a",
+    "text": "Orders",
+    "bounds": {
+     "x": -244,
+     "y": 98,
+     "w": 236,
+     "h": 32
+    },
+    "style": {},
+    "role": "link",
+    "name": "Orders",
+    "interactive": true,
+    "pinned": "fixed",
+    "parent": 0,
+    "id": 1,
+    "path": "el-1"
+   },
+   {
+    "tag": "a",
+    "text": "Basket",
+    "bounds": {
+     "x": 1300,
+     "y": 98,
+     "w": 236,
+     "h": 32
+    },
+    "style": {},
+    "role": "link",
+    "name": "Basket",
+    "interactive": true,
+    "pinned": "fixed",
+    "parent": 0,
+    "id": 2,
+    "path": "el-2"
+   },
+   {
+    "tag": "a",
+    "text": "Skip to content",
+    "bounds": {
+     "x": -9999,
+     "y": 0,
+     "w": 120,
+     "h": 24
+    },
+    "style": {},
+    "role": "link",
+    "name": "Skip to content",
+    "interactive": true,
+    "parent": 0,
+    "id": 3,
+    "path": "el-3"
+   }
+  ]
+ }
+}

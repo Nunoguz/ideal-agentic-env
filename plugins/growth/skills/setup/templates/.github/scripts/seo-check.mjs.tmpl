@@ -5,8 +5,10 @@
 // It reads a built site and fails on what must never ship: a production noindex, a robots.txt that blocks
 // everything, missing titles, descriptions or canonicals, canonicals to another host, duplicate titles, broken
 // hreflang pairs, invalid JSON-LD, sitemap URLs that are missing or not canonical, orphan pages (in the sitemap,
-// linked from nowhere) and near-duplicate pages. It warns about the rest (share images, title lengths, AI crawler
-// rules, markup that no longer earns a rich result). Settings come from growth.site and growth.aiCrawlers in
+// linked from nowhere), near-duplicate pages, broken internal links, structured data without a property Google
+// requires and a share image that does not exist; with --url also on a home page that is not a page, a page that
+// answers 5xx and a redirect loop. It warns about the rest (share images, title lengths, AI crawler rules, markup that
+// no longer earns a rich result, image alt, click depth, redirect chains, sitemap dates). Settings come from growth.site and growth.aiCrawlers in
 // .claude/ideal-agentic-env.json; flags override them.
 //
 //   node .github/scripts/seo-check.mjs [--dir <static export>] [--json]
@@ -40,9 +42,40 @@ export const FACTS = {
   descriptionLength: [50, 160],
   // Page types that readers and answer engines expect to carry a visible date.
   datedTypes: ["Article", "NewsArticle", "BlogPosting", "TechArticle", "Report"],
+  // What Google requires per type (verified 2026-12-23, developers.google.com/search/docs/appearance/structured-data).
+  // "a|b": one of them. "offers?.x": only when offers is there. Article and Organization have no required property.
+  // Not here: a rating for SoftwareApplication and offers or ratings for Product, which an honest page may not have
+  // (a warning, see RICH_ONLY).
+  required: {
+    BreadcrumbList: ["itemListElement"],
+    Event: ["name", "startDate", "location", "location.address|location.url"],
+    LocalBusiness: ["name", "address"],
+    Product: ["name", "offers?.price|offers?.priceSpecification.price|offers?.lowPrice"],
+    SoftwareApplication: ["name", "offers?.price|offers?.priceSpecification.price|offers?.lowPrice"],
+    AggregateRating: ["ratingValue", "ratingCount|reviewCount"],
+    Review: ["author", "reviewRating.ratingValue"],
+    JobPosting: ["title", "description", "datePosted", "hiringOrganization", "jobLocation|applicantLocationRequirements"],
+    Recipe: ["name", "image"],
+    VideoObject: ["name", "thumbnailUrl", "uploadDate"],
+    Course: ["name", "description"],
+    Dataset: ["name", "description"],
+    QAPage: ["mainEntity", "mainEntity.name", "mainEntity.answerCount"],
+    ProfilePage: ["mainEntity", "mainEntity.name"],
+    DiscussionForumPosting: ["author.name", "datePublished", "text|image|video|sharedContent"],
+  },
+  subtypes: {
+    Event: ["BusinessEvent", "ChildrensEvent", "ComedyEvent", "DanceEvent", "EducationEvent", "ExhibitionEvent", "Festival", "FoodEvent", "LiteraryEvent", "MusicEvent", "ScreeningEvent", "SocialEvent", "SportsEvent", "TheaterEvent"],
+    LocalBusiness: ["Restaurant", "CafeOrCoffeeShop", "Bakery", "Store", "Hotel", "LodgingBusiness", "Dentist", "MedicalClinic", "Pharmacy", "HairSalon", "BeautySalon", "AutoRepair", "RealEstateAgent", "LegalService", "ProfessionalService"],
+    SoftwareApplication: ["MobileApplication", "WebApplication"],
+    DiscussionForumPosting: ["SocialMediaPosting"],
+  },
+  isoDates: ["startDate", "endDate", "datePosted", "datePublished", "dateModified", "uploadDate", "validThrough"],
 };
 
-export const DEFAULTS = { outDir: "out", baseUrl: "", locales: [], duplicateThreshold: 0.9, maxPages: 500 };
+export const DEFAULTS = { outDir: "out", baseUrl: "", locales: [], duplicateThreshold: 0.9, maxPages: 500, maxClickDepth: 4, ignoreLinks: [] };
+// Without one of these the markup is valid but earns no rich result.
+const RICH_ONLY = { Product: "offers|review|aggregateRating", SoftwareApplication: "aggregateRating|review" };
+const W3C_DATE = /^\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?)?)?$/;
 const CONFIG_FILE = ".claude/ideal-agentic-env.json";
 const NOT_PAGES = /(^|\/)(404|500|_not-found|_error)(\.html|\/index\.html)$/;
 const SAMPLE_PATH = "/__seo-check-sample-page";
@@ -98,6 +131,7 @@ export function parsePage(html) {
     h1: (clean.match(/<h1\b/gi) ?? []).length,
     hasTime: /<time\b/i.test(body),
     links: tags(clean, "a").map((a) => a.href).filter((h) => h && !/^(mailto:|tel:|javascript:|data:|#)/i.test(h)),
+    images: tags(without(clean, ["script", "template", "noscript"]), "img"),
     text: text(main),
   };
 }
@@ -192,15 +226,29 @@ export function loadDir(dir) {
     const f = join(dir, p.replace(/^\/+/, ""));
     return existsSync(f) && statSync(f).isFile() ? readFileSync(f, "utf8") : null;
   };
-  return { mode: "dir", pages, robotsTxt: readSync("robots.txt"), read: async (p) => readSync(p) };
+  const isFile = (p) => {
+    let rel = p;
+    try {
+      rel = decodeURIComponent(p);
+    } catch {
+      /* keep it encoded */
+    }
+    const f = join(dir, rel.replace(/^\/+/, ""));
+    return existsSync(f) && statSync(f).isFile();
+  };
+  // Netlify's and Cloudflare Pages' redirect file: the host answers these paths, not a page of the export.
+  const redirects = (readSync("_redirects") ?? "").split("\n").map((l) => l.trim().split(/\s+/)[0]).filter((p) => p.startsWith("/"));
+  return { mode: "dir", pages, redirects, robotsTxt: readSync("robots.txt"), read: async (p) => readSync(p), asset: async (p) => ({ status: isFile(p.split("?")[0]) ? 200 : 404 }), isFile };
 }
 
 async function get(url) {
   try {
     const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000), headers: { "user-agent": "seo-check (ideal-agentic-env)" } });
     const type = r.headers.get("content-type") ?? "";
-    const body = r.status === 200 && /html|xml|text/i.test(type) ? await r.text() : "";
-    return { status: r.status, type, body, headers: { "x-robots-tag": r.headers.get("x-robots-tag") ?? "" } };
+    const readable = r.status === 200 && /html|xml|text/i.test(type);
+    const body = readable ? await r.text() : "";
+    if (!readable) await r.body?.cancel();
+    return { status: r.status, type, body, headers: { "x-robots-tag": r.headers.get("x-robots-tag") ?? "", location: r.headers.get("location") ?? "" } };
   } catch (e) {
     return { status: 0, type: "", body: "", headers: {}, error: e.message };
   }
@@ -222,17 +270,31 @@ export async function sitemapUrls(read, robots) {
     const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]));
     if (/<sitemapindex\b/i.test(xml)) {
       if (depth < 2) for (const l of locs) await visit(pathKey(l, "http://site.invalid")?.path ?? l, depth + 1);
-    } else urls.push(...locs.map((loc) => ({ loc, source: p })));
+    } else {
+      const lastmods = new Map();
+      for (const [, block] of xml.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url\s*>/gi)) {
+        const loc = /<loc>\s*([^<\s]+)\s*<\/loc>/i.exec(block)?.[1];
+        if (loc) lastmods.set(decode(loc), /<lastmod>\s*([^<]*?)\s*<\/lastmod>/i.exec(block)?.[1] ?? null);
+      }
+      urls.push(...locs.map((loc) => ({ loc, source: p, lastmod: lastmods.get(loc) ?? null })));
+    }
     return true;
   };
   for (const p of candidates) if ((await visit(p, 0)) && !declared.length) break;
   return { urls, sources };
 }
 
-/** A bounded same-origin crawl of a running site, starting at / and every sitemap URL. */
-export async function crawl(origin, { maxPages = DEFAULTS.maxPages } = {}) {
+/**
+ * A bounded same-origin crawl of a running site, starting at / and every sitemap URL. A URL is requested as the site
+ * writes it. A redirect to the same page (a trailing slash added or removed) is followed; a redirect to another page
+ * of this site, also one written with `aliasHost` (the production host), is crawled as that page.
+ */
+export async function crawl(origin, { maxPages = DEFAULTS.maxPages, aliasHost = null } = {}) {
   const base = new URL(origin);
   const host = base.host.toLowerCase();
+  const ours = (k) => k && (k.host === host || k.host === aliasHost);
+  // Never protocol-relative: "//x" would leave the site.
+  const local = (u) => new URL(u.pathname.replace(/^\/+/, "/") + u.search, base);
   const read = async (p) => {
     const r = await get(new URL(p, base));
     return r.status === 200 ? r.body : null;
@@ -243,35 +305,60 @@ export async function crawl(origin, { maxPages = DEFAULTS.maxPages } = {}) {
   const queue = [];
   const seen = new Set();
   let truncated = false;
-  const push = (p) => {
-    if (seen.has(p)) return;
+  const push = (href, from = base) => {
+    const k = pathKey(href, from);
+    if (!k || seen.has(k.path)) return;
     if (seen.size >= maxPages) {
       truncated = true;
       return;
     }
-    seen.add(p);
-    queue.push(p);
+    seen.add(k.path);
+    const url = local(new URL(href, from));
+    url.search = "";
+    queue.push({ key: k.path, url });
+  };
+  const visit = async ({ key, url }) => {
+    let at = url;
+    let r = await get(at);
+    let redirect = null;
+    let to = null;
+    for (let hop = 0; hop < 5 && r.status >= 300 && r.status < 400 && r.headers.location; hop++) {
+      const next = new URL(r.headers.location, at);
+      const k = pathKey(next.href);
+      if (!ours(k)) break;
+      if (k.path !== key) {
+        to = k.path;
+        push(local(next).href);
+        break;
+      }
+      redirect ??= r.status;
+      at = local(next);
+      r = await get(at);
+    }
+    const html = /html/i.test(r.type ?? "") ? r.body : "";
+    pages.set(key, { status: r.status, html, headers: r.headers, source: key, error: r.error, redirect, to });
+    if (!html) return;
+    for (const href of parsePage(html).links) if (pathKey(href, at)?.host === host) push(href, at);
   };
   push("/");
-  for (const { loc } of sitemap.urls) {
-    const k = pathKey(loc, base);
-    if (k) push(k.path);
+  // A sitemap URL names the production host; request its path here.
+  for (const { loc } of sitemap.urls) if (pathKey(loc, base)) push(local(new URL(loc, base)).href);
+  while (queue.length) await Promise.all(queue.splice(0, 6).map(visit));
+  let homePath = "/";
+  for (const passed = new Set(); pages.get(homePath)?.to && !passed.has(homePath); ) {
+    passed.add(homePath);
+    homePath = pages.get(homePath).to;
   }
-  while (queue.length) {
-    await Promise.all(
-      queue.splice(0, 6).map(async (p) => {
-        const r = await get(new URL(p, base));
-        const html = /html/i.test(r.type) ? r.body : "";
-        pages.set(p, { status: r.status, html, headers: r.headers, source: p, error: r.error });
-        if (!html) return;
-        for (const href of parsePage(html).links) {
-          const k = pathKey(href, new URL(p, base));
-          if (k && k.host === host) push(k.path);
-        }
-      }),
-    );
-  }
-  return { mode: "url", pages, robotsTxt, read, sitemap, crawlHost: host, truncated };
+  const asset = async (p) => {
+    let r = await get(new URL(p.replace(/^\/+/, "/"), base));
+    for (let hop = 0; hop < 3 && r.status >= 300 && r.status < 400 && r.headers.location; hop++) {
+      const next = new URL(r.headers.location, base);
+      if (!ours(pathKey(next.href))) return { status: 200 }; // the image lives elsewhere; not ours to request
+      r = await get(local(next));
+    }
+    return { status: r.status, type: r.type };
+  };
+  return { mode: "url", pages, robotsTxt, read, sitemap, crawlHost: host, homePath, truncated, asset };
 }
 
 // ---------- similarity ----------
@@ -307,11 +394,75 @@ const typesOf = (node, out = []) => {
   }
   return out;
 };
+
+const canonicalType = (t) => Object.keys(FACTS.subtypes).find((k) => FACTS.subtypes[k].includes(t)) ?? t;
+const isEmpty = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+
+/** Is `path` filled in, in every element of a list? "offers?.price" is satisfied when offers is absent. */
+function filled(node, path, byId) {
+  const [step, ...rest] = path.split(".");
+  const key = step.replace(/\?$/, "");
+  const value = node[key];
+  if (isEmpty(value)) return step.endsWith("?");
+  if (!rest.length) return true;
+  return [value].flat().every((v) => {
+    if (typeof v !== "object" || v === null) return key === "author" || key === "location"; // plain text instead of an object
+    const target = byId.get(v["@id"]) ?? v;
+    // a reference to something described on another page
+    if (target === v && Object.keys(v).length === 1 && v["@id"]) return true;
+    return filled(target, rest.join("."), byId);
+  });
+}
+
+/** What Google requires and the page's JSON-LD does not have: [{ message, rich }]; `rich` is only a warning. */
+export function structuredDataProblems(blocks) {
+  const out = [];
+  const nodes = [];
+  const byId = new Map();
+  const visit = (value, property) => {
+    if (Array.isArray(value)) value.forEach((v) => visit(v, property));
+    else if (value && typeof value === "object") {
+      nodes.push({ node: value, property });
+      if (value["@id"] && Object.keys(value).length > 1) byId.set(value["@id"], value);
+      for (const [k, v] of Object.entries(value)) visit(v, k === "@graph" ? null : k);
+    }
+  };
+  blocks.forEach((b) => visit(b, null));
+  const label = (path) => path.split("|").map((p) => p.replace(/\?/g, "")).join(" or ");
+  for (const { node, property } of nodes) {
+    if (Object.keys(node).length === 1 && node["@id"]) continue;
+    const written = [node["@type"]].flat().filter((t) => typeof t === "string");
+    for (const type of new Set(written.map(canonicalType))) {
+      const name = written.find((t) => canonicalType(t) === type);
+      const missing = (FACTS.required[type] ?? []).filter((p) => !p.split("|").some((alt) => filled(node, alt, byId)));
+      // A nested rating or review rates the thing around it.
+      if ((type === "Review" || type === "AggregateRating") && property === null && isEmpty(node.itemReviewed)) missing.push("itemReviewed");
+      // "location" and "location.address" are one mistake.
+      for (const p of missing.filter((x) => !missing.some((y) => y !== x && x.startsWith(`${y}.`)))) out.push({ message: `${name} without ${label(p)}, which Google requires` });
+      const rich = RICH_ONLY[type];
+      if (rich && !rich.split("|").some((p) => !isEmpty(node[p]))) out.push({ rich: true, message: `${name} without ${label(rich)}: valid, but it earns no rich result; add one only when it is real` });
+      if (type === "BreadcrumbList") {
+        const items = [node.itemListElement ?? []].flat();
+        items.forEach((item, i) => {
+          if (!item || typeof item !== "object") return;
+          const lacks = [isEmpty(item.position) && "position", isEmpty(item.name) && isEmpty(item.item?.name) && "name", isEmpty(item.item) && i < items.length - 1 && "item"].filter(Boolean);
+          if (lacks.length) out.push({ message: `BreadcrumbList item ${i + 1} without ${lacks.join(" and ")}, which Google requires` });
+        });
+      }
+      if (FACTS.required[type] || FACTS.datedTypes.includes(type))
+        for (const key of FACTS.isoDates) if (!isEmpty(node[key]) && !(typeof node[key] === "string" && W3C_DATE.test(node[key]) && !Number.isNaN(Date.parse(node[key])))) out.push({ message: `${name}.${key} is not an ISO 8601 date (${JSON.stringify(node[key]).slice(0, 40)})` });
+    }
+  }
+  return [...new Map(out.map((p) => [p.message, p])).values()];
+}
+
+/** "a, b, c and 4 more" */
+const some = (list, max = 5) => `${list.slice(0, max).join(", ")}${list.length > max ? ` and ${list.length - max} more` : ""}`;
 const VISIBLE_DATE = /\b(\d{4}-\d{2}-\d{2}|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4})\b/i;
 
 /**
  * Checks a loaded site. Returns { pages, errors, warnings, notes } where each finding is { rule, where, message }.
- * opts: { baseUrl, preview, threshold, aiCrawlers: { search, training } }.
+ * opts: { baseUrl, preview, threshold, maxClickDepth, ignoreLinks, aiCrawlers: { search, training } }.
  */
 export async function checkSite(site, opts = {}) {
   const errors = [];
@@ -351,7 +502,10 @@ export async function checkSite(site, opts = {}) {
   // pages
   const parsed = new Map();
   for (const [path, page] of site.pages) if (page.status === 200 && page.html) parsed.set(path, { ...parsePage(page.html), source: page.source, xRobots: (page.headers?.["x-robots-tag"] ?? "").toLowerCase() });
-  const home = parsed.get("/");
+  const homePath = site.homePath ?? "/";
+  const home = parsed.get(homePath);
+  const answer = (page) => (page?.status >= 300 && page.status < 400 ? `redirects (${page.status}) to ${page.headers?.location || "nowhere"}` : page?.status === 200 ? "answers without HTML" : `returns ${page?.status || page?.error || "nothing"}`);
+  if (site.mode === "url" && !home) err("home-unreachable", homePath, `the home page ${answer(site.pages.get(homePath))}, so the site was not checked`);
   const sm = site.sitemap ?? (await sitemapUrls(site.read, robots));
   const hostOf = (u) => {
     try {
@@ -378,8 +532,8 @@ export async function checkSite(site, opts = {}) {
     else if (prodHost && c && c.host !== "site.invalid" && c.host !== prodHost) err("canonical-host", path, `canonical points to another host (${c.host}, expected ${prodHost})`);
     if (!c || c.path === path) indexable.set(path, p);
   }
-  if (home && opts.preview && !rawNoindex(home)) warn("preview-indexable", "/", "a preview build should send noindex (and sit behind auth)");
-  else if (home && noindex(home)) err("noindex", "/", "the home page is noindex in a production build");
+  if (home && opts.preview && !rawNoindex(home)) warn("preview-indexable", homePath, "a preview build should send noindex (and sit behind auth)");
+  else if (home && noindex(home)) err("noindex", homePath, "the home page is noindex in a production build");
 
   // titles, lengths, structure
   const byTitle = new Map();
@@ -394,12 +548,15 @@ export async function checkSite(site, opts = {}) {
     if (!p.ogImage) warn("og-image-missing", path, "no og:image; links shared on social networks and chat apps show no picture");
     if (!p.lang) warn("lang-missing", path, "no lang attribute on <html>");
     if (p.h1 !== 1) warn("h1", path, `${p.h1} <h1> elements (expected one)`);
+    const noAlt = p.images.filter((i) => i.alt === undefined && i["aria-hidden"] !== "true" && !/^(presentation|none)$/.test(i.role ?? ""));
+    if (noAlt.length) warn("img-alt", path, `${noAlt.length} <img> without alt: ${some(noAlt.map((i) => (i.src ?? "no src").slice(0, 80)), 3)} (describe it, or alt="" when it is decoration)`);
   }
   for (const [, paths] of byTitle) if (paths.length > 1) err("title-duplicate", paths[0], `the same title on ${paths.length} pages: ${paths.join(", ")}`);
 
   // JSON-LD
   for (const [path, p] of parsed) {
     const types = [];
+    const blocks = [];
     for (const block of p.jsonLd) {
       let data;
       try {
@@ -411,7 +568,9 @@ export async function checkSite(site, opts = {}) {
       const t = typesOf(data);
       if (!t.length) err("jsonld-invalid", path, "JSON-LD without @type");
       types.push(...t);
+      blocks.push(data);
     }
+    for (const { message, rich } of structuredDataProblems(blocks)) (rich ? warn : err)(rich ? "rich-result-none" : "jsonld-required", path, message);
     for (const t of new Set(types.filter((x) => FACTS.noRichResult.includes(x))))
       warn("rich-result-gone", path, `${t} markup no longer earns a Google rich result for any site (facts verified on ${FACTS.verifiedOn}); remove it unless another consumer needs it`);
     if (indexable.has(path) && types.some((t) => FACTS.datedTypes.includes(t)) && !p.hasTime && !VISIBLE_DATE.test(p.text))
@@ -449,10 +608,16 @@ export async function checkSite(site, opts = {}) {
     const page = site.pages.get(k.path);
     const p = parsed.get(k.path);
     if (!page || page.status !== 200) err("sitemap-url", k.path, `listed in ${source} but ${page ? `returns ${page.status || page.error || "nothing"}` : "has no page"}`);
+    else if (page.redirect) err("sitemap-url", k.path, `listed in ${source} but returns ${page.redirect}: list the URL it redirects to`);
     else if (!p) continue;
     else if (noindex(p)) err("noindex", k.path, `listed in ${source} but noindex in a production build`);
     else if (!indexable.has(k.path)) err("sitemap-url", k.path, `listed in ${source} but its canonical points to ${canonicalOf(k.path, p)?.path}`);
   }
+
+  // a crawled page the server cannot produce; sitemap URLs and the home page are reported above
+  if (site.mode === "url")
+    for (const [path, page] of site.pages)
+      if (path !== homePath && !inSitemap.has(path) && (page.status === 0 || page.status >= 500)) err("server-error", path, `a linked page ${answer(page)}`);
 
   // orphans: in the sitemap, linked from no other page
   if (sm.sources.length) {
@@ -462,8 +627,101 @@ export async function checkSite(site, opts = {}) {
         const k = pathKey(href, `http://site.invalid${path}`);
         if (internal(k) && k.path !== path) linked.add(k.path);
       }
-    for (const path of inSitemap) if (path !== "/" && parsed.has(path) && !linked.has(path)) err("orphan", path, "in the sitemap, but no other page links to it");
+    for (const path of inSitemap) if (path !== "/" && path !== homePath && parsed.has(path) && !linked.has(path)) err("orphan", path, "in the sitemap, but no other page links to it");
   }
+
+  // sitemap dates: search engines use lastmod only when it is true
+  if (sm.urls.length) {
+    const missing = sm.urls.filter((u) => !u.lastmod);
+    const wrong = sm.urls.filter((u) => u.lastmod && (!W3C_DATE.test(u.lastmod) || Number.isNaN(Date.parse(u.lastmod)) || Date.parse(u.lastmod) > Date.now() + 86400000));
+    const [first] = sm.urls;
+    if (missing.length) warn("sitemap-lastmod", missing[0].source, `${missing.length} of ${sm.urls.length} URLs have no <lastmod>`);
+    if (wrong.length) warn("sitemap-lastmod", wrong[0].source, `not a past W3C date: ${some(wrong.map((u) => `${u.lastmod} (${u.loc})`), 3)}`);
+    if (sm.urls.length >= 5 && first.lastmod?.includes("T") && sm.urls.every((u) => u.lastmod === first.lastmod)) warn("sitemap-lastmod", first.source, `every URL has the same <lastmod> (${first.lastmod}): that is the build time, not when the page changed`);
+  }
+
+  // internal links: who links where. A relative link starts from the folder when the page is its index.html.
+  const folder = (path) => path !== "/" && site.mode === "dir" && /(^|\/)index\.html?$/i.test(parsed.get(path).source);
+  const linksTo = new Map();
+  const linksFrom = new Map();
+  const ignored = (path) => (opts.ignoreLinks ?? []).some((prefix) => path === prefix || path.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`));
+  const basePath = URL.canParse(opts.baseUrl) ? pathKey(opts.baseUrl).path : "/";
+  const inSite = (path) => (basePath !== "/" && !site.pages.has(path) && (path === basePath || path.startsWith(`${basePath}/`)) ? path.slice(basePath.length) || "/" : path);
+  for (const [path, p] of parsed)
+    for (const href of p.links) {
+      const k = pathKey(href, `http://site.invalid${folder(path) ? `${path}/` : path}`);
+      if (!internal(k)) continue;
+      const to = inSite(k.path);
+      linksFrom.set(path, (linksFrom.get(path) ?? new Set()).add(to));
+      if (to !== path) linksTo.set(to, (linksTo.get(to) ?? new Set()).add(path));
+    }
+  for (const [path, from] of linksTo) {
+    if (ignored(path) || inSitemap.has(path)) continue; // a sitemap URL without a page is reported above
+    const page = site.pages.get(path);
+    let broken = null;
+    if (site.mode === "url") broken = page && (page.status === 404 || page.status === 410 || page.status === 400) ? `returns ${page.status}` : null;
+    else if (!page && !site.isFile(path) && !site.isFile(`${path}.html`) && !site.redirects.some((r) => (/[*:]/.test(r) ? path.startsWith(r.split(/[*:]/)[0].replace(/\/$/, "")) : pathKey(r, "http://site.invalid").path === path))) broken = "has no page or file in the export";
+    if (broken) err("broken-link", path, `${broken}; linked from ${some([...from])}`);
+  }
+
+  // redirects between pages of this site
+  const looped = new Set();
+  for (const [path, page] of site.pages) {
+    if (page.status < 300 || page.status >= 400) continue;
+    const chain = [path];
+    let at = page;
+    while (at?.to && !chain.includes(at.to)) {
+      chain.push(at.to);
+      at = site.pages.get(at.to);
+    }
+    const toItself = !page.to && path !== homePath && page.headers?.location && pathKey(page.headers.location, `http://${site.crawlHost}${path}`)?.path === path;
+    const loop = toItself ? [path] : at?.to ? chain.slice(chain.indexOf(at.to)) : [];
+    if (loop.length) {
+      if (!loop.some((p) => looped.has(p))) err("redirect-loop", path, `${[...loop, loop[0]].join(" -> ")} never ends`);
+      loop.forEach((p) => looped.add(p));
+    } else if (chain.length > 2) warn("redirect-chain", path, `${chain.join(" -> ")}: redirect to the last one at once${linksTo.has(path) ? `, and link to it (linked from ${some([...linksTo.get(path)], 3)})` : ""}`);
+  }
+
+  // clicks from the home page
+  const maxDepth = opts.maxClickDepth ?? DEFAULTS.maxClickDepth;
+  if (home && !site.truncated) {
+    const depth = new Map([[homePath, 0]]);
+    for (const queue = [homePath]; queue.length; ) {
+      const from = queue.shift();
+      const next = site.pages.get(from)?.to ? [site.pages.get(from).to] : linksFrom.get(from) ?? [];
+      for (const to of next) {
+        if (depth.has(to)) continue;
+        depth.set(to, depth.get(from) + (site.pages.get(from)?.to ? 0 : 1));
+        queue.push(to);
+      }
+    }
+    const deep = [...indexable.keys()].filter((p) => depth.get(p) > maxDepth);
+    const cut = [...indexable.keys()].filter((p) => !depth.has(p) && linksTo.has(p));
+    if (deep.length) warn("click-depth", deep[0], `${deep.length} page(s) are more than ${maxDepth} clicks from the home page: ${some(deep.map((p) => `${p} (${depth.get(p)})`))}`);
+    if (cut.length) warn("click-depth", cut[0], `${cut.length} page(s) cannot be reached from the home page by links: ${some(cut)}`);
+  }
+
+  // share images on this site
+  const images = new Map();
+  for (const [path, p] of indexable) {
+    if (!p.ogImage) continue;
+    if (!/^https?:\/\//i.test(p.ogImage)) warn("og-image-relative", path, `og:image must be an absolute URL (${p.ogImage.slice(0, 80)})`);
+    const k = pathKey(p.ogImage, `http://site.invalid${path}`);
+    if (!internal(k)) continue;
+    const u = new URL(p.ogImage, `http://site.invalid${path}`);
+    const asset = u.pathname + u.search;
+    images.set(asset, [...(images.get(asset) ?? []), path]);
+  }
+  const queue = [...images];
+  while (site.asset && queue.length)
+    await Promise.all(
+      queue.splice(0, 6).map(async ([asset, on]) => {
+        let r = await site.asset(asset);
+        if (r.status !== 200 && inSite(asset) !== asset) r = await site.asset(inSite(asset));
+        if (r.status !== 200) err("og-image-broken", on[0], `og:image ${asset} ${site.mode === "url" ? `returns ${r.status || "nothing"}` : "is not in the export"}; used on ${some(on)}`);
+        else if (r.type && !/^image\//i.test(r.type)) err("og-image-broken", on[0], `og:image ${asset} is ${r.type}, not an image; used on ${some(on)}`);
+      }),
+    );
 
   // near-duplicates among indexable pages
   const sh = [...indexable].map(([path, p]) => ({ path, set: shingles(p.text) })).filter((x) => x.set.size >= MIN_SHINGLES);
@@ -533,6 +791,8 @@ export async function run(argv, cwd = process.cwd()) {
     baseUrl: args.baseUrl ?? cfg.site.baseUrl,
     preview: Boolean(args.preview),
     threshold: args.threshold ?? cfg.site.duplicateThreshold,
+    maxClickDepth: cfg.site.maxClickDepth,
+    ignoreLinks: Array.isArray(cfg.site.ignoreLinks) ? cfg.site.ignoreLinks.filter((p) => typeof p === "string" && p.startsWith("/")) : [],
     aiCrawlers: cfg.aiCrawlers,
   };
   let site;
@@ -540,10 +800,13 @@ export async function run(argv, cwd = process.cwd()) {
   try {
     if (args.url) {
       if (args.serve) {
-        server = spawn(args.serve, { cwd, shell: true, stdio: "ignore", detached: process.platform !== "win32" });
+        if ((await get(args.url)).status > 0)
+          return { code: 2, lines: [`seo-check: something already answers at ${args.url}, so it would be checked instead of "${args.serve}"; stop it, use another port, or drop --serve to check what is running`] };
+        server = spawn(args.serve, { cwd, shell: true, stdio: "ignore", detached: process.platform !== "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command from its package.json, run as a shell command on purpose
         if (!(await waitFor(args.url, 90000))) return { code: 2, lines: [`seo-check: ${args.url} did not answer within 90 s after "${args.serve}"`] };
       }
-      site = await crawl(args.url, { maxPages: args.maxPages ?? cfg.site.maxPages ?? DEFAULTS.maxPages });
+      const aliasHost = URL.canParse(opts.baseUrl) ? new URL(opts.baseUrl).host.toLowerCase() : null;
+      site = await crawl(args.url, { maxPages: args.maxPages ?? cfg.site.maxPages ?? DEFAULTS.maxPages, aliasHost });
       if (!site.pages.get("/") || site.pages.get("/").status === 0) return { code: 2, lines: [`seo-check: nothing answers at ${args.url}; start the preview first or pass --serve "<command>"`] };
     } else {
       const dir = join(cwd, args.dir ?? cfg.site.outDir);

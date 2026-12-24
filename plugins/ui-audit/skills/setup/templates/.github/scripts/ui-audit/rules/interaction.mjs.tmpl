@@ -1,4 +1,5 @@
 // Touch, typography, accessibility, content and console rules (ideal-agentic-env/ui-audit, plan §4.2–§4.8).
+import { sliver } from "./layout.mjs";
 
 const shown = (n) => !n.hidden && !n.srOnly && n.bounds.w > 0 && n.bounds.h > 0;
 const inScope = (snap) => (n) => !snap.modalOpen || n.inModal;
@@ -20,7 +21,8 @@ export const smallTarget = {
   check(snap, t) {
     const min = t[snap.combo.platform] ?? t.web;
     const web = snap.combo.platform === "web" || snap.combo.platform === "mobile-web";
-    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped);
+    // A sliver of a control its container cuts away (a collapsed menu's entries) is not a target of that size.
+    const targets = snap.nodes.filter((n) => shown(n) && n.interactive && !n.inline && inScope(snap)(n) && !n.native?.edgeClipped && !sliver(n));
     const boxOf = (n) => (web && n.hitBounds) || n.visibleBounds || n.bounds;
     const small = (b) => b.w < min - 0.5 || b.h < min - 0.5;
     const under = targets.filter((n) => small(boxOf(n)));

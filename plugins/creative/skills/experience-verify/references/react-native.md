@@ -46,7 +46,7 @@ Record each key moment while you (or a simulator tool) perform it. Ask before st
   sheet is easier for the critic to read than many files:
   `ffmpeg -i artifacts/experience/<moment>-ios.mp4 -vf "fps=4,scale=180:-1,tile=12x6" -frames:v 1 artifacts/experience/<moment>-ios-sheet.png`.
 - **Before capturing in Expo Go, cold-start the app.** After an in-app JavaScript reload, Skia canvases may stay blank
-  until the app is started again (C7 trial); a blank canvas after a reload is not yet a code bug.
+  until the app is started again; a blank canvas after a reload is not yet a code bug.
 - **When touch cannot be injected** (a simulator tool whose input fails), a dev-only rehearsal can play the key moment:
   an `EXPO_PUBLIC_*` flag that, in development only, calls the same worklet the gesture's release calls. It proves the
   motion, not Gesture Handler: report the gesture itself as not tested. Never ship the flag on.

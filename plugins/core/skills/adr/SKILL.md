@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Record an architecture decision record in docs/adr/. Use when a hard-to-reverse choice is made or proposed (framework, data model, module boundary, integration pattern, security model, new infrastructure), or when the user says "write an ADR", "record this decision", "why did we choose X".
+description: Record an architecture decision in docs/adr/. Use when a hard-to-reverse choice is made or proposed (framework, data model, module boundary, integration, security model, infrastructure), or when the user says "write an ADR", "record this decision", "why did we choose X".
 argument-hint: "<decision title>"
 ---
 

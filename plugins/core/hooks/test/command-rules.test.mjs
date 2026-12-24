@@ -41,6 +41,12 @@ const CASES = {
     "git push origin HEAD:main",
     "git push origin feature/x:refs/heads/master",
     "git push --all origin",
+    "git push origin v1.2.3",
+    "git push origin 1.2",
+    "git push origin core-v1.2.3-rc.1",
+    "git push origin refs/tags/nightly",
+    "git push origin tag nightly",
+    "git push --follow-tags",
     "git push origin --delete feature/x",
     "git reset --hard HEAD~1",
     "git clean -fdx",
@@ -73,6 +79,9 @@ const CASES = {
     "git status",
     "git push",
     "git push -u origin feature/x",
+    "git push -u origin feat/v1.2",
+    "git push origin chore/release-1.2.3",
+    "git push origin issue-42",
     "git commit -m 'feat: add x'",
     "git branch -d merged-branch",
     "npm test",
@@ -106,7 +115,7 @@ test("a bare push is judged by the current branch", () => {
   assert.equal(decideIn("git push origin", onMain), "ask");
   assert.equal(decideIn("git push origin HEAD", onMain), "ask");
   assert.equal(decideIn("git push -f", onMain), "deny");
-  assert.equal(decideIn("git push --tags", onMain), "allow", "tags only, no branch update");
+  assert.equal(decideIn("git push --tags", onMain), "ask", "a tag may deploy");
   assert.equal(decideIn("git push", onFeature), "allow");
   assert.equal(decideIn("git push -u origin HEAD", onFeature), "allow");
   assert.equal(decideIn("git push --force-with-lease", onFeature), "ask");

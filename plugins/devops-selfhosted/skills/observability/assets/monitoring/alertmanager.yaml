@@ -1,0 +1,22 @@
+# `page` wakes somebody, `ticket` waits for the morning. Add a receiver per channel you really read; one that nobody reads is worse
+# than none.
+route:
+  receiver: team
+  group_by: [alertname, job]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="heartbeat"]
+      receiver: none # point it at an outside service that calls when it stops, with repeat_interval: 5m
+    - matchers: [severity="ticket"]
+      receiver: team
+      repeat_interval: 24h
+receivers:
+  - name: none
+  - name: team
+    webhook_configs: [{ url_file: /run/secrets/alert_webhook_url, send_resolved: true }]
+inhibit_rules:
+  # When the site is down, slow and failing requests are the same story.
+  - source_matchers: [alertname="SiteIsDown"]
+    target_matchers: [alertname=~"RequestsAreSlow|ManyRequestsFail"]

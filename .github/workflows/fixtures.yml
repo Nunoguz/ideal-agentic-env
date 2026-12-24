@@ -3,14 +3,14 @@ name: fixtures
 # Proof that the stack contracts work on a real project: each fixture runs core:init, governance:setup and its
 # stack setups from this branch, checks that a second run changes nothing, then runs verify --full
 # (scripts/fixture-run.mjs). Linux only, and only when plugins, shared code or fixtures change (ADR-0005 minutes).
-# The sample repositories prove the rest (Vue + Vite, .NET + PostgreSQL, Expo, devops).
+# The sample repositories prove the rest (Vue + Vite, .NET + PostgreSQL, devops).
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -31,8 +31,194 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - run: node scripts/fixture-run.mjs nuxt
+
+  node-next:
+    name: fixture node-next (stack-node, stack-web, data-sql, design, growth, ai-features)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # The same image and digest as plugins/data-sql/ci/postgres.yml.
+      postgres:
+        image: postgres:17.9-alpine@sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7.4.10-alpine@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgres://postgres@127.0.0.1:5432/app
+      REDIS_URL: redis://127.0.0.1:6379
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/fixture-run.mjs node-next
+
+  expo-app:
+    name: fixture expo-app (stack-mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/fixture-run.mjs expo-app
+
+  nest:
+    name: fixture nest (stack-node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/fixture-run.mjs nest
+
+  web-vitals:
+    name: web-vitals.mjs in Chromium (stack-web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The same version as ui-audit-fixtures.yml. Dependabot does not see it.
+      PLAYWRIGHT_VERSION: 1.65.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Playwright into a scratch directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - run: node scripts/web-vitals-check.mjs "$RUNNER_TEMP/pw"
+
+  web-offline:
+    name: error reports and service worker in Chromium and WebKit (stack-web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_VERSION: 1.65.2 # as in web-vitals
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Playwright into a scratch directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium webkit
+      - name: Build the app
+        working-directory: fixtures/node-next
+        env:
+          VITE_ERROR_DSN: https://publickey@errors.example.com/1
+          VITE_RELEASE: web@1.0.0
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build --workspace @fixture/web
+      - run: node scripts/web-offline-check.mjs "$RUNNER_TEMP/pw" chromium webkit
+
+  server-setup:
+    name: server-setup on a real Ubuntu machine (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bash scripts/server-setup-check.sh
+
+  image-publish:
+    name: images published to a registry on the runner (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # As in the shipped publish.yml.tmpl.
+      TRIVY_VERSION: "0.76.2"
+      TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install pinned Trivy (sha256-verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: bash scripts/image-publish-check.sh
+
+  zap:
+    name: ZAP baseline scan of a small application (governance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/zap-check.mjs
+
+  ui-patterns:
+    name: ui-verify on the examples of ui-build, in Chromium and WebKit (design)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_VERSION: 1.65.2 # as in web-vitals
+      AXE_VERSION: 4.14.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install Playwright and axe into a scratch directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "@playwright/test@$PLAYWRIGHT_VERSION" "@axe-core/playwright@$AXE_VERSION"
+          npx playwright install --with-deps chromium webkit
+      - run: node scripts/ui-patterns-check.mjs "$RUNNER_TEMP/pw"
+
+  db-backup:
+    name: backup and restore of ${{ matrix.kind }} (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [postgres, sqlserver]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq restic > /dev/null
+      - run: bash scripts/db-backup-check.sh ${{ matrix.kind }}
 
   dotnet-sqlserver:
     name: fixture dotnet-sqlserver (stack-dotnet, data-sql)
@@ -61,11 +247,101 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: fixtures/dotnet-sqlserver/global.json
       - run: node scripts/fixture-run.mjs dotnet-sqlserver
+
+  mysql-ddl:
+    name: MySQL ${{ matrix.version }} confirms data-sql's lock rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The same image and digest as plugins/data-sql/ci/mysql.yml.
+          - version: "9.7"
+            image: mysql:9.7.2@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
+          - version: "8.4"
+            image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+    services:
+      mysql:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: app
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/mysql-ddl-check.mjs
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+
+  data-sql:
+    name: data-sql's SQL files on ${{ matrix.database }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Without `image`: the pinned one of plugins/data-sql/ci/<database>.yml.
+          - database: postgres
+          - database: mysql
+          - database: mysql
+            version: "8.4"
+            image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+          - database: sqlserver
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/data-sql-check.mjs ${{ matrix.database }} ${{ matrix.image }}
+
+  monitoring:
+    name: monitoring stack with its real containers (devops-selfhosted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/monitoring-check.mjs
+
+  load-test:
+    name: load-test skill with a real k6 (backend stacks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Dependabot does not see it.
+      K6_IMAGE: grafana/k6:1.8.3@sha256:2cd9cd09e4119340a122aaf06f30cf3009c19db23b87954909fba0d3eda58e08
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Take the k6 binary out of its pinned image
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          id=$(docker create "$K6_IMAGE")
+          docker cp "$id:/usr/bin/k6" "$RUNNER_TEMP/bin/k6"
+          docker rm "$id"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: node --test scripts/load-test.test.mjs
+        env:
+          K6_REQUIRED: "1"
 
   spring-postgres:
     name: fixture spring-postgres (stack-java-spring, data-sql)
@@ -79,7 +355,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

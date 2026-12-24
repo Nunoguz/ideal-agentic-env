@@ -30,7 +30,7 @@ Not offered, and why (do not add them without a new ADR):
 
 | Plugin | Reason |
 | --- | --- |
-| `code-review`, `pr-review-toolkit`, `code-simplifier` | Claude Code has `/code-review` and `/simplify` built in; core's pre-pr runs them. The CI review uses `code-review` already (`/work-github:setup --review`). |
+| `code-review`, `pr-review-toolkit`, `code-simplifier` | Claude Code has `/code-review` and `/simplify` built in; core's pre-pr runs `/code-review`. The CI review uses `code-review` already (`/work-github:setup --review`). |
 | `security-guidance`, `claude-security` | core's guards and pre-pr (built-in `/security-review` plus `security-auditor`) cover this; a second reviewer on every Stop doubles cost and noise. |
 | `feature-dev`, `ralph-loop` | Their planning and autonomous loops compete with core's plan, implement, verify and pre-pr steps and its approval rules. |
 | `commit-commands` | work-github's `pr` skill does this with the project's conventions. |

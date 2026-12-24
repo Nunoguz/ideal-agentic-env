@@ -69,6 +69,8 @@ export function languageScores(text) {
 // Code and identifiers are not language: snake_case, camelCase, dotted names, paths, URLs, e-mail addresses.
 const CODEISH = /[_/\\@{}<>=;]|\b[a-z]+[A-Z][a-zA-Z]*\b|\b\w+\.\w+\(|https?:/;
 
+const LOREM = /\b(lorem ipsum|dolor sit amet|consectetur adipi)/i;
+
 export const mixedLanguage = {
   id: "mixed-language",
   class: "content",
@@ -90,7 +92,7 @@ export const mixedLanguage = {
       if (n.lang && primaryLang(n.lang) !== lang) continue; // marked as another language on purpose
       const text = n.text.trim();
       const words = text.match(/\p{L}+/gu) ?? [];
-      if (words.length < t.minWords || CODEISH.test(text)) continue;
+      if (words.length < t.minWords || CODEISH.test(text) || LOREM.test(text)) continue; // lorem is placeholder-text's
       const script = scriptOf(text);
       if (script && script !== "Other" && !okScript(lang, script)) {
         out.push({ node: n, confidence: 0.6, measured: { locale: snap.combo.locale, script }, observation: `"${clip(text)}" is written in ${script} script; the interface language is ${snap.combo.locale}.` });
@@ -151,6 +153,8 @@ export const pseudoLoc = {
           path,
           node: hit.node,
           bounds: hit.bounds ?? hit.node?.visibleBounds ?? hit.node?.bounds ?? null,
+          // Longer text comes with a second language. An app that ships one hears about it, and its gate stays green.
+          ...(snap.oneLocale ? { gate: "warning" } : {}),
           measured: { lengthen: p.factor, check: rule.id, ...(hit.node?.text ? { text: clip(hit.node.text, 80) } : {}) },
           observation: `With text ${Math.round((p.factor - 1) * 100)}% longer, ${rule.id} breaks: ${hit.observation}`,
         });
@@ -269,14 +273,20 @@ export const format = {
     const c = localeConventions(snap.combo.locale);
     if (!c) return [];
     const out = [];
+    const seen = new Map();
     for (const n of snap.nodes) {
       if (!shown(n) || n.masked || n.code || !inScope(snap)(n) || !n.text.trim()) continue;
       if (n.lang && primaryLang(n.lang) !== primaryLang(snap.combo.locale)) continue;
       const problems = formatProblems(n.text, c);
       if (!problems.length) continue;
+      // One formatter writes a whole column: the same problem again on this screen is counted, not repeated.
       const p = problems[0];
-      out.push({ node: n, confidence: p.weak ? 0.5 : 0.7, measured: { locale: snap.combo.locale, kind: p.kind, value: p.token, expected: p.expected }, observation: `"${p.token}" is a ${p.kind} written against ${snap.combo.locale} conventions (expected ${p.expected}).` });
+      const key = `${p.kind}|${p.expected.replace(/\(.*/, "")}|${n.signature}`;
+      const prior = seen.get(key);
+      if (prior) prior.more++;
+      else seen.set(key, { n, p, more: 0 });
     }
+    for (const { n, p, more } of seen.values()) out.push({ node: n, confidence: p.weak ? 0.5 : 0.7, measured: { locale: snap.combo.locale, kind: p.kind, value: p.token, expected: p.expected, ...(more ? { alike: more } : {}) }, observation: `"${p.token}" is a ${p.kind} written against ${snap.combo.locale} conventions (expected ${p.expected})${more ? `; ${more} more on this screen are written the same way` : ""}.` });
     return out;
   },
 };
@@ -305,7 +315,15 @@ export const duplicateContent = {
     const out = [];
     const reported = new Set();
     const groups = new Map();
+    const byId = new Map(snap.nodes.map((n) => [n.id, n]));
+    // A badge inside a control ("Forms New", "Inbox 3") labels that control; two controls may carry the same one.
+    const badge = (n) => {
+      if (n.interactive) return false;
+      for (let p = byId.get(n.parent), g = 0; p && g < 20; p = byId.get(p.parent), g++) if (p.interactive) return norm(p.name || p.text) !== norm(n.text);
+      return false;
+    };
     for (const n of nodes) {
+      if (badge(n)) continue;
       const key = [n.tag, n.role, n.style.fontSize, n.style.fontWeight, n.style.color, n.role === "generic" ? n.signature : ""].join("|");
       (groups.get(key) ?? groups.set(key, []).get(key)).push(n);
     }
@@ -322,7 +340,35 @@ export const duplicateContent = {
       }
       return best?.text ?? null;
     };
-    for (const g of groups.values()) {
+    // The web collector says which list item each text belongs to and what the whole item says: an item is repeated
+    // when all of it is, in the same list. A city or a date that two rows share is not.
+    const itemised = nodes.some((n) => n.item);
+    if (itemised) {
+      const lists = new Map();
+      for (const n of nodes) {
+        if (!n.item || LOREM.test(n.text)) continue;
+        const items = lists.get(n.item.list) ?? lists.set(n.item.list, new Map()).get(n.item.list);
+        // The item is named by its heading, else by its longest text (not by the "Sale" badge on it).
+        const held = items.get(n.item.index);
+        const better = held && (n.role === "heading" ? held.n.role !== "heading" : held.n.role !== "heading" && n.text.length > held.n.text.length);
+        if (!held || better) items.set(n.item.index, { n, text: n.item.text });
+      }
+      for (const items of lists.values()) {
+        const all = [...items.values()];
+        if (all.length < t.minGroup || new Set(all.map((x) => x.text)).size / all.length < t.unique) continue;
+        const first = new Map();
+        for (const { n, text } of all) {
+          if (!first.has(text)) {
+            first.set(text, n);
+            continue;
+          }
+          const times = all.filter((x) => x.text === text).length;
+          for (const m of nodes) if (m.item && m.item.list === n.item.list && m.item.index === n.item.index) reported.add(m.path);
+          out.push({ node: n, measured: { text: clip(n.text.trim(), 80), times, items: all.length }, observation: `"${clip(n.text.trim())}" is shown ${times} times in a list of ${all.length} items (first at ${first.get(text).path}).` });
+        }
+      }
+    }
+    for (const g of itemised ? [] : groups.values()) {
       if (g.length < t.minGroup) continue;
       const texts = g.map((n) => norm(n.text));
       if (new Set(texts).size / g.length < t.unique) continue;
@@ -339,8 +385,9 @@ export const duplicateContent = {
       });
     }
     const seen = new Map();
+    const passages = new Set();
     for (const n of nodes) {
-      if (n.interactive || reported.has(n.path)) continue;
+      if (n.interactive || reported.has(n.path) || LOREM.test(n.text)) continue;
       const text = norm(n.text);
       if (text.length < t.longText || (text.match(/\p{L}+/gu) ?? []).length < t.longWords) continue;
       const prior = seen.get(text);
@@ -349,6 +396,11 @@ export const duplicateContent = {
         continue;
       }
       if (prior.path === n.path && prior.bounds.x === n.bounds.x && prior.bounds.y === n.bounds.y) continue;
+      // A repeated block is reported once, at its outermost passage (not again at the <strong> inside it).
+      let inside = false;
+      for (let p = byId.get(n.parent), g = 0; p && g < 50 && !inside; p = byId.get(p.parent), g++) inside = passages.has(p.id);
+      if (inside) continue;
+      passages.add(n.id);
       out.push({ node: n, measured: { text: clip(n.text.trim(), 80), firstAt: prior.path }, observation: `The passage "${clip(n.text.trim())}" is shown twice (first at ${prior.path}).` });
     }
     return out;
@@ -391,6 +443,7 @@ export const colorOnly = {
     for (const g of groups.values()) {
       const colors = [...new Set(g.map((c) => c.color).filter(Boolean))];
       if (g.length < 2 || colors.length < 2) continue;
+      if (colors.length >= 6 && colors.length === g.length) continue; // a palette or a colour picker shows the colours themselves
       // A shape that changes with the colour is a second cue.
       if (g.every((c) => c.glyph) && new Set(g.map((c) => `${c.color}|${c.glyph}`)).size === new Set(g.map((c) => c.glyph)).size && new Set(g.map((c) => c.glyph)).size > 1) continue;
       // Text that tells the states apart: per colour, a word all its marks have nearby and the other colours lack.

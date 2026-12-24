@@ -1,0 +1,261 @@
+#!/usr/bin/env node
+// Core Web Vitals budget (ideal-agentic-env/stack-web). Runs in `verify --full` after the production build. It starts
+// the built site, opens each page in the project's own Playwright Chromium as a mid-range phone on slow 4G, and
+// fails when the median of the runs is over budget:
+//
+//   LCP          when the largest element of the first screen was painted
+//   CLS          how much the page moved without input, also while it is scrolled to the end
+//   interaction  how long the page took to paint after each configured click: a lab stand-in for INP, which only
+//                real visitors can give
+//
+// Settings, in .claude/ideal-agentic-env.json:
+//   "web": { "vitals": {
+//     "start": "npm run start --workspace web",      serves the production build; without it, url must already answer
+//     "url": "http://127.0.0.1:3000",                this machine only
+//     "pages": ["/", { "path": "/loans", "click": ["button[aria-label=Filter]"] }],
+//     "budget": { "lcpMs": 2500, "cls": 0.1, "interactionMs": 200 },
+//     "runs": 3
+//   } }
+// A click must not need sign-in or send anything outside: the page runs against the site started here.
+//
+//   node .github/scripts/web-vitals.mjs [--json]
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export const DEFAULT_BUDGET = { lcpMs: 2500, cls: 0.1, interactionMs: 200 };
+// Lighthouse's mobile preset as DevTools applies it.
+const SLOW_4G = { offline: false, latency: 562.5, downloadThroughput: (1474.56 * 1024) / 8, uploadThroughput: (675 * 1024) / 8 };
+const CPU_SLOWDOWN = 4;
+const VIEWPORT = { width: 412, height: 823 };
+const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** The settings, null when nothing is configured, or { error }: a half-written configuration fails. */
+export function loadSettings(root) {
+  let v;
+  try {
+    v = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).web?.vitals;
+  } catch {
+    return null;
+  }
+  if (v === undefined || v === null) return null;
+  const error = (text) => ({ error: `web.vitals: ${text}` });
+  if (typeof v !== "object" || Array.isArray(v)) return error("must be an object");
+  if (!Array.isArray(v.pages) || !v.pages.length) return error("pages needs at least one path");
+  let url;
+  try {
+    url = new URL(v.url ?? "http://127.0.0.1:3000");
+  } catch {
+    return error("url is not a URL");
+  }
+  if (url.protocol !== "http:" || !LOCAL.has(url.hostname)) return error(`url must be http on this machine (localhost or 127.0.0.1), not ${url.origin}`);
+  const pages = [];
+  for (const p of v.pages) {
+    const page = typeof p === "string" ? { path: p } : p;
+    if (typeof page?.path !== "string" || !page.path.startsWith("/") || page.path.startsWith("//")) return error(`a page needs a path that starts with "/": ${JSON.stringify(p)}`);
+    const click = page.click === undefined ? [] : [page.click].flat();
+    if (click.some((c) => typeof c !== "string" || !c)) return error(`${page.path}: click is a selector or a list of selectors`);
+    pages.push({ path: page.path, click });
+  }
+  const budget = { ...DEFAULT_BUDGET };
+  for (const [key, value] of Object.entries(v.budget ?? {})) {
+    if (!(key in DEFAULT_BUDGET)) return error(`budget.${key} is unknown; use ${Object.keys(DEFAULT_BUDGET).join(", ")}`);
+    if (typeof value !== "number" || !(value > 0)) return error(`budget.${key} must be a positive number`);
+    budget[key] = value;
+  }
+  const runs = v.runs ?? 3;
+  if (!Number.isInteger(runs) || runs < 1 || runs > 9) return error("runs is a whole number from 1 to 9");
+  if (v.start !== undefined && (typeof v.start !== "string" || !v.start.trim())) return error("start is a command");
+  return { start: v.start ?? null, url: url.origin, pages, budget, runs };
+}
+
+export const median = (values) => {
+  const v = values.filter((x) => typeof x === "number").sort((a, b) => a - b);
+  if (!v.length) return null;
+  const mid = v.length >> 1;
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+};
+
+/** One line and verdict per page. A page that could not be measured fails: silence is not a pass. */
+export function judge(page, samples, budget) {
+  const m = { lcpMs: median(samples.map((s) => s.lcpMs)), cls: median(samples.map((s) => s.cls)), interactionMs: page.click.length ? median(samples.map((s) => s.interactionMs)) : null };
+  const problems = [];
+  if (m.lcpMs === null) problems.push("LCP was not reported");
+  else if (m.lcpMs > budget.lcpMs) problems.push(`LCP ${Math.round(m.lcpMs)} ms is over ${budget.lcpMs} ms (${samples.find((s) => s.lcpElement)?.lcpElement ?? "element unknown"})`);
+  if (m.cls === null) problems.push("CLS was not reported");
+  else if (m.cls > budget.cls) problems.push(`CLS ${m.cls.toFixed(3)} is over ${budget.cls} (${samples.find((s) => s.clsElement)?.clsElement ?? "element unknown"} moved)`);
+  if (page.click.length) {
+    if (m.interactionMs === null) problems.push("the interaction was not measured");
+    else if (m.interactionMs > budget.interactionMs) problems.push(`an interaction took ${Math.round(m.interactionMs)} ms, over ${budget.interactionMs} ms`);
+  }
+  const numbers = `LCP ${m.lcpMs === null ? "-" : `${Math.round(m.lcpMs)} ms`}, CLS ${m.cls === null ? "-" : m.cls.toFixed(3)}, interaction ${page.click.length ? (m.interactionMs === null ? "-" : `${Math.round(m.interactionMs)} ms`) : "not configured"}`;
+  return { path: page.path, ...m, problems, line: `${problems.length ? "error  " : "ok     "} ${page.path}: ${numbers}${problems.length ? `\n        ${problems.join("\n        ")}` : ""}` };
+}
+
+/** Runs in the page before its own scripts. CLS uses session windows, as the metric does (1 s gap, 5 s long). */
+function observe() {
+  const state = { lcp: null, lcpElement: null, cls: 0, clsElement: null, interactions: [] };
+  window.__iaeVitals = state;
+  const name = (el) => (el?.tagName ? `<${el.tagName.toLowerCase()}${el.id ? ` id="${el.id}"` : ""}${typeof el.className === "string" && el.className ? ` class="${el.className.slice(0, 60)}"` : ""}>` : null);
+  const on = (type, handle, options = {}) => new PerformanceObserver((list) => list.getEntries().forEach(handle)).observe({ type, buffered: true, ...options });
+  on("largest-contentful-paint", (e) => {
+    state.lcp = e.startTime;
+    state.lcpElement = name(e.element);
+  });
+  let sum = 0;
+  let first = 0;
+  let last = 0;
+  on("layout-shift", (e) => {
+    if (e.hadRecentInput) return;
+    if (!sum || e.startTime - last > 1000 || e.startTime - first > 5000) {
+      sum = 0;
+      first = e.startTime;
+    }
+    last = e.startTime;
+    sum += e.value;
+    if (sum > state.cls) {
+      state.cls = sum;
+      const moved = (e.sources ?? []).map((s) => s.node).filter((n) => n && n !== document.body && n !== document.documentElement);
+      state.clsElement = name(moved[0] ?? e.sources?.[0]?.node) ?? state.clsElement;
+    }
+  });
+  on("event", (e) => e.interactionId && state.interactions.push(e.duration), { durationThreshold: 16 });
+}
+
+async function measureOnce(browser, settings, page) {
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
+  try {
+    const tab = await context.newPage();
+    await tab.addInitScript(observe);
+    const cdp = await context.newCDPSession(tab);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", SLOW_4G);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+    const response = await tab.goto(settings.url + page.path, { waitUntil: "load", timeout: 60000 });
+    if (!response?.ok()) throw new Error(`${page.path} answered ${response?.status() ?? "nothing"}`);
+    await tab.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {}); // a page that polls never gets idle
+    await tab.waitForTimeout(500);
+    // Read before any input: LCP stops at the first scroll or click.
+    const { lcp, lcpElement } = await tab.evaluate(() => window.__iaeVitals);
+
+    let interactionMs = null;
+    for (const selector of page.click) {
+      const before = await tab.evaluate(() => ({ count: window.__iaeVitals.interactions.length, load: performance.timeOrigin }));
+      await tab.locator(selector).first().click({ timeout: 15000 });
+      // An event faster than 16 ms is not reported, so a fast interaction is 0 after the wait.
+      await tab.waitForTimeout(700);
+      // A new time origin means a new document: the click was a navigation, and its measurements are gone.
+      const durations = await tab.evaluate((b) => (performance.timeOrigin === b.load ? window.__iaeVitals.interactions.slice(b.count) : null), before).catch(() => null);
+      if (durations === null) throw new Error(`${page.path}: clicking ${selector} left the page; choose a click that stays on it`);
+      interactionMs = Math.max(interactionMs ?? 0, ...durations);
+    }
+
+    const height = await tab.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < Math.min(height, 20000); y += VIEWPORT.height) {
+      await tab.evaluate((to) => window.scrollTo(0, to), y);
+      await tab.waitForTimeout(120);
+    }
+    await tab.waitForTimeout(300);
+    const { cls, clsElement } = await tab.evaluate(() => window.__iaeVitals);
+    return { lcpMs: lcp, lcpElement, cls, clsElement, interactionMs };
+  } finally {
+    await context.close();
+  }
+}
+
+/** Playwright from the project: the root, or the workspace package that has it. */
+async function loadChromium(root) {
+  const dirs = [root];
+  for (const parent of ["apps", "packages"]) if (existsSync(join(root, parent))) for (const e of readdirSync(join(root, parent), { withFileTypes: true })) if (e.isDirectory()) dirs.push(join(root, parent, e.name));
+  for (const dir of dirs)
+    for (const name of ["@playwright/test", "playwright"]) {
+      try {
+        const mod = await import(pathToFileURL(createRequire(join(dir, "package.json")).resolve(name)).href);
+        const chromium = mod.chromium ?? mod.default?.chromium;
+        if (chromium) return chromium;
+      } catch {
+        // not installed here; try the next package
+      }
+    }
+  return null;
+}
+
+const answers = async (url) => {
+  try {
+    await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(3000) });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function waitFor(url, ms, server) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await answers(url)) return true;
+    if (server.exitCode !== null) return false;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
+
+export async function run(root) {
+  const settings = loadSettings(root);
+  if (!settings) return { code: 0, lines: ['web-vitals: NOTHING MEASURED. Name the key pages in web.vitals of .claude/ideal-agentic-env.json, for example { "start": "npm run start", "url": "http://127.0.0.1:3000", "pages": ["/"] }'] };
+  if (settings.error) return { code: 1, lines: [`error   ${settings.error} (.claude/ideal-agentic-env.json)`] };
+  const chromium = await loadChromium(root);
+  if (!chromium) return { code: 1, lines: ["error   web.vitals is configured, but Playwright is not installed: npm install -D @playwright/test"] };
+
+  let server = null;
+  let browser = null;
+  try {
+    if (settings.start) {
+      if (await answers(settings.url)) return { code: 1, lines: [`error   something already answers at ${settings.url}, so it would be measured instead of "${settings.start}"; stop it or use another port`] };
+      server = spawn(settings.start, { cwd: root, shell: true, stdio: "ignore", detached: process.platform !== "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command from its protected settings
+      if (!(await waitFor(settings.url, 90000, server))) return { code: 1, lines: [`error   ${settings.url} did not answer after "${settings.start}"`] };
+    } else if (!(await answers(settings.url))) return { code: 1, lines: [`error   nothing answers at ${settings.url}; set web.vitals.start to the command that serves the production build`] };
+
+    browser = await chromium.launch();
+    const results = [];
+    for (const page of settings.pages) {
+      // The first visit fills the server's caches; it is not counted.
+      await fetch(settings.url + page.path, { signal: AbortSignal.timeout(30000) }).then((r) => r.arrayBuffer()).catch(() => {});
+      const samples = [];
+      for (let i = 0; i < settings.runs; i++) samples.push(await measureOnce(browser, settings, page));
+      results.push(judge(page, samples, settings.budget));
+    }
+    const failed = results.some((r) => r.problems.length);
+    const lines = results.map((r) => r.line);
+    lines.push(`web-vitals: ${results.length} page(s), median of ${settings.runs} run(s), slow 4G and a ${CPU_SLOWDOWN}x slower CPU`);
+    if (failed) lines.push("Find the cause first (the perf-budget skill); raising web.vitals.budget is the owner's decision.");
+    return { code: failed ? 1 : 0, lines, results };
+  } catch (e) {
+    return { code: 1, lines: [`error   ${String(e.message ?? e).split("\n").slice(0, 4).join("\n        ")}`] };
+  } finally {
+    await browser?.close().catch(() => {});
+    if (server?.pid && server.exitCode === null) {
+      try {
+        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+        else process.kill(-server.pid, "SIGTERM");
+      } catch {
+        // already gone
+      }
+    }
+  }
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const result = await run(process.cwd());
+  if (process.argv.includes("--json")) console.log(JSON.stringify(result, null, 2));
+  else for (const l of result.lines) console.log(l);
+  process.exit(result.code);
+}

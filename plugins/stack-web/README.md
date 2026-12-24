@@ -18,12 +18,15 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
   - `nuxt.md`: the server/client boundary, `useFetch`/`useAsyncData`, module-level state that leaks data between
     requests, validation and authorization in Nitro routes, `runtimeConfig.public`.
   - `npm-dependencies.md`: loads when `package.json` is edited. Cooldown, lockfile, npm 11 `allowScripts`, and keeping
-    TypeScript on 6.0.x (TypeScript 7 has no JS API).
+    TypeScript on 6.0.x (the lint and Vue tools do not support TypeScript 7 yet).
 - **Bundle budget:** `.github/scripts/bundle-budget.mjs` runs after the build in `verify --full`. It turns red when the
   gzipped JS exceeds the budget. Default budget: 200 KB for the largest chunk, 600 KB in total. The budget lives in
   `web.budget`; changing it is a reviewed decision. Chunks that load on demand (a 3D scene, an editor) can get a
   separate, explicit budget in `web.budget.lazyChunks` (`match`, `largestChunkKb`, `totalKb`); a matched chunk that a
   page loads at once still fails.
+- **Core Web Vitals:** `.github/scripts/web-vitals.mjs` runs after the build in projects with Playwright. It measures LCP,
+  CLS and the time after a click on the pages named in `web.vitals`, as a phone on slow 4G, and turns red over budget
+  (2.5 s, 0.1, 200 ms). It measures only a site on this machine and nothing behind sign-in.
 - **Formatter, verify steps, the `npm` Dependabot entry (14-day cooldown) and `typescript-language-server`:** the same
   contract as stack-node ([ADR-0006](../../docs/adr/0006-stack-contract.md)). When both plugins are installed they
   register the same LSP; Claude Code uses one of them.
@@ -41,6 +44,7 @@ The stack plugin for TypeScript/JavaScript frontends: web (shared), React, Next.
 | `setup` | `/stack-web:setup` | Applies the contract to the project, add-only. |
 | `scaffold` | `/stack-web:scaffold` | Creates and hardens a Next.js, Vite + React, Vue 3 + Vite or Nuxt app with the official tool (pinned version). |
 | `upgrade-deps` | `/stack-web:upgrade-deps` | 14-day cooldown, majors one at a time, with the frameworks' upgrade guides. |
+| `feature` | Automatically | Builds a page, list, form or flow end to end: route, data, form, the four states, access, tests. References for client data and cache, forms, the session in the browser, languages, dates and money, error tracking, and offline or installable apps. |
 | `test` | Automatically | Component tests with Testing Library, end-to-end tests with Playwright. |
 | `perf-budget` | Automatically | Finds the root cause of a bundle budget overrun and checks Core Web Vitals. |
 
@@ -53,3 +57,13 @@ claude plugin install stack-web@ideal-agentic-env --scope project
 ```
 
 Then `/stack-web:setup`. After the plugin is updated, `/stack-web:setup --refresh`.
+
+## What it does not cover
+
+- **Astro, SvelteKit and Angular profiles:** they get the general web rules only.
+- **An app that works offline with its own data,** and push messages: `feature` gives an offline page and says what the rest takes.
+- **Running the error server:** `feature` covers the browser's side, for any server that speaks Sentry's protocol.
+- **Tested code for Vue, Nuxt and Server Actions in `feature`:** the decisions, pitfalls and test lists apply to them, but the
+  code in the references is React and was tested as a React app without a server.
+- **Real-user performance:** `web-vitals.mjs` gives lab numbers for the pages you name, not for pages behind sign-in.
+- **Search visibility:** see `growth`. **Visual quality:** see `design` and `ui-audit`.

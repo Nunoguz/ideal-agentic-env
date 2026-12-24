@@ -24,6 +24,10 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
   - **Report only:** vulnerabilities with no fix yet (they turn red when a fix appears), lower severities, an
     end-of-life base OS. The weekly run keeps one `[vulnerability-report]` issue open for these.
   - It runs on a PR only when the relevant files change, on `main` and weekly.
+- **Publishing images (optional):** `/devops-selfhosted:setup --optional publish` adds `publish.yml` and `image-publish.mjs`
+  ([ADR-0031](../../docs/adr/0031-publishing-images.md)). On a version tag each image is built once with an SBOM and provenance, scanned, and
+  only then copied to the registry (`devops.publish` in `.claude/ideal-agentic-env.json`; ghcr.io by default). The run names the digest to
+  deploy. A tag never moves, and there is no `latest`.
 - **The Rule layer:** setup adds `guardedCommands` to `.claude/ideal-agentic-env.json`. core's shell-guard asks before
   `docker push`, `sops --decrypt`, reading Kubernetes secrets, `kubectl apply`, `helm upgrade`, `ssh`/`scp`/`rsync` to a
   server, `pg_restore --clean` and deleting backup snapshots.
@@ -36,9 +40,10 @@ Kubernetes). Cloud providers (AWS, Azure, GCP) come as separate plugins: [docs/A
 | `setup` | `/devops-selfhosted:setup` | Installs the rules, guarded commands, the Dependabot entry and the container workflow. |
 | `dockerize` | `/devops-selfhosted:dockerize` | Writes a Dockerfile, `.dockerignore` and a local `compose.yaml` for a service (Node, .NET chiseled, nginx-unprivileged). |
 | `deploy` | `/devops-selfhosted:deploy` | A written plan, migrations first, a zero-downtime rollout, a smoke test and a rollback. Every step that touches the target needs a person's approval. |
+| `server-setup` | Automatically | Prepares a server: SSH, firewall, updates, Docker, a Caddy proxy with HTTPS, and read-only checks from inside and outside. |
 | `secrets` | Automatically | SOPS + age, Sealed Secrets, rotation; on exposure, rotate first. |
-| `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints, symptom-based alerts. |
-| `backup-restore` | Automatically | A backup plan, encryption, retention and a scheduled restore test (recorded as evidence). |
+| `observability` | Automatically | OpenTelemetry, structured logs without personal data, health endpoints; a ready monitoring stack (Collector, Prometheus, Loki, Tempo, Alertmanager, Grafana), tested alert rules and a runbook template. |
+| `backup-restore` | Automatically | A backup plan, and a script that backs up PostgreSQL and SQL Server containers with restic and tests the restore (recorded as evidence). |
 
 ## Installation
 
@@ -50,7 +55,13 @@ claude plugin install devops-selfhosted@ideal-agentic-env --scope project
 
 Then run `/devops-selfhosted:setup` in the project.
 
-## Limits
+## What it does not cover
 
+- **Servers other than Ubuntu and Debian,** and several servers behind a load balancer. `server-setup` changes nothing by itself: a person approves each command.
+- **Point-in-time recovery** (WAL and log backups) and backups of MySQL: `backup-restore` guides you, the script does not do them.
+- **Images for several processors, and signatures for private repositories:** the publish workflow builds for the runner's platform and signs in public repositories only.
+- **Monitoring of several servers,** host metrics (disk, memory), long-term storage and on-call schedules. The stack of `observability` is for one
+  server, and an outside service must watch its heartbeat.
+- **Cloud providers' managed services. Kubernetes** support was never proven on a cluster.
 - Container builds and scans need Docker locally. On a machine without Docker the check runs in CI.
 - `.trivyignore` exceptions are the repository owner's decision.

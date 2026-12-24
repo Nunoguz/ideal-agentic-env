@@ -1,5 +1,103 @@
 # Changelog: ui-audit
 
+## 1.0.0
+
+**Stable** for web applications and for Android and iOS apps, after the first full audits (X6 of
+[the coverage plan](../../docs/plans/2026-12-coverage.md)): four web applications and an Expo app on both platforms. From
+this release these change only in a major release with a migration note:
+
+- the skill names, the commands, options and exit codes of `cli.mjs`;
+- the keys of `ui-audit/config.json`, and the files a project commits (fixture, baseline, suppressions, decisions);
+- the ids and fingerprints of findings, and which rules fail the gate.
+
+**Experimental parts, outside the promise:** real Safari and Chrome (`ios-simulator`, `android-emulator`), WebViews inside
+apps (`hybrid`) and the AI review (`/ui-audit:review`). The trial did not cover them.
+
+**New**
+
+- **`rtl` for native apps.** The app starts again in a right-to-left language and is put back. Only the app changes, never
+  the device: Android 13 and newer keep a language per app, and iOS takes it as a launch argument. An app that mirrors
+  nothing is one finding per screen.
+
+**Fewer false alarms** (30 of the first 100 findings were wrong; the README has the table)
+
+- `component-drift` no longer compares the current, pressed or selected control with the others of its kind.
+- `off-token` ignores the 5 px corners Safari gives every `select`.
+- `input-zoom` skips selects and date fields. They open a picker, and Safari does not zoom (measured on an iOS 17.5 simulator).
+- `console-error`: the auditor's own style no longer breaks a page's Content-Security-Policy, and Android's `FrameTracker`
+  lines are left out.
+- iOS: React Native's text, which XCUITest gives twice, is read once.
+- `pseudo-loc` is a warning when the app has one language. It stays an error with two or more, or with `app.rtl`.
+
+**Fixed**
+
+- `record` replaced an id that a screen's `route` names, so `run --replay` could never open that screen. Such ids are kept
+  now; the configuration already holds them. **Record again** if a screen has an id in its address.
+- A run with audit errors printed "gate pass" while it exited with 2. It says "not decided" now, and `baseline update`
+  warns when the last audit had errors.
+- `record` says why a server-rendered application has nothing to record.
+
+**Migration note.** Run `/ui-audit:setup --refresh`, audit once and run `baseline update`: findings listed above disappear.
+Nothing fails the gate that passed before.
+
+## 0.16.0
+
+Web screens that have no address of their own (X5 of [the coverage plan](../../docs/plans/2026-12-coverage.md)). Run
+`/ui-audit:setup --refresh`.
+
+- **`steps` for web screens:** `click`, `fill`, `select`, `check`, `waitFor` and `waitMs` lead from a route to the later
+  steps of a wizard, under the same shield. A list must end with a `waitFor` that only the target screen satisfies, so a
+  form that refused to go on is an audit error and never measured as the next step.
+- **`answers`:** the auditor's own answer to a write that a wizard waits for. The write is still blocked and reported; it
+  never reaches the network.
+- A screen with steps, and the one after it, start in a fresh browser session. `record` takes the steps too.
+- In a replay with edge cases, a screen the edge case closed off is listed as "not reached" (`results.json`
+  `notReached`).
+- **Changed:** `state.click` on a web control without any text, accessible name, title or image description is now
+  refused (exit 3), as the README always said. Before, a nameless control was clicked. Give it an accessible name.
+- **Changed:** a screen with a `route` and only `tap` or `back` steps is a config error when the configuration has no
+  Android or iOS target; those steps never did anything there.
+
+## 0.15.2
+
+- The managed engine passes governance's Semgrep gate again: the two calls that run `targets.web.build` and
+  `targets.web.start` through the shell now carry a justified `nosemgrep` note. No change in behaviour; run
+  `/ui-audit:setup --refresh`.
+
+## 0.15.1
+
+- `setup` no longer says iOS apps come later: they are supported since 0.7.0.
+- `doctor android` and `doctor ios` say when the installed driver needs Appium 4 (UiAutomator2 9 and XCUITest 13 on) and
+  an older Appium is installed; before, both passed and the first session failed. The docs name the tested versions
+  (Appium 4.0.2, UiAutomator2 10.4.1, XCUITest 13.8.5) instead of "Appium 2 or newer".
+- The managed CI workflows set up Node 24 (npm 11) instead of Node 22.
+- The shared setup library gained end-of-support notes; nothing changes for this plugin.
+
+## 0.15.0
+
+Measured on real pages (F1 and F2 of [the ui-audit field plan](../../docs/plans/2026-12-ui-audit-field.md)). No
+breaking change; run `/ui-audit:setup --refresh`. Some findings in an existing baseline disappear or are grouped, so
+refresh the baseline after the first run.
+
+- **Fewer false alarms:**
+  - Focus, hover and zoom are measured after short transitions end. A ring that fades in counts as a ring, and a
+    drawer sliding out is not off-screen content.
+  - `covered`, `small-target`, `text-overlap` and `text-over-image` skip what a container cuts away, such as the
+    entries of a collapsed menu.
+  - `text-spill` and `text-overlap` measure letters, not the font's line box. Avatar stacks do not overlap.
+  - `offscreen-x` leaves out closed drawers and skip links.
+  - `duplicate-content` compares whole list items on the web, so table rows may share a city, a job or a date.
+  - `off-token` accepts tints of a token colour and steps of Tailwind's `--spacing` unit. It judges paddings only on
+    pages that name spacing tokens.
+  - `pseudo-loc` leaves initials and two-letter codes as they are; no language makes them longer.
+  - `text-over-image` skips text painted by its background, `color-only` a colour picker, `caps-length` codes such as
+    an IBAN, `mixed-language` lorem ipsum, and `input-purpose` a site's name or a backup address.
+- **One defect, one finding:** axe's target-size and name checks are dropped where `small-target` or `sr-text` reported
+  the same element. `format` and `offscreen-x` report repeats of one component once, with a count.
+- **To confirm:** a truncated preview inside a link or button (`text-clipped`) no longer fails the gate.
+- **New rules (warnings):** `placeholder-label`, `dead-link` and `page-title`.
+- **A new clean page,** `fixtures/clean/patterns.html`, holds these patterns; every rule must stay silent on it.
+
 ## 0.14.0
 
 Native parity, as far as the native trees allow (Q6 of [the ui-audit quality

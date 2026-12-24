@@ -1,9 +1,9 @@
 # data-sql
 
-> **Status:** Stable, 1.1.4.
+> **Status:** Stable, 1.4.0.
 
 Relational database discipline: safe migrations, index and query review, row-level security, and safe access to real
-data. PostgreSQL first; shared rules for MySQL and SQL Server.
+data. PostgreSQL, MySQL (and MariaDB) and SQL Server.
 
 ## What it does
 
@@ -15,6 +15,9 @@ data. PostgreSQL first; shared rules for MySQL and SQL Server.
     `NOT VALID`, a `NOT NULL` column without a default, an in-place type change, `DROP`/`RENAME`, `TRUNCATE`, or
     `DELETE`/`UPDATE` without `WHERE`.
   - A finding that is really safe is accepted in the file with a reason: `-- migration-check: allow <rule> <reason>`.
+- **Law layer: `seed-check`.** Also in `verify.fast`: a new or changed seed file with values that can belong to a real person (e-mail, phone, card, IBAN,
+  Turkish identity number), or a copy made by a database dump, fails. Folders: `seed`, `seeds`, `seeders`, `fixtures`, `testdata`, and `dataSql.seedPaths`. A
+  harmless value is accepted in `dataSql.seedAccept` with a reason. It cannot recognise names and addresses of people.
 - **Guards on destructive commands** ([ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md)).
   Setup writes them into `.claude/ideal-agentic-env.json`, and core's shell-guard enforces them:
   - **Ask:** SQL clients (`psql`, `pgcli`, `mysql`, `mariadb`, `mycli`, `sqlcmd`, `sqlite3`) running SQL that changes
@@ -28,16 +31,24 @@ data. PostgreSQL first; shared rules for MySQL and SQL Server.
     message. The code works once, for that exact command, for 10 minutes.
   - Core already denies `DROP DATABASE`/`DROP SCHEMA` and asks before `DROP TABLE`, `TRUNCATE` and `DELETE` without
     `WHERE` in any command.
-- **Rules (path-scoped):** SQL, migrations, PostgreSQL, SQL Server, Drizzle, Prisma, EF Core and Flyway. They load only
+- **Rules (path-scoped):** SQL, migrations, PostgreSQL, MySQL, SQL Server, Drizzle, Prisma, EF Core and Flyway. They load only
   when SQL, migration and schema files are touched (for EF Core, `DbContext`, configuration and repository files).
 - **EF Core:** `migration-check` checks EF Core migrations (`Migrations/*.cs`, except `Designer.cs` and
   `ModelSnapshot`) through their `MigrationBuilder` calls, with the same rule ids as SQL: `DropColumn`/`RenameColumn`,
   an `AlterColumn` type change, a non-concurrent `CreateIndex` (Npgsql `IsCreatedConcurrently()`), a foreign key on an
   existing table, and SQL inside `migrationBuilder.Sql("...")`. Only `Up()` is read. Accept with
   `// migration-check: allow <rule> <reason>`.
+- **MySQL and MariaDB:** the `mysql.md` rule and lock checks of their own. `migration-check` stops a change that copies
+  the table or blocks writes (a type change, a foreign key, `CHECK`, a stored column, a `FULLTEXT` or `SPATIAL` index, a
+  character set conversion), renames through `CHANGE` and `RENAME TABLE`, and a `NOT NULL` column without a default,
+  which MySQL fills with `0` or `''`. A statement with `ALGORITHM=INSTANT`, or `ALGORITHM=INPLACE, LOCK=NONE`, passes,
+  because the server then refuses to copy the table. This repository's CI runs each of these claims against a real
+  MySQL 9.7 and 8.4. MariaDB gets the same checks; they were not run against a MariaDB server.
+- **Which database:** `dataSql.dialect` in the settings. Without it, `migration-check` reads Prisma's
+  `migration_lock.toml` or Drizzle's `meta/_journal.json`, and otherwise assumes PostgreSQL.
 - **SQL Server:** the `sqlserver.md` rule, and a warning for an index built without `ONLINE = ON` (Standard edition has
   no such option, so it is not an error).
-- **CI:** when the project has a PostgreSQL or SQL Server driver, a job service pinned to a digest is added to
+- **CI:** when the project has a PostgreSQL, MySQL or SQL Server driver, a job service pinned to a digest is added to
   `ci.yml` ([ADR-0010](../../docs/adr/0010-stack-contract-v2.md)). The SQL Server `sa` password is derived from the
   run id; no password is written to a file. The SQL Server image is the Developer edition, free for development and
   testing.
@@ -68,7 +79,9 @@ data. PostgreSQL first; shared rules for MySQL and SQL Server.
 | --- | --- | --- |
 | `setup` | `/data-sql:setup` | Applies the contract (`stack.json`) to the project, add-only. |
 | `migration` | Automatic | Expand and contract, lock-free DDL, batched backfills. |
-| `query-review` | Automatic | Query plans, indexes, N+1 and pagination. |
+| `schema-design` | Automatic | Questions, patterns, a diagram to agree on, and a read-only lint of the catalog. |
+| `seed-data` | Automatic | Invented reference, demo, test and volume data. |
+| `query-review` | Automatic | Finds the most expensive queries, then query plans, indexes, N+1, pagination and pool size. |
 | `rls` | Automatic | PostgreSQL row-level security and tenant isolation, with tests. |
 | `db-explore` | Automatic | Looks at real data through a read-only role only, prefers a branch or staging copy, aggregates or masks personal data, explains slow queries. Without read-only access it gives the SQL to create a role and stops. |
 | `db-reviewer` | Agent | Reviews migrations and data access code, read-only. |
@@ -83,3 +96,11 @@ claude plugin install data-sql@ideal-agentic-env --scope project
 
 Then run `/data-sql:setup` in Claude Code. The reasons behind the decisions:
 [ADR-0007](../../docs/adr/0007-migration-safety.md), [ADR-0019](../../docs/adr/0019-read-only-database-access-and-confirmation.md).
+
+## What it does not cover
+
+- **NoSQL databases,** search engines, data warehouses and streaming.
+- **Monitoring over time:** `query-review` reads the counters when you ask. Dashboards and alerts are in `devops-selfhosted`.
+- **Full-text search, JSON columns, partitioning and replication.**
+- **MariaDB:** it gets the MySQL checks, but they were not run against a MariaDB server.
+- **Backups:** see `devops-selfhosted`.

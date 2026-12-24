@@ -1,8 +1,8 @@
 # creative
 
 > **Status:** Stable, 1.x, for the web (React, Next.js, Vue, Nuxt) and React Native (Expo): it follows the versioning
-> promise of [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). In React Native it builds on `stack-mobile`, which
-> is still experimental itself; iOS frame rate is not measured on a simulator ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
+> promise of [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). In React Native it builds on `stack-mobile`,
+> which is stable since its 1.0.0; iOS frame rate is not measured on a simulator ([plan](../../docs/plans/2026-12-creative.md), [ADR-0025](../../docs/adr/0025-creative-plugin.md),
 > [ADR-0026](../../docs/adr/0026-creative-react-native.md)).
 
 Art-directed digital experiences on the web (landing and launch pages, campaigns, portfolios, scroll stories, immersive
@@ -108,8 +108,9 @@ Setup runs before your experience has any library, so at first it installs only 
 rules, the web budgets and the CI evidence step. GSAP's licence is not an SPDX id: governance's dependency gate blocks
 it until you accept it in `osv-scanner.toml` (the setup note and the motion skill show the entry).
 
-## What it cannot do
+## What it does not cover
 
+- **Sound and page transitions:** no guidance yet.
 - A 3D scene in a lazy chunk often exceeds stack-web's default chunk budget. A separate `web.budget.lazyChunks` budget
   (stack-web 1.1.0 or newer) is proposed to you, never set silently.
 - It does not generate images, 3D models or sound, and it adds no MCP server for Spline, Rive or Hugging Face. It

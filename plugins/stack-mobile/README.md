@@ -1,6 +1,13 @@
 # stack-mobile
 
-> **Status:** Experimental, 0.4.1. React Native and Expo. Not yet verified in this repository: screens behind sign-in on a simulator, native iOS and Android builds, a real Maestro run, a real EAS release, and a game's frame rate and haptics on a device. Behavior and files may change without notice until 1.0 ([ADR-0012](../../docs/adr/0012-v1-versioning-promise.md), [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md), [ADR-0018](../../docs/adr/0018-turn-based-games.md)). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come when a project asks for them. `creative`'s React Native layer is stable (creative 1.1.0) and builds on this plugin: its own rules and skills keep the 1.x promise, while what it uses from here stays experimental until this plugin reaches 1.0.
+> **Status:** Stable, 1.x, for React Native and Expo: it follows the versioning promise of
+> [ADR-0012](../../docs/adr/0012-v1-versioning-promise.md). Proven on a demo app (`fixtures/expo-app`): release builds for
+> the iOS simulator and the Android emulator, screens behind sign-in, and Maestro journeys that passed twice in a row on
+> both. **Experimental parts,** which may change in a minor release: the `release` skill (no real EAS build, update or store
+> submission has run) and the `game` profile with `game-engine` (no game has been tried on a device). See
+> [ADR-0017](../../docs/adr/0017-stack-mobile-e2e-and-releases.md) and
+> [ADR-0018](../../docs/adr/0018-turn-based-games.md). Native iOS (Swift/SwiftUI) and Android (Kotlin/Compose) profiles come
+> when a project asks for them.
 
 ## What it does
 
@@ -24,7 +31,7 @@
 
   The patterns also match `npx`, `bunx`, `pnpm dlx`, `yarn` and `eas-cli@<version>`. Preview builds, non-production updates and read-only commands (`eas build:list`, `eas env:list`) do not ask.
 - **Dependabot:** setup adds the `npm` entry (weekly, 14-day cooldown, one minor-and-patch group). In an Expo app the entry also ignores the packages the SDK pins: `expo`, `expo-*`, `@expo/*`, `react`, `react-dom`, `react-native` and the community native modules in Expo's `bundledNativeModules.json` (the list is in `stack.json`). A Dependabot bump of one of them fails `expo:check`; they move with `npx expo install --fix` or an SDK upgrade (`upgrade-deps`). Setup never edits an `npm` entry that already exists (another stack plugin may have written it): it names the ignores that entry lacks, and you add them by hand.
-- **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator and take light and dark screenshots. Device checks are local.
+- **Device checks:** the `device-verify` skill and `device-shots.mjs` open each screen by deep link on the iOS simulator and the Android emulator, also behind sign-in, and take light and dark screenshots; the script fails when the links did not open their screens. A reference covers release builds on your own computer and what they download. Device checks are local.
 - **Hints:** setup says when an Expo app has no secure storage library. It also notes that Expo publishes an official Claude Code plugin: it is optional, nothing here depends on it, and its MCP part needs a paid EAS plan and SDK 54+.
 
 ## Skills
@@ -35,10 +42,11 @@
 | `scaffold` | `/stack-mobile:scaffold` | Creates an expo-router app with `create-expo-app` (pinned version) and hardens it. |
 | `upgrade-deps` | `/stack-mobile:upgrade-deps` | Upgrades the Expo SDK one major at a time, other packages with a 14-day cooldown. |
 | `test` | Automatic | Component tests with jest-expo and Testing Library. |
+| `app-feature` | Automatic | Sign-in and sessions, offline data and sync, push notifications, crash reports: a reference each, with code that CI tests. |
 | `device-verify` | Automatic | Light and dark screenshots on the simulator and the emulator, then a review. |
 | `e2e-flow` | Automatic | A Maestro flow per journey in `.maestro/`, `testID` selectors, no sleeps, passes twice in a row; a game runs with a fixed seed set through a debug-only deep link. Needs the `maestro` CLI and Java 17; it never installs them. |
-| `game-engine` | Automatic | Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
-| `release` | Automatic | Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
+| `game-engine` | Automatic | Experimental. Writes a turn-based game's rules as a pure, seeded TypeScript engine (`packages/game-engine` or `src/game/engine/`) shared by app and server, with `fast-check` property tests and replay fixtures. |
+| `release` | Automatic | Experimental. Decides between an over-the-air update and a store build from the runtime fingerprint, bumps versions, drafts release notes from merged PRs, walks the store checklist, then runs the guarded EAS command. |
 
 ## Install
 
@@ -49,3 +57,13 @@ claude plugin install stack-mobile@ideal-agentic-env --scope project
 ```
 
 Then run `/stack-mobile:setup` in the project. After upgrading from 0.1.x, run `/stack-mobile:setup --refresh` to update the rules; setup adds the guarded commands and the `e2e` step on its next run.
+
+## What it does not cover
+
+- **Tried only on simulators:** push notifications through Apple's or Google's service, a real crash server and sign-in with
+  an outside provider have guidance in `app-feature`, but no real account ran them.
+- **Other app features:** payments and in-app purchases, maps, camera, background location, Bluetooth.
+- **Native builds in CI:** the verify steps only bundle the JavaScript. Native builds were tried by hand, on a simulator and
+  an emulator (release mode, no signing certificate). An EAS build and a store submission have not been tried yet.
+- **Native Swift and Kotlin apps, and Flutter.**
+- **Physical devices:** `device-verify` uses the simulator and the emulator.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team · Northwind Admin</title>
+<!-- Clean corpus (ui-audit, field plan F1): correct patterns that real component libraries use and an audit misread.
+     A collapsed submenu (overflow hidden, a few pixels left), an off-canvas drawer moved out with a transform only, a
+     navigation that scrolls inside a fixed bar, an avatar stack, a large headline with a tight line-height, text
+     painted by a gradient (background-clip: text), a focus ring that fades in, table rows that share values, badges
+     with the same word on two entries, a colour picker, links that drive the page. -->
+<style>
+:root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --surface: #f4f5f7; --line: #d0d4da; --accent: #0b57d0; --on-accent: #ffffff; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --radius: 8px; --pill: 22px; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f1f1f1; --bg: #121417; --surface: #1d2025; --line: #3a3f47; --accent: #8ab4f8; --on-accent: #0b1a33; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+a { color: var(--accent); }
+button, input { font: inherit; }
+:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent); }
+.side a, .side button, .btn { transition: box-shadow .15s ease-in-out, background-color .15s ease-in-out; }
+.side { position: fixed; inset: 0 auto 0 0; width: 240px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; transition: transform .25s ease; z-index: 10; }
+.side nav { overflow-y: auto; flex: 1; padding: var(--space-2); }
+.side a, .side button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0 var(--space-3); color: var(--fg); background: none; border: 0; border-radius: var(--radius); text-decoration: none; text-align: left; cursor: pointer; }
+.side a:hover, .side button:hover { background: var(--line); }
+.sub { display: grid; grid-template-rows: 0fr; }
+.sub > div { overflow: hidden; padding: var(--space-1) 0; }
+.sub a { width: auto; margin-left: var(--space-6); }
+.badge { font-size: 12px; padding: 0 var(--space-2); border-radius: var(--radius); background: var(--accent); color: var(--on-accent); }
+main { margin-left: 240px; padding: var(--space-6); max-width: 960px; }
+@media (max-width: 900px) { .side { transform: translateX(-100%); } main { margin-left: 0; padding: var(--space-4); } }
+h1 { font-size: 72px; line-height: 1; margin: 0 0 var(--space-4); background: linear-gradient(90deg, var(--fg), var(--accent)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+@media (max-width: 900px) { h1 { font-size: 48px; } }
+h2 { font-size: 24px; line-height: 1.2; margin: var(--space-6) 0 var(--space-3); }
+.stack { display: flex; }
+.stack span { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--bg); background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+.stack span + span { margin-left: calc(-1 * var(--space-2)); }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 480px; }
+th, td { text-align: left; padding: var(--space-3); border-bottom: 1px solid var(--line); }
+.swatches { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.swatches span { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--fg); display: block; forced-color-adjust: none; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--on-accent); cursor: pointer; text-decoration: none; }
+.btn:hover { box-shadow: 0 0 0 1px var(--fg); }
+</style>
+</head>
+<body>
+<aside class="side" aria-label="Sections">
+<nav aria-label="Main">
+<button type="button" aria-expanded="false" aria-controls="s1">Forms <span class="badge">New</span></button>
+<div class="sub" id="s1"><div><a href="#general">General elements</a><a href="#advanced">Advanced elements</a><a href="#wizard">Form wizard</a></div></div>
+<button type="button" aria-expanded="false" aria-controls="s2">Charts <span class="badge">New</span></button>
+<div class="sub" id="s2"><div><a href="#bars">Bar charts</a><a href="#lines">Line charts</a></div></div>
+<a href="#calendar">Calendar</a><a href="#files">File manager</a><a href="#invoices">Invoices</a><a href="#orders">Orders</a><a href="#customers">Customers</a><a href="#returns">Returns</a><a href="#stock">Stock levels</a><a href="#suppliers">Suppliers</a><a href="#roasts">Roast log</a><a href="#blends">Blends</a><a href="#pricing">Price lists</a><a href="#coupons">Coupons</a><a href="#staff">Staff rota</a><a href="#payroll">Payroll</a><a href="#audit">Audit log</a><a href="#help">Help centre</a>
+</nav>
+</aside>
+<main>
+<h1>Our team</h1>
+<div class="stack" role="img" aria-label="Sam, Mika, Ella and two more"><span aria-hidden="true">SK</span><span aria-hidden="true">MR</span><span aria-hidden="true">EW</span><span aria-hidden="true">+2</span></div>
+<h2>People</h2>
+<div class="wrap" role="region" aria-label="People" tabindex="0">
+<table>
+<thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Office</th></tr></thead>
+<tbody>
+<tr><td>Airi Sato</td><td>Accountant</td><td>Tokyo</td></tr>
+<tr><td>Garrett Winters</td><td>Accountant</td><td>Tokyo</td></tr>
+<tr><td>Ashton Cox</td><td>Roaster</td><td>San Francisco</td></tr>
+<tr><td>Cedric Kelly</td><td>Developer</td><td>Edinburgh</td></tr>
+<tr><td>Brielle Wells</td><td>Developer</td><td>Edinburgh</td></tr>
+</tbody>
+</table>
+</div>
+<h2>Label colours</h2>
+<div class="swatches"><span style="background:#1abb9c"></span><span style="background:#4299e1"></span><span style="background:#066fd1"></span><span style="background:#ae3ec9"></span><span style="background:#d6336c"></span><span style="background:#d63939"></span><span style="background:#f76707"></span></div>
+<h2>Next step</h2>
+<p>Invite a colleague, or read how roles work before you do.</p>
+<p><a class="btn" href="#" role="button" aria-haspopup="dialog">Invite people</a></p>
+</main>
+</body>
+</html>

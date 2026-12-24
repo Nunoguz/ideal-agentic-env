@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkPins } from "./pins.mjs";
 import { checkShared } from "./shared.mjs";
+import { PRODUCTS } from "../shared/support.mjs";
 
 const NAME_RE = /^[a-z0-9][a-z0-9._-]*$/;
 const KEBAB_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -132,6 +133,9 @@ function validateEntry(root, entry, where, ctx) {
   for (const f of ["README.md", "CHANGELOG.md"]) {
     if (!existsSync(join(dir, f))) err(rel, `${f} is required`);
   }
+  // People choose a plugin by its README, so it also says where the plugin stops.
+  if (existsSync(join(dir, "README.md")) && !/^## What it does not cover\b[^\n]*\n+- /m.test(readFileSync(join(dir, "README.md"), "utf8")))
+    err(`${rel}/README.md`, 'needs a "## What it does not cover" section with a list: what a reader could expect and will not get');
   const changelog = join(dir, "CHANGELOG.md");
   if (manifest.version && existsSync(changelog)) {
     const text = readFileSync(changelog, "utf8");
@@ -199,7 +203,7 @@ function validateLanguage(root, warn) {
       return e.isDirectory() ? walk(join(d, e.name), r) : [r];
     });
   for (const rel of walk(root, "")) {
-    if (!/\.md(\.tmpl)?$/.test(rel) || /^docs\/plans\//.test(rel) || /^plugins\/[^/]+\/evals\//.test(rel)) continue;
+    if (!/\.md(\.tmpl)?$/.test(rel) || /^docs\/plans\//.test(rel) || /^plugins\/[^/]+\/evals(?:-output)?\//.test(rel)) continue;
     const lines = turkishProse(readFileSync(join(root, rel), "utf8"));
     if (lines.length) warn(rel, `Turkish text on line ${lines.slice(0, 5).join(", ")}${lines.length > 5 ? ", …" : ""}; write it in English (CLAUDE.md)`);
   }
@@ -354,6 +358,7 @@ function validateStackContract(dir, rel, name, version, err) {
   validateCiFragments(dir, rel, where, c.ci, err);
   for (const h of c.hints ?? []) if (typeof h?.note !== "string" || !h.when || typeof h.when !== "object") err(where, "hints entries need when (a condition) and note");
   for (const h of c.hints ?? []) for (const [n, v] of Object.entries(h?.when?.dependencyMajor ?? {})) if (!/^(>=|<)?\d+$/.test(String(v))) err(where, `hints: dependencyMajor ${n} must be "N", ">=N" or "<N", not ${JSON.stringify(v)}`);
+  if (c.support !== undefined && (!Array.isArray(c.support) || c.support.some((n) => !(n in PRODUCTS)))) err(where, `support must list products of shared/support.mjs: ${Object.keys(PRODUCTS).join(", ")}`);
   validateGuards(c.config?.guardedCommands, where, err);
   for (const [p, prof] of profiles) validateGuards(prof?.config?.guardedCommands, `${where} profiles.${p}`, err);
 
@@ -576,14 +581,15 @@ function validateEvals(dir, rel, name, version, dependsOnCore, err) {
   if (typeof name !== "string" || String(version).startsWith("0.0.")) return;
   // An eval session loads only the plugins a case lists, and a plugin whose dependency is missing does not load
   // at all: every case of a plugin that depends on core must load core too, or its skills silently never run.
-  const evalsDir = join(dir, "evals");
-  if (existsSync(evalsDir)) {
+  for (const suite of ["evals", "evals-output"]) {
+    const evalsDir = join(dir, suite);
+    if (!existsSync(evalsDir)) continue;
     for (const c of readdirSync(evalsDir)) {
       const prompt = join(evalsDir, c, "prompt.md");
       if (!existsSync(prompt)) continue;
       const listed = (frontmatter(readFileSync(prompt, "utf8")) ?? {}).plugins ?? "";
-      if (!listed.includes('"../.."')) err(`${rel}/evals/${c}/prompt.md`, 'set plugins: ["../.."] so the case loads this plugin when scripts/evals.mjs runs it from plugins/ (ADR-0015)');
-      if (dependsOnCore && !listed.includes('"../../../core"')) err(`${rel}/evals/${c}/prompt.md`, 'add "../../../core" to plugins: this plugin depends on core and does not load without it (ADR-0015)');
+      if (!listed.includes('"../.."')) err(`${rel}/${suite}/${c}/prompt.md`, 'set plugins: ["../.."] so the case loads this plugin when scripts/evals.mjs runs it from plugins/ (ADR-0015)');
+      if (dependsOnCore && !listed.includes('"../../../core"')) err(`${rel}/${suite}/${c}/prompt.md`, 'add "../../../core" to plugins: this plugin depends on core and does not load without it (ADR-0015)');
     }
   }
   const skillsDir = join(dir, "skills");

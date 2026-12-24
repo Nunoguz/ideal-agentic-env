@@ -140,8 +140,11 @@ test("data-sql setup writes the dialect, the check script and the verify step", 
   assert.deepEqual(cfg.dataSql, { dialect: "postgres", readonlyUrlEnv: "DATABASE_URL_READONLY" });
   assert.ok(cfg.guardedCommands.some((g) => g.decision === "confirm"), "the destructive-command guards are written");
   assert.deepEqual(cfg.migrations, ["**/drizzle/**"]);
-  assert.deepEqual(cfg.verify.fast, [{ name: "migrations", run: "node .github/scripts/migration-check.mjs" }]);
-  assert.ok(plan.actions.some((a) => a.rel === ".github/scripts/migration-check.mjs" && a.action === "create"));
+  assert.deepEqual(cfg.verify.fast, [
+    { name: "migrations", run: "node .github/scripts/migration-check.mjs" },
+    { name: "seed data", run: "node .github/scripts/seed-check.mjs" },
+  ]);
+  for (const name of ["migration-check", "seed-check"]) assert.ok(plan.actions.some((a) => a.rel === `.github/scripts/${name}.mjs` && a.action === "create"));
 });
 
 test("data-sql setup on an EF Core solution: SQL Server dialect, EF rules and the SQL Server CI service", () => {
@@ -258,4 +261,83 @@ test("ef: run() lints new migrations, skips Designer files and the model snapsho
   assert.match(text, /\/\/ in C#/);
   put(root, "src/Api/Migrations/20260101_Init.cs", efMigration("// edited"));
   assert.match(mc.run(root, { env: LOCAL }).lines.join("\n"), /20260101_Init\.cs: merged migration modified/);
+});
+
+const mysql = (sql) => mc.lintSql(sql, "mysql");
+const mysqlRules = (sql) => mysql(sql).findings.map((f) => f.rule);
+
+test("mysql: renames through CHANGE, RENAME TABLE and ALTER ... RENAME are found; index renames are not", () => {
+  assert.deepEqual(mysqlRules("rename table loans to rentals;"), ["drop-or-rename"]);
+  assert.deepEqual(mysqlRules("alter table loans rename rentals;"), ["drop-or-rename"]);
+  assert.deepEqual(mysqlRules("alter table loans rename as rentals;"), ["drop-or-rename"]);
+  assert.deepEqual(mysqlRules("alter table loans rename to rentals;"), ["drop-or-rename"], "reported once");
+  assert.deepEqual(mysqlRules("alter table loans rename index a to b;"), []);
+  assert.deepEqual(mysqlRules("alter table loans change `note` `note` int;"), ["alter-column-type"], "the same name is no rename");
+});
+
+test("mysql: every clause of an ALTER is read, and commas inside types, defaults and strings do not split it", () => {
+  assert.deepEqual(mysqlRules("alter table loans add column a int default 0, add column b int not null;"), ["add-column-not-null"]);
+  assert.deepEqual(mysqlRules("alter table loans add column p decimal(10,2) not null default 0.00;"), []);
+  assert.deepEqual(mysqlRules("alter table loans add column s enum('a,b','c') not null default 'c', add index i (s);"), []);
+  assert.deepEqual(mysqlRules("alter table loans add constraint u unique (a), add check (a > 0);"), ["table-copy"]);
+});
+
+test("mysql: tables created in the same file are exempt; executable comments are read and # comments are not", () => {
+  assert.deepEqual(mysqlRules("CREATE TABLE `t` (`id` bigint); ALTER TABLE `t` ADD CONSTRAINT `t_fk` FOREIGN KEY (`id`) REFERENCES `u`(`id`); ALTER TABLE `t` MODIFY `id` int;"), []);
+  assert.deepEqual(mysqlRules("/*!40101 alter table loans convert to character set utf8mb4 */;"), ["table-copy"]);
+  assert.deepEqual(mysqlRules("# drop table loans;\nselect 1;"), []);
+});
+
+test("mysql: an allow annotation accepts table-copy; ALGORITHM=INPLACE without LOCK=NONE is not enough", () => {
+  assert.deepEqual(mysqlRules("-- migration-check: allow table-copy 200 rows in every environment\nalter table loans add check (a > 0);"), []);
+  assert.deepEqual(mysqlRules("alter table loans modify a bigint, algorithm=inplace;"), ["alter-column-type"]);
+  assert.deepEqual(mysqlRules("alter table loans modify a bigint, algorithm=instant;"), []);
+});
+
+test("mysql: warnings for the metadata lock, a silent copy and several schema statements", () => {
+  assert.equal(mysql("alter table loans add column b int;").warnings.length, 2);
+  assert.deepEqual(mysql("set lock_wait_timeout = 5; alter table loans add column b int, algorithm=instant;").warnings, []);
+  assert.match(mysql("set session lock_wait_timeout = 5; alter table loans add column b int, algorithm=instant; create index i on loans (b) algorithm=inplace lock=none;").warnings.join(), /half applied/);
+  assert.deepEqual(mysql("create table a (id int); create table b (id int); create index i on b (id);").warnings, [], "new tables need none");
+});
+
+test("the dialect comes from the settings, else from Prisma's or Drizzle's own record, else PostgreSQL", () => {
+  const root = repo({ "a.txt": "a" });
+  assert.equal(mc.loadSettings(root).dialect, "postgres");
+  put(root, "packages/db/prisma/migrations/migration_lock.toml", 'provider = "mysql"\n');
+  assert.equal(mc.loadSettings(root).dialect, "mysql");
+  put(root, ".claude/ideal-agentic-env.json", JSON.stringify({ dataSql: { dialect: "mariadb" } }));
+  assert.equal(mc.loadSettings(root).dialect, "mysql", "MariaDB uses the MySQL rules");
+  put(root, ".claude/ideal-agentic-env.json", JSON.stringify({ dataSql: { dialect: "sqlserver" } }));
+  assert.equal(mc.loadSettings(root).dialect, "sqlserver");
+  const drizzle = repo({ "a.txt": "a" });
+  put(drizzle, "drizzle/meta/_journal.json", '{"version":"7","dialect":"postgresql","entries":[]}');
+  assert.equal(mc.loadSettings(drizzle).dialect, "postgres");
+});
+
+test("ef: on MySQL a foreign key on an existing table copies it", () => {
+  const up = (body) => `public partial class X : Migration { protected override void Up(MigrationBuilder migrationBuilder) { ${body} } }`;
+  const fk = 'migrationBuilder.AddForeignKey(name: "fk", table: "loans", column: "pid", principalTable: "parent");';
+  assert.deepEqual(mc.lintEf(up(fk), "mysql").findings.map((f) => f.rule), ["table-copy"]);
+  assert.match(mc.lintEf(up('migrationBuilder.AddColumn<int>(name: "b", table: "loans", nullable: false);'), "mysql").findings[0].message, /silently/);
+});
+
+test("data-sql setup on MySQL installs the rule, the dialect and the CI service, also for Prisma without a driver", () => {
+  const settings = JSON.stringify({ verify: { fast: [], full: [] } });
+  const root = mkdtempSync(join(tmpdir(), "iae-sql-my-"));
+  put(root, "package.json", JSON.stringify({ dependencies: { mysql2: "3.11.0" } }));
+  put(root, ".claude/ideal-agentic-env.json", settings);
+  put(root, ".github/workflows/ci.yml", "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm ci\n      - run: node scripts/verify.mjs --full\n");
+  const plan = buildStackPlan(PLUGIN_ROOT, plugin, contract, root);
+  assert.deepEqual(plan.profiles, ["sql", "mysql"]);
+  assert.ok(plan.actions.some((a) => a.rel === ".claude/rules/data-sql/mysql.md" && a.action === "create"));
+  assert.equal(JSON.parse(plan.actions.find((a) => a.rel === ".claude/ideal-agentic-env.json").content).dataSql.dialect, "mysql");
+  assert.match(plan.actions.find((a) => a.rel === ".github/workflows/ci.yml").content, /image: mysql:\S+@sha256:/);
+
+  const prisma = mkdtempSync(join(tmpdir(), "iae-sql-myp-"));
+  put(prisma, "package.json", JSON.stringify({ dependencies: { "@prisma/client": "7.10.1" } }));
+  put(prisma, "prisma/schema.prisma", 'datasource db { provider = "mysql" }');
+  put(prisma, "prisma/migrations/migration_lock.toml", 'provider = "mysql"\n');
+  put(prisma, ".claude/ideal-agentic-env.json", settings);
+  assert.deepEqual(buildStackPlan(PLUGIN_ROOT, plugin, contract, prisma).profiles, ["sql", "mysql", "prisma"]);
 });

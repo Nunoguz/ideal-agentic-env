@@ -58,6 +58,9 @@
       "detect": {
         "dependencies": [
           "fastify"
+        ],
+        "notDependencies": [
+          "@nestjs/core"
         ]
       },
       "paths": [
@@ -174,9 +177,16 @@
       {
         "name": "contract",
         "script": "contract:check"
+      },
+      {
+        "name": "api contract",
+        "run": "node .github/scripts/contract-check.mjs"
       }
     ]
   },
+  "support": [
+    "node"
+  ],
   "dependabot": {
     "ecosystem": "npm",
     "lockfiles": [
@@ -185,6 +195,12 @@
       "yarn.lock"
     ]
   },
+  "config": {
+    "guardedCommands": [
+      { "pattern": "^k6\\s+(run|cloud)\\b", "decision": "ask", "reason": "a load test without the target check of the load-test skill's script; it could reach production" }
+    ]
+  },
+  "templates": true,
   "lsp": {
     "binary": "typescript-language-server",
     "install": "npm install -g typescript-language-server typescript"

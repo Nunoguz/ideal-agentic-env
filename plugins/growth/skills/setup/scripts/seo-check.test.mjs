@@ -70,7 +70,7 @@ function page(path, o = {}) {
     description === null ? "" : `<meta name="description" content="${description}">`,
     canonical === null ? "" : `<link rel="canonical" href="${canonical}">`,
     o.robots ? `<meta name="robots" content="${o.robots}">` : "",
-    o.og === false ? "" : `<meta property="og:image" content="${BASE}/og${path}image.png">`,
+    o.og === false ? "" : `<meta property="og:image" content="${o.og ?? `${BASE}/og.png`}">`,
     ...(o.alternates ?? []).map(([lang, href]) => `<link rel="alternate" hreflang="${lang}" href="${BASE}${href}">`),
     ...(o.jsonLd ?? []).map((j) => `<script type="application/ld+json">${typeof j === "string" ? j : JSON.stringify(j)}</script>`),
   ].join("");
@@ -92,7 +92,8 @@ function cleanSite() {
       body: `<time datetime="2026-11-01">1 November 2026</time> ${prose("post")}`,
     }),
     "404.html": page("/404/", { title: "Not found", links: [] }),
-    "sitemap.xml": `<?xml version="1.0"?><urlset>${["/", "/tr/", "/pricing/", "/blog/post/"].map((p) => `<url><loc>${BASE}${p}</loc></url>`).join("")}</urlset>`,
+    "sitemap.xml": `<?xml version="1.0"?><urlset>${["/", "/tr/", "/pricing/", "/blog/post/"].map((p, i) => `<url><loc>${BASE}${p}</loc><lastmod>2026-11-0${i + 1}</lastmod></url>`).join("")}</urlset>`,
+    "og.png": "png",
     "robots.txt": `User-agent: *\nAllow: /\nSitemap: ${BASE}/sitemap.xml\n`,
   };
 }
@@ -269,7 +270,7 @@ function serve(dir, redirects = {}) {
       res.writeHead(404, { "content-type": "text/html" });
       return res.end("<h1>Not found</h1>");
     }
-    res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html; charset=utf-8" : f.endsWith(".xml") ? "application/xml" : "text/plain" });
+    res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html; charset=utf-8" : f.endsWith(".xml") ? "application/xml" : f.endsWith(".png") ? "image/png" : "text/plain" });
     res.end(readFileSync(f));
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
@@ -281,7 +282,7 @@ test("--url crawls a running preview from / and the sitemap, and reports redirec
   files["sitemap.xml"] = files["sitemap.xml"].replace("</urlset>", `<url><loc>${BASE}/orphan/</loc></url><url><loc>${BASE}/moved/</loc></url></urlset>`);
   for (const [rel, content] of Object.entries(files)) put(root, `site/${rel}`, content);
   put(root, ".claude/ideal-agentic-env.json", DECIDED);
-  const server = await serve(join(root, "site"), { "/moved": "/pricing/" });
+  const server = await serve(join(root, "site"), { "/moved/": "/pricing/" });
   try {
     const r = await sc.run(["--json", "--url", `http://127.0.0.1:${server.address().port}`], root);
     const errors = r.result.errors.map((e) => `${e.rule} ${e.where}`);
@@ -306,7 +307,7 @@ test("--serve starts the preview, waits for it, and stops it afterwards", async 
     "serve.mjs",
     `import { createServer } from "node:http"; import { readFileSync, existsSync, statSync } from "node:fs"; import { join } from "node:path";
 setTimeout(() => createServer((req, res) => { let f = join("site", new URL(req.url, "http://x").pathname); if (existsSync(f) && statSync(f).isDirectory()) f = join(f, "index.html");
-if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : "text/plain" }); res.end(readFileSync(f)); }).listen(${port}, "127.0.0.1"), 300);`,
+if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".png") ? "image/png" : "text/plain" }); res.end(readFileSync(f)); }).listen(${port}, "127.0.0.1"), 300);`,
   );
   const r = await sc.run(["--json", "--url", `http://127.0.0.1:${port}`, "--serve", "node serve.mjs"], root);
   assert.deepEqual(r.result.errors, []);
@@ -314,6 +315,75 @@ if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200,
   await new Promise((res) => setTimeout(res, 200));
   const after = await fetch(`http://127.0.0.1:${port}/`).then(() => "up", () => "down");
   assert.equal(after, "down");
+});
+
+/** Runs seo-check against a server with the given routes: a number is a status, { to } a redirect, a string HTML. */
+async function crawlRoutes(routes, { config = DECIDED, args = [] } = {}) {
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const route = routes[path] ?? (path === "/og.png" ? "png" : 404);
+    if (route.to) res.writeHead(308, { location: route.to });
+    else res.writeHead(typeof route === "number" ? route : 200, { "content-type": req.url.endsWith(".xml") ? "application/xml" : req.url.endsWith(".txt") ? "text/plain" : req.url.endsWith(".png") ? "image/png" : "text/html" });
+    res.end(typeof route === "string" ? route : "");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const root = mkdtempSync(join(tmpdir(), "iae-seo-routes-"));
+  put(root, ".claude/ideal-agentic-env.json", config);
+  try {
+    const r = await sc.run(["--json", "--url", `http://127.0.0.1:${server.address().port}`, ...args], root);
+    return { ...r, errors: r.result?.errors.map((e) => `${e.rule} ${e.where}`) ?? [] };
+  } finally {
+    server.close();
+  }
+}
+
+test("--url fails when the home page is not a page, instead of passing with nothing checked", async () => {
+  for (const home of [500, 404, 401, { to: "https://login.invalid/" }, { to: "/" }]) {
+    const r = await crawlRoutes({ "/": home });
+    assert.ok(r.errors.includes("home-unreachable /"), `${JSON.stringify(home)}: ${r.errors.join(", ")}`);
+    assert.equal(r.code, 1);
+  }
+});
+
+test("--url follows the home page's redirect, also to the production host, and checks what it lands on", async () => {
+  for (const to of ["/en", `${BASE}/en`]) {
+    const r = await crawlRoutes({ "/": { to }, "/en": page("/en", { title: null }) });
+    assert.deepEqual(r.errors, ["title-missing /en"]);
+  }
+  const hidden = await crawlRoutes({ "/": { to: "/en" }, "/en": page("/en", { robots: "noindex" }) });
+  assert.deepEqual(hidden.errors, ["noindex /en"]);
+});
+
+test("--url checks every page of a site that redirects to a trailing slash", async () => {
+  const sitemap = `<urlset><url><loc>${BASE}/</loc></url><url><loc>${BASE}/pricing/</loc></url></urlset>`;
+  const r = await crawlRoutes({
+    "/": page("/", { links: ["/pricing/", "/about"] }),
+    "/sitemap.xml": sitemap,
+    "/pricing": { to: "/pricing/" },
+    "/pricing/": page("/pricing/", { links: ["/"] }),
+    "/about": { to: "/about/" },
+    "/about/": page("/about/", { description: null }),
+  });
+  assert.deepEqual(r.errors, ["description-missing /about"]);
+});
+
+test("--url reports a sitemap URL that only redirects to its trailing slash, and a linked page that answers 5xx", async () => {
+  const r = await crawlRoutes({
+    "/": page("/", { links: ["/broken", "/gone"] }),
+    "/sitemap.xml": `<urlset><url><loc>${BASE}/pricing</loc></url></urlset>`,
+    "/pricing": { to: "/pricing/" },
+    "/pricing/": page("/pricing/", { links: ["/"] }),
+    "/broken": 500,
+  });
+  assert.ok(r.errors.includes("sitemap-url /pricing"), r.errors.join(", "));
+  assert.ok(r.errors.includes("server-error /broken"), r.errors.join(", "));
+  assert.deepEqual(r.errors.filter((e) => e.endsWith(" /gone")), ["broken-link /gone"], "a 404 link is not a server error");
+});
+
+test("--serve refuses when something else already answers at the address", async () => {
+  const r = await crawlRoutes({ "/": page("/") }, { args: ["--serve", "node -e 0"] });
+  assert.equal(r.code, 2);
+  assert.match(r.lines[0], /something already answers/);
 });
 
 test("usage problems exit 2 with a hint", async () => {
@@ -324,4 +394,97 @@ test("usage problems exit 2 with a hint", async () => {
   put(root, "out/app.js", "");
   assert.match((await sc.run([], root)).lines[0], /server-rendered site needs --url/);
   await assert.rejects(sc.run(["--bogus"], root), /unknown argument/);
+});
+
+// ---------- links, structured data, images (0.8.0) ----------
+
+const linked = (o, more = {}) => withSite({ "index.html": page("/", { alternates: LOCALES, ...o, links: ["/pricing/", "/blog/post/", "/tr/", ...(o.links ?? [])] }), ...more });
+
+test("a broken internal link is an error that names the page it is on; files, redirects and ignored paths are fine", async () => {
+  const broken = await check(linked({ links: ["/nope/", "/guide.pdf", "https://other.example/nope", "mailto:a@example.com", "#top"] }, { "guide.pdf": "pdf" }));
+  assert.deepEqual(broken.errors, ["broken-link /nope"]);
+  assert.match(broken.result.errors[0].message, /linked from \/$/);
+  const redirects = await check(linked({ links: ["/old/", "/docs/a", "/u/ada"] }, { _redirects: "/old /pricing 301\n/docs/* /pricing 301\n/u/:name /pricing 301\n" }));
+  assert.deepEqual(redirects.errors, []);
+  const config = { growth: { ...DECIDED.growth, site: { baseUrl: BASE, ignoreLinks: ["/api"] } } };
+  assert.deepEqual((await check(linked({ links: ["/api/export", "/apix"] }), { config })).errors, ["broken-link /apix"]);
+});
+
+test("relative links and a site under a base path are resolved like a browser does", async () => {
+  const relative = await check(withSite({ "pricing/index.html": page("/pricing/", { links: ["../", "../blog/post/", "./plans/"] }), "pricing/plans/index.html": page("/pricing/plans/", { links: ["/"] }) }));
+  assert.deepEqual(relative.errors, []);
+  const config = { growth: { ...DECIDED.growth, site: { baseUrl: `${BASE}/app/` } } };
+  const based = await check({ "index.html": page("/app/", { links: ["/app/pricing/", "/app/nope/"] }), "pricing/index.html": page("/app/pricing/", { links: ["/app/"] }), "og.png": "png" }, { config });
+  assert.deepEqual(based.errors.filter((e) => e.startsWith("broken")), ["broken-link /nope"]);
+});
+
+test("--url: a linked 404, a redirect loop and a redirect chain", async () => {
+  const r = await crawlRoutes({
+    "/": page("/", { links: ["/gone", "/a", "/x", "/self", "/members"] }),
+    "/a": { to: "/b" },
+    "/b": { to: "/c" },
+    "/c": page("/c", { links: ["/"] }),
+    "/x": { to: "/y" },
+    "/y": { to: "/x" },
+    "/self": { to: "/self" },
+    "/members": 401,
+  });
+  assert.deepEqual(r.errors.sort(), ["broken-link /gone", "redirect-loop /self", "redirect-loop /x"]);
+  const chain = r.result.warnings.filter((w) => w.rule === "redirect-chain");
+  assert.equal(chain.length, 1);
+  assert.match(chain[0].message, /^\/a -> \/b -> \/c: .*linked from \/\)/);
+});
+
+test("structured data without a property Google requires is an error; honest markup without a rating only a warning", async () => {
+  const problems = (...blocks) => sc.structuredDataProblems(blocks).map((p) => `${p.rich ? "warn: " : ""}${p.message}`);
+  const event = { "@type": "MusicEvent", name: "Gig", startDate: "2027-03-01T20:00+03:00", location: { "@type": "Place", address: "Street 1" } };
+  assert.deepEqual(problems(event), []);
+  assert.deepEqual(problems({ ...event, location: undefined }), ["MusicEvent without location, which Google requires"]);
+  assert.deepEqual(problems({ ...event, location: { "@type": "VirtualLocation", url: "https://example.com" } }), []);
+  assert.deepEqual(problems({ ...event, startDate: "1 March 2027" }), ['MusicEvent.startDate is not an ISO 8601 date ("1 March 2027")']);
+  assert.deepEqual(problems({ "@graph": [{ "@type": "JobPosting", title: "Dev", description: "d", datePosted: "2026-12-01", hiringOrganization: { "@id": "#org" }, applicantLocationRequirements: { "@type": "Country", name: "TR" } }, { "@type": "Organization", "@id": "#org", name: "O" }] }), []);
+  assert.deepEqual(problems({ "@type": "Product", name: "P", offers: { "@type": "Offer", priceCurrency: "EUR" } }), ["Product without offers.price or offers.priceSpecification.price or offers.lowPrice, which Google requires"]);
+  assert.deepEqual(problems({ "@type": "Product", name: "P", offers: [{ "@type": "Offer", price: 0 }] }), []);
+  assert.deepEqual(problems({ "@type": "WebApplication", name: "A", offers: { price: "0" } }), ["warn: WebApplication without aggregateRating or review: valid, but it earns no rich result; add one only when it is real"]);
+  assert.deepEqual(problems({ "@type": "Product", name: "P", aggregateRating: { "@type": "AggregateRating", ratingValue: 4.5 } }), ["AggregateRating without ratingCount or reviewCount, which Google requires"]);
+  assert.deepEqual(problems({ "@type": "Review", author: "Ada", reviewRating: { ratingValue: 5 } }), ["Review without itemReviewed, which Google requires"]);
+  const crumbs = (...items) => ({ "@type": "BreadcrumbList", itemListElement: items });
+  assert.deepEqual(problems(crumbs({ position: 1, name: "Home", item: BASE }, { position: 2, name: "Here" })), []);
+  assert.deepEqual(problems(crumbs({ name: "Home" }, { position: 2, item: { "@id": BASE, name: "Here" } })), ["BreadcrumbList item 1 without position and item, which Google requires"]);
+  assert.deepEqual(problems({ "@type": "QAPage", mainEntity: { "@type": "Question", name: "Q", answerCount: 0 } }), []);
+  assert.deepEqual(problems({ "@type": ["Organization", "Brand"] }, { "@type": "Article", headline: "h" }, { "@type": "FAQPage" }), [], "no required property");
+
+  const r = await check(linked({ jsonLd: [{ "@type": "Recipe", name: "Soup" }] }));
+  assert.deepEqual([r.errors, r.code], [["jsonld-required /"], 1]);
+});
+
+test("a share image that does not exist is an error; one on another host is not requested", async () => {
+  assert.deepEqual((await check(linked({ og: `${BASE}/missing.png` }))).errors, ["og-image-broken /"]);
+  assert.deepEqual((await check(linked({ og: "https://cdn.example/x.png" }))).errors, []);
+  assert.deepEqual((await check(linked({ og: "/og.png" }))).warnings, ["og-image-relative /"]);
+  const served = await crawlRoutes({ "/": page("/", { og: `${BASE}/share?id=1` }), "/share": "<h1>not an image</h1>" });
+  assert.match(served.result.errors.find((e) => e.rule === "og-image-broken").message, /is text\/html, not an image/);
+});
+
+test("images without alt, and pages far from the home page or cut off from it, are warnings", async () => {
+  const body = `${prose("home")}<img src="/a.png"><img src="/b.png" alt=""><img src="/c.png" alt="A cat"><img src="/d.png" aria-hidden="true">`;
+  const alt = await check(linked({ body }));
+  assert.deepEqual([alt.errors, alt.warnings], [[], ["img-alt /"]]);
+  assert.match(alt.result.warnings[0].message, /^1 <img> without alt: \/a\.png /);
+
+  const far = {};
+  for (let i = 1; i <= 6; i++) far[`p${i}/index.html`] = page(`/p${i}/`, { links: i < 6 ? [`/p${i + 1}/`] : ["/"] });
+  far["i1/index.html"] = page("/i1/", { links: ["/i2/"] });
+  far["i2/index.html"] = page("/i2/", { links: ["/i1/"] });
+  const depth = (await check(linked({ links: ["/p1/"] }, far))).result.warnings.filter((w) => w.rule === "click-depth").map((w) => w.message);
+  assert.deepEqual(depth, ["2 page(s) are more than 4 clicks from the home page: /p5 (5), /p6 (6)", "2 page(s) cannot be reached from the home page by links: /i1, /i2"]);
+});
+
+test("sitemap dates: missing, not a date, in the future, or the same build time everywhere", async () => {
+  const sitemap = (...dates) => ({ "sitemap.xml": `<urlset>${["/", "/tr/", "/pricing/", "/blog/post/", "/more/"].slice(0, dates.length).map((p, i) => `<url><loc>${BASE}${p}</loc>${dates[i] ? `<lastmod>${dates[i]}</lastmod>` : ""}</url>`).join("")}</urlset>`, "more/index.html": page("/more/", { links: ["/"] }) });
+  const messages = async (...dates) => (await check(linked({ links: ["/more/"] }, sitemap(...dates)))).result.warnings.filter((w) => w.rule === "sitemap-lastmod").map((w) => w.message);
+  assert.deepEqual(await messages("2026-11-01", "2026-11-01T10:00:00Z", "2026-11"), []);
+  assert.deepEqual(await messages("2026-11-01", null), ["1 of 2 URLs have no <lastmod>"]);
+  assert.match((await messages("01.11.2026", "2999-01-01")).join(), /not a past W3C date: 01\.11\.2026 .*2999-01-01/);
+  assert.match((await messages(...Array(5).fill("2026-12-01T10:00:00.000Z"))).join(), /build time/);
 });

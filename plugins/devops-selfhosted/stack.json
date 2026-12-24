@@ -34,5 +34,11 @@
     ]
   },
   "dependabot": { "ecosystem": "docker", "lockfiles": ["Dockerfile"] },
-  "templates": true
+  "templates": true,
+  "optional": {
+    "publish": {
+      "dir": "skills/setup/optional/publish",
+      "note": "publish: .github/workflows/publish.yml builds, scans and publishes the images on a version tag. Set devops.publish (registry, namespace) in .claude/ideal-agentic-env.json; without it the images go to ghcr.io/<owner>/<repo>. Nothing is published before a version tag is pushed or the workflow is started by hand"
+    }
+  }
 }

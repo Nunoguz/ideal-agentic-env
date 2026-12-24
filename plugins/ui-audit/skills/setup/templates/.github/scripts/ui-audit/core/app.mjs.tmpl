@@ -10,12 +10,12 @@ export async function startApp({ root = ".", target, timeoutMs = 120000, log = (
   if (!target?.start) throw new ConfigError("targets.web.start is not set; --start needs the command that serves the app (for example npm run preview)");
   if (target.build) {
     log(`build: ${target.build}`);
-    const r = spawnSync(target.build, { cwd: root, shell: true, stdio: "inherit" });
+    const r = spawnSync(target.build, { cwd: root, shell: true, stdio: "inherit" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own build command from ui-audit/config.json, run like an npm script; it needs the shell
     if (r.status !== 0) throw new ConfigError(`targets.web.build failed (exit ${r.status ?? r.error?.message})`);
   }
   log(`start: ${target.start}`);
   const posix = process.platform !== "win32";
-  const child = spawn(target.start, { cwd: root, shell: true, stdio: ["ignore", "inherit", "inherit"], detached: posix });
+  const child = spawn(target.start, { cwd: root, shell: true, stdio: ["ignore", "inherit", "inherit"], detached: posix }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- the project's own start command from ui-audit/config.json, run like an npm script; it needs the shell
   const stop = () => {
     try {
       if (posix) process.kill(-child.pid, "SIGTERM");

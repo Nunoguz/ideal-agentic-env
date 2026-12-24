@@ -23,7 +23,8 @@
   it only with a reason, since it lets estimates fail CI. `cli.mjs rules stats` shows which rules the team marked as
   false positives.
 - **Screens are data.** Each screen has a `key` that stays stable (it is part of every finding's fingerprint), a `route`
-  or a `discover` block (web) or a `deepLink`, `intent` or `steps` (Android; iOS has no `intent`), and optionally `primary` (the element that must be in the first screen) and `state.click`.
+  or a `discover` block (web; `steps` with `click`, `fill`, `select`, `check` and a final `waitFor` reach a wizard's later
+  steps, and `answers` holds the auditor's own answers to its writes) or a `deepLink`, `intent` or `steps` (Android; iOS has no `intent`), and optionally `primary` (the element that must be in the first screen) and `state.click`.
 - **Suppressions expire.** Every entry in `ui-audit/suppressions.json` has a reason, an owner and an expiry date; do
   not add one without them and do not extend a date without the owner's word.
 - **Fixtures are recorded, not written.** `ui-audit/fixtures/app.har` comes from `cli.mjs record` (anonymized and

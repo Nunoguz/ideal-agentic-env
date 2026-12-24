@@ -1,0 +1,35 @@
+appId: dev.example.taskdemo
+name: Three kinds of failure arrive at the crash server without anything personal
+tags:
+  - regression
+---
+- runFlow: subflows/sign-in.yaml
+# An error outside of rendering ends a release build. Its report is sent at the next start.
+- runFlow: subflows/open-debug.yaml
+- tapOn:
+    id: "debug-js"
+- runFlow: subflows/open-debug.yaml
+- tapOn:
+    id: "debug-render"
+# The person sees a message instead of a closed app.
+- extendedWaitUntil:
+    visible:
+      id: "broken-title"
+    timeout: 15000
+- tapOn:
+    id: "broken-retry"
+- stopApp
+- runFlow: subflows/open-debug.yaml
+- tapOn:
+    id: "debug-native"
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tasks-settings"
+    timeout: 30000
+- waitForAnimationToEnd
+- runScript: scripts/crash-reports.js
+- assertTrue: ${output.reports.js}
+- assertTrue: ${output.reports.render}
+- assertTrue: ${output.reports.native}
+- assertTrue: ${output.reports.personal == ""}

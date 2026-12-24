@@ -6,6 +6,10 @@
 - Errors are ProblemDetails (RFC 9457): `AddProblemDetails()` and `UseExceptionHandler()`. Never return an exception message or a stack trace.
 - Return typed results (`TypedResults.Ok(dto)`, `Results<Ok<LoanDto>, NotFound>`), so the OpenAPI document is accurate.
 - Bind request DTOs, never entities (over-posting).
+- When a web or mobile client uses the API, commit its OpenAPI document as `openapi.json`: a test writes it (the pattern is in `/stack-dotnet:scaffold`'s reference), so it always matches the code. The `api contract` verify step compares it with the base branch and fails on a breaking change. An intended break goes into `apiContract.accept` in `.claude/ideal-agentic-env.json` with a reason; the repository owner decides.
+
+## Modules
+- A feature uses only the types directly in another feature's namespace, never its `Internal` namespace, and features do not use each other in a circle. `ModuleBoundaryTests` checks it when the project has it (`/stack-dotnet:scaffold`'s `module-boundaries.md`); fix the dependency, never the test.
 
 ## Security
 - Endpoints require authorization by default: `RequireAuthorization()` on each group, or a fallback policy. `AllowAnonymous` is explicit and reviewed. With `MapIdentityApi`, a fallback policy also locks `/login` (its endpoints carry no `AllowAnonymous`), so use per-group policies there.

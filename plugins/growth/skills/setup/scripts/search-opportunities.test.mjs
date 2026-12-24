@@ -252,3 +252,36 @@ test("tracking usage problems exit 2", () => {
   const json = JSON.parse(so.run(["--history", "exports", "--tracked", "docs/growth/tracked-queries.csv", "--json"], root).lines[0]);
   assert.equal(json.tracked.rows.length, 6);
 });
+
+test("Bing exports become reports of their own, with the position of all appearances", () => {
+  const root = mkdtempSync(join(tmpdir(), "iae-bing-"));
+  put(root, "bing/Keywords.csv", csv([["Keyword", "Clicks", "Impressions", "CTR", "Avg. Click Position", "Avg. Impression Position"], ["habit tracker", 9, 800, "1.1%", "2.1", "8.4"]]));
+  put(root, "bing/Pages.csv", csv([["Page", "Clicks", "Impressions", "CTR", "Avg. Position"], ["https://example.com/", 9, 800, "1.1%", "8.4"]]));
+  put(root, "tracked.csv", "query\nhabit tracker\nnot there\n");
+  const r = so.run(["--current", "bing", "--engine", "bing", "--tracked", "tracked.csv", "--date", "2026-12-24"], root);
+  assert.equal(r.code, 0, r.lines.join("\n"));
+  assert.match(r.file, /opportunities-bing-2026-12-24\.md$/);
+  assert.match(r.rankingsFile, /rankings-bing-2026-12-24\.md$/);
+  const md = readFileSync(r.file, "utf8");
+  assert.match(md, /from Bing Webmaster Tools exports/);
+  assert.match(md, /\| habit tracker \| 8\.4 \| 800 \| 9 \|/);
+  assert.doesNotMatch(md + readFileSync(r.rankingsFile, "utf8"), /Search Console|1,000 rows/);
+  const unnamed = so.run(["--current", "bing", "--json"], root);
+  assert.match(JSON.parse(unnamed.lines[0]).notes.join(), /pass --engine bing/);
+  put(root, "bing/Queries.csv", csv(QUERIES));
+  assert.match(so.run(["--current", "bing"], root).lines[0], /never added up/);
+  assert.equal(so.run(["--current", "bing", "--engine", "yahoo"], root).code, 2);
+});
+
+test("AI citations are listed per phrase and per page, never joined, and unknown files are named", () => {
+  const root = mkdtempSync(join(tmpdir(), "iae-bing-"));
+  put(root, "bing/Keywords.csv", csv([["Keyword", "Clicks", "Impressions", "CTR", "Avg. Position"], ["habit tracker", 9, 800, "1.1%", "8.4"]]));
+  put(root, "ai/grounding.csv", csv([["Grounding Query", "Citation Share", "Citations"], ["free habit app", "12%", 7], ["streak rules", "3%", "1,200"]]));
+  put(root, "ai/pages.csv", csv([["URL", "Citations"], ["https://example.com/streaks", 30]]));
+  put(root, "ai/overview.csv", csv([["Date", "Citations", "Cited Pages"], ["2026-12-01", 4, 2]]));
+  const r = so.run(["--current", "bing/Keywords.csv", "--engine", "bing", "--citations", "ai", "--out", "o.md"], root);
+  assert.equal(r.code, 0);
+  assert.match(readFileSync(join(root, "o.md"), "utf8"), /\| streak rules \| 1200 \| grounding\.csv \|\n\| free habit app \| 7 \|[\s\S]*\| https:\/\/example\.com\/streaks \| 30 \|/);
+  put(root, "odd/x.csv", "Foo,Bar\n1,2\n");
+  assert.throws(() => so.run(["--current", "bing/Keywords.csv", "--engine", "bing", "--citations", "odd"], root), /x\.csv \(Foo, Bar\)/);
+});

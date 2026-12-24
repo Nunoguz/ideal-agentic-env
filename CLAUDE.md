@@ -31,7 +31,8 @@ npm run check      # validate + test; must be green before every commit
 npm run validate   # structural rules for the marketplace and every plugin
 npm run sync       # copy shared/ files into plugins; align shipped action pins with .github/workflows/
 npm test           # node:test, scripts/**/*.test.mjs and plugins/**/*.test.mjs
-npm run evals      # claude plugin eval for every plugin; real model calls, billed (ADR-0015)
+npm run scan-templates # governance's Semgrep scan over the rendered *.tmpl files (needs semgrep; CI runs it)
+npm run evals      # claude plugin eval for every plugin; real model calls, billed (ADR-0015); -- --suite output grades results
 npm run live-checks # LIVE-CHECKS.md checks 1-6 in real `claude -p` sessions; billed (~$2)
 ```
 
@@ -43,6 +44,7 @@ CI also runs the official `claude plugin validate . --strict`.
   `cc-plugin-`. The marketplace entry name and the `plugin.json` name must be identical.
 - `version` lives **only** in `plugin.json` (semver). Every version bump adds a `## <version>` section
   to that plugin's `CHANGELOG.md`. Breaking changes bump the major version and include a migration note.
+- Every plugin README has a `## What it does not cover` list. A package that closes a gap removes its line there.
 - Never put a `CLAUDE.md` in a plugin. It is not loaded. Instructions belong in skills, and
   always-on context is injected by `core`'s SessionStart hook.
 - Every `uses:` in `.github/workflows/` and in shipped workflow templates is pinned to a full commit SHA
@@ -67,7 +69,8 @@ CI also runs the official `claude plugin validate . --strict`.
 - **Skills:** keep `SKILL.md` lean and procedural. Put long reference material in `references/` and
   deterministic steps in `scripts/`. Do not re-implement built-ins (`/code-review`, `/security-review`,
   `/simplify`, `/init`, `/run`). Wrap them with project context instead. Every model-invocable skill
-  has an eval case in `plugins/<name>/evals/` that proves it triggers; `npm run validate` enforces it.
+  has an eval case in `plugins/<name>/evals/` that proves it triggers; `npm run validate` enforces it. Every plugin has one
+  case in `plugins/<name>/evals-output/` that grades a result, with a good and a bad sample in `scripts/evals-output.test.mjs`.
 - **Hooks:** write them as zero-dependency Node `.mjs` scripts with a `*.test.mjs` next to them. Every
   hook decides explicitly whether to **fail closed** (safety hooks: a crash blocks the action) or **fail
   open** (convenience hooks: a crash is logged and ignored). Each hook needs a test that covers both

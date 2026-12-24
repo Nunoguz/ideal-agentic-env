@@ -39,14 +39,20 @@
     {
       "name": "ui-audit",
       "source": "./plugins/ui-audit",
-      "description": "[experimental] Whole-app UI and UX audit with evidence: deterministic rules for layout, touch, type, contrast, content and accessibility on every screen and theme, stable finding ids diffed against a baseline, writes always blocked.",
+      "description": "Whole-app UI and UX audit with evidence: deterministic rules for layout, touch, type, contrast, content and accessibility on every screen and theme, stable finding ids diffed against a baseline, writes always blocked.",
       "category": "design"
     },
     {
       "name": "growth",
       "source": "./plugins/growth",
-      "description": "[experimental] Being found and chosen: sites and store listings checked in CI, verified deep links, keyword maps, launch plans, honest growth loops and A/B experiments.",
+      "description": "Being found and chosen: sites checked in CI, keyword maps, content briefs, site moves, launch plans, honest growth loops and A/B experiments; store listings and deep links (experimental).",
       "category": "marketing"
+    },
+    {
+      "name": "ai-features",
+      "source": "./plugins/ai-features",
+      "description": "[experimental] AI features inside your own product: rules, tested code and CI checks for prompt injection, output validation, tool approval, personal data, timeouts and cost limits, and evals with recorded answers, for any model provider.",
+      "category": "ai"
     },
     {
       "name": "data-sql",
@@ -57,7 +63,7 @@
     {
       "name": "stack-web",
       "source": "./plugins/stack-web",
-      "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, testing, performance budgets.",
+      "description": "TypeScript/JavaScript frontend: React, Next.js, Vue and Nuxt rules, scaffolding, features end to end, testing, performance budgets.",
       "category": "stack"
     },
     {
@@ -81,7 +87,7 @@
     {
       "name": "stack-mobile",
       "source": "./plugins/stack-mobile",
-      "description": "[experimental] Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, guarded EAS releases, turn-based game engines.",
+      "description": "Mobile with React Native and Expo: rendering, accessibility, secure storage, SDK-managed versions, store and privacy rules, device checks on simulators, Maestro E2E flows, sign-in, offline sync, push and crash reports, turn-based game engines; guarded EAS releases (experimental).",
       "category": "stack"
     },
     {

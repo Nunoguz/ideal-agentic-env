@@ -34,7 +34,7 @@ Let the user choose or mix. Name the clichés this project will avoid; start fro
   - the accessibility requirements,
   - the token table.
 - **The token file**, from `references/tokens.template.css`, next to the app's global styles (for example `src/styles/tokens.css`). Use CSS custom properties with semantic names (`--color-surface`, `--color-text-muted`, `--space-3`), and a dark theme under both `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]`. **React Native or Expo:** the token file is a TypeScript module (for example `src/theme/tokens.ts`) that stack-mobile's theme module reads, with light and dark values side by side; the same names and roles, numbers instead of CSS lengths.
-- **Contrast:** check every text/background pair in both themes. It must meet 4.5:1, or 3:1 for large text and UI components. Compute it from the hex values. Do not eyeball it.
+- **Contrast:** check every text/background pair in both themes. It must meet 4.5:1, or 3:1 for large text and UI components. List the pairs in DESIGN.md's contrast table and run `node .github/scripts/contrast-check.mjs --list` (`/design:setup` installs it), then copy its ratios into the table. Without the script, compute them from the color values. Do not eyeball it.
 
 ## 4. Hand over
 

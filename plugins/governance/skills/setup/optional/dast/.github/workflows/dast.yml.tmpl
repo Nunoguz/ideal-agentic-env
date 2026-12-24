@@ -1,0 +1,35 @@
+name: dast
+
+# Law layer (ideal-agentic-env/governance, optional). Starts the application on this runner and looks at it with OWASP ZAP's
+# baseline scan: headers, cookies, error pages. No attacks, never a remote host. The image is about 1.2 GB, so it runs on the
+# default branch and weekly, not on every pull request. Settings: governance.dast in .claude/ideal-agentic-env.json.
+#
+# If the application needs a database or another runtime to start, add them here (services:, setup-dotnet, setup-java). Then
+# this file is yours, and setup leaves it alone.
+on:
+  push:
+    branches: [{{DEFAULT_BRANCH}}]
+  schedule:
+    - cron: "17 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap:
+    name: ZAP baseline scan of the local application
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node .github/scripts/zap-scan.mjs
