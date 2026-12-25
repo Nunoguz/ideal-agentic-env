@@ -79,11 +79,14 @@ export function show(parent: HTMLElement, picture: Picture, yard: Courtyard, ses
   // The default covers 10 units around the target. Shadows outside end at a hard edge.
   Object.assign(moon.shadow.camera, { left: -yard.size, right: yard.size, top: yard.size, bottom: -yard.size, far: 40 });
   moon.shadow.normalBias = 0.03;
+  moon.shadow.autoUpdate = false; // only the tiles throw shadows, and they never move: drawn once, not in every picture
+  moon.shadow.needsUpdate = true;
   scene.add(moon, moon.target);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
   parent.append(renderer.domElement);
+  renderer.domElement.addEventListener("webglcontextrestored", () => (moon.shadow.needsUpdate = true));
   new ResizeObserver(() => {
     const scale = Math.min(parent.clientWidth / picture.width, parent.clientHeight / picture.height);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // three times as sharp costs more than twice the work, and nobody sees it

@@ -79,7 +79,7 @@ Then run `/game:setup` in Claude Code. The reasons behind the decisions: [ADR-00
 - **3D games with free movement and physics, and games in a mobile app.** Planned ([plans/2026-12-expansion.md](../../docs/plans/2026-12-expansion.md) §3.3).
 - **Whether the picture is drawn in the right order.** Unit tests of the example prove the method; in your game somebody has to look.
 - **A camera that turns, and maps larger than the screen.** The isometric example is still and fits on it.
-- **Frame rate, memory, heat and battery.** `game-check` measures the speed of the game, not how smoothly it is drawn. Look at a real phone.
+- **Frame rate, memory, heat and battery.** `game-check` measures the speed of the game in a small window, not how smoothly it is drawn. Look at a real phone.
 - **Real-time multiplayer.** Turn-based games have server rules in `stack-node`.
 - **Whether it is fun,** too hard or too easy. People have to play it.
 - **Cheating.** A score from a browser can be faked. A ranking has to replay the recording on a server; no code for that is shipped.

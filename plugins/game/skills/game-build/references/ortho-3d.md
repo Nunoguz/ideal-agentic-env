@@ -117,11 +117,14 @@ export function show(parent: HTMLElement, picture: Picture, yard: Courtyard, ses
   // The default covers 10 units around the target. Shadows outside end at a hard edge.
   Object.assign(moon.shadow.camera, { left: -yard.size, right: yard.size, top: yard.size, bottom: -yard.size, far: 40 });
   moon.shadow.normalBias = 0.03;
+  moon.shadow.autoUpdate = false; // only the tiles throw shadows, and they never move: drawn once, not in every picture
+  moon.shadow.needsUpdate = true;
   scene.add(moon, moon.target);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.shadowMap.enabled = true;
   parent.append(renderer.domElement);
+  renderer.domElement.addEventListener("webglcontextrestored", () => (moon.shadow.needsUpdate = true));
   new ResizeObserver(() => {
     const scale = Math.min(parent.clientWidth / picture.width, parent.clientHeight / picture.height);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // three times as sharp costs more than twice the work, and nobody sees it
@@ -164,6 +167,7 @@ export function show(parent: HTMLElement, picture: Picture, yard: Courtyard, ses
 | Pictures are too bright | `texture.colorSpace` is missing |
 | The game stops for a moment when a lamp goes on | A light was added. Keep all lights in the scene and change `intensity`. Each one costs in every pixel: some ten at most |
 | Shadows end at a hard edge, or stripes on the ground | The box of the shadow camera is too small; `normalBias` is missing |
+| Slow although nothing moves | The shadow map is drawn in every picture. `shadow.autoUpdate = false` when only still things throw shadows |
 | Slow with many tiles | One mesh per tile. Use `InstancedMesh`: one draw call |
 | Blurred, or hot on a phone | The pixel ratio: `Math.min(devicePixelRatio, 2)` |
 

@@ -155,14 +155,14 @@ A flat map from Tiled can be a Phaser tile map: it draws only what is on the scr
 ```ts file=game-web/src/scenes/courtyard-iso.ts
 // Draws a courtyard as an isometric picture with Phaser. It reads the state and never changes it.
 import * as Phaser from "phaser";
-import { createDrawOrder, project, type Box } from "../game/iso.ts";
+import { createDrawOrder, LEVEL, project, TILE_H, TILE_W, type Box } from "../game/iso.ts";
 import type { Picture } from "../game/picture.ts";
 import type { Session } from "../game/session.ts";
 import { placeOf, placeOfDraught, RADIUS, type Courtyard, type Evening, type Place } from "../sim/courtyard.ts";
 import { DENSITY, paint } from "./figures.ts";
 
 const TOP = [0x4e6b57, 0x5c7d63, 0x6d9170, 0x80a67f];
-const SHARP = 4; // pixels of the canvas for one of the picture, so that it is not blurred when it is shown larger
+const EDGE = 1; // room for the line around a tile
 type Thing = Box & { shape: { setDepth(depth: number): unknown } };
 
 class CourtyardScene extends Phaser.Scene {
@@ -173,12 +173,14 @@ class CourtyardScene extends Phaser.Scene {
   private order!: (moving: readonly Thing[]) => Thing[];
 
   private readonly picture: Picture;
+  private readonly sharp: number;
   private readonly yard: Courtyard;
   private readonly session: () => Session<Evening> | null;
 
-  constructor(picture: Picture, yard: Courtyard, session: () => Session<Evening> | null) {
+  constructor(picture: Picture, sharp: number, yard: Courtyard, session: () => Session<Evening> | null) {
     super("courtyard");
     this.picture = picture;
+    this.sharp = sharp;
     this.yard = yard;
     this.session = session;
   }
@@ -186,8 +188,8 @@ class CourtyardScene extends Phaser.Scene {
   create(): void {
     const { yard, picture } = this;
     for (const figure of ["lamplighter", "draught", "lamp", "lit"] as const) this.textures.addCanvas(figure, paint(figure));
-    this.cameras.main.setOrigin(0).setZoom(SHARP).setScroll(-picture.origin.x, -picture.origin.y);
-    const tiles = yard.heights.map((height, i) => this.tile({ x: i % yard.size, y: Math.floor(i / yard.size), z: -1, w: 1, d: 1, h: height + 1 }, TOP[height] ?? TOP.at(-1)!));
+    this.cameras.main.setOrigin(0).setZoom(this.sharp).setScroll(-picture.origin.x, -picture.origin.y);
+    const tiles = yard.heights.map((height, i) => this.tile(i % yard.size, Math.floor(i / yard.size), height));
     const lamps = yard.lamps.map((tile) => {
       const place = placeOf(yard, { from: tile, to: tile, part: 0 });
       return this.standing(place, this.figure("lamp", place));
@@ -241,19 +243,43 @@ class CourtyardScene extends Phaser.Scene {
     return this.add.image(x, y, name).setOrigin(0.5, 1).setScale(1 / DENSITY);
   }
 
-  private tile(box: Box, colour: number): Thing {
-    const g = this.add.graphics();
-    const [, right, front, left] = corners(box);
-    const wall = (a: Phaser.Math.Vector2, b: Phaser.Math.Vector2, shade: number) => {
-      const { r, g: green, b: blue } = Phaser.Display.Color.IntegerToRGB(colour);
-      const deep = project(0, 0, -box.h).y;
-      g.fillStyle(Phaser.Display.Color.GetColor(r * shade, green * shade, blue * shade)).fillPoints([a, b, new Phaser.Math.Vector2(b.x, b.y + deep), new Phaser.Math.Vector2(a.x, a.y + deep)], true);
-    };
-    wall(left!, front!, 0.55);
-    wall(front!, right!, 0.75);
-    g.fillStyle(colour).fillPoints(corners(box), true).lineStyle(0.5, 0x2c4034).strokePoints(corners(box), true);
-    return { ...box, shape: g };
+  /** An image like the figures. As a Graphics object each tile would be cut into triangles again in every picture. */
+  private tile(x: number, y: number, height: number): Thing {
+    const key = `tile ${height}`;
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, paintTile(height, this.sharp));
+    const place = project(x, y, height);
+    const shape = this.add.image(place.x, place.y, key).setScale(1 / this.sharp);
+    shape.setDisplayOrigin((TILE_W / 2 + EDGE) * this.sharp, EDGE * this.sharp);
+    return { x, y, z: -1, w: 1, d: 1, h: height + 1, shape };
   }
+}
+
+/** A block with its upper face and the two walls that can be seen. The back corner of the face is in the middle, EDGE below the top. */
+function paintTile(height: number, sharp: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  const deep = (height + 1) * LEVEL;
+  canvas.width = (TILE_W + 2 * EDGE) * sharp;
+  canvas.height = (TILE_H + deep + 2 * EDGE) * sharp;
+  const c = canvas.getContext("2d")!;
+  c.scale(sharp, sharp);
+  c.translate(TILE_W / 2 + EDGE, EDGE);
+  c.strokeStyle = "#2c4034";
+  c.lineWidth = 0.5;
+  const face = (points: { x: number; y: number }[], light: number) => {
+    const { r, g, b } = Phaser.Display.Color.IntegerToRGB(TOP[height] ?? TOP.at(-1)!);
+    c.fillStyle = `rgb(${r * light} ${g * light} ${b * light})`;
+    c.beginPath();
+    for (const p of points) c.lineTo(p.x, p.y);
+    c.closePath();
+    c.fill();
+    if (light === 1) c.stroke();
+  };
+  const [back, right, front, left] = [project(0, 0), project(1, 0), project(1, 1), project(0, 1)];
+  const below = (p: { x: number; y: number }) => ({ x: p.x, y: p.y + deep });
+  face([left, front, below(front), below(left)], 0.55);
+  face([front, right, below(right), below(front)], 0.75);
+  face([back, right, front, left], 1);
+  return canvas;
 }
 
 /** The upper face: back, right, front, left. */
@@ -265,23 +291,29 @@ function corners({ x, y, z, w, d, h }: Box): Phaser.Math.Vector2[] {
 }
 
 export function show(parent: HTMLElement, picture: Picture, yard: Courtyard, session: () => Session<Evening> | null): HTMLCanvasElement {
+  // Pixels of the canvas for one of the picture: as many as the screen shows, so that it is sharp and nothing is drawn in vain.
+  const shown = Math.min(parent.clientWidth / picture.width, parent.clientHeight / picture.height) * devicePixelRatio;
+  const sharp = Math.min(4, Math.max(1, Math.ceil(shown)));
   const canvas = parent.appendChild(document.createElement("canvas"));
   new Phaser.Game({
     type: Phaser.WEBGL,
     canvas,
     parent,
-    width: picture.width * SHARP,
-    height: picture.height * SHARP,
+    width: picture.width * sharp,
+    height: picture.height * sharp,
     backgroundColor: "#10201a",
     banner: false,
     scale: { mode: Phaser.Scale.FIT },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     audio: { noAudio: true },
-    scene: new CourtyardScene(picture, yard, session),
+    scene: new CourtyardScene(picture, sharp, yard, session),
   });
   return canvas;
 }
 ```
+
+- **Tiles are images,** one per height. A Phaser `Graphics` object is cut into triangles again in every picture: with 64 tiles that took about a third to half of the time.
+- After the window changed its size the picture may be less sharp until the page is loaded again.
 
 ## Tests
 

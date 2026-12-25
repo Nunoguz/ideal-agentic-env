@@ -131,4 +131,5 @@ test("a game that cannot keep up is told apart from one that counts pictures", (
   assert.match(speedProblem(180, 1500, 60, 120), /120 steps .* count time/);
   assert.match(speedProblem(45, 1500, 60, 30), /30 steps .* count time/);
   assert.match(speedProblem(44, 1500, 60, 120), /29 steps .* takes too long/);
+  assert.match(speedProblem(60, 1500, 60, 30), /40 steps .* takes too long/);
 });

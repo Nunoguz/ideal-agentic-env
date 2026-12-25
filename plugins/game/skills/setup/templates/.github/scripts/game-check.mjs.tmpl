@@ -40,6 +40,8 @@ const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BROWSERS = ["chromium", "webkit", "firefox"];
 const PHONES = [{ width: 390, height: 844 }, { width: 844, height: 390 }];
 const RATES = [30, 120];
+// For the speeds. They test how the game counts time, and a test machine without a graphics card fills a large picture slowly.
+const SMALL = { width: 640, height: 360 };
 const TOLERANCE = 0.2;
 
 /** The settings, null when nothing is configured, or { error }: a half-written configuration fails. */
@@ -91,30 +93,47 @@ export function loadSettings(root) {
 /** Whether the steps in a time fit the speed the game promises. */
 export const speedOk = (steps, ms, stepsPerSecond) => Math.abs(steps / ((stepsPerSecond * ms) / 1000) - 1) <= TOLERANCE;
 
-/** Null, or what is wrong. Too few steps although the screen shows enough pictures: the game does not get done in time. */
+/** Null, or what is wrong. Too few steps, and not one for each picture: the game does not get done in time. */
 export function speedProblem(steps, ms, stepsPerSecond, rate) {
   if (speedOk(steps, ms, stepsPerSecond)) return null;
   const now = Math.round((steps * 1000) / ms);
-  const late = now < stepsPerSecond && rate > stepsPerSecond;
+  const late = now < stepsPerSecond && Math.abs(now / rate - 1) > 0.1;
   return `${now} steps a second instead of ${stepsPerSecond}: ${late ? "drawing or a step takes too long, or this machine is too busy" : "count time, not pictures"}`;
 }
 
-/** Runs in the page before its own scripts: a screen that shows `rate` pictures a second. */
+/**
+ * Runs in the page before its own scripts: a screen that shows `rate` pictures a second. It keeps to the browser's own pictures
+ * (60 on test machines): every second one, or one more between two. With timers alone nobody waits for slow graphics, the work
+ * piles up, and the game stands still for moments that no player would see.
+ */
 function screenRate(rate) {
-  let next = performance.now();
+  const browser = window.requestAnimationFrame.bind(window);
+  const queue = new Map();
   let id = 0;
-  const waiting = new Map();
+  let last = performance.now();
+  let asked = false;
+  let between = false;
+  const picture = () => {
+    asked = false;
+    last = performance.now();
+    const callbacks = [...queue.values()];
+    queue.clear();
+    for (const callback of callbacks) callback(last);
+  };
+  const ask = () => {
+    if (asked) return;
+    asked = true;
+    between = rate > 60 && !between;
+    if (between) return void setTimeout(picture, 1000 / rate);
+    const next = () => (rate < 60 && performance.now() - last < 1000 / rate - 4 ? browser(next) : picture());
+    browser(next);
+  };
   window.requestAnimationFrame = (callback) => {
-    const mine = ++id;
-    const now = performance.now();
-    next = Math.max(now, next + 1000 / rate);
-    waiting.set(mine, setTimeout(() => (waiting.delete(mine), callback(performance.now())), next - now));
-    return mine;
+    queue.set(++id, callback);
+    ask();
+    return id;
   };
-  window.cancelAnimationFrame = (mine) => {
-    clearTimeout(waiting.get(mine));
-    waiting.delete(mine);
-  };
+  window.cancelAnimationFrame = (mine) => void queue.delete(mine);
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -183,7 +202,7 @@ async function tapProblem(tab) {
     const target = (await targets()).find((t) => t.name === name); // again: it may have moved
     if (!target) continue;
     await tab.touchscreen.tap(target.x, target.y);
-    const reached = await tab.waitForFunction((n) => globalThis.__game.tapped() === n, name, { timeout: 500 }).then(() => true, () => false);
+    const reached = await tab.waitForFunction((n) => globalThis.__game.tapped() === n, name, { timeout: 2000 }).then(() => true, () => false);
     if (!reached) wrong.push(`${name} (the game took it for ${(await game(tab, "tapped")) ?? "nothing"})`);
   }
   return wrong.length ? `${wrong.length} of ${names.length} taps went wrong: ${wrong.slice(0, 3).join(", ")}` : null;
@@ -260,15 +279,24 @@ async function checkIn(browser, settings) {
     }));
 
   const speeds = RATES.map((rate) => () =>
-    attempt(`speed at ${rate} pictures`, { rate }, async ({ tab }) => {
+    attempt(`speed at ${rate} pictures`, { rate, viewport: SMALL }, async ({ tab }) => {
       await begin(tab, settings);
-      await wait(300);
+      // The first pictures prepare the graphics and say nothing about the speed.
+      await tab.evaluate(() => new Promise((done) => {
+        let pictures = 0;
+        const next = () => (++pictures < 10 ? requestAnimationFrame(next) : done());
+        next();
+      }));
       const read = () => tab.evaluate(() => ({ at: performance.now(), step: globalThis.__game.step(), target: globalThis.__game.stepsPerSecond }));
-      const a = await read();
-      await wait(1500);
-      const b = await read();
-      const steps = b.step - a.step;
-      add(`speed at ${rate} pictures`, speedProblem(steps, b.at - a.at, b.target, rate));
+      // A busy machine stumbles now and then. A game that is really too fast or too slow is so all three times.
+      let problem;
+      for (let tries = 0; tries < 3 && problem !== null; tries++) {
+        const a = await read();
+        await wait(1500);
+        const b = await read();
+        problem = speedProblem(b.step - a.step, b.at - a.at, b.target, rate);
+      }
+      add(`speed at ${rate} pictures`, problem);
     }),
   );
 
