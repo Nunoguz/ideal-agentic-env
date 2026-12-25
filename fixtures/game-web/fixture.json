@@ -1,5 +1,5 @@
 {
-  "$comment": "A small game made for this repository (plugin game): a platformer, and a courtyard as an isometric picture and as a 3D scene. verify --full builds it and plays all three pages; the proof then plants eleven mistakes, one at a time, and each must be found.",
+  "$comment": "A small game made for this repository (plugin game): a platformer, a courtyard as an isometric picture and as a 3D scene, and a ruin in 3D with physics. verify --full builds it and plays all four pages; the proof then plants mistakes, one at a time, and each must be found.",
   "setups": [
     "stack-web",
     "game"
@@ -7,7 +7,8 @@
   "config": {
     "web": {
       "budget": {
-        "largestChunkKb": 450
+        "largestChunkKb": 450,
+        "totalJsKb": 750
       }
     },
     "game": {
@@ -20,7 +21,8 @@
         "path": [
           "/",
           "/?view=iso",
-          "/?view=3d"
+          "/?view=3d",
+          "/?view=ruin"
         ],
         "begin": "#start",
         "keys": [
@@ -34,8 +36,21 @@
           "chromium",
           "webkit"
         ],
-        "downloadKb": 450
-      }
+        "downloadKb": {
+          "/": 450,
+          "/?view=iso": 450,
+          "/?view=3d": 450,
+          "/?view=ruin": 1900
+        },
+        "budget": {
+          "drawCalls": 30,
+          "triangles": 40000,
+          "textureMb": 20
+        }
+      },
+      "simImports": [
+        "@dimforge/rapier3d-compat"
+      ]
     }
   },
   "install": [

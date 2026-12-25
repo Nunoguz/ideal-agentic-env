@@ -14,7 +14,7 @@ const load = (name) => {
   return import(pathToFileURL(join(dir, `${name}.mjs`)).href);
 };
 const { run, codeOnly, importsOf } = await load("game-sim-check");
-const { loadSettings, speedOk, speedProblem } = await load("game-check");
+const { loadSettings, notTried, speedOk, speedProblem } = await load("game-check");
 
 function project(files, game) {
   const root = mkdtempSync(join(tmpdir(), "iae-game-"));
@@ -111,6 +111,11 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     [{ keys: ["Space"], path: [] }, /path starts/],
     [{ keys: ["Space"], browsers: ["safari"] }, /chromium, webkit, firefox/],
     [{ keys: ["Space"], downloadKb: 0 }, /positive/],
+    [{ keys: ["Space"], downloadKb: { "/other": 5 } }, /one for each path/],
+    [{ keys: ["Space"], budget: { drawCalls: 100 } }, /set replays/],
+    [{ keys: ["Space"], replays: "r", budget: { drawcalls: 100 } }, /drawCalls, triangles, textureMb/],
+    [{ keys: ["Space"], replays: "r", budget: { triangles: 0 } }, /positive numbers/],
+    [{ keys: ["Space"], replays: "r", budget: {} }, /positive numbers/],
     [{ keys: ["Space"], begins: "#a" }, /begins is unknown/],
     [{ keys: ["Space"], replays: "test/none" }, /no recording in/],
   ])
@@ -118,6 +123,8 @@ test("game-check: no settings are a note, half-written ones an error", () => {
   const files = { "r/a.json": '{"hash":"1"}', "r/readme.md": "" };
   const good = loadSettings(project(files, { check: { keys: ["Space"], replays: "r" } }));
   assert.deepEqual([good.url, good.paths, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", ["/"], ["chromium"], ["a.json"]]);
+  const with3d = loadSettings(project(files, { check: { keys: ["Space"], path: ["/", "/?view=3d"], replays: "r", budget: { drawCalls: 100 }, downloadKb: { "/?view=3d": 1500 } } }));
+  assert.deepEqual([with3d.budget, with3d.downloadKb], [{ drawCalls: 100 }, { "/?view=3d": 1500 }]);
   assert.match(loadSettings(project({ "r/a.json": "{}" }, { check: { keys: ["Space"], replays: "r" } })).error, /has no hash/);
   assert.match(loadSettings(project({ "r/a.json": "{" }, { check: { keys: ["Space"], replays: "r" } })).error, /not JSON/);
 });
@@ -132,4 +139,10 @@ test("a game that cannot keep up is told apart from one that counts pictures", (
   assert.match(speedProblem(45, 1500, 60, 30), /30 steps .* count time/);
   assert.match(speedProblem(44, 1500, 60, 120), /29 steps .* takes too long/);
   assert.match(speedProblem(60, 1500, 60, 30), /40 steps .* takes too long/);
+  const late = speedProblem(39, 1500, 60, 120);
+  assert.equal(notTried(late, 26, 60, 120), true, "the machine never showed a fast screen");
+  assert.equal(notTried(late, 90, 60, 120), false, "it did, and the game was late");
+  assert.equal(notTried(speedProblem(60, 1500, 60, 30), 26, 60, 30), false, "at 30 pictures a slow game fails");
+  assert.equal(notTried(speedProblem(180, 1500, 60, 120), 40, 60, 120), false, "a step for each picture is never excused");
+  assert.equal(notTried(null, 26, 60, 120), false);
 });

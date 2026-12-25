@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { findGame } from "../src/games/all.ts";
 import { lamplighter } from "../src/sim/courtyard.ts";
 import { courtyards } from "../src/sim/courtyards.ts";
 import { parseLevel } from "../src/sim/level.ts";
@@ -14,7 +15,7 @@ const run = (w: World, level: ReturnType<typeof room>, bits: number, steps: numb
 };
 
 // Every bug of a run becomes a recording here. A changed rule changes the hash: make the recording again, on purpose.
-const games = [...levels.map(platformer), ...courtyards.map(lamplighter)] as Game<{ won: boolean }>[];
+const games = [...levels.map(platformer), ...courtyards.map(lamplighter), (await findGame("ruin"))!] as Game<{ won: boolean }>[];
 const folder = new URL("./replays/", import.meta.url);
 const recordings = readdirSync(folder).map((file) => {
   const recording = JSON.parse(readFileSync(new URL(file, folder), "utf8")) as Recording;

@@ -9,17 +9,26 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
+    "level": "node tools/level.mjs art/ruin.glb src/sim/ruin-level.json public/ruin.glb",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4327 --strictPort"
   },
   "dependencies": {
+    "@dimforge/rapier3d": "0.21.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "phaser": "4.3.0",
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "@types/three": "0.187.0",
+    "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.6",
     "typescript": "6.0.3",
     "vite": "8.3.8"
   }

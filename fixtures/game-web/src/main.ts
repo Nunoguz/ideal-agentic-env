@@ -25,6 +25,7 @@ const best: Best = {
 
 // Each game brings its own engine, so only the chosen one is loaded.
 const view = new URLSearchParams(location.search).get("view");
-document.querySelector(`nav a[href="./${view === "iso" || view === "3d" ? `?view=${view}` : ""}"]`)?.setAttribute("aria-current", "page");
+document.querySelector(`nav a[href="./${view === "iso" || view === "3d" || view === "ruin" ? `?view=${view}` : ""}"]`)?.setAttribute("aria-current", "page");
 if (view === "iso" || view === "3d") (await import("./games/courtyard.ts")).start(best, view);
+else if (view === "ruin") await (await import("./games/ruin.ts")).start(best);
 else (await import("./games/hill.ts")).start(best);

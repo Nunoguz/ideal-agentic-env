@@ -159,6 +159,8 @@ export function createSession<W>(game: Game<W>, seed: number, read: () => number
       if (!paused) part = clock.advance(ms);
       return part;
     },
+    /** Called when the run is not shown any more. */
+    free: () => game.free?.(world),
     recording: (): Recording => ({ rules: game.rules, level: game.name, seed, inputs: inputs.map(([i, n]) => [i, n]), hash: hash(world) }),
   };
 }
@@ -187,7 +189,10 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
 
   start.addEventListener("click", () => {
     if (session?.paused && !game.over(session.world)) session.pause(false);
-    else session = createSession(game, crypto.getRandomValues(new Int32Array(1))[0]!, input.read, () => show(ended(session!), "Play again"));
+    else {
+      session?.free();
+      session = createSession(game, crypto.getRandomValues(new Int32Array(1))[0]!, input.read, () => show(ended(session!), "Play again"));
+    }
     input.release();
     menu.hidden = true;
     start.blur();

@@ -21,9 +21,19 @@ a:focus-visible { outline: 3px solid #fff59d; outline-offset: 2px; }
 @media (pointer: coarse) { #pad:not([hidden]) { display: flex; } }
 /* Where the picture itself is tapped: no zoom by a double tap. */
 #game.taps canvas { touch-action: none; user-select: none; -webkit-user-select: none; }
+/* A 3D game fills the window, and its buttons lie on the picture. */
+.wide main { grid-row: 1 / -1; grid-column: 1; padding: 0; }
+.wide canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.wide #game { position: relative; overflow: hidden; }
+.wide #pad { grid-row: 2; grid-column: 1; z-index: 1; justify-content: end; pointer-events: none; }
+.wide #pad button { pointer-events: auto; }
+.wide #left, .wide #right { display: none; }
+.wide #menu { z-index: 2; }
+#stick { position: absolute; width: 6rem; height: 6rem; margin: -3rem; border: 2px solid rgb(255 255 255 / 0.6); border-radius: 50%; pointer-events: none; }
+#stick::after { content: ""; position: absolute; inset: 1.75rem; border-radius: 50%; background: rgb(255 255 255 / 0.7); transform: translate(var(--x, 0), var(--y, 0)); }
 /* A phone on its side: the buttons stand beside the picture, never over the ball. */
 @media (pointer: coarse) and (orientation: landscape) {
-  main:has(+ #pad:not([hidden])) { padding-inline: calc(5.5rem + env(safe-area-inset-left)) calc(5.5rem + env(safe-area-inset-right)); }
+  body:not(.wide) main:has(+ #pad:not([hidden])) { padding-inline: calc(5.5rem + env(safe-area-inset-left)) calc(5.5rem + env(safe-area-inset-right)); }
   #pad { padding: 0; }
   #pad button { position: fixed; bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
   #left, #right { left: calc(0.75rem + env(safe-area-inset-left)); }

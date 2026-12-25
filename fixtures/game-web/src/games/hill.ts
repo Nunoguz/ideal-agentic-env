@@ -6,7 +6,7 @@ import type { Best } from "../main.ts";
 import { PlayScene } from "../scenes/play.ts";
 import { levels } from "../sim/levels.ts";
 import { Input, platformer, TILE } from "../sim/world.ts";
-import { games } from "./all.ts";
+import { findGame } from "./all.ts";
 
 export function start(best: Best): void {
   const at = (id: string) => document.getElementById(id)!;
@@ -33,5 +33,5 @@ export function start(best: Best): void {
     audio: { noAudio: true },
     scene: new PlayScene(level, session),
   });
-  installVerifyHook(games, session, input.held);
+  installVerifyHook(findGame, session, input.held);
 }

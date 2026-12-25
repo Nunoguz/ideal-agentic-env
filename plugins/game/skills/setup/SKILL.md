@@ -25,10 +25,12 @@ Run the same command without `--dry-run`. It installs:
 Both checks need the `game` block in `.claude/ideal-agentic-env.json`. The file is protected: propose the block from the code, ask, write it.
 
 - `sim`: the folders of the simulation. Default `src/sim`. An existing game without such a folder: leave it out, say that nothing is checked, and offer the `game-build` skill to separate the rules from the scenes.
-- `check`: how the built game is started and played. `start` serves the **production** build on a port of its own, `begin` is the selector of the start button, `keys` are the keys that must work (`KeyboardEvent.code`), `replays` the folder of recordings, `saveKey` the localStorage key, `path` the page or a list of pages, `downloadKb` a budget a little above today's size.
+- `check`: how the built game is started and played. `start` serves the **production** build on a port of its own, `begin` is the selector of the start button, `keys` are the keys that must work (`KeyboardEvent.code`), `replays` the folder of recordings, `saveKey` the localStorage key, `path` the page or a list of pages, `downloadKb` a budget a little above today's size (one number, or one for each path).
+- `budget`: for 3D, `drawCalls`, `triangles` and `textureMb`, a little above what the level needs today. It needs recordings and `cost()` in the hook.
+- `simImports`: packages the simulation may use. In 3D that is `@dimforge/rapier3d-compat`. Nothing else without a recording that ends the same in every browser.
 - `browsers`: `chromium` alone is quick. Add `webkit` when the game is meant for iPhones: stack-web's CI step installs it too.
 
-**stack-web's bundle budget** allows 200 KB for the largest file, and Phaser alone is about 400 KB (gzip). The first `verify --full` fails for that. When the page is the game, propose `web.budget.largestChunkKb` a little above the build's size in the same file, with this reason, and let the user decide. When the game is one part of a site, load it only on its page instead, as a lazy chunk.
+**stack-web's bundle budget** allows 200 KB for the largest file, and Phaser alone is about 400 KB (gzip). The first `verify --full` fails for that. When the page is the game, propose `web.budget.largestChunkKb` a little above the build's size in the same file, with this reason, and let the user decide. `totalJsKb` counts the JavaScript of all pages together: a game with several pages, or with Three.js and Rapier beside Phaser, can need more there, too. Wasm files count only in `downloadKb`. When the game is one part of a site, load it only on its page instead, as a lazy chunk.
 
 `game-check` reads `globalThis.__game`, which the game shows only with `?verify` in the address. If it is missing, add it from the `game-build` skill (`references/verify-hook.md`).
 

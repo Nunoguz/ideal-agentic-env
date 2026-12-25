@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0
+
+3D games on the web ([ADR-0039](../../docs/adr/0039-3d-games-on-the-web.md)).
+
+- **`game-build`:** a third-person game with Three.js and Rapier: a character that walks, jumps, climbs stairs, pushes crates and rides platforms;
+  a camera that stays out of walls; stick, keys and gamepad; a tool that makes the level's rules and its small drawn model from one `.glb`;
+  instances, far versions, compressed textures, a shadow map that is drawn once, and fewer pixels on a device that cannot keep up. All code from the example game, whose recording ends the same in
+  Node, Chromium, WebKit and Firefox.
+- **`game-check`** has budgets for draw calls, triangles and texture memory (`game.check.budget`), measured along the recordings through `cost()`
+  in the hook. `game.check.downloadKb` may have a number for each path.
+- **`game-check`** opens its windows one by one when a single one already keeps the machine busy, as 3D does on a CI runner without a graphics card.
+- **`game-check` no longer blames a game** for being late at 120 pictures a second on a machine that shows fewer than 60. It says that a faster screen was
+  not tried. The speed at 30 pictures still has to be right.
+- **`play()` in the hook may be async,** so that a page loads another page's physics only when it is asked to. Hooks from 0.2.0 go on working.
+- **Changed example code:** a game may have `free(world)`, called when a run is replaced; the hook looks levels up with a function.
+- The rule has a section on 3D. Run `/game:setup --refresh`.
+
 ## 0.2.0
 
 2.5D games ([ADR-0038](../../docs/adr/0038-2-5d-games.md)).
