@@ -3,13 +3,13 @@
 // the web views on Android and iOS. It must load nothing, run under its own content security policy, end every recording as in Node,
 // and go on with a run after the page was closed. The app around it is tested in fixtures/game-web/app.
 //
-//   node scripts/game-app-page-check.mjs [fixtures/game-web]
+//   node scripts/game-app-page-check.mjs [folder of the installed fixture]
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
-const root = resolve(process.argv[2] ?? "fixtures/game-web");
+const root = resolve(process.argv[2] ?? ".");
 const playwright = createRequire(join(root, "package.json"))("@playwright/test");
 const build = spawnSync("npm", ["run", "build:app"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" }); // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true -- a fixed command
 if (build.status !== 0) throw new Error("npm run build:app failed");
