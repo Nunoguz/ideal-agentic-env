@@ -562,7 +562,7 @@ async function checkIn(browser, settings) {
       const { remap, motion } = settings.access;
       const other = ["KeyK", "KeyU", "KeyG"].find((k) => !settings.keys.includes(k));
       if (remap) {
-        for (const selector of remap) await tab.locator(selector).first().click({ timeout: 5000 });
+        for (const selector of remap) await tab.locator(selector).first().click({ timeout: 20000 }); // as for the start button: a machine without a graphics card is slow
         await tab.keyboard.press(other);
         await tab.reload({ waitUntil: "load" });
         await tab.waitForFunction(() => globalThis.__game?.stepsPerSecond > 0, null, { timeout: 30000 });
@@ -572,7 +572,7 @@ async function checkIn(browser, settings) {
         await button.isEnabled({ timeout: 20000 });
         for (let i = 0; i < 40 && !(await button.evaluate((b) => b === document.activeElement)); i++) await tab.keyboard.press("Tab");
         await tab.keyboard.press("Enter");
-        const started = await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 10000 }).then(() => true, () => false);
+        const started = await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 20000 }).then(() => true, () => false);
         if (!started) {
           problems.push("the keyboard alone does not start a run");
           await begin(tab, settings);
