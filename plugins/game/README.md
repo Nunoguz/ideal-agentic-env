@@ -1,6 +1,6 @@
 # game
 
-> **Status:** Experimental, 0.5.0. It becomes stable after a real game has been released with it (ADR-0012, ADR-0037).
+> **Status:** Experimental, 0.5.1. It becomes stable after a real game has been released with it (ADR-0012, ADR-0037).
 
 Real-time 2D, 2.5D and 3D games for the browser, and the same game in a mobile app (Expo), with Phaser, or with Three.js and Rapier for physics. The rules of the game run without a screen and repeat exactly from a seed and the
 inputs, so a bug is a recording and not a story.
