@@ -34,8 +34,8 @@ Players hold keys, tap between two pictures, slide a thumb from one button to th
 
 ```ts file=game-web/src/game/input.ts
 // Keyboard, touch buttons and gamepad become the bits of one number. The simulation never learns which device it was.
+import type { Keys } from "./keys.ts";
 
-type Keys = Record<string, number>; // KeyboardEvent.code → bit: the place of the key, the same on every keyboard layout
 type Pad = { axes: readonly number[]; buttons: readonly { pressed: boolean }[] };
 
 export type Bits = { left: number; right: number; up?: number; down?: number; jump?: number };
@@ -49,6 +49,7 @@ export function padBits(pad: Pad | null | undefined, bits: Bits): number {
   return when(x < -DEAD_ZONE, 14, bits.left) | when(x > DEAD_ZONE, 15, bits.right) | when(y < -DEAD_ZONE, 12, bits.up) | when(y > DEAD_ZONE, 13, bits.down) | when(false, 0, bits.jump);
 }
 
+/** `keys` may change while the game runs: the player can choose them (keys.ts). */
 export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number>, bits: Bits) {
   const heldKeys = new Set<string>();
   const pointers = new Map<number, number>();
@@ -108,7 +109,7 @@ export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number
 ```
 
 - The touch buttons are real `<button>` elements with a name for screen readers, `touch-action: none`, at least 48 px, beside the picture and not over the player.
-- Let players choose their keys: `keys` is data. Store it in the save.
+- Let players choose their keys: `keys` is data and may change while the game runs. The panel for it is in `accessibility.md`.
 - A gamepad is read, it sends no events. It appears after its first button press.
 
 ## One run
@@ -170,7 +171,7 @@ export type Session<W> = ReturnType<typeof createSession<W>>;
 
 ```ts file=game-web/src/game/shell.ts
 // Start, pause and end around a run: a menu in HTML, so that it can be read aloud, translated and used with the keyboard.
-import { hash, type Game, type Recording } from "../sim/recording.ts";
+import { hash, record, type Game, type Recording } from "../sim/recording.ts";
 import { app, store } from "./app.ts";
 import { createRunSave } from "./run-save.ts";
 import { createSession, type Session } from "./session.ts";
@@ -231,7 +232,21 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
   addEventListener("blur", pause);
   addEventListener("keydown", (e) => e.code === "Escape" && pause());
 
+  /** For game-check: a moment of a recording, standing still, or going on with its inputs. False when it is of another game. */
+  function showRecording(recording: Recording, step: number, goesOn = false): boolean {
+    if (recording.level !== game.name) return false;
+    const all = recording.inputs.flatMap(([n, times]) => Array<number>(times).fill(n));
+    const until: Recording["inputs"] = [];
+    for (const n of all.slice(0, step)) record(until, n);
+    let next = step;
+    session?.free();
+    session = createSession(game, recording.seed, () => all[next++] ?? 0, () => {}, until);
+    session.pause(!goesOn);
+    menu.hidden = true;
+    return true;
+  }
+
   show(old ? `Your last run is waiting. ${intro}` : intro, old ? "Continue" : "Start");
-  return { session: () => session };
+  return { session: () => session, show: showRecording };
 }
 ```

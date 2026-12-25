@@ -236,5 +236,7 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
   - [x] G4, 2026-12-25: game 0.4.0 ([ADR-0040](../adr/0040-games-in-a-mobile-app.md)). All pages of the example run in an Expo app as release builds on iOS simulators and
     an Android emulator; a run goes on after the app was ended. The app is `fixtures/game-web/app`, not `fixtures/expo-app`. Scenes without physics on
     WebGPU moved to G7. **Not tried:** an iPhone and a mid-range Android phone (frame rate, heat, battery), a store review. It stays experimental until then.
+  - [x] G5, 2026-12-25: game 0.5.0 ([ADR-0041](../adr/0041-what-game-check-can-see.md)). Bots, frame time, memory, kept pictures and access; 22 planted mistakes are each
+    found. **Not measured:** the graphics card's time, flashing, subtitles (the example has no sound), a real phone.
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

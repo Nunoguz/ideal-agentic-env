@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createClock } from "../src/game/clock.ts";
 import { padBits } from "../src/game/input.ts";
+import { choose, nameOf } from "../src/game/keys.ts";
 import { createSave } from "../src/game/save.ts";
 import { createSession } from "../src/game/session.ts";
 import { levels } from "../src/sim/levels.ts";
@@ -97,4 +98,13 @@ test("a session records what it was given, stands still in a pause, and draws be
   session.frame(1000 / 60);
   assert.ok(Math.abs(session.frame(1000 / 120) - 0.5) < 0.01);
   assert.equal(won, 0);
+});
+
+test("keys: a choice replaces the old keys, and no action is left without one", () => {
+  const usual = { ArrowLeft: 1, KeyA: 1, ArrowRight: 2, Space: 4 };
+  assert.deepEqual(choose(usual, 1, "KeyJ"), { ArrowRight: 2, Space: 4, KeyJ: 1 });
+  assert.deepEqual(choose(usual, 1, "Space"), { ArrowRight: 2, ArrowLeft: 4, Space: 1 }, "the two change places");
+  assert.deepEqual(choose(usual, 4, "KeyA"), { ArrowLeft: 1, ArrowRight: 2, KeyA: 4 }, "the other still has a key");
+  assert.deepEqual(choose(usual, 4, "Space"), usual);
+  assert.deepEqual(["KeyA", "Digit1", "ArrowLeft", "Space"].map(nameOf), ["A", "1", "Arrow Left", "Space"]);
 });

@@ -1,4 +1,5 @@
 import { createInput } from "../game/input.ts";
+import { createKeys } from "../game/keys.ts";
 import { createPicture } from "../game/picture.ts";
 import { createShell } from "../game/shell.ts";
 import { installVerifyHook } from "../game/verify-hook.ts";
@@ -19,7 +20,7 @@ export async function start(best: Best, view: "iso" | "3d"): Promise<void> {
   document.getElementById("pad")!.hidden = true; // the tiles themselves are tapped
   parent.classList.add("taps");
 
-  const keys = { ArrowLeft: Walk.left, KeyA: Walk.left, ArrowRight: Walk.right, KeyD: Walk.right, ArrowUp: Walk.up, KeyW: Walk.up, ArrowDown: Walk.down, KeyS: Walk.down };
+  const keys = createKeys(yard.name, { Left: Walk.left, Right: Walk.right, Up: Walk.up, Down: Walk.down }, { ArrowLeft: Walk.left, KeyA: Walk.left, ArrowRight: Walk.right, KeyD: Walk.right, ArrowUp: Walk.up, KeyW: Walk.up, ArrowDown: Walk.down, KeyS: Walk.down });
   const input = createInput(keys, new Map(), Walk);
   let waiting = -1; // a tapped tile, until the next step takes it
   let taken = -1;
@@ -35,16 +36,17 @@ export async function start(best: Best, view: "iso" | "3d"): Promise<void> {
   };
 
   const how = matchMedia("(pointer: coarse)").matches ? "Tap a tile to walk there, or a lamp to light it." : "Click a tile or use the arrow keys. The right arrow walks down to the right.";
-  const { session } = createShell(lamplighter(yard), { read, release }, best.intro(yard.name, `Light every lamp. A draught that touches you blows the last one out. ${how}`), ({ world }) =>
+  const { session, show } = createShell(lamplighter(yard), { read, release }, best.intro(yard.name, `Light every lamp. A draught that touches you blows the last one out. ${how}`), ({ world }) =>
     best.ended(yard.name, world.step, `Every lamp is lit, with ${world.lost} blown out on the way,`),
   );
 
-  const { show } = view === "3d" ? await import("../scenes/courtyard-3d.ts") : await import("../scenes/courtyard-iso.ts");
-  const canvas = show(parent, picture, yard, session);
+  const scene = view === "3d" ? await import("../scenes/courtyard-3d.ts") : await import("../scenes/courtyard-iso.ts");
+  const canvas = scene.show(parent, picture, yard, session);
   canvas.addEventListener("pointerdown", (e) => {
     if (e.isPrimary && e.button === 0) waiting = picture.tileAt(canvas.getBoundingClientRect(), e.clientX, e.clientY);
   });
   installVerifyHook(findGame, session, input.held, {
+    show,
     targets: () => picture.visible.map((tile) => ({ name: String(tile), ...picture.windowPoint(canvas.getBoundingClientRect(), tile) })),
     tapped: () => (taken < 0 ? null : String(taken)),
   });

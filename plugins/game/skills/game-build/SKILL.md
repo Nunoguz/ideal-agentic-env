@@ -28,7 +28,8 @@ The rules of the game are plain TypeScript that runs without a screen. The engin
 | 2.5D as a 3D scene | The same picture with real light and shadows | `references/ortho-3d.md` |
 | 3D | A character on physics; a level from a model; camera and stick; drawing within a budget | `references/3d-physics.md`, `references/3d-level.md`, `references/3d-camera.md`, `references/3d-drawing.md` |
 | `app/` | The same game in an app for iOS and Android: one file, saves, back button, a run that goes on after the app was closed | `references/mobile-app.md` |
-| `test/`, `test/replays/` | Tests without a screen, recordings with the hash of their end | `references/simulation.md` |
+| `test/`, `test/replays/` | Tests without a screen, recordings with the hash of their end, bots that look for a way through a level | `references/simulation.md`, `references/bots.md` |
+| for everyone | Choosing keys, reduced motion, colour, subtitles | `references/accessibility.md` |
 | the hook for `game-check` | What the check reads with `?verify` | `references/verify-hook.md` |
 
 The code in the references belongs to one small game that CI builds and plays in a browser. Copy the parts that fit and rename them. `references/platformer.md` holds its complete rules: gravity, one-way platforms, late and early jumps.
@@ -45,7 +46,7 @@ The code in the references belongs to one small game that CI builds and plays in
 
 ## 4. Levels
 
-Levels are data: text for tiles, a Tiled file read into the same structure, or in 3D the numbers a tool takes out of the model. A mistake stops the start with its place. Every level has a recording that wins it: that proves it can be won.
+Levels are data: text for tiles, a Tiled file read into the same structure, or in 3D the numbers a tool takes out of the model. A mistake stops the start with its place. Every level has a recording that wins it, and a bot that finds a way with several seeds (`references/bots.md`): that proves it can be won.
 
 ## 5. Finish
 

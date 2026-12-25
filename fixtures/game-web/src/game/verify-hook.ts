@@ -8,8 +8,11 @@ export type Taps = { targets(): { name: string; x: number; y: number }[]; tapped
 /** Only for a 3D game with a budget: the most that one picture of a recording needs, or null for a recording of another page. */
 export type Costs = { cost(recording: Recording): Cost | null };
 
+/** Puts a moment of a recording on the screen: standing still, or going on with its inputs. False for a recording of another page. */
+export type Shows = { show(recording: Recording, step: number, goesOn?: boolean): boolean };
+
 /** `find` knows all levels of the game, also those of another page: every page replays every recording. */
-export function installVerifyHook(find: (level: string) => Promise<Game<unknown> | undefined>, session: () => Session<unknown> | null, held: () => number, more?: Taps | Costs): void {
+export function installVerifyHook(find: (level: string) => Promise<Game<unknown> | undefined>, session: () => Session<unknown> | null, held: () => number, more: Shows & Partial<Taps & Costs>): void {
   if (!new URLSearchParams(location.search).has("verify")) return;
   const hook = {
     stepsPerSecond: STEPS_PER_SECOND,

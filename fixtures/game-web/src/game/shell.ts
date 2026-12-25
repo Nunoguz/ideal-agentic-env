@@ -1,5 +1,5 @@
 // Start, pause and end around a run: a menu in HTML, so that it can be read aloud, translated and used with the keyboard.
-import { hash, type Game, type Recording } from "../sim/recording.ts";
+import { hash, record, type Game, type Recording } from "../sim/recording.ts";
 import { app, store } from "./app.ts";
 import { createRunSave } from "./run-save.ts";
 import { createSession, type Session } from "./session.ts";
@@ -60,6 +60,20 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
   addEventListener("blur", pause);
   addEventListener("keydown", (e) => e.code === "Escape" && pause());
 
+  /** For game-check: a moment of a recording, standing still, or going on with its inputs. False when it is of another game. */
+  function showRecording(recording: Recording, step: number, goesOn = false): boolean {
+    if (recording.level !== game.name) return false;
+    const all = recording.inputs.flatMap(([n, times]) => Array<number>(times).fill(n));
+    const until: Recording["inputs"] = [];
+    for (const n of all.slice(0, step)) record(until, n);
+    let next = step;
+    session?.free();
+    session = createSession(game, recording.seed, () => all[next++] ?? 0, () => {}, until);
+    session.pause(!goesOn);
+    menu.hidden = true;
+    return true;
+  }
+
   show(old ? `Your last run is waiting. ${intro}` : intro, old ? "Continue" : "Start");
-  return { session: () => session };
+  return { session: () => session, show: showRecording };
 }

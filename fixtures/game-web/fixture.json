@@ -1,5 +1,5 @@
 {
-  "$comment": "A small game made for this repository (plugin game): a platformer, a courtyard as an isometric picture and as a 3D scene, and a ruin in 3D with physics. verify --full builds it and plays all four pages; the proof then plants mistakes, one at a time, and each must be found. app/ is the Expo app that shows the same game: its page is played here, the app itself in the job game-app.",
+  "$comment": "A small game made for this repository (plugin game): a platformer, a courtyard as an isometric picture and as a 3D scene, and a ruin in 3D with physics. verify --full builds it and plays all four pages; scripts/game-check-proof.mjs plants mistakes, one at a time, and each must be found: a job of its own. app/ is the Expo app that shows the same game: its page is played here, the app itself in the job game-app.",
   "setups": [
     "stack-web",
     "game"
@@ -46,6 +46,27 @@
           "drawCalls": 30,
           "triangles": 40000,
           "textureMb": 20
+        },
+        "limits": {
+          "frameMs": 8,
+          "memoryMb": 60
+        },
+        "pictures": {
+          "folder": "test/pictures",
+          "at": [
+            "first-light@200",
+            "dusk-court@210",
+            "beacon-ruin@900"
+          ]
+        },
+        "access": {
+          "remap": [
+            "#keys summary",
+            "#keys button"
+          ],
+          "motion": [
+            "/"
+          ]
         }
       },
       "simImports": [
@@ -72,9 +93,6 @@
     ]
   },
   "after": [
-    [
-      "scripts/game-check-proof.mjs"
-    ],
     [
       "scripts/game-app-page-check.mjs"
     ]

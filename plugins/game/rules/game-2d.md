@@ -7,6 +7,7 @@ For games with a clock. A turn-based game (chess, cards) follows stack-mobile's 
 - One step is a fixed 1/60 second. The state is plain data. Randomness comes from a seeded generator whose state is in the state.
 - The same seed and inputs give the same run in every browser and in Node. A bug report is a recording; a fixed bug leaves its recording in `test/replays`.
 - A scene reads the state and draws it. It never changes it, and no rule lives in an engine callback, a tween or a physics body.
+- Every level is won by a bot in the tests, with several seeds. A level that nobody can finish does not reach a player.
 - Never make a recording again to turn a test green. First say which rule changed, then raise the number of the rules.
 
 ## Time
@@ -41,6 +42,7 @@ For games with a clock. A turn-based game (chess, cards) follows stack-mobile's 
 
 ## Everyone can play
 - Menus, texts and scores are HTML, not canvas text. Colour or sound is never the only signal.
+- Players can choose their keys. The menu works with the keyboard alone.
 - Honour `prefers-reduced-motion`: no shake, no flashing, no camera swings. Nothing flashes more than three times a second.
 - Sound starts after the first press, has a volume of its own, and the game is playable without it.
 

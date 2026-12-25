@@ -1,6 +1,6 @@
 // Keyboard, touch buttons and gamepad become the bits of one number. The simulation never learns which device it was.
+import type { Keys } from "./keys.ts";
 
-type Keys = Record<string, number>; // KeyboardEvent.code → bit: the place of the key, the same on every keyboard layout
 type Pad = { axes: readonly number[]; buttons: readonly { pressed: boolean }[] };
 
 export type Bits = { left: number; right: number; up?: number; down?: number; jump?: number };
@@ -14,6 +14,7 @@ export function padBits(pad: Pad | null | undefined, bits: Bits): number {
   return when(x < -DEAD_ZONE, 14, bits.left) | when(x > DEAD_ZONE, 15, bits.right) | when(y < -DEAD_ZONE, 12, bits.up) | when(y > DEAD_ZONE, 13, bits.down) | when(false, 0, bits.jump);
 }
 
+/** `keys` may change while the game runs: the player can choose them (keys.ts). */
 export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number>, bits: Bits) {
   const heldKeys = new Set<string>();
   const pointers = new Map<number, number>();
