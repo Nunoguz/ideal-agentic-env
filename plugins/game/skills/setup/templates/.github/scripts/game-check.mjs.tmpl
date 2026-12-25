@@ -91,6 +91,14 @@ export function loadSettings(root) {
 /** Whether the steps in a time fit the speed the game promises. */
 export const speedOk = (steps, ms, stepsPerSecond) => Math.abs(steps / ((stepsPerSecond * ms) / 1000) - 1) <= TOLERANCE;
 
+/** Null, or what is wrong. Too few steps although the screen shows enough pictures: the game does not get done in time. */
+export function speedProblem(steps, ms, stepsPerSecond, rate) {
+  if (speedOk(steps, ms, stepsPerSecond)) return null;
+  const now = Math.round((steps * 1000) / ms);
+  const late = now < stepsPerSecond && rate > stepsPerSecond;
+  return `${now} steps a second instead of ${stepsPerSecond}: ${late ? "drawing or a step takes too long, or this machine is too busy" : "count time, not pictures"}`;
+}
+
 /** Runs in the page before its own scripts: a screen that shows `rate` pictures a second. */
 function screenRate(rate) {
   let next = performance.now();
@@ -260,7 +268,7 @@ async function checkIn(browser, settings) {
       await wait(1500);
       const b = await read();
       const steps = b.step - a.step;
-      add(`speed at ${rate} pictures`, speedOk(steps, b.at - a.at, b.target) ? null : `${Math.round((steps * 1000) / (b.at - a.at))} steps a second instead of ${b.target}: count time, not pictures`);
+      add(`speed at ${rate} pictures`, speedProblem(steps, b.at - a.at, b.target, rate));
     }),
   );
 

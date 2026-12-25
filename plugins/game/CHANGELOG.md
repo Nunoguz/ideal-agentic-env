@@ -9,6 +9,7 @@
 - **`game-check`** taps the picture at two phone sizes and fails when another tile is reached. The game names what can be tapped with
   `targets()` and `tapped()` in its hook; without them nothing changes.
 - **`game.check.path`** may be a list of pages.
+- **`game-check`** says when a game is too slow because it cannot keep up, and no longer blames the clock for it.
 - **Changed example code:** session, recordings and hook work for any game (`Game<World>`), not only for the platformer. A game that copied the
   0.1.0 code goes on working. The start, pause and end menu is a file of its own (`shell.ts`).
 - The rule has a section on 2.5D. Run `/game:setup --refresh`.

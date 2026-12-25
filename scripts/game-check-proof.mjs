@@ -24,7 +24,7 @@ const PLANTED = [
   ["a damaged save stops the game", "src/main.ts", "const loaded = save.load();", 'const loaded = save.load(); JSON.parse(localStorage.getItem("moss-lantern") ?? "{}");', ["save"], /./],
   ["the page scrolls on a phone", "src/style.css", "height: 100dvh;", "min-height: 104dvh;", ["phone 390x844", "phone 844x390"], /scrolls/],
   ["nothing is drawn", "src/scenes/play.ts", "    this.drawMoving(world, ball);", "    void ball; this.children.removeAll();", ["start"], /one colour/],
-  ["picking forgets the height of the tiles", "src/game/picture.ts", "const found = pick(px, py, heightAt, top);", "const found = pick(px, py, (x, y) => heightAt(x, y) && 0, 0);", ["tap 390x844", "tap 844x390"], /the game took it for/, "/?view=3d"],
+  ["picking forgets the height of the tiles", "src/game/picture.ts", "const found = pick(px, py, heightAt, top);", "const found = pick(px, py, (x, y) => heightAt(x, y) && 0, 0);", ["tap 390x844", "tap 844x390"], /the game took it for/, "/?view=iso"],
   ["picking uses the canvas's own pixels", "src/games/courtyard.ts", "picture.tileAt(canvas.getBoundingClientRect(), e.clientX, e.clientY)", "picture.tileAt({ left: 0, top: 0, width: canvas.width, height: canvas.height }, e.offsetX, e.offsetY)", ["tap 390x844", "tap 844x390"], /the game took it for/, "/?view=iso"],
 ];
 const { run } = await import(pathToFileURL(copyCheck()).href);
@@ -60,13 +60,17 @@ async function plant([name, file, from, to, expected, message, path = "/"], i) {
 }
 
 const problems = [];
-// Three at a time: the speeds are measured against the clock.
-const queue = PLANTED.map((p, i) => [p, i]);
-await Promise.all([0, 1, 2].map(async () => {
+// Three at a time: the speeds are measured against the clock. The courtyard alone and afterwards: a CI runner draws it without
+// a graphics card, and with two other games beside it the game falls behind and fails for its speed.
+const work = async (queue) => {
   while (queue.length) {
     const problem = await plant(...queue.shift());
     if (problem) problems.push(problem);
   }
-}));
+};
+const all = PLANTED.map((p, i) => [p, i]);
+const light = all.filter(([p]) => !p[6]);
+await Promise.all([0, 1, 2].map(() => work(light)));
+await work(all.filter(([p]) => p[6]));
 if (problems.length) console.error(`\n${problems.join("\n")}`);
 process.exit(problems.length ? 1 : 0);

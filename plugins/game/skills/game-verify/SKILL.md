@@ -14,7 +14,7 @@ description: Check a real-time browser game before a release or after a change, 
 
 | Check | Usual reason |
 | --- | --- |
-| `speed` | A step per picture, or the engine's smoothed time. Count real time in whole steps |
+| `speed` | A step per picture, or the engine's smoothed time. Count real time in whole steps. "Takes too long": drawing is slow, or the machine is busy or has no graphics card; run it alone before you change the game |
 | `replay` | Something changes the state outside `step`: a scene, a tween, a physics body, a callback |
 | `recordings` | A rule or a number changed. On purpose: raise the rules' number and record again. Otherwise it is a bug |
 | `input` | A key the game does not read by `event.code`; nothing lets go on `blur` |

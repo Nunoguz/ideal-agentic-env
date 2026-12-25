@@ -14,7 +14,7 @@ const load = (name) => {
   return import(pathToFileURL(join(dir, `${name}.mjs`)).href);
 };
 const { run, codeOnly, importsOf } = await load("game-sim-check");
-const { loadSettings, speedOk } = await load("game-check");
+const { loadSettings, speedOk, speedProblem } = await load("game-check");
 
 function project(files, game) {
   const root = mkdtempSync(join(tmpdir(), "iae-game-"));
@@ -124,4 +124,11 @@ test("game-check: no settings are a note, half-written ones an error", () => {
 
 test("the speed has a tolerance of a fifth", () => {
   assert.deepEqual([[90, 1500], [75, 1500], [45, 1500], [180, 1500]].map(([steps, ms]) => speedOk(steps, ms, 60)), [true, true, false, false]);
+});
+
+test("a game that cannot keep up is told apart from one that counts pictures", () => {
+  assert.equal(speedProblem(90, 1500, 60, 120), null);
+  assert.match(speedProblem(180, 1500, 60, 120), /120 steps .* count time/);
+  assert.match(speedProblem(45, 1500, 60, 30), /30 steps .* count time/);
+  assert.match(speedProblem(44, 1500, 60, 120), /29 steps .* takes too long/);
 });
