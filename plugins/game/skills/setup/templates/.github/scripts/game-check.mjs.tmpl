@@ -93,12 +93,13 @@ export function loadSettings(root) {
 /** Whether the steps in a time fit the speed the game promises. */
 export const speedOk = (steps, ms, stepsPerSecond) => Math.abs(steps / ((stepsPerSecond * ms) / 1000) - 1) <= TOLERANCE;
 
+const LATE = "drawing or a step takes too long, or this machine is too busy";
 /** Null, or what is wrong. Too few steps, and not one for each picture: the game does not get done in time. */
 export function speedProblem(steps, ms, stepsPerSecond, rate) {
   if (speedOk(steps, ms, stepsPerSecond)) return null;
   const now = Math.round((steps * 1000) / ms);
   const late = now < stepsPerSecond && Math.abs(now / rate - 1) > 0.1;
-  return `${now} steps a second instead of ${stepsPerSecond}: ${late ? "drawing or a step takes too long, or this machine is too busy" : "count time, not pictures"}`;
+  return `${now} steps a second instead of ${stepsPerSecond}: ${late ? LATE : "count time, not pictures"}`;
 }
 
 /**
@@ -113,8 +114,10 @@ function screenRate(rate) {
   let last = performance.now();
   let asked = false;
   let between = false;
+  window.__pictures = 0;
   const picture = () => {
     asked = false;
+    window.__pictures++;
     last = performance.now();
     const callbacks = [...queue.values()];
     queue.clear();
@@ -202,8 +205,9 @@ async function tapProblem(tab) {
     const target = (await targets()).find((t) => t.name === name); // again: it may have moved
     if (!target) continue;
     await tab.touchscreen.tap(target.x, target.y);
-    const reached = await tab.waitForFunction((n) => globalThis.__game.tapped() === n, name, { timeout: 2000 }).then(() => true, () => false);
-    if (!reached) wrong.push(`${name} (the game took it for ${(await game(tab, "tapped")) ?? "nothing"})`);
+    await tab.waitForFunction((n) => globalThis.__game.tapped() === n, name, { timeout: 2000 }).catch(() => {});
+    const reached = await game(tab, "tapped");
+    if (reached !== name) wrong.push(`${name} (the game took it for ${reached ?? "nothing"})`);
   }
   return wrong.length ? `${wrong.length} of ${names.length} taps went wrong: ${wrong.slice(0, 3).join(", ")}` : null;
 }
@@ -211,7 +215,7 @@ async function tapProblem(tab) {
 /** All checks of one page in one browser: [{ name, problem }], problem null when it is fine. */
 async function checkIn(browser, settings) {
   const results = [];
-  const add = (name, problem) => results.push({ name, problem: problem || null });
+  const add = (name, problem, note) => results.push({ name, problem: problem || null, ...(note ? { note } : {}) });
   const attempt = async (name, options, work) => {
     let view;
     try {
@@ -287,16 +291,19 @@ async function checkIn(browser, settings) {
         const next = () => (++pictures < 10 ? requestAnimationFrame(next) : done());
         next();
       }));
-      const read = () => tab.evaluate(() => ({ at: performance.now(), step: globalThis.__game.step(), target: globalThis.__game.stepsPerSecond }));
-      // A busy machine stumbles now and then. A game that is really too fast or too slow is so all three times.
-      let problem;
-      for (let tries = 0; tries < 3 && problem !== null; tries++) {
+      const read = () => tab.evaluate(() => ({ at: performance.now(), step: globalThis.__game.step(), target: globalThis.__game.stepsPerSecond, pictures: window.__pictures }));
+      // A busy machine stumbles now and then, so a game that cannot keep up gets three tries. Any other wrong speed is final.
+      let problem = LATE;
+      let shown = 0;
+      for (let tries = 0; tries < 3 && problem?.includes(LATE); tries++) {
         const a = await read();
         await wait(1500);
         const b = await read();
         problem = speedProblem(b.step - a.step, b.at - a.at, b.target, rate);
+        shown = Math.round(((b.pictures - a.pictures) * 1000) / (b.at - a.at));
       }
-      add(`speed at ${rate} pictures`, problem);
+      const slowScreen = !problem && rate > 60 && shown < 0.7 * rate;
+      add(`speed at ${rate} pictures`, problem, slowScreen && `this machine showed only ${shown} pictures a second, so a faster screen was not really tried`);
     }),
   );
 
@@ -400,7 +407,7 @@ export async function run(root) {
       }
     }
     const failed = results.filter((r) => r.problem);
-    const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.path ? `${r.path} ` : ""}${r.name}${r.problem ? `: ${r.problem}` : ""}`);
+    const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.path ? `${r.path} ` : ""}${r.name}${r.problem ? `: ${r.problem}` : r.note ? ` (${r.note})` : ""}`);
     if (!settings.recordings.length) lines.push("note    no recordings: set game.check.replays, so that a change of the rules is noticed");
     lines.push(`game-check: ${results.length - failed.length} of ${results.length} checks passed`);
     return { code: failed.length ? 1 : 0, lines, results };

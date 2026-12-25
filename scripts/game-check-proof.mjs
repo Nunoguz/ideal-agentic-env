@@ -13,9 +13,9 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = resolve(process.argv[2] ?? ".");
 const check = join(REPO, "plugins/game/skills/setup/templates/.github/scripts/game-check.mjs.tmpl");
 
-/** name, file, what is replaced, by what, the checks that must fail (and no others), what the message says, the page */
+/** name, file, what is replaced, by what, the checks that must fail (and no others), what the message says, the page, a check that also fails when the machine is fast enough to show it */
 const PLANTED = [
-  ["one step per picture", "src/game/session.ts", "clock.advance(ms)", "clock.advance(1000 / STEPS_PER_SECOND)", ["speed at 30 pictures", "speed at 120 pictures"], /count time/],
+  ["one step per picture", "src/game/session.ts", "clock.advance(ms)", "clock.advance(1000 / STEPS_PER_SECOND)", ["speed at 30 pictures"], /count time/, "/", "speed at 120 pictures"],
   ["the drawing changes the world", "src/scenes/play.ts", "const { before, world } = session;", "const { before, world } = session; (world as World).vx *= 0.999;", ["replay"], /outside step/],
   ["a rule changed, the recording did not", "src/sim/world.ts", "const GRAVITY = 0.28;", "const GRAVITY = 0.29;", ["recordings"], /ends with/],
   ["keys stay held after blur", "src/game/input.ts", 'addEventListener("blur", release);', "", ["input"], /lost the focus/],
@@ -34,7 +34,7 @@ function copyCheck() {
   return join(dir, "game-check.mjs");
 }
 
-async function plant([name, file, from, to, expected, message, path = "/"], i) {
+async function plant([name, file, from, to, expected, message, path = "/", also], i) {
   const dir = mkdtempSync(join(tmpdir(), "iae-game-"));
   try {
     for (const f of ["src", "test", "index.html", "package.json", "tsconfig.json"]) cpSync(join(source, f), join(dir, f), { recursive: true });
@@ -50,8 +50,9 @@ async function plant([name, file, from, to, expected, message, path = "/"], i) {
     writeFileSync(join(dir, ".claude/ideal-agentic-env.json"), JSON.stringify({ game: { check: settings } }));
     const r = await run(dir);
     const failed = (r.results ?? []).filter((x) => x.problem);
-    const names = failed.map((x) => x.name).sort();
-    const ok = r.results && JSON.stringify(names) === JSON.stringify([...expected].sort()) && failed.every((x) => message.test(x.problem));
+    const names = failed.map((x) => x.name).filter((n) => n !== also).sort();
+    const silent = also && r.results?.some((x) => x.name === also && !x.problem && !x.note); // it passed and did not say that it could not tell
+    const ok = r.results && !silent && JSON.stringify(names) === JSON.stringify([...expected].sort()) && failed.every((x) => x.name === also || message.test(x.problem));
     console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${failed.map((x) => `${x.name} (${x.problem})`).join("; ") || r.lines.join(" ")}`);
     return ok ? null : `${name}: expected ${expected.join(", ")}`;
   } finally {
@@ -69,8 +70,9 @@ const work = async (queue) => {
   }
 };
 const all = PLANTED.map((p, i) => [p, i]);
-const light = all.filter(([p]) => !p[6]);
+const light = all.filter(([p]) => !p[6] || p[6] === "/");
+const alone = all.filter((x) => !light.includes(x));
 await Promise.all([0, 1, 2].map(() => work(light)));
-await work(all.filter(([p]) => p[6]));
+await work(alone);
 if (problems.length) console.error(`\n${problems.join("\n")}`);
 process.exit(problems.length ? 1 : 0);
