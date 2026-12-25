@@ -5,7 +5,7 @@ import { PROTECTED_BRANCH, checkSql } from "./command-rules.mjs";
 
 const ask = (reason) => ({ decision: "ask", reason });
 
-const READ = new Set(["get", "list", "search", "read", "describe", "fetch", "find", "view", "show", "check", "count", "explain", "download", "lookup"]);
+export const READ = new Set(["get", "list", "search", "read", "describe", "fetch", "find", "view", "show", "check", "count", "explain", "download", "lookup"]);
 const DESTROY = ["delete", "remove", "destroy", "drop", "purge", "wipe", "reset", "truncate"];
 // Things whose loss is hard to undo. Comments, labels, messages and list items are left out on purpose.
 const VALUABLE = new Set(
@@ -46,7 +46,7 @@ function byName(words, input) {
 }
 
 /** Strings in the input (nested up to a few levels) with the key they sit under; list items keep their list's key. */
-function* strings(value, key = "", depth = 0) {
+export function* strings(value, key = "", depth = 0) {
   if (typeof value === "string") yield [key, value];
   else if (value && typeof value === "object" && depth < 5) for (const [k, v] of Object.entries(value)) yield* strings(v, Array.isArray(value) ? key : k, depth + 1);
 }

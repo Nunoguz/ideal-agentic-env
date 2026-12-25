@@ -1,5 +1,13 @@
 # Changelog — core
 
+## 1.21.0
+
+- **Files reached through an MCP server get the same protection as Claude Code's own file tools**
+  ([ADR-0036](../../docs/adr/0036-files-through-mcp-tools.md)). `mcp-guard` now blocks reading, uploading or copying a secret file such as
+  `.env`, asks before a protected path such as `.claude/settings.json` changes, blocks changes to a merged migration, and checks written
+  text for secrets. It also watches `ReadMcpResourceTool`. Your own `secretFiles` and `protectedPaths` count. You may see new questions
+  when an MCP tool writes to `.github/` or `.claude/`.
+
 ## 1.20.0
 
 - **`/core:plugins` offers Apple's `xcode` plugin in a native Xcode project**, after its content was read

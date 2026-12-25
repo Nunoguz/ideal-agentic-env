@@ -60,8 +60,8 @@ the maker of the platform publishes them, and we read the version named below. `
 | `unreal-engine-skills-for-claude-code` (Epic Games) | `*.uproject` | 3.1.2, `0e27bde2b55c5d3f6948532f4296aaa3654d8f4b`, 2026-12-24 | Three skills, about 800 tokens in every session, and a short note at session start. It drives the open Unreal Editor through an MCP server that the user switches on in the editor. That server can run any Python in the editor and delete assets, and any program of the same user can reach its port. Never use it with permission prompts switched off. MIT. |
 | `xcode` (Apple) | An `*.xcodeproj` or `*.xcworkspace` that is not React Native's, Expo's, Flutter's or a game engine's | Xcode 27.1, build `27A9275`, 2026-12-25 | Works on a Mac with Xcode only. 15 skills (SwiftUI, App Intents, accessibility, translation, build security settings, running the app on a simulator or device), about 3,000 tokens in every session, and one MCP server, `xcrun mcpbridge`. The content comes from the installed Xcode and changes with it. Install it while Xcode is open: with Xcode closed the plugin comes without skills. The user has to allow external agents in Xcode's Intelligence settings; that is their decision, never change it for them. Translation and device checks start several agents. |
 
-For all three: **core's guards do not see what these tools do.** Deleting assets through the Unity CLI's C# commands or an Unreal tool is not
-stopped or asked about by core. Neither is a read of `.env` or a write to `.claude/settings.json` through Xcode's own file tools.
+For all three: **core's guards do not see what happens inside the editor.** Deleting assets through the Unity CLI's C# commands or an Unreal
+tool is not stopped or asked about by core. Files that a call names are checked, so Xcode's own file tools cannot read `.env` (ADR-0036).
 Tell the user to commit before a long session, to keep permission prompts on, and to review the diff after it.
 
 What `catalog` means: `reviewed`, this machine would install the version we read. `changed`, the catalog (or the installed Xcode) has moved
