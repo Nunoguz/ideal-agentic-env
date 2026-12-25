@@ -2,7 +2,9 @@
   "name": "fixture-game-web",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
@@ -11,11 +13,13 @@
     "preview": "vite preview --host 127.0.0.1 --port 4327 --strictPort"
   },
   "dependencies": {
-    "phaser": "4.3.0"
+    "phaser": "4.3.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
+    "@types/three": "0.187.0",
     "typescript": "6.0.3",
     "vite": "8.3.8"
   }

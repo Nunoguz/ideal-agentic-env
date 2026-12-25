@@ -14,7 +14,7 @@ const load = (name) => {
   return import(pathToFileURL(join(dir, `${name}.mjs`)).href);
 };
 const { run, codeOnly, importsOf } = await load("game-sim-check");
-const { loadSettings, speedOk } = await load("game-check");
+const { loadSettings, speedOk, speedProblem } = await load("game-check");
 
 function project(files, game) {
   const root = mkdtempSync(join(tmpdir(), "iae-game-"));
@@ -107,6 +107,8 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     [[], /must be an object/],
     [{ keys: ["Space"], url: "https://example.com" }, /on this machine/],
     [{ keys: ["Space"], path: "//evil.example" }, /path starts/],
+    [{ keys: ["Space"], path: ["/", "//evil.example"] }, /path starts/],
+    [{ keys: ["Space"], path: [] }, /path starts/],
     [{ keys: ["Space"], browsers: ["safari"] }, /chromium, webkit, firefox/],
     [{ keys: ["Space"], downloadKb: 0 }, /positive/],
     [{ keys: ["Space"], begins: "#a" }, /begins is unknown/],
@@ -115,11 +117,19 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     assert.match(settings(check).error, message, JSON.stringify(check));
   const files = { "r/a.json": '{"hash":"1"}', "r/readme.md": "" };
   const good = loadSettings(project(files, { check: { keys: ["Space"], replays: "r" } }));
-  assert.deepEqual([good.url, good.path, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", "/", ["chromium"], ["a.json"]]);
+  assert.deepEqual([good.url, good.paths, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", ["/"], ["chromium"], ["a.json"]]);
   assert.match(loadSettings(project({ "r/a.json": "{}" }, { check: { keys: ["Space"], replays: "r" } })).error, /has no hash/);
   assert.match(loadSettings(project({ "r/a.json": "{" }, { check: { keys: ["Space"], replays: "r" } })).error, /not JSON/);
 });
 
 test("the speed has a tolerance of a fifth", () => {
   assert.deepEqual([[90, 1500], [75, 1500], [45, 1500], [180, 1500]].map(([steps, ms]) => speedOk(steps, ms, 60)), [true, true, false, false]);
+});
+
+test("a game that cannot keep up is told apart from one that counts pictures", () => {
+  assert.equal(speedProblem(90, 1500, 60, 120), null);
+  assert.match(speedProblem(180, 1500, 60, 120), /120 steps .* count time/);
+  assert.match(speedProblem(45, 1500, 60, 30), /30 steps .* count time/);
+  assert.match(speedProblem(44, 1500, 60, 120), /29 steps .* takes too long/);
+  assert.match(speedProblem(60, 1500, 60, 30), /40 steps .* takes too long/);
 });

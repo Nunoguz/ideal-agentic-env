@@ -1,27 +1,34 @@
-// One run: the world, the inputs that were given, and whether time passes. It knows nothing of the engine that draws it.
-import { type Level } from "../sim/level.ts";
-import { hash, record, RULES, type Recording } from "../sim/recording.ts";
-import { createWorld, step, STEPS_PER_SECOND } from "../sim/world.ts";
+// One run: the world, the inputs that were given, and whether time passes. It knows neither the rules nor the engine that draws.
+import { hash, record, type Game, type Recording } from "../sim/recording.ts";
 import { createClock } from "./clock.ts";
 
-export function createSession(level: Level, seed: number, read: () => number, onWon: () => void) {
-  const world = createWorld(level, seed);
+export const STEPS_PER_SECOND = 60;
+
+export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void) {
+  const world = game.create(seed);
   const inputs: Recording["inputs"] = [];
-  const before = { x: world.x, y: world.y };
+  let before = structuredClone(world);
+  let steps = 0;
   let paused = false;
+  let part = 0;
   const clock = createClock(1000 / STEPS_PER_SECOND, () => {
-    if (world.won) return;
-    const bits = read();
-    record(inputs, bits);
-    const { falls } = world;
-    Object.assign(before, { x: world.x, y: world.y });
-    step(level, world, bits);
-    if (world.falls !== falls) Object.assign(before, { x: world.x, y: world.y }); // back at the start: do not draw a flight there
-    if (world.won) onWon();
+    if (game.over(world)) return;
+    const input = read();
+    record(inputs, input);
+    before = structuredClone(world);
+    game.step(world, input);
+    steps++;
+    if (game.over(world)) onOver();
   });
   return {
-    level,
-    world,
+    world: world as Readonly<W>,
+    /** The state one step earlier. A scene draws between the two: before + (world - before) * part. */
+    get before(): Readonly<W> {
+      return before;
+    },
+    get steps() {
+      return steps;
+    },
     get paused() {
       return paused;
     },
@@ -29,12 +36,12 @@ export function createSession(level: Level, seed: number, read: () => number, on
       paused = on;
       clock.reset();
     },
-    /** Called once a frame. Returns where to draw the ball: between the last two states. */
-    frame(ms: number): { x: number; y: number } {
-      const part = paused ? 1 : clock.advance(ms);
-      return { x: before.x + (world.x - before.x) * part, y: before.y + (world.y - before.y) * part };
+    /** Called once a frame. Returns `part`, how far the next step has come. */
+    frame(ms: number): number {
+      if (!paused) part = clock.advance(ms);
+      return part;
     },
-    recording: (): Recording => ({ rules: RULES, level: level.name, seed, inputs: inputs.map(([b, n]) => [b, n]), hash: hash(world) }),
+    recording: (): Recording => ({ rules: game.rules, level: game.name, seed, inputs: inputs.map(([i, n]) => [i, n]), hash: hash(world) }),
   };
 }
-export type Session = ReturnType<typeof createSession>;
+export type Session<W> = ReturnType<typeof createSession<W>>;

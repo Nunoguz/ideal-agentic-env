@@ -63,7 +63,7 @@
     {
       "name": "game",
       "source": "./plugins/game",
-      "description": "[experimental] Real-time 2D games for the browser with Phaser: a one-page design that cuts the scope, a simulation that repeats exactly from a seed and the inputs, touch, keyboard and gamepad, saves with versions, and a check that plays the built game in CI.",
+      "description": "[experimental] Real-time 2D and 2.5D games for the browser with Phaser or Three.js: a one-page design that cuts the scope, isometric maps with correct picking and draw order, a simulation that repeats exactly from a seed and the inputs, touch, keyboard and gamepad, saves with versions, and a check that plays the built game in CI.",
       "category": "game"
     },
     {
