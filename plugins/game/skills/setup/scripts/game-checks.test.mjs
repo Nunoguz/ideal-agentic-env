@@ -14,7 +14,7 @@ const load = (name) => {
   return import(pathToFileURL(join(dir, `${name}.mjs`)).href);
 };
 const { run, codeOnly, importsOf } = await load("game-sim-check");
-const { loadSettings, speedOk, speedProblem } = await load("game-check");
+const { loadSettings, notTried, speedOk, speedProblem } = await load("game-check");
 
 function project(files, game) {
   const root = mkdtempSync(join(tmpdir(), "iae-game-"));
@@ -139,4 +139,10 @@ test("a game that cannot keep up is told apart from one that counts pictures", (
   assert.match(speedProblem(45, 1500, 60, 30), /30 steps .* count time/);
   assert.match(speedProblem(44, 1500, 60, 120), /29 steps .* takes too long/);
   assert.match(speedProblem(60, 1500, 60, 30), /40 steps .* takes too long/);
+  const late = speedProblem(39, 1500, 60, 120);
+  assert.equal(notTried(late, 26, 60, 120), true, "the machine never showed a fast screen");
+  assert.equal(notTried(late, 90, 60, 120), false, "it did, and the game was late");
+  assert.equal(notTried(speedProblem(60, 1500, 60, 30), 26, 60, 30), false, "at 30 pictures a slow game fails");
+  assert.equal(notTried(speedProblem(180, 1500, 60, 120), 40, 60, 120), false, "a step for each picture is never excused");
+  assert.equal(notTried(null, 26, 60, 120), false);
 });

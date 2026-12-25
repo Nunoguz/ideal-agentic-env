@@ -11,6 +11,8 @@
 - **`game-check`** has budgets for draw calls, triangles and texture memory (`game.check.budget`), measured along the recordings through `cost()`
   in the hook. `game.check.downloadKb` may have a number for each path.
 - **`game-check`** opens its windows one by one when a single one already keeps the machine busy, as 3D does on a CI runner without a graphics card.
+- **`game-check` no longer blames a game** for being late at 120 pictures a second on a machine that shows fewer than 60. It says that a faster screen was
+  not tried. The speed at 30 pictures still has to be right.
 - **`play()` in the hook may be async,** so that a page loads another page's physics only when it is asked to. Hooks from 0.2.0 go on working.
 - **Changed example code:** a game may have `free(world)`, called when a run is replaced; the hook looks levels up with a function.
 - The rule has a section on 3D. Run `/game:setup --refresh`.

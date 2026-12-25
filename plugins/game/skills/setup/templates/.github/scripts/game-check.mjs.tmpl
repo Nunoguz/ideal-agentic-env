@@ -109,6 +109,11 @@ export function speedProblem(steps, ms, stepsPerSecond, rate) {
   const late = now < stepsPerSecond && Math.abs(now / rate - 1) > 0.1;
   return `${now} steps a second instead of ${stepsPerSecond}: ${late ? LATE : "count time, not pictures"}`;
 }
+/**
+ * A fast screen asks for twice the drawing. A machine that did not even show a normal screen's pictures has not tried it, and that the
+ * game was late there says nothing about the game. Its speed is still judged at 30 pictures, where a slow game fails as well.
+ */
+export const notTried = (problem, shown, stepsPerSecond, rate) => rate > stepsPerSecond && shown < stepsPerSecond && Boolean(problem?.includes(LATE));
 
 /**
  * Runs in the page before its own scripts: a screen that shows `rate` pictures a second. It keeps to the browser's own pictures
@@ -323,13 +328,16 @@ async function checkIn(browser, settings) {
       // A busy machine stumbles now and then, so a game that cannot keep up gets three tries. Any other wrong speed is final.
       let problem = LATE;
       let shown = 0;
+      let target = 0;
       for (let tries = 0; tries < 3 && problem?.includes(LATE); tries++) {
         const a = await read();
         await wait(1500);
         const b = await read();
         problem = speedProblem(b.step - a.step, b.at - a.at, b.target, rate);
         shown = Math.round(((b.pictures - a.pictures) * 1000) / (b.at - a.at));
+        target = b.target;
       }
+      if (notTried(problem, shown, target, rate)) problem = null;
       const slowScreen = !problem && rate > 60 && shown < 0.7 * rate;
       add(`speed at ${rate} pictures`, problem, slowScreen && `this machine showed only ${shown} pictures a second, so a faster screen was not really tried`);
     }),
