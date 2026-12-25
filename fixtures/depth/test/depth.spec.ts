@@ -7,13 +7,25 @@ const middle = async (page: Page, selector: string) => {
 };
 const left = (page: Page, n: number) => page.locator(".depth-layer").nth(n).evaluate((e) => e.getBoundingClientRect().x);
 
+/** Waits until `read` gives the same twice, 400 ms apart. A slow machine needs longer; what never comes to rest fails. */
+async function atRest<T>(page: Page, read: () => Promise<T>): Promise<T> {
+  let last = await read();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(400);
+    const now = await read();
+    if (JSON.stringify(now) === JSON.stringify(last)) return now;
+    last = now;
+  }
+  throw new Error(`it does not come to rest: ${JSON.stringify(last)}`);
+}
+
 test("layers: near ones move more than far ones, and then nothing runs", async ({ page }) => {
   await page.goto("/");
   const before = [await left(page, 0), await left(page, 1), await left(page, 2)];
   await page.mouse.move(980, 300);
-  await page.waitForTimeout(900);
-  const moved = [0, 1, 2].map(async (i) => Math.abs((await left(page, i)) - before[i]!));
-  const [far, mid, near] = await Promise.all(moved);
+  await expect.poll(async () => Math.abs((await left(page, 2)) - before[2]!)).toBeGreaterThan(1);
+  const after = await atRest(page, () => Promise.all([left(page, 0), left(page, 1), left(page, 2)]));
+  const [far, mid, near] = after.map((x, i) => Math.abs(x - before[i]!));
   expect(far!).toBeGreaterThan(1);
   expect(mid!).toBeGreaterThan(far! * 2);
   expect(near!).toBeGreaterThan(mid! * 1.8);
@@ -49,7 +61,7 @@ for (const [side, text] of [["Front", "Pebble"], ["Right", "420 g"], ["Back", "W
     await page.goto("/");
     await page.getByRole("button", { name: side, exact: true }).click();
     await expect(page.getByRole("button", { name: side, exact: true })).toHaveAttribute("aria-pressed", "true");
-    await page.waitForTimeout(800);
+    await atRest(page, () => page.locator(".box-body").evaluate((e) => getComputedStyle(e).transform));
     const at = await middle(page, ".box");
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest(".face")?.textContent, at)).toBe(text);
     expect(await page.locator(".face:not([inert]):not([aria-hidden])").count()).toBe(1);
@@ -59,7 +71,7 @@ test("box: turned by 90 degrees it catches no click that is meant for something 
   await page.setViewportSize({ width: 700, height: 560 });
   await page.goto("/");
   await page.getByRole("button", { name: "Right", exact: true }).click();
-  await page.waitForTimeout(800);
+  await atRest(page, () => page.locator(".box-body").evaluate((e) => getComputedStyle(e).transform));
   await page.getByRole("button", { name: "Take it apart" }).click({ timeout: 3000 }); // it stands exactly under the edge
 });
 
@@ -87,7 +99,7 @@ test("isometric: all three directions are equally long, and the names stand upri
   const gap = async () => (await flat(".iso-part:nth-child(1)")).y - (await flat(".iso-part:nth-child(2)")).y;
   const close = await gap();
   await page.getByRole("button", { name: "Take it apart" }).click();
-  await page.waitForTimeout(800);
+  await atRest(page, gap);
   // 4.5 rem upwards look like 4.5 · √(2/3) rem.
   expect(await gap()).toBeCloseTo(72 * Math.sqrt(2 / 3), 0);
   expect(close).toBeCloseTo(19.2 * Math.sqrt(2 / 3), 0);
@@ -103,22 +115,19 @@ test("room: few draw calls, drawn only when something changes, and it turns only
   await page.locator("#diorama").scrollIntoViewIfNeeded();
   await expect(page.locator("body")).toHaveAttribute("data-room", "scene");
   expect((await page.locator(".diorama-still").boundingBox())!.width).toBe(1); // under the canvas nothing may show through
-  await page.waitForTimeout(500);
   const info = () => page.evaluate(() => (globalThis as any).__depth.room().info());
-  const still = await info();
+  const still = await atRest(page, info);
   expect(still.calls).toBeLessThan(20); // twice the meshes: once for the shadow
-  await page.waitForTimeout(500);
-  expect((await info()).drawn).toBe(still.drawn);
 
   const picture = () => page.locator("#diorama canvas").screenshot();
   const before = await picture();
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "From the left" }).click();
-  await page.waitForTimeout(1800);
+  expect((await atRest(page, info)).drawn).toBeGreaterThan(still.drawn);
   const turned = await picture();
   expect(turned.equals(before)).toBe(false);
   expect(new Set(turned).size).toBeGreaterThan(50);
   await page.getByRole("button", { name: "From the left" }).click();
-  await page.waitForTimeout(300);
+  await atRest(page, info);
   expect((await picture()).equals(turned)).toBe(true);
   expect(errors).toEqual([]);
 
