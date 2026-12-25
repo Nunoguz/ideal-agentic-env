@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pebble lamp</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="depth" id="layers">
+        <div class="depth-layer" style="--depth: 0.2" aria-hidden="true"><div class="hills far"></div></div>
+        <div class="depth-layer" style="--depth: 0.5" aria-hidden="true"><div class="hills near"></div></div>
+        <div class="depth-layer" style="--depth: 1" aria-hidden="true"><div class="lamp"></div></div>
+        <div class="words">
+          <h1>Pebble. A lamp for the last hour.</h1>
+          <p>Warm light, one button, a week on one charge.</p>
+          <a href="#box">See the box</a>
+        </div>
+      </section>
+
+      <section id="box">
+        <h2>What it comes in</h2>
+        <div class="box" data-view="front">
+          <div class="box-body">
+            <div class="face front"><strong>Pebble</strong></div>
+            <div class="face back"><a href="#details">What is inside</a></div>
+            <div class="face right">420 g</div>
+            <div class="face left">Made to be repaired</div>
+            <div class="face top" aria-hidden="true"></div>
+            <div class="face bottom" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="views" role="group" aria-label="Side of the box"></div>
+      </section>
+
+      <section id="details">
+        <h2>What it is made of</h2>
+        <div class="iso" id="parts">
+          <ol class="iso-stack">
+            <li class="iso-part" style="--level: 0"><span>Base</span></li>
+            <li class="iso-part" style="--level: 1"><span>Battery</span></li>
+            <li class="iso-part" style="--level: 2"><span>Light</span></li>
+            <li class="iso-part" style="--level: 3"><span>Shade</span></li>
+          </ol>
+        </div>
+        <button type="button" id="apart" aria-pressed="false">Take it apart</button>
+      </section>
+
+      <section>
+        <h2>Where it stands</h2>
+        <div class="diorama" id="diorama">
+          <p class="diorama-still">A lamp on a small table beside a bed, in evening light.</p>
+        </div>
+        <div class="views" role="group" aria-label="Look at the room"><button type="button" id="turn-left">From the left</button> <button type="button" id="turn-right">From the right</button></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

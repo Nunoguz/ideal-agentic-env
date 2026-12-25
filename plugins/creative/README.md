@@ -12,7 +12,7 @@ Creative direction, a motion language and an interaction language. Product UI (f
 stays with `design:ui-build`.
 
 React (with Next.js) and Vue (with Nuxt) are first-class. In React Native and Expo apps it adds the expressive layer
-(Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) on top of
+(Reanimated, Gesture Handler, Skia, 3D on WebGPU or `expo-gl`, Rive, Lottie) on top of
 [`stack-mobile`](../stack-mobile/README.md), which keeps the platform: rendering, accessibility, the theme module,
 device checks and releases.
 
@@ -35,8 +35,8 @@ device checks and releases.
   GSAP with ScrollTrigger, Lenis, Rive), takes timing, easing and distances from the motion tokens, builds a
   reduced-motion version with the same end state, and cleans up on unmount in React, Vue, Next and Nuxt.
 - **React Native:** in a React Native or Expo app, `motion` builds with Reanimated shared values and worklets,
-  Gesture Handler, Skia, Rive or Lottie, and `webgl` with Skia shaders or React Three Fiber's native entry on
-  `expo-gl`; both read their `references/react-native.md`. `experience-verify` uses `stack-mobile:device-verify` for
+  Gesture Handler, Skia, Rive or Lottie, and `webgl` with Skia shaders or Three.js on WebGPU (experimental; `expo-gl` is
+  the way back); both read their `references/react-native.md`. `experience-verify` uses `stack-mobile:device-verify` for
   simulator screenshots when stack-mobile is installed, records each key moment, captures it again with reduce motion
   on and reads Android's dropped-frame stats; it says what it could not check (no stack-mobile, no iOS frame numbers
   without a real device).
@@ -44,6 +44,8 @@ device checks and releases.
   framework (Three.js, React Three Fiber and Drei, TresJS or a plain Three.js composable in Vue, GLSL, Spline,
   optionally Theatre.js, WebGPU with its WebGL 2 fallback), with desktop and mobile tiers, a designed fallback, a
   draw-call budget, colours from tokens and a lazy chunk.
+- **2.5D** (part of `webgl`): layers with depth, a box with real sides, an isometric picture taken apart, and a scene with an orthographic
+  camera, with tested code for the web and React Native. CSS comes first; Three.js only when light and shadow matter.
 - **`experience-verify`** (automatic): runs `design:ui-verify`, then a Playwright spec that also runs in CI once the
   project has a `test:e2e` script: a frame strip and a video, no blank frame, reduced motion that keeps every piece of
   content on the whole page (split kinetic type included), console and WebGL warnings, the WebGL context count, a blank
@@ -72,7 +74,7 @@ device checks and releases.
   Spline or Theatre.js: disposal, one WebGL context, a DPR cap, on-demand rendering or pausing, lazy loading, a
   fallback, a simpler mobile scene, a draw-call budget, colours from tokens.
 - **Rule (path-scoped):** `rn-creative.md`, for code in React Native or Expo packages that use Reanimated, Gesture
-  Handler, Skia, React Three Fiber, `expo-gl`, Rive or Lottie: animation on the UI thread with shared values, gestures
+  Handler, Skia, React Three Fiber, `expo-gl`, `react-native-webgpu`, Rive or Lottie: animation on the UI thread with shared values, gestures
   composed with Reanimated, Skia shaders compiled once, one 3D canvas per focused screen with disposal, Rive and Lottie
   paused when unseen, reduced motion with the same end state, a low-power tier, 60 and 120 Hz, values from the theme
   module. The web rules never load in those packages.
@@ -110,6 +112,8 @@ it until you accept it in `osv-scanner.toml` (the setup note and the motion skil
 
 ## What it does not cover
 
+- **Playable games**, isometric ones too: that is the [`game`](../game/README.md) plugin.
+- **3D in React Native has not run on a real phone** (frame rate, heat, battery). It stays experimental and always lies over a still picture.
 - **Sound and page transitions:** no guidance yet.
 - A 3D scene in a lazy chunk often exceeds stack-web's default chunk budget. A separate `web.budget.lazyChunks` budget
   (stack-web 1.1.0 or newer) is proposed to you, never set silently.

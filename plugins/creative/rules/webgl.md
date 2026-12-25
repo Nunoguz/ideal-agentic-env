@@ -25,7 +25,8 @@ design's UI rules still apply. For choosing a tool, tiers and building a scene, 
 - **A simpler mobile scene.** Coarse pointers and weak GPUs get the low tier: fewer objects, lower detail, smaller
   textures, a lower DPR cap, at most one post-processing pass. Same idea, fewer parts.
 - **A draw-call budget.** The experience plan sets draw calls and triangles per tier; check
-  `renderer.info.render.calls`. Repeated objects use instancing; materials and geometries are shared, not cloned.
+  `renderer.info.render.calls`. A point light's shadow costs up to six more
+  passes: give the shadow to one directional or spot light. Repeated objects use instancing; materials and geometries are shared, not cloned.
 - **Colours from the token file.** Scene colours come from the TypeScript token file (or CSS custom properties read at
   runtime), never from literals such as `color="#ff3b00"` or `new Color(0xff3b00)`; shaders take them as uniforms.
   Theme changes update materials and uniforms.

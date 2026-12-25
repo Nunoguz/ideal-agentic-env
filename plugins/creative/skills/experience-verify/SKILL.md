@@ -49,7 +49,7 @@ A red check is a bug to fix in the experience, not in the spec. Read the failing
 
 ## 4. Look at the evidence
 
-Read every frame-strip PNG and the reduced-motion screenshots (the Read tool shows images). The video is for people reviewing the CI artifact; you cannot watch it, so judge motion from frames and the live check, and say so.
+Read every frame-strip PNG and the reduced-motion screenshots (the Read tool shows images). The video is for people reviewing the CI artifact; you cannot watch it, so judge motion from frames and the live check, and say so. Playwright's WebKit draws CSS 3D (`preserve-3d`) flat in screenshots although Safari shows it right: judge such an element in Chromium's picture and in Safari itself.
 
 ## 5. Explore what the spec cannot
 

@@ -230,7 +230,7 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
     planted mistakes are each found. **Not tried:** its evals (billed), a real phone, a gamepad, a game other than the example.
   - [x] G2, 2026-12-25: game 0.2.0 ([ADR-0038](../adr/0038-2-5d-games.md)). One courtyard as an isometric picture and as a 3D scene, with one simulation; picking and
     draw order are compared with an independent calculation, and `game-check` taps the picture. **Not tried:** a real phone, a large or turning map.
-- [ ] Wave 4: G3, G4, G5, G7
+- [x] Wave 4: G3, G4, G5, G7
   - [x] G3, 2026-12-25: game 0.3.0 ([ADR-0039](../adr/0039-3d-games-on-the-web.md)). A third-person level with physics, made from one model, within budgets that `game-check`
     measures; its recording ends the same in Node and three browsers. **Not tried:** a real phone, a level from Blender, skinned characters, its evals (billed).
   - [x] G4, 2026-12-25: game 0.4.0 ([ADR-0040](../adr/0040-games-in-a-mobile-app.md)). All pages of the example run in an Expo app as release builds on iOS simulators and
@@ -238,5 +238,8 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
     WebGPU moved to G7. **Not tried:** an iPhone and a mid-range Android phone (frame rate, heat, battery), a store review. It stays experimental until then.
   - [x] G5, 2026-12-25: game 0.5.0 ([ADR-0041](../adr/0041-what-game-check-can-see.md)). Bots, frame time, memory, kept pictures and access; 22 planted mistakes are each
     found. **Not measured:** the graphics card's time, flashing, subtitles (the example has no sound), a real phone.
+  - [x] G7, 2026-12-25: creative 1.2.0. `fixtures/depth` has layers, a box, an isometric picture and a room with an orthographic camera, tested in Chromium and
+    WebKit, and `fixtures/depth/app` the same in an Expo app with WebGPU: release builds in the iOS simulator and the Android emulator. **Not tried:** the two
+    evals of the border between `creative:webgl` and `game` (billed), a real phone, the scene in React Three Fiber.
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

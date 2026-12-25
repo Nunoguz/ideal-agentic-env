@@ -1,0 +1,16 @@
+/* A box of six real faces. Text on them stays text: it can be read, selected and translated. */
+.box { --w: 14rem; --h: 18rem; --d: 8rem; perspective: 60rem; padding: 2rem; }
+/* No overflow, filter, opacity or clip-path on .box-body: each of them makes it flat. */
+.box-body { position: relative; width: var(--w); height: var(--h); transform-style: preserve-3d; transform: translateZ(calc(var(--d) / -2)) rotateX(var(--tilt, -12deg)) rotateY(var(--turn, 0deg)); transition: transform var(--slow) ease-out; }
+/* The box itself catches no clicks: seen exactly from its edge, its plane would catch them far away from it, all over the page. */
+.box-body { pointer-events: none; }
+.face { pointer-events: auto; position: absolute; inset: 0; margin: auto; display: grid; place-items: center; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--cloth); }
+.front, .back { width: var(--w); height: var(--h); }
+.left, .right { width: var(--d); height: var(--h); background: color-mix(in oklab, var(--cloth), var(--night) 18%); }
+.top, .bottom { width: var(--w); height: var(--d); background: color-mix(in oklab, var(--cloth), white 25%); }
+.front { transform: translateZ(calc(var(--d) / 2)); }
+.back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+.right { transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); }
+.left { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); }
+.top { transform: rotateX(90deg) translateZ(calc(var(--h) / 2)); }
+.bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); }

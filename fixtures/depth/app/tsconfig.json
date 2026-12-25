@@ -1,0 +1,1 @@
+{ "extends": "expo/tsconfig.base", "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true, "allowImportingTsExtensions": true, "types": ["jest", "@webgpu/types"] }, "include": ["*.ts", "*.tsx", "scene"], "exclude": ["dist", "ios", "android"] }

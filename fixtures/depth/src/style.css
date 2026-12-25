@@ -1,0 +1,18 @@
+@import "./depth/layers.css";
+@import "./depth/box.css";
+@import "./depth/iso.css";
+@import "./depth/diorama.css";
+:root { --night: #1d2433; --dusk: #39435c; --wood: #8a5a3c; --cloth: #c9b79c; --light: #ffd9a0; --paper: #f6f1e7; --slow: 600ms; font: 1rem/1.5 system-ui, sans-serif; }
+@media (prefers-reduced-motion: reduce) { :root { --slow: 0ms; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--night); }
+section { padding: 3rem 1rem; display: grid; justify-items: center; gap: 1.5rem; }
+h1, h2, p { margin: 0; }
+button, .words a { min-height: 3rem; padding: 0.6rem 1.2rem; border: 2px solid var(--night); border-radius: 0.5rem; background: var(--paper); color: var(--night); font: inherit; }
+#layers { min-height: 80vh; align-content: center; background: var(--night); color: var(--paper); }
+.words { display: grid; justify-items: center; gap: 1rem; text-align: center; }
+.hills { position: absolute; inset: 55% -10% -10%; background: var(--dusk); clip-path: polygon(0 40%, 20% 10%, 40% 45%, 60% 0, 80% 35%, 100% 15%, 100% 100%, 0 100%); }
+.hills.near { top: 70%; background: var(--wood); }
+.lamp { position: absolute; left: 12%; bottom: 12%; width: 7rem; aspect-ratio: 1.3; border-radius: 50%; background: var(--light); }
+[aria-pressed="true"] { background: var(--night); color: var(--paper); }
+.views { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }

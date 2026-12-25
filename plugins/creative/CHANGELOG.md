@@ -1,5 +1,19 @@
 # Changelog — creative
 
+## 1.2.0
+
+**2.5D for product scenes, on the web and in React Native** (the React Native 3D part is experimental):
+
+- `webgl` has two new references with tested code. `depth.md`: layers that move at different speeds, a box with real sides, an isometric picture that
+  is taken apart, and a room with an orthographic camera. `depth-react-native.md`: the same with Reanimated, and the room drawn by WebGPU.
+- What went wrong while building them is written down: a side seen from its edge catches clicks far away, Playwright's WebKit draws CSS 3D
+  flat in screenshots, a point light with a shadow draws the scene up to six more times, and Android cannot turn and squash one view.
+- **New default for 3D in React Native:** Three.js on `react-native-webgpu` over a still picture, instead of React Three Fiber on `expo-gl`
+  (ADR-0034). An existing `expo-gl` scene can stay, but a minified Android release needs a keep rule or it crashes: see `react-native.md`.
+- `experience-verify` knows that Playwright's WebKit pictures show CSS 3D wrongly.
+- The skill leaves playable games to the `game` plugin, isometric ones too. Two new evals describe this border.
+- Setup recognises `react-native-webgpu`. Run `/creative:setup --refresh` (or `/core:update`) for the changed rules.
+
 ## 1.1.3
 
 - Reference texts no longer point to this repository's internal trial names.
