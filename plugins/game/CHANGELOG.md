@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- `game-check` waits 20 seconds instead of 5 for the buttons of the key settings, as it does for the start button. On a slow CI machine a sound game could
+  fail `access`. Run `/game:setup --refresh` to get it.
+
 ## 0.5.0
 
 Checks for what a player notices late ([ADR-0041](../../docs/adr/0041-what-game-check-can-see.md)).
