@@ -8,6 +8,7 @@ import { Document } from "@gltf-transform/core";
 import { PerspectiveCamera } from "three";
 import { createFollowCamera } from "../src/game/follow-camera.ts";
 import { loadPhysics } from "../src/game/load-physics.ts";
+import { createSharpness } from "../src/game/sharpness.ts";
 import { withDeadZone } from "../src/game/stick.ts";
 import { FEET, type Block, type Space } from "../src/sim/physics.ts";
 import { hash, play, type Recording } from "../src/sim/recording.ts";
@@ -222,4 +223,24 @@ test("a stick that does not come back to the middle gives nothing", () => {
   assert.deepEqual(withDeadZone(0.15, -0.1), { x: 0, y: 0 });
   near(withDeadZone(0.21, 0).x, 0.0125, 1e-9, "starts at 0");
   near(withDeadZone(0, 1).y, 1, 1e-9, "ends at 1");
+});
+
+test("a device that cannot keep up gets fewer pixels, and only as long as that helps", () => {
+  /** What a device makes of it: the time of a picture for a pixel ratio, for ten seconds. */
+  const settle = (best: number, time: (ratio: number, at: number) => number) => {
+    const used: number[] = [];
+    const sharp = createSharpness(best, (ratio) => used.push(ratio));
+    for (let at = 0; at < 10_000; ) {
+      const ms = time(used.at(-1)!, at);
+      sharp.picture(ms);
+      at += ms;
+    }
+    return used;
+  };
+  assert.deepEqual(settle(2, () => 16.7), [2], "fast enough");
+  assert.deepEqual(settle(2, (_, at) => (at % 400 < 60 ? 60 : 16.7)), [2], "stumbles");
+  assert.deepEqual(settle(2, () => 33.3), [2, 1.4, 2], "a screen with 30 pictures: back to the best");
+  assert.deepEqual(settle(2, (ratio) => Math.max(16.7, 10 * ratio * ratio)), [2, 1.4], "enough after one step");
+  assert.equal(settle(2, (ratio) => 200 * ratio * ratio).at(-1), 0.5, "never less than half");
+  assert.deepEqual(settle(2, (ratio, at) => (at < 5000 ? 16.7 : 8 * ratio * ratio)), [2, 1.4], "a phone that gets hot");
 });

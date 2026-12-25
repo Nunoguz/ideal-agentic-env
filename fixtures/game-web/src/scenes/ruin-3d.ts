@@ -5,6 +5,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { costOf, type Cost } from "../game/cost.ts";
 import { createCrowd } from "../game/crowd.ts";
+import { createSharpness } from "../game/sharpness.ts";
 import { FEET } from "../sim/physics.ts";
 import { placeOfLift, type Climb, type Ruin } from "../sim/ruin.ts";
 
@@ -119,12 +120,13 @@ export async function createView(ruin: Ruin, url: string) {
       await renderer.compileAsync(scene, camera);
     },
     size(width: number, height: number): void {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.fov = width < height ? 75 : 60; // the angle is the upright one: a phone held upright would see a slit
       camera.updateProjectionMatrix();
     },
+    /** After a picture of the running game, with the time since the one before. */
+    pace: createSharpness(Math.min(devicePixelRatio, 2), (ratio) => renderer.setPixelRatio(ratio)).picture,
     draw(): Cost {
       crowd.update(camera);
       renderer.render(scene, camera);

@@ -23,7 +23,10 @@ large import with memory of its own, a 3D level is made in another program, and 
    because names survive every export and custom properties do not. A test fails when the numbers are older than the model.
 6. **`game-check` compares draw calls, triangles and texture memory with a budget** along the recordings, in four directions once a second. These
    numbers are the same on every machine; a frame rate is not, and a CI runner has no graphics card. They do not see the cost of pixels.
-7. **The figure is simple.** Skinned characters are described, not tested.
+7. **The game draws fewer pixels when a device cannot keep up,** and takes that back when it does not help. Without a graphics card the first version of the level
+   showed 2 to 3 pictures a second with four windows open, and CI failed. With software drawing on slow cores the change brings a phone-sized window from 16 to 46
+   pictures a second. `game-check` opens its windows one by one on such a machine.
+8. **The figure is simple.** Skinned characters are described, not tested.
 
 ## Alternatives
 

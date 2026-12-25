@@ -175,14 +175,14 @@ async function open(browser, settings, { rate, viewport, touch, storage } = {}) 
   const response = await tab.goto(`${settings.url}${settings.path}${settings.path.includes("?") ? "&" : "?"}verify`, { waitUntil: "load", timeout: 60000 });
   if (!response?.ok()) throw new Error(`${settings.path} answered ${response?.status() ?? "nothing"}`);
   const hook = await tab
-    .waitForFunction(() => ["step", "paused", "input", "recording", "play"].every((k) => typeof globalThis.__game?.[k] === "function") && globalThis.__game.stepsPerSecond > 0, null, { timeout: 15000 })
+    .waitForFunction(() => ["step", "paused", "input", "recording", "play"].every((k) => typeof globalThis.__game?.[k] === "function") && globalThis.__game.stepsPerSecond > 0, null, { timeout: 30000 })
     .then(() => true, () => false);
   return { tab, errors, hook, close: () => context.close(), kb: async () => (await Promise.all(bodies), Math.round(bytes / 1024)) };
 }
 
 async function begin(tab, settings) {
-  if (settings.begin) await tab.locator(settings.begin).first().click({ timeout: 10000 });
-  await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 10000 });
+  if (settings.begin) await tab.locator(settings.begin).first().click({ timeout: 20000 });
+  await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 20000 });
 }
 
 /** The part of the picture that differs from its most common colour. Decoded by the browser, so that no package is needed. */
@@ -237,9 +237,16 @@ async function checkIn(browser, settings) {
     }
   };
 
+  let slow = true; // until the page has shown that it is not
   await attempt("start", {}, async ({ tab, errors, kb }) => {
     const size = await kb();
     await begin(tab, settings);
+    slow = (await tab.evaluate(() => new Promise((done) => {
+      let pictures = 0;
+      const from = performance.now();
+      const next = () => (++pictures < 20 ? requestAnimationFrame(next) : done((performance.now() - from) / pictures));
+      next();
+    }))) > 25;
     await wait(500);
     const part = await drawn(tab);
     add("start", errors[0] ?? (part < 0.005 ? "the picture is one colour" : null));
@@ -277,7 +284,8 @@ async function checkIn(browser, settings) {
     add("replay", replay);
   });
 
-  // Each in a window of its own, at the same time. The two speeds are measured afterwards, one by one, on a quiet machine.
+  // Each in a window of its own, at the same time; one by one when a single window already keeps the machine busy, as 3D does
+  // without a graphics card. The two speeds are measured afterwards, one by one, on a quiet machine.
   const together = [];
   if (settings.recordings.length)
     together.push(() => attempt("recordings", {}, async ({ tab }) => {
@@ -361,7 +369,8 @@ async function checkIn(browser, settings) {
       if (tap !== undefined) add(`tap ${viewport.width}x${viewport.height}`, tap);
     }));
   }
-  await Promise.all(together.map((work) => work()));
+  if (slow) for (const work of together) await work();
+  else await Promise.all(together.map((work) => work()));
   for (const work of speeds) await work();
   return results;
 }

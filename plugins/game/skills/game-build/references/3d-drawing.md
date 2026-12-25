@@ -20,6 +20,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { costOf, type Cost } from "../game/cost.ts";
 import { createCrowd } from "../game/crowd.ts";
+import { createSharpness } from "../game/sharpness.ts";
 import { FEET } from "../sim/physics.ts";
 import { placeOfLift, type Climb, type Ruin } from "../sim/ruin.ts";
 
@@ -134,12 +135,13 @@ export async function createView(ruin: Ruin, url: string) {
       await renderer.compileAsync(scene, camera);
     },
     size(width: number, height: number): void {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.fov = width < height ? 75 : 60; // the angle is the upright one: a phone held upright would see a slit
       camera.updateProjectionMatrix();
     },
+    /** After a picture of the running game, with the time since the one before. */
+    pace: createSharpness(Math.min(devicePixelRatio, 2), (ratio) => renderer.setPixelRatio(ratio)).picture,
     draw(): Cost {
       crowd.update(camera);
       renderer.render(scene, camera);
@@ -187,6 +189,44 @@ export function createCrowd(near: InstancedMesh, far: InstancedMesh, distance: n
 ```
 
 For a single large thing `THREE.LOD` is enough. For things that never change their distance leave it out.
+
+## A device that cannot keep up
+
+Pixels are the cost that differs most between devices, and a phone gets slower when it is hot. So the game watches its own pictures and draws fewer pixels when they take too long. It goes back when that does not help: a phone that saves power shows 30 pictures a second whatever is drawn. Texts are HTML and stay sharp.
+
+```ts file=game-web/src/game/sharpness.ts
+// Fewer pixels when a device cannot keep up: a weak phone, or a good one that got hot. The rules never notice.
+const SLOW = 24; // milliseconds for a picture. 60 a second are 17, 30 are 33
+const LEAST = 0.5; // pixels of the picture for one of the page
+const WATCH = 700; // milliseconds
+
+/** `use` gets the pixel ratio, at once and at every change. Call `picture` with the time between two pictures of a running game. */
+export function createSharpness(best: number, use: (ratio: number) => void) {
+  let ratio = best;
+  let before: { ratio: number; ms: number } | null = null;
+  let done = false;
+  let times: number[] = [];
+  use(ratio);
+  const change = (to: number) => use((ratio = to));
+  return {
+    picture(ms: number): void {
+      if (done || ms > 1000) return; // a pause, not a picture
+      times.push(ms);
+      if (times.length < 5 || times.reduce((a, b) => a + b, 0) < WATCH) return;
+      const middle = times.sort((a, b) => a - b)[times.length >> 1]!; // a single stumble does not count
+      times = [];
+      if (before && middle > before.ms * 0.9) {
+        // Fewer pixels did not help: the screen shows only 30 pictures (a phone that saves power), or something else is slow.
+        done = true;
+        change(before.ratio);
+      } else if (middle > SLOW && ratio > LEAST) {
+        before = { ratio, ms: middle };
+        change(Math.max(LEAST, ratio * 0.7));
+      } else before = null;
+    },
+  };
+}
+```
 
 ## What it costs
 

@@ -76,7 +76,10 @@ export async function start(best: Best): Promise<void> {
     if (run) {
       if (run !== shown) camera.reset();
       shown = run;
-      if (!run.paused) camera.turn(stick.look(ms));
+      if (!run.paused) {
+        camera.turn(stick.look(ms));
+        view.pace(ms); // before drawing: a change empties the canvas
+      }
       const part = run.frame(ms);
       view.put(run.before, run.world, part, physicsOf(run.world).groundUnder);
       camera.follow(head(), ms);
