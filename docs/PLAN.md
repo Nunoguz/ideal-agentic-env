@@ -634,7 +634,8 @@ A new experimental `ui-audit` plugin in nine phases: [plans/2026-12-ui-audit.md]
 ## 9. Open work
 
 Everything open is tracked in [plans/2026-12-next.md](plans/2026-12-next.md): its §1 inventory, its PRs, the
-real-world trials that only a person can run (§6) and the watch list (§8). Earlier plans keep their own records:
+real-world trials that only a person can run (§6) and the watch list (§8). What the December plans left over (live checks, trials, demo and
+sample decisions) is tracked in [plans/2026-12-wrap-up.md](plans/2026-12-wrap-up.md) §9. Earlier plans keep their own records:
 [plans/2026-12-mobile-game-backend-product.md](plans/2026-12-mobile-game-backend-product.md) and
 [plans/2026-12-growth.md](plans/2026-12-growth.md). The creative plugin's phase C7 is tracked in
 [plans/2026-12-creative.md](plans/2026-12-creative.md). The planned `ui-audit` plugin (a whole-app UI and UX auditor

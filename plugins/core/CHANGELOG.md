@@ -1,5 +1,11 @@
 # Changelog — core
 
+## 1.23.0
+
+- **Open environment change requests show at the start of a session.** The session status now says how many entries of
+  `docs/ENV_REQUESTS.md` are still open and names the first three, so a request written by `/core:env-request` is no longer
+  forgotten. Claude mentions them once and does not act on them unless asked. Closed or declined entries and a missing file add nothing.
+
 ## 1.22.0
 
 - **`/core:init` and `/core:plugins` offer the new `game` plugin** ([ADR-0037](../../docs/adr/0037-game-plugin.md)): real-time 2D games in the
