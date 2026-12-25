@@ -1,14 +1,15 @@
 // One run: the world, the inputs that were given, and whether time passes. It knows neither the rules nor the engine that draws.
-import { hash, record, type Game, type Recording } from "../sim/recording.ts";
+import { hash, play, record, type Game, type Recording } from "../sim/recording.ts";
 import { createClock } from "./clock.ts";
 
 export const STEPS_PER_SECOND = 60;
 
-export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void) {
-  const world = game.create(seed);
-  const inputs: Recording["inputs"] = [];
+/** `from` is a run to go on with: its inputs are played first. */
+export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void, from: Recording["inputs"] = []) {
+  const world = play(game, { seed, inputs: from });
+  const inputs: Recording["inputs"] = from.map(([i, n]) => [i, n]);
   let before = structuredClone(world);
-  let steps = 0;
+  let steps = from.reduce((sum, [, n]) => sum + n, 0);
   let paused = false;
   let part = 0;
   const clock = createClock(1000 / STEPS_PER_SECOND, () => {

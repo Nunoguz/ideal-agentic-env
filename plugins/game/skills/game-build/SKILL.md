@@ -1,6 +1,6 @@
 ---
 name: game-build
-description: Build or extend a real-time 2D, 2.5D or 3D game for the browser (Phaser, PixiJS, canvas, Three.js, Rapier) - platformer, arcade, shooter, isometric map, third-person 3D - its game loop, physics and collisions, character and camera, levels (also from a glTF model), enemies, touch, keyboard and gamepad controls, pause and saves. Use for a new game, a new mechanic or level, or when a game runs at different speeds, misses key presses, picks the wrong isometric tile, falls through the floor, has too many draw calls or loses a save. Not for turn-based rules (chess, cards) and not for a 3D scene on a product page.
+description: Build or extend a real-time 2D, 2.5D or 3D game for the browser (Phaser, PixiJS, canvas, Three.js, Rapier) - platformer, arcade, shooter, isometric map, third-person 3D - its game loop, physics and collisions, character and camera, levels (also from a glTF model), enemies, touch, keyboard and gamepad controls, pause and saves, and to put that game into a mobile app (Expo). Use for a new game, a new mechanic or level, or when a game runs at different speeds, misses key presses, picks the wrong isometric tile, falls through the floor, has too many draw calls or loses a save. Not for turn-based rules (chess, cards) and not for a 3D scene on a product page.
 ---
 
 # Build a real-time game for the browser
@@ -10,7 +10,8 @@ The rules of the game are plain TypeScript that runs without a screen. The engin
 ## 1. Look first
 
 - Read `docs/game/design.md`, the existing scenes and the rules. No design and a new game: ask for the core loop, the controls and what is left out in two or three questions, or suggest `/game:game-design`. Build the smallest version that answers "is it fun?".
-- **Other kinds:** turn-based rules → `/stack-mobile:game-engine`. A scene that is not a game → `/creative:webgl`. A game in a mobile app and real-time multiplayer are not covered by this plugin yet: say so. A large 3D game (open world, many skinned characters) → Unity or Unreal.
+- **Other kinds:** turn-based rules → `/stack-mobile:game-engine`. A scene that is not a game → `/creative:webgl`. Real-time multiplayer is not covered by this plugin: say so. A large 3D game (open world, many skinned characters) → Unity or Unreal.
+- **For phones:** build the web game first and check it on a phone's browser. The app shows the same game; read `references/mobile-app.md` before the first line, because it decides how files and saves are reached.
 - **2.5D:** an isometric map with drawn art → Phaser. Light, shadows or many heights → Three.js with a fixed orthographic camera and flat figures. Layered depth is a few lines in `references/phaser.md`. All three keep the rules flat.
 - **3D with free movement:** Three.js, and Rapier when things are pushed, fall or stand on slopes. Together about 1.7 MB (gzip) before the first picture: say so and ask. If the player could do the same in a flat game, suggest 2.5D: it is a fraction of the work.
 - **Engine:** Phaser for a game; PixiJS when only a renderer is needed; plain canvas for a handful of shapes. Keep the one that is there. Phaser is about 400 KB (gzip): fine for a game, much for a gimmick on a landing page. Ask before adding it (exact version, the project's cooldown).
@@ -26,6 +27,7 @@ The rules of the game are plain TypeScript that runs without a screen. The engin
 | isometric | Projection, the tile under a finger, what is drawn first | `references/isometric.md` |
 | 2.5D as a 3D scene | The same picture with real light and shadows | `references/ortho-3d.md` |
 | 3D | A character on physics; a level from a model; camera and stick; drawing within a budget | `references/3d-physics.md`, `references/3d-level.md`, `references/3d-camera.md`, `references/3d-drawing.md` |
+| `app/` | The same game in an app for iOS and Android: one file, saves, back button, a run that goes on after the app was closed | `references/mobile-app.md` |
 | `test/`, `test/replays/` | Tests without a screen, recordings with the hash of their end | `references/simulation.md` |
 | the hook for `game-check` | What the check reads with `?verify` | `references/verify-hook.md` |
 

@@ -7,10 +7,10 @@ name: fixtures
 # spring-postgres runs its integration tests with Testcontainers on the runner's Docker.
 on:
   pull_request:
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/game-check-proof.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/game-check-proof.mjs", "scripts/game-app-page-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   push:
     branches: [main]
-    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/game-check-proof.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
+    paths: ["plugins/**", "shared/**", "fixtures/**", "scripts/fixture-run.mjs", "scripts/mysql-ddl-*.mjs", "scripts/install-guard-check.mjs", "scripts/store-check-proof.mjs", "scripts/mobile-release-proof.mjs", "scripts/quality-check-proof.mjs", "scripts/data-sql-check.mjs", "scripts/web-vitals-check.mjs", "scripts/game-check-proof.mjs", "scripts/game-app-page-check.mjs", "scripts/web-offline-check.mjs", "scripts/load-test.test.mjs", "scripts/monitoring-check.mjs", "scripts/zap-check.mjs", "scripts/server-setup-check.sh", "scripts/ui-patterns-check.mjs", "scripts/image-publish-check.sh", "scripts/db-backup-check.sh", ".github/workflows/fixtures.yml"]
   schedule:
     - cron: "29 5 * * 1" # weekly, Monday 05:29 UTC
   workflow_dispatch:
@@ -106,6 +106,28 @@ jobs:
           node-version: 24
       - run: npx --yes "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium webkit
       - run: node scripts/fixture-run.mjs game-web
+
+  game-app:
+    name: the Expo app around the game (game)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    defaults:
+      run:
+        working-directory: fixtures/game-web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: fixtures/game-web/app
+      - run: npm run build:app
+      # Types, tests, and both bundles. The builds for the simulators run by hand (ADR-0040).
+      - run: npm run typecheck && npm test && npm run expo:check && npm run expo:export
+        working-directory: fixtures/game-web/app
 
   install-guard:
     name: install protection with real npm, pnpm and Yarn (npm stacks)

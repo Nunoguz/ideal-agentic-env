@@ -30,6 +30,11 @@ For games with a clock. A turn-based game (chess, cards) follows stack-mobile's 
 - The camera never stands in a wall, and moves only when the player moves or turns it.
 - Keep `game.check.budget` for draw calls, triangles and texture memory. Copies are instances, textures are compressed, shadows of still things are drawn once.
 
+## In a mobile app
+- The app shows the web game as one file of its own. It opens no other address, and checks every message of the page.
+- Saves are kept by the app, not by the web view. The run is stored at every pause and offered again.
+- Leaving the app pauses the game. The first press on "back" pauses, the second one leaves.
+
 ## Saves
 - A save has a version and a migration from every older one. A damaged save is kept aside, a newer one is not overwritten, blocked storage does not stop the game.
 - A score in the browser can be faked. A ranking replays the recording on the server.
