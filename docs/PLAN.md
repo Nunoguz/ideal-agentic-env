@@ -226,7 +226,7 @@ tokens, path-scoped `creative.md`, `motion.md` and `webgl.md` rules, `art-direct
 `motion`, `webgl`, `experience-verify`, `assets` and the read-only `creative-critic` agent. Its law layer is
 `asset-budget.mjs` in `verify --full`: a new asset without a provenance record in `assets/PROVENANCE.json`, or a
 texture, model or font over budget, fails CI. Product UI stays with `design:ui-build`. In React Native apps an
-`rn-creative` rule (Reanimated, Gesture Handler, Skia, React Three Fiber on `expo-gl`, Rive, Lottie) replaces the web
+`rn-creative` rule (Reanimated, Gesture Handler, Skia, 3D on WebGPU or `expo-gl`, Rive, Lottie) replaces the web
 rules, on top of stack-mobile. Stable since 1.0.0 for the web and since 1.1.0 for React Native
 ([ADR-0025](adr/0025-creative-plugin.md), [plans/2026-12-creative.md](plans/2026-12-creative.md)).
 

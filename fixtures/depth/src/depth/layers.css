@@ -1,0 +1,6 @@
+/* Layered depth: what is far moves less. Every layer lies behind the content and is wider than the stage, so no edge shows. */
+.depth { position: relative; isolation: isolate; overflow: clip; --x: 0; --y: 0; --scroll: 0; }
+.depth-layer {
+  position: absolute; inset: -6%; z-index: -1; pointer-events: none;
+  transform: translate3d(calc(var(--x) * var(--depth) * 1.5rem), calc((var(--y) * 1rem + var(--scroll) * 3rem) * var(--depth)), 0);
+}

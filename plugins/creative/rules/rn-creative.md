@@ -1,7 +1,7 @@
 # React Native creative rules (creative)
 
 These files are in a React Native or Expo package that uses Reanimated, Gesture Handler, Skia, React Three Fiber,
-`expo-gl`, Rive or Lottie. stack-mobile's React Native and Expo rules still apply (rendering, accessibility, the theme
+`expo-gl`, `react-native-webgpu`, Rive or Lottie. stack-mobile's React Native and Expo rules still apply (rendering, accessibility, the theme
 module); this rule adds the expressive layer. For choosing a tool and building, use the `creative:motion` skill
 (`references/react-native.md`) and, for 3D and shaders, the `creative:webgl` skill. The web rules (`creative.md`,
 `motion.md`, `webgl.md`) do not apply here.
@@ -23,10 +23,11 @@ module); this rule adds the expressive layer. For choosing a tool and building, 
   directly. Paths are immutable since Skia 2.14: build them with `Skia.PathBuilder` (in `useMemo`, or in
   `useDerivedValue` when they move). Shaders (`Skia.RuntimeEffect.Make`) are compiled once at module level or in `useMemo`, never per render,
   and take colours as uniforms from the theme tokens.
-- **3D uses `@react-three/fiber/native` with `expo-gl`.** One `Canvas` per screen, `frameloop="demand"` when nothing
-  moves, the loop stopped when the screen loses focus, and everything created with `new` disposed on unmount
-  (geometries, materials, textures, render targets). glTF with meshopt or Draco, KTX2 textures where the device
-  supports them.
+- **3D is experimental and lies over a still picture.** A new scene uses Three.js on `react-native-webgpu`; an existing one stays on
+  `@react-three/fiber/native` with `expo-gl`, which needs a keep rule in a minified Android release. Without a working GPU the still picture
+  stays, with the same words. One canvas per screen, drawn only when something changes (`frameloop="demand"` in R3F), stopped when the
+  screen loses focus, and everything created with `new` disposed on unmount (geometries, materials, textures, shadow maps, render
+  targets). glTF with meshopt or Draco, KTX2 textures where the device supports them.
 - **Rive and Lottie pause when unseen.** Rive in React Native is `@rive-app/react-native` (the Nitro runtime; it needs
   a development build, not Expo Go) or the legacy `rive-react-native`; drive it with its state machine and data
   binding, set `paused` when the screen is not focused, and dispose files and view model instances you created.

@@ -1,13 +1,13 @@
 ---
 name: webgl
-description: Design and build 3D and WebGL for an expressive experience in React, Vue or React Native - a Three.js scene, React Three Fiber and Drei, TresJS, GLSL shaders and post-processing, a Spline scene, a Theatre.js timeline, WebGPU, and in React Native React Three Fiber on expo-gl or Skia shaders - with a fallback, a mobile tier and a draw-call budget. Use when adding, choosing, optimizing or fixing a 3D scene, canvas or shader. Not for a quick API question.
+description: Design and build 3D, 2.5D and WebGL for an expressive experience in React, Vue or React Native - a Three.js scene, React Three Fiber and Drei, TresJS, GLSL shaders and post-processing, Spline, Theatre.js, WebGPU, Skia shaders, and depth without a free camera (layered parallax, CSS 3D, an isometric or orthographic product scene) - with a fallback, a mobile tier and a draw-call budget. Use when adding, choosing, optimizing or fixing a 3D or isometric scene, canvas or shader. Not for a playable game or a quick API question.
 ---
 
 # WebGL and 3D
 
 3D is the most expensive thing a page can do: bundle, GPU, battery, accessibility. It earns its place or it is not built. The project's webgl rule (`.claude/rules/creative/webgl.md`, when setup installed it) applies to every file you touch.
 
-**React Native or Expo app?** The gate in section 1 applies as written; for the tools, tiers and checks read `references/react-native.md` (`@react-three/fiber/native` with `expo-gl`, Skia shaders) and follow the `.claude/rules/creative/rn-creative.md` rule instead of sections 2, 4 and 5.
+**React Native or Expo app?** The gate in section 1 applies as written; for the tools, tiers and checks read `references/react-native.md` (Skia shaders, Three.js on WebGPU, `expo-gl`), for 2.5D `references/depth-react-native.md`, and follow the `.claude/rules/creative/rn-creative.md` rule instead of sections 2, 4 and 5.
 
 ## 1. The gate: does 3D add something meaningful?
 
@@ -18,12 +18,15 @@ Read the "Creative direction" section of `DESIGN.md` and the key moment in `docs
 
 If a looping video, a sprite or image sequence, CSS 3D or a Rive file gives the same result, propose that instead and say why. "It looks impressive" is not a reason. When the direction or plan is missing, suggest `/creative:art-direction` or `/creative:kickoff` before building a scene.
 
+**A game is not a product scene.** With rules, a player, score or levels, it belongs to the `game` plugin's `game-build` skill when that is installed; otherwise propose the plugin (`/core:plugins`). A scene that only shows or explains something stays here, isometric or not.
+
 ## 2. Pick the tool for the project
 
 Inspect `package.json`, the framework (React, Next, Vue, Nuxt) and any existing scene code first. Extend what is there.
 
 | Situation | First choice | Read |
 | --- | --- | --- |
+| Depth without a free camera: layers, a box with sides, an isometric or orthographic picture | CSS first, Three.js when light and shadow matter | `references/depth.md` |
 | Any 3D, the core of everything below | Three.js | `references/three-lifecycle.md` |
 | React or Next | React Three Fiber with Drei | `references/r3f-drei.md` |
 | Vue or Nuxt | TresJS (`@tresjs/core`, `@tresjs/nuxt`), or a plain Three.js composable for one small scene | `references/vue-three.md` |

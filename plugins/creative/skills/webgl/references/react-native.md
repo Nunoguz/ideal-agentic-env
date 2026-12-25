@@ -9,13 +9,23 @@ checked on 2026-12-13 with `npm view` and the published packages (plan §8).
 | Job | First choice |
 | --- | --- |
 | 2D shaders, gradients, noise, distortion of an image or text, blur | Skia (`@shopify/react-native-skia`) with a `RuntimeEffect` (SkSL) |
-| A real 3D object or space the user explores | React Three Fiber's native entry (`@react-three/fiber/native`) on `expo-gl` |
-| Raw GL for one effect React Three Fiber would be too heavy for | `expo-gl`'s `GLView` with Three.js or plain WebGL calls |
+| Depth without a free camera: layers, isometric parts, a small room | `depth-react-native.md` |
+| A real 3D object or space the user explores | Three.js on `react-native-webgpu`: **experimental**, always over a designed still picture |
+| The same, where WebGPU fails, or in an app that has it already | React Three Fiber's native entry (`@react-three/fiber/native`) on `expo-gl` |
 | Interactive vector scenes with states | Rive (the motion skill's `references/react-native.md`) |
 
-Spline, Theatre.js, TresJS and WebGPU are web-only here; do not propose them for a React Native screen.
+Spline, Theatre.js and TresJS are web-only here; do not propose them for a React Native screen.
 
-## Versions (2026-12-13)
+**Why WebGPU first** (measured 2026-12-24 with Expo SDK 58, in release builds on a simulator and an emulator, not on phones): it drew the
+same scene correctly on both systems. `expo-gl` drew it wrongly in the iOS simulator and **crashed in a minified Android release build**, not in
+development: R8 removes the constructor of its view. An app that uses `expo-gl` and turns on R8 needs
+`-keep class expo.modules.gl.** { *; }` (`extraProguardRules` of `expo-build-properties`), and its release build must be opened once. Filament does not build for
+iOS with React Native 0.88. There is no WebAssembly in Hermes, so a physics engine such as Rapier does not run: a scene with physics is a game (the `game` plugin).
+
+## Versions (2026-12-13; WebGPU 2026-12-25)
+
+- `react-native-webgpu` 0.27.1 works with Three.js 0.187 and adds about 6 MB to an app. It is not in Expo Go. Metro must resolve `three` to its
+  ES modules (`depth-react-native.md` has the file). Pin the exact version: a new one comes every one or two weeks.
 
 - `@react-three/fiber` 9.8.2 ships the `native` entry; its native peers are `expo` (>= 43), `expo-gl` (>= 11),
   `expo-asset`, `expo-file-system` and `react-native` (>= 0.78), with React `>=19 <19.4`. A 10.0 line is in alpha and
@@ -35,7 +45,7 @@ Spline, Theatre.js, TresJS and WebGPU are web-only here; do not propose them for
 - Keep the canvas the size of what it draws; a full-screen blur or shader on a long list is the classic dropped-frame
   cause.
 
-## React Three Fiber on native
+## React Three Fiber on native (`expo-gl`)
 
 - One `<Canvas>` per screen, imported from `@react-three/fiber/native`. Mount it only while the screen is focused
   (Expo Router's `useFocusEffect` or React Navigation's `useIsFocused`), so a stack of screens never holds several GL

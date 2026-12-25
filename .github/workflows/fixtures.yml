@@ -151,6 +151,30 @@ jobs:
       - run: npm run typecheck && npm test && npm run expo:check && npm run expo:export
         working-directory: fixtures/game-web/app
 
+  depth:
+    name: 2.5D product scenes in Chromium and WebKit, and their Expo app (creative)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_VERSION: 1.65.2 # the version in fixtures/depth/package.json
+      EXPO_NO_TELEMETRY: "1"
+    defaults:
+      run:
+        working-directory: fixtures/depth
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npx --yes "playwright@$PLAYWRIGHT_VERSION" install --with-deps chromium webkit
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: npm run typecheck && npm test
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: fixtures/depth/app
+      # Types, tests, and both bundles. The builds for the simulators run by hand, as for the game's app (ADR-0040).
+      - run: npm run typecheck && npm test && npm run expo:check && npm run expo:export
+        working-directory: fixtures/depth/app
+
   install-guard:
     name: install protection with real npm, pnpm and Yarn (npm stacks)
     runs-on: ubuntu-latest

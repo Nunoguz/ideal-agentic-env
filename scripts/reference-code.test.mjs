@@ -20,7 +20,7 @@ const blocks = (skill, references = join(REPO, "plugins", skill, "references")) 
 
 test("the reference blocks are the files the fixtures test", () => {
   let compared = 0;
-  for (const plugin of [...SERVICES, "stack-web/skills/feature", "governance/skills/privacy-notice", "design/skills/component-inventory", "design/skills/ui-build", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold", "stack-mobile/skills/app-feature", "ai-features/skills/ai-feature", "ai-features/skills/ai-eval", "appsec/skills/abuse-tests", "game/skills/game-build"])
+  for (const plugin of [...SERVICES, "stack-web/skills/feature", "governance/skills/privacy-notice", "design/skills/component-inventory", "design/skills/ui-build", "stack-java-spring/skills/api-endpoint", "stack-node/skills/scaffold", "stack-dotnet/skills/scaffold", "stack-mobile/skills/app-feature", "ai-features/skills/ai-feature", "ai-features/skills/ai-eval", "appsec/skills/abuse-tests", "game/skills/game-build", "creative/skills/webgl"])
     for (const { file, code } of blocks(plugin)) {
       const path = join(REPO, "fixtures", file);
       assert.ok(existsSync(path), `${plugin}: ${file} is not in fixtures/`);
@@ -28,6 +28,7 @@ test("the reference blocks are the files the fixtures test", () => {
       compared++;
     }
   assert.ok(compared >= 15);
+  for (const f of ["room.ts", "tokens.ts"]) assert.equal(readFileSync(join(REPO, "fixtures/depth/app/scene", f), "utf8"), readFileSync(join(REPO, "fixtures/depth/src/scene", f), "utf8"), `the app and the website show the same ${f}`);
 });
 
 // Node 24 runs TypeScript as it is and has argon2 in node:crypto.

@@ -49,7 +49,7 @@
       "$comment": "A React Native or Expo package that also uses an expressive animation or graphics library (ADR-0026). dependencyPrefixes is the second any-of list: every name here is a full package name, so a prefix match is that package (or an add-on that needs it).",
       "detect": {
         "dependencies": ["react-native", "expo"],
-        "dependencyPrefixes": ["react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "@react-three/fiber", "expo-gl", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
+        "dependencyPrefixes": ["react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "@react-three/fiber", "expo-gl", "react-native-webgpu", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
       },
       "paths": ["**/*.{ts,tsx,js,jsx}"],
       "rules": ["rn-creative.md"]
@@ -95,7 +95,7 @@
   "hints": [
     {
       "when": {
-        "notDependencies": ["gsap", "@gsap/react", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@tresjs/nuxt", "@theatre/core", "@rive-app/canvas", "@rive-app/webgl2", "@rive-app/react-canvas", "@rive-app/react-webgl2", "@splinetool/runtime", "@splinetool/react-spline", "react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "expo-gl", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
+        "notDependencies": ["gsap", "@gsap/react", "motion", "framer-motion", "motion-v", "lenis", "three", "@react-three/fiber", "@tresjs/core", "@tresjs/nuxt", "@theatre/core", "@rive-app/canvas", "@rive-app/webgl2", "@rive-app/react-canvas", "@rive-app/react-webgl2", "@splinetool/runtime", "@splinetool/react-spline", "react-native-reanimated", "react-native-gesture-handler", "@shopify/react-native-skia", "expo-gl", "react-native-webgpu", "rive-react-native", "@rive-app/react-native", "lottie-react-native"]
       },
       "note": "no creative library is installed yet, so only the asset check, the provenance file and the asset budget were set up. After /creative:kickoff and the build add the libraries (or @playwright/test), run /creative:setup again: it adds the rules, the experience-verify budgets and the CI evidence step"
     },
