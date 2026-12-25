@@ -117,16 +117,17 @@ export function createInput(keys: Keys, buttons: ReadonlyMap<HTMLElement, number
 
 ```ts file=game-web/src/game/session.ts
 // One run: the world, the inputs that were given, and whether time passes. It knows neither the rules nor the engine that draws.
-import { hash, record, type Game, type Recording } from "../sim/recording.ts";
+import { hash, play, record, type Game, type Recording } from "../sim/recording.ts";
 import { createClock } from "./clock.ts";
 
 export const STEPS_PER_SECOND = 60;
 
-export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void) {
-  const world = game.create(seed);
-  const inputs: Recording["inputs"] = [];
+/** `from` is a run to go on with: its inputs are played first. */
+export function createSession<W>(game: Game<W>, seed: number, read: () => number, onOver: () => void, from: Recording["inputs"] = []) {
+  const world = play(game, { seed, inputs: from });
+  const inputs: Recording["inputs"] = from.map(([i, n]) => [i, n]);
   let before = structuredClone(world);
-  let steps = 0;
+  let steps = from.reduce((sum, [, n]) => sum + n, 0);
   let paused = false;
   let part = 0;
   const clock = createClock(1000 / STEPS_PER_SECOND, () => {
@@ -169,9 +170,12 @@ export type Session<W> = ReturnType<typeof createSession<W>>;
 
 ```ts file=game-web/src/game/shell.ts
 // Start, pause and end around a run: a menu in HTML, so that it can be read aloud, translated and used with the keyboard.
-import type { Game } from "../sim/recording.ts";
+import { hash, type Game, type Recording } from "../sim/recording.ts";
+import { app, store } from "./app.ts";
+import { createRunSave } from "./run-save.ts";
 import { createSession, type Session } from "./session.ts";
 
+const RUN = "moss-lantern.run";
 type Input = { read(): number; release(): void };
 
 /** `ended` gets the run and returns what the menu says. */
@@ -179,6 +183,8 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
   const at = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const [menu, text, start] = [at("menu"), at("text"), at<HTMLButtonElement>("start")];
   let session: Session<W> | null = null;
+  const runs = createRunSave(store, `${RUN}.${game.name}`);
+  const old = runs.find(game.name, game.rules);
 
   function show(message: string, button: string): void {
     text.textContent = message;
@@ -187,12 +193,27 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
     start.focus();
   }
 
+  function run(seed: number, from?: Recording["inputs"]): Session<W> {
+    session?.free();
+    return createSession(game, seed, input.read, () => {
+      runs.drop();
+      app?.say({ type: "playing", on: false });
+      show(ended(session!), "Play again");
+    }, from);
+  }
+  /** The run from before the app was closed, or null when it does not end where it was. */
+  function goOn({ seed, inputs, hash: end }: Recording): Session<W> | null {
+    const again = run(seed, inputs);
+    if (hash(again.world) === end && !game.over(again.world)) return again;
+    again.free();
+    runs.drop();
+    return null;
+  }
+
   start.addEventListener("click", () => {
     if (session?.paused && !game.over(session.world)) session.pause(false);
-    else {
-      session?.free();
-      session = createSession(game, crypto.getRandomValues(new Int32Array(1))[0]!, input.read, () => show(ended(session!), "Play again"));
-    }
+    else session = (!session && old && goOn(old)) || run(crypto.getRandomValues(new Int32Array(1))[0]!);
+    app?.say({ type: "playing", on: true });
     input.release();
     menu.hidden = true;
     start.blur();
@@ -201,6 +222,8 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
   function pause(): void {
     if (!session || session.paused || game.over(session.world)) return;
     session.pause(true);
+    runs.keep(session.recording()); // it may be the last moment
+    app?.say({ type: "playing", on: false });
     show("Paused", "Continue");
   }
   // The player decides when it goes on: nobody comes back to a run that has already started again.
@@ -208,7 +231,7 @@ export function createShell<W>(game: Game<W>, input: Input, intro: string, ended
   addEventListener("blur", pause);
   addEventListener("keydown", (e) => e.code === "Escape" && pause());
 
-  show(intro, "Start");
+  show(old ? `Your last run is waiting. ${intro}` : intro, old ? "Continue" : "Start");
   return { session: () => session };
 }
 ```

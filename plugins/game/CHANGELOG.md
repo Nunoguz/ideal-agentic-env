@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+
+The game in a mobile app ([ADR-0040](../../docs/adr/0040-games-in-a-mobile-app.md)).
+
+- **`game-build`:** an Expo app that shows the web game as one file inside the app, without a network: saves in the app's own database, vibration, the back button,
+  the safe area, a message when the game does not start. All code from the example, whose four pages ran as release builds on iOS simulators and an Android emulator.
+  Not tried on a phone: experimental.
+- **A run goes on after it was interrupted,** on the website as well: it is stored at every pause and offered again (`run-save.ts`).
+- **Changed example code:** saves go through `store()` (`app.ts`), models are imported instead of fetched from `public/`, the safe area is a CSS variable.
+- The rule has a section on mobile apps. Run `/game:setup --refresh`.
+
 ## 0.3.0
 
 3D games on the web ([ADR-0039](../../docs/adr/0039-3d-games-on-the-web.md)).

@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+expo-env.d.ts
+# made by `npm run game` out of the game in the folder above
+assets/game.html
+# made by `npm run game`
+assets/replays.json

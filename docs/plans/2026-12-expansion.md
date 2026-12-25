@@ -233,5 +233,8 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
 - [ ] Wave 4: G3, G4, G5, G7
   - [x] G3, 2026-12-25: game 0.3.0 ([ADR-0039](../adr/0039-3d-games-on-the-web.md)). A third-person level with physics, made from one model, within budgets that `game-check`
     measures; its recording ends the same in Node and three browsers. **Not tried:** a real phone, a level from Blender, skinned characters, its evals (billed).
+  - [x] G4, 2026-12-25: game 0.4.0 ([ADR-0040](../adr/0040-games-in-a-mobile-app.md)). All pages of the example run in an Expo app as release builds on iOS simulators and
+    an Android emulator; a run goes on after the app was ended. The app is `fixtures/game-web/app`, not `fixtures/expo-app`. Scenes without physics on
+    WebGPU moved to G7. **Not tried:** an iPhone and a mid-range Android phone (frame rate, heat, battery), a store review. It stays experimental until then.
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

@@ -35,6 +35,7 @@ The scripts cannot see everything. Open the built game in the browser, take scre
 - the menu with the keyboard only, and the first instructions: do they fit the device?
 - with reduced motion, and without sound.
 - 2.5D: walk behind and in front of everything that is high, along edges and up and down. Is anything painted over? No script looks for that.
+- in the app: go to the home screen in the middle of a run, end the app, come back. Is the run offered again, and is it the same? Press back on Android while playing and in the menu. `game-check` does not see the app: use its release build (`game-build`, `references/mobile-app.md`, section 6).
 - 3D: turn the camera all the way round in corners and under roofs. Does it look into a wall? Walk up and down every slope, stair and platform, push things into corners, jump at every edge. Can the player get stuck?
 
 ## 4. A bug that is hard to repeat

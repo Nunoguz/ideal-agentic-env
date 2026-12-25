@@ -124,13 +124,13 @@ without its flags. Ask Claude "fix our security headers" or "add a SECURITY.md":
 keep. "Check us against OWASP ASVS" starts a record in which every "met" names its proof, "test whether users can reach each other's
 data" writes abuse tests, and "check our APK" reads the built mobile app. See the [appsec README](../plugins/appsec/README.md).
 
-## A 2D, isometric or 3D game in the browser
+## A 2D, isometric or 3D game in the browser, and as an app
 
 Tick `game` (experimental) and `stack-web` in `/core:plugins`, then run `/game:setup`. Start with `/game:game-design`: one page with what the
 player does, the controls, and what is left out. Then ask Claude for the smallest version ("build the first level with rectangles"), and
 later for mechanics ("add a beetle that walks along its platform"). `verify --full` plays the built game and fails when it runs faster on a
 120 Hz screen, a key stays held, or a recording ends differently. "Players say it keeps running by itself" starts the search for a bug. See the
-[game README](../plugins/game/README.md). Turn-based games need `stack-mobile` instead.
+[game README](../plugins/game/README.md). "Put the game into a mobile app" shows the same game in an Expo app. Turn-based games need `stack-mobile` instead.
 
 ## Limits for new code, and going live
 

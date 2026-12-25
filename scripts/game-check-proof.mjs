@@ -39,7 +39,7 @@ function copyCheck() {
 async function plant([name, file, from, to, expected, message, path = "/", also], i) {
   const dir = mkdtempSync(join(tmpdir(), "iae-game-"));
   try {
-    for (const f of ["src", "test", "public", "index.html", "package.json", "tsconfig.json", "vite.config.ts"]) cpSync(join(source, f), join(dir, f), { recursive: true });
+    for (const f of ["src", "test", "tools", "index.html", "package.json", "tsconfig.json", "vite.config.ts"]) cpSync(join(source, f), join(dir, f), { recursive: true });
     symlinkSync(join(source, "node_modules"), join(dir, "node_modules"), "dir");
     const text = readFileSync(join(dir, file), "utf8");
     if (text.split(from).length !== 2) return `${name}: "${from}" is not once in ${file}`;

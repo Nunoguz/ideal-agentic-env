@@ -1,5 +1,5 @@
 {
-  "$comment": "A small game made for this repository (plugin game): a platformer, a courtyard as an isometric picture and as a 3D scene, and a ruin in 3D with physics. verify --full builds it and plays all four pages; the proof then plants mistakes, one at a time, and each must be found.",
+  "$comment": "A small game made for this repository (plugin game): a platformer, a courtyard as an isometric picture and as a 3D scene, and a ruin in 3D with physics. verify --full builds it and plays all four pages; the proof then plants mistakes, one at a time, and each must be found. app/ is the Expo app that shows the same game: its page is played here, the app itself in the job game-app.",
   "setups": [
     "stack-web",
     "game"
@@ -74,6 +74,9 @@
   "after": [
     [
       "scripts/game-check-proof.mjs"
+    ],
+    [
+      "scripts/game-app-page-check.mjs"
     ]
   ]
 }

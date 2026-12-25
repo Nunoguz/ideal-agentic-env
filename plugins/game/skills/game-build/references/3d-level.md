@@ -5,10 +5,10 @@ The level is made in Blender or a similar program and exported as one `.glb`. A 
 Names say what an object is, because names survive every export; Blender's custom properties do not unless somebody ticks a box. Write the list into `docs/game/design.md` for whoever builds levels.
 
 ```js file=game-web/tools/level.mjs
-// Makes a level out of a model: what the rules need goes into src/sim as numbers, what is drawn goes small into public.
+// Makes a level out of a model: what the rules need goes into src/sim as numbers, what is drawn goes small beside the scene.
 // Both come from one file, so a wall is never drawn in one place and solid in another.
 //
-//   node tools/level.mjs art/ruin.glb src/sim/ruin-level.json public/ruin.glb
+//   node tools/level.mjs art/ruin.glb src/sim/ruin-level.json src/scenes/ruin.glb
 //
 // The name of an object in the model says what it is. The part before the first "-" or "." counts, so Blender's ".001" is fine:
 //   solid-…     drawn and solid                        collide-…   solid, not drawn

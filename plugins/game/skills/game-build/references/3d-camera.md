@@ -151,6 +151,7 @@ export function createStick(input: ReturnType<typeof createInput>, bits: StickBi
 
 ```ts file=game-web/src/games/ruin.ts
 import { most, type Cost } from "../game/cost.ts";
+import { app } from "../game/app.ts";
 import { createFollowCamera } from "../game/follow-camera.ts";
 import { createInput } from "../game/input.ts";
 import { loadPhysics } from "../game/load-physics.ts";
@@ -162,6 +163,7 @@ import type { Recording } from "../sim/recording.ts";
 import { climber, physicsOf, walk, type Climb } from "../sim/ruin.ts";
 import level from "../sim/ruin-level.json" with { type: "json" };
 import { createView } from "../scenes/ruin-3d.ts";
+import model from "../scenes/ruin.glb?url";
 import { findGame } from "./all.ts";
 
 const Keys = { left: 1, right: 2, up: 4, down: 8, jump: 16, turnLeft: 32, turnRight: 64 } as const;
@@ -174,7 +176,7 @@ export async function start(best: Best): Promise<void> {
   at("text").textContent = "Loading the ruin …";
   let view: Awaited<ReturnType<typeof createView>>;
   try {
-    [view] = await Promise.all([createView(level, "./ruin.glb"), loadPhysics()]);
+    [view] = await Promise.all([createView(level, model), loadPhysics()]);
   } catch (e) {
     console.error(e);
     at("text").textContent = "The game could not be loaded. Look at the connection and reload the page. It also needs WebGL.";
@@ -212,6 +214,7 @@ export async function start(best: Best): Promise<void> {
 
   const head = () => ({ x: view.player.x, y: view.player.y + 0.6, z: view.player.z });
   let shown: unknown = null;
+  let felt = { taken: 0, falls: 0 };
   let last = performance.now();
   new ResizeObserver(() => {
     view.size(parent.clientWidth, parent.clientHeight);
@@ -226,13 +229,20 @@ export async function start(best: Best): Promise<void> {
     last = now;
     const run = session();
     if (run) {
-      if (run !== shown) camera.reset();
+      const fresh = run !== shown;
+      if (fresh) camera.reset();
       shown = run;
       if (!run.paused) {
         camera.turn(stick.look(ms));
         view.pace(ms); // before drawing: a change empties the canvas
       }
       const part = run.frame(ms);
+      // An ember and a fall can be felt. The rules do not know about it: the drawing notices that a number changed.
+      const { taken, falls } = run.world;
+      const all = { taken: taken.filter(Boolean).length, falls };
+      if (!fresh && all.falls > felt.falls) app?.say({ type: "buzz", kind: "heavy" });
+      else if (!fresh && all.taken > felt.taken) app?.say({ type: "buzz", kind: "light" });
+      felt = all;
       view.put(run.before, run.world, part, physicsOf(run.world).groundUnder);
       camera.follow(head(), ms);
     }

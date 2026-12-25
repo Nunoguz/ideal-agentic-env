@@ -9,8 +9,9 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "level": "node tools/level.mjs art/ruin.glb src/sim/ruin-level.json public/ruin.glb",
+    "level": "node tools/level.mjs art/ruin.glb src/sim/ruin-level.json src/scenes/ruin.glb",
     "build": "vite build",
+    "build:app": "vite build --mode app",
     "preview": "vite preview --host 127.0.0.1 --port 4327 --strictPort"
   },
   "dependencies": {
