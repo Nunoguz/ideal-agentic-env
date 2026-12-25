@@ -242,5 +242,7 @@ test("a device that cannot keep up gets fewer pixels, and only as long as that h
   assert.deepEqual(settle(2, () => 33.3), [2, 1.4, 2], "a screen with 30 pictures: back to the best");
   assert.deepEqual(settle(2, (ratio) => Math.max(16.7, 10 * ratio * ratio)), [2, 1.4], "enough after one step");
   assert.equal(settle(2, (ratio) => 200 * ratio * ratio).at(-1), 0.5, "never less than half");
+  let turn = 0;
+  assert.equal(settle(1, (ratio) => (turn++ % 2 ? 8 : 150 * ratio * ratio)).at(-1), 0.5, "short and long in turn");
   assert.deepEqual(settle(2, (ratio, at) => (at < 5000 ? 16.7 : 8 * ratio * ratio)), [2, 1.4], "a phone that gets hot");
 });

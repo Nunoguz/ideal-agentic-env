@@ -213,14 +213,16 @@ export function createSharpness(best: number, use: (ratio: number) => void) {
       if (done || ms > 1000) return; // a pause, not a picture
       times.push(ms);
       if (times.length < 5 || times.reduce((a, b) => a + b, 0) < WATCH) return;
-      const middle = times.sort((a, b) => a - b)[times.length >> 1]!; // a single stumble does not count
+      // The mean without the longest, so that a single stumble does not count. Not the middle one: a device that is too slow often shows
+      // a short and a long picture in turn, and then the middle one looks fine.
+      const mean = (times.reduce((a, b) => a + b, 0) - Math.max(...times)) / (times.length - 1);
       times = [];
-      if (before && middle > before.ms * 0.9) {
+      if (before && mean > before.ms * 0.9) {
         // Fewer pixels did not help: the screen shows only 30 pictures (a phone that saves power), or something else is slow.
         done = true;
         change(before.ratio);
-      } else if (middle > SLOW && ratio > LEAST) {
-        before = { ratio, ms: middle };
+      } else if (mean > SLOW && ratio > LEAST) {
+        before = { ratio, ms: mean };
         change(Math.max(LEAST, ratio * 0.7));
       } else before = null;
     },
