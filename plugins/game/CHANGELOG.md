@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0
+
+Checks for what a player notices late ([ADR-0041](../../docs/adr/0041-what-game-check-can-see.md)).
+
+- **`game-check` has four new checks:** `frame time` and `memory` (`game.check.limits`), `picture` (`game.check.pictures`: chosen moments of recordings,
+  compared in every browser with one kept picture) and `access` (`game.check.access`: start by keyboard, a key that the player chose, reduced motion).
+  Games without the settings and without `show()` in the hook are checked as before.
+- **`--pictures`** makes missing pictures, **`--look <folder>`** writes them large and without colour.
+- **`game-build`:** `bots.md` (an explorer that looks for a way through a level with every seed, a monkey that presses anything) and `accessibility.md`
+  with a panel in which players choose their keys.
+- **Changed example code:** `createShell` returns `show`, `installVerifyHook` takes it, `createInput` reads keys that may change.
+- The rule asks for bots and for keys that can be chosen. Run `/game:setup --refresh`.
+
 ## 0.4.0
 
 The game in a mobile app ([ADR-0040](../../docs/adr/0040-games-in-a-mobile-app.md)).

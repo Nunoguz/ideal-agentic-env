@@ -154,6 +154,7 @@ import { most, type Cost } from "../game/cost.ts";
 import { app } from "../game/app.ts";
 import { createFollowCamera } from "../game/follow-camera.ts";
 import { createInput } from "../game/input.ts";
+import { createKeys } from "../game/keys.ts";
 import { loadPhysics } from "../game/load-physics.ts";
 import { createShell } from "../game/shell.ts";
 import { createStick } from "../game/stick.ts";
@@ -186,8 +187,13 @@ export async function start(best: Best): Promise<void> {
   document.body.classList.add("wide");
   parent.prepend(view.canvas);
 
-  const input = createInput(
+  const keys = createKeys(
+    level.name,
+    { "Walk left": Keys.left, "Walk right": Keys.right, "Walk away": Keys.up, "Walk back": Keys.down, Jump: Keys.jump, "Turn the camera left": Keys.turnLeft, "Turn the camera right": Keys.turnRight },
     { ArrowLeft: Keys.left, KeyA: Keys.left, ArrowRight: Keys.right, KeyD: Keys.right, ArrowUp: Keys.up, KeyW: Keys.up, ArrowDown: Keys.down, KeyS: Keys.down, Space: Keys.jump, KeyQ: Keys.turnLeft, KeyE: Keys.turnRight },
+  );
+  const input = createInput(
+    keys,
     new Map([[at("jump"), Keys.jump]]),
     { left: 0, right: 0, jump: Keys.jump }, // the stick of a gamepad is read with all its directions in stick.ts
   );
@@ -205,7 +211,7 @@ export async function start(best: Best): Promise<void> {
   const how = matchMedia("(pointer: coarse)").matches
     ? "Walk with the left thumb, turn the camera with the right one."
     : "Walk with the arrow keys or WASD, jump with Space, turn the camera with Q and E or by dragging.";
-  const { session } = createShell(
+  const { session, show } = createShell(
     game,
     { read: () => step(input.read()), release: stick.release },
     best.intro(level.name, `Collect three embers and light the beacon on the tower. ${how}`),
@@ -271,7 +277,7 @@ export async function start(best: Best): Promise<void> {
     game.free?.(climb);
     return found;
   }
-  installVerifyHook(findGame, session, () => step(input.held()), { cost });
+  installVerifyHook(findGame, session, () => step(input.held()), { cost, show });
 }
 ```
 

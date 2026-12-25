@@ -10,6 +10,13 @@ main { position: relative; min-height: 0; padding: var(--safe-top) var(--safe-ri
 h1, p { margin: 0; max-width: 32rem; }
 button { min-width: 4rem; min-height: 3.5rem; padding: 0 1rem; border: 2px solid #9ccc65; border-radius: 0.75rem; background: #1b3328; color: inherit; font: inherit; }
 button:focus-visible { outline: 3px solid #fff59d; outline-offset: 2px; }
+details[hidden] { display: none; }
+summary { min-height: 3rem; align-content: center; cursor: pointer; }
+summary:focus-visible { outline: 3px solid #fff59d; outline-offset: 2px; }
+#keys div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; max-width: 40rem; }
+#keys button { min-height: 3rem; }
+/* A phone has no keys. One with a keyboard beside it shows them when the pointer is a mouse. */
+@media (pointer: coarse) { #keys { display: none; } }
 nav { display: flex; flex-wrap: wrap; justify-content: center; }
 nav a { display: grid; align-content: center; min-height: 3rem; padding: 0 0.75rem; color: inherit; }
 nav a[aria-current] { font-weight: 700; text-decoration: none; }

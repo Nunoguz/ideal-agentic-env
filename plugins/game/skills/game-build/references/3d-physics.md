@@ -163,7 +163,7 @@ export function createPhysics(space: Space, start: Vec) {
       const hit = world.castRay(new RAPIER.Ray(at, { x: 0, y: -1, z: 0 }), 30, true, undefined, undefined, capsule);
       return hit ? at.y - hit.timeOfImpact : null;
     },
-    /** The garbage collector does not see the memory of WebAssembly: a world that is not freed stays. */
+    /** The garbage collector sees a tiny object here and not the memory of WebAssembly behind it: without this it comes too late. */
     free: () => world.free(),
   };
 }
@@ -342,7 +342,7 @@ The input holds a direction **on the map**. The camera turns the stick into it b
 | The player hangs under a ceiling | The upward speed stays. Remove it when a normal points down |
 | Things stumble on flat ground made of triangles | `FIX_INTERNAL_EDGES` is missing |
 | Something fast passes a thin wall | Make the wall thicker, or turn on `setCcdEnabled` for that body |
-| Memory grows with every restart | `world.free()`. The garbage collector does not see WebAssembly: 300 worlds took 400 MB |
+| Memory grows with every restart | `world.free()`. The garbage collector does not see how much WebAssembly holds, and comes too late: 300 worlds took 400 MB. `game-check`'s `memory` finds a world that something still holds |
 | A recording ends differently | Bodies were created in another order, the time step is not fixed, the version of Rapier changed, or the drawing called a method that changes something |
 
 `game-check` sees only what its keys touch: an extra physics step by the drawing changes nothing as long as every crate stands still. Record a run in which things are pushed and play it in a test, too.

@@ -13,8 +13,11 @@ export type Taps = { targets(): { name: string; x: number; y: number }[]; tapped
 /** Only for a 3D game with a budget: the most that one picture of a recording needs, or null for a recording of another page. */
 export type Costs = { cost(recording: Recording): Cost | null };
 
+/** Puts a moment of a recording on the screen: standing still, or going on with its inputs. False for a recording of another page. */
+export type Shows = { show(recording: Recording, step: number, goesOn?: boolean): boolean };
+
 /** `find` knows all levels of the game, also those of another page: every page replays every recording. */
-export function installVerifyHook(find: (level: string) => Promise<Game<unknown> | undefined>, session: () => Session<unknown> | null, held: () => number, more?: Taps | Costs): void {
+export function installVerifyHook(find: (level: string) => Promise<Game<unknown> | undefined>, session: () => Session<unknown> | null, held: () => number, more: Shows & Partial<Taps & Costs>): void {
   if (!new URLSearchParams(location.search).has("verify")) return;
   const hook = {
     stepsPerSecond: STEPS_PER_SECOND,
@@ -43,8 +46,8 @@ export function installVerifyHook(find: (level: string) => Promise<Game<unknown>
 | `paused()` | waits until a run has started |
 | `input()` | the inputs that are held now, not used up by reading |
 | `recording()`, `play(recording)` | compares the run on the screen with its own recording, and the stored recordings with their hash |
+| `show(recording, step, goesOn)` | puts a moment of a recording on the screen, standing still or going on: for `frame time`, `memory` and `picture`. The shell has the code (`clock-and-input.md`) |
 | `targets()`, `tapped()` | only when things on the picture are tapped: taps some of the targets on a phone screen and asks which one the game took. Work out the targets **without** the function that picks, or both make the same mistake and the check passes |
-
 | `cost(recording)` | only for a 3D game with `game.check.budget`: the most draw calls, triangles and texture memory of any picture along the recording. `null` for a recording of another page |
 
 A game with several pages names them in `path`, and every page can replay every recording.

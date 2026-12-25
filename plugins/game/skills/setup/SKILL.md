@@ -27,6 +27,9 @@ Both checks need the `game` block in `.claude/ideal-agentic-env.json`. The file 
 - `sim`: the folders of the simulation. Default `src/sim`. An existing game without such a folder: leave it out, say that nothing is checked, and offer the `game-build` skill to separate the rules from the scenes.
 - `check`: how the built game is started and played. `start` serves the **production** build on a port of its own, `begin` is the selector of the start button, `keys` are the keys that must work (`KeyboardEvent.code`), `replays` the folder of recordings, `saveKey` the localStorage key, `path` the page or a list of pages, `downloadKb` a budget a little above today's size (one number, or one for each path).
 - `budget`: for 3D, `drawCalls`, `triangles` and `textureMb`, a little above what the level needs today. It needs recordings and `cost()` in the hook.
+- `limits`: `frameMs`, the game's own work for one picture on the machine that runs the check (measure first and set it a little above; a phone is several times slower, and at 60 pictures a second it has 16 ms for everything), and `memoryMb`. Both need recordings and `show()` in the hook. Leaks are looked for as soon as `show()` is there.
+- `pictures`: a folder and two or three moments as `"recording@step"`. Choose those in which much is seen, or something stands behind something else. Then run the check with `--pictures`, look at each file together with the user, and commit them.
+- `access`: `remap`, the clicks until the game waits for a new key, and `motion`, when anything sways, shakes, zooms or flashes.
 - `simImports`: packages the simulation may use. In 3D that is `@dimforge/rapier3d-compat`. Nothing else without a recording that ends the same in every browser.
 - `browsers`: `chromium` alone is quick. Add `webkit` when the game is meant for iPhones: stack-web's CI step installs it too.
 

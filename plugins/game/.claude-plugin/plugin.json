@@ -1,6 +1,6 @@
 {
   "name": "game",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Real-time 2D, 2.5D and 3D games for the browser, and in a mobile app, with Phaser or Three.js: a one-page design that cuts the scope, isometric maps with correct picking and draw order, 3D levels with physics and drawing budgets, a simulation that repeats exactly from a seed and the inputs, touch, keyboard and gamepad, saves with versions, and a check that plays the built game in CI.",
   "author": {
     "name": "Nunoguz"

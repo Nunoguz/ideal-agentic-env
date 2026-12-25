@@ -12,11 +12,16 @@
 //   tap        a tap on the picture reaches another tile or thing than the one that is seen there
 //   download   more than the budget
 //   budget     a picture along a recording needs more draw calls, triangles or texture memory than the budget (3D)
+//   frame time the game's own work for one picture takes longer than the limit
+//   memory     something is left over from every run, or the game needs more than the limit (Chromium only)
+//   picture    a moment of a recording does not look as it did
+//   access     the game cannot be started with the keyboard, a key cannot be chosen, or reduced motion is never asked for
 //
 // The game shows what is needed at globalThis.__game, only when the address has ?verify:
 //   { stepsPerSecond, step(), paused(), input(), recording(), play(recording) → hash }     (game-build has the code)
 // and, for a 3D game with a budget: { cost(recording) → { drawCalls, triangles, textureMb }, the most of any picture, or null }
 // and, when things on the picture are tapped: { targets() → [{ name, x, y }] in the window, tapped() → name of the last one }
+// and, for frame time, memory and pictures: { show(recording, step, goesOn) → false when it belongs to another page }
 //
 // Settings, in .claude/ideal-agentic-env.json:
 //   "game": { "check": {
@@ -28,13 +33,20 @@
 //     "saveKey": "my-game",                          the localStorage key of the save
 //     "browsers": ["chromium"],                      chromium, webkit, firefox
 //     "downloadKb": 700,                             gzip, everything before the start; { "/": 700, "/?level=2": 1500 } for each path
-//     "budget": { "drawCalls": 100, "triangles": 200000, "textureMb": 64 }       each is optional; needs recordings
+//     "budget": { "drawCalls": 100, "triangles": 200000, "textureMb": 64 },      each is optional; needs recordings
+//     "limits": { "frameMs": 6, "memoryMb": 100 },   each is optional; needs recordings
+//     "pictures": { "folder": "test/pictures", "at": ["first-level@300"] },      recording and step
+//     "access": { "remap": ["#keys summary", "#keys button"], "motion": true }   the clicks until the game waits for a new key;
+//                                                    motion: it asks for prefers-reduced-motion, true or a list of paths
 //   } }
 //
 //   node .github/scripts/game-check.mjs [--json]
+//   node .github/scripts/game-check.mjs --pictures         makes the pictures that are missing; delete one to make it again
+//   node .github/scripts/game-check.mjs --look <folder>    writes them large, and without colour, to look at
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -42,6 +54,7 @@ import { gzipSync } from "node:zlib";
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BROWSERS = ["chromium", "webkit", "firefox"];
 const COSTS = ["drawCalls", "triangles", "textureMb"];
+const LIMITS = ["frameMs", "memoryMb"];
 const PHONES = [{ width: 390, height: 844 }, { width: 844, height: 390 }];
 const RATES = [30, 120];
 // For the speeds. They test how the game counts time, and a test machine without a graphics card fills a large picture slowly.
@@ -59,7 +72,7 @@ export function loadSettings(root) {
   if (c === undefined || c === null) return null;
   const error = (text) => ({ error: `game.check: ${text}` });
   if (typeof c !== "object" || Array.isArray(c)) return error("must be an object");
-  const known = ["start", "url", "path", "begin", "keys", "replays", "saveKey", "browsers", "downloadKb", "budget"];
+  const known = ["start", "url", "path", "begin", "keys", "replays", "saveKey", "browsers", "downloadKb", "budget", "limits", "pictures", "access"];
   const unknown = Object.keys(c).filter((k) => !known.includes(k));
   if (unknown.length) return error(`${unknown.join(", ")} is unknown; use ${known.join(", ")}`);
   let url;
@@ -80,6 +93,13 @@ export function loadSettings(root) {
   if (c.downloadKb !== undefined && !positive(c.downloadKb) && !(isMap(c.downloadKb) && Object.entries(c.downloadKb).every(([p, n]) => paths.includes(p) && positive(n)))) return error("downloadKb must be a positive number, or one for each path: { \"/\": 700 }");
   if (c.budget !== undefined && !(isMap(c.budget) && Object.entries(c.budget).every(([k, n]) => COSTS.includes(k) && positive(n)))) return error(`budget has positive numbers for ${COSTS.join(", ")}`);
   if (c.budget !== undefined && !c.replays) return error("budget is measured along the recordings: set replays");
+  if (c.limits !== undefined && !(isMap(c.limits) && Object.entries(c.limits).every(([k, n]) => LIMITS.includes(k) && positive(n)))) return error(`limits has positive numbers for ${LIMITS.join(", ")}`);
+  if (c.limits !== undefined && !c.replays) return error("limits are measured along the recordings: set replays");
+  const texts = (o) => Array.isArray(o) && o.length > 0 && o.every((t) => typeof t === "string" && t.trim());
+  if (c.access !== undefined) {
+    const { remap, motion, ...rest } = isMap(c.access) ? c.access : { rest: 1 };
+    if (Object.keys(rest).length || (remap !== undefined && !texts(remap)) || (motion !== undefined && motion !== true && !(texts(motion) && motion.every((p) => paths.includes(p))))) return error('access is { "remap": ["#keys summary", "#keys button"], "motion": true }; motion may be a list of paths');
+  }
   const recordings = [];
   if (c.replays) {
     const dir = join(root, c.replays);
@@ -95,7 +115,20 @@ export function loadSettings(root) {
       }
     }
   }
-  return { start: c.start ?? null, url: url.origin, paths, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null, budget: c.budget ?? null };
+  let pictures = null;
+  if (c.pictures !== undefined) {
+    const { folder, at } = c.pictures ?? {};
+    if (typeof folder !== "string" || !folder.trim() || !texts(at)) return error('pictures is { "folder": "test/pictures", "at": ["first-level@300"] }');
+    pictures = { folder: join(root, folder), at: [] };
+    for (const name of at) {
+      const [, file, step] = /^([\w.-]+)@(\d+)$/.exec(name) ?? [];
+      const found = recordings.find((r) => r.file === `${file}.json`);
+      if (!found) return error(`pictures: "${name}" is not a recording of replays and a step, like "first-level@300"`);
+      if (Number(step) > lengthOf(found.recording)) return error(`pictures: ${file} ends after ${lengthOf(found.recording)} steps, before "${name}"`);
+      pictures.at.push({ name, recording: found.recording, step: Number(step) });
+    }
+  }
+  return { start: c.start ?? null, url: url.origin, paths, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null, budget: c.budget ?? null, limits: c.limits ?? null, pictures, access: c.access ?? null };
 }
 
 /** Whether the steps in a time fit the speed the game promises. */
@@ -152,6 +185,79 @@ function screenRate(rate) {
   window.cancelAnimationFrame = (mine) => void queue.delete(mine);
 }
 
+/**
+ * Runs in the page before its own scripts. Times what the game does for each picture, and counts what it holds on the graphics
+ * card. The time of the graphics card itself is not in it.
+ */
+function watch() {
+  const browser = window.requestAnimationFrame.bind(window);
+  window.__work = [];
+  let at = -1;
+  window.requestAnimationFrame = (callback) =>
+    browser((now) => {
+      const from = performance.now();
+      callback(now);
+      const ms = performance.now() - from;
+      if (now === at) window.__work[window.__work.length - 1] += ms; // a second callback for the same picture
+      else window.__work.push(ms);
+      at = now;
+    });
+  // The memory of WebAssembly (a physics engine) is not in what the browser says about the page.
+  window.__wasm = [];
+  const { Memory } = WebAssembly;
+  for (const name of ["instantiate", "instantiateStreaming"]) {
+    const load = WebAssembly[name]?.bind(WebAssembly);
+    if (!load) continue;
+    WebAssembly[name] = async (...a) => {
+      const loaded = await load(...a);
+      window.__wasm.push(...Object.values((loaded.instance ?? loaded).exports).filter((e) => e instanceof Memory));
+      return loaded;
+    };
+  }
+  window.__held = 0;
+  for (const type of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext])
+    for (const thing of ["Buffer", "Texture", "Framebuffer", "Renderbuffer", "Program", "Shader", "VertexArray"]) {
+      const create = type?.prototype[`create${thing}`];
+      const remove = type?.prototype[`delete${thing}`];
+      if (!create || !remove) continue;
+      const alive = new WeakSet();
+      type.prototype[`create${thing}`] = function (...a) {
+        const made = create.apply(this, a);
+        if (made) alive.add(made), window.__held++;
+        return made;
+      };
+      type.prototype[`delete${thing}`] = function (made) {
+        if (made && alive.delete(made)) window.__held--;
+        return remove.call(this, made);
+      };
+    }
+}
+/** Runs in the page before its own scripts: notes whether anybody asks for reduced motion. */
+function listenForMotion() {
+  const ask = window.matchMedia.bind(window);
+  window.matchMedia = (query) => {
+    if (/prefers-reduced-motion/.test(query)) window.__asked = true;
+    return ask(query);
+  };
+}
+
+/**
+ * What grew in each of the last rounds. The browser itself takes some 25 KB more each time, but not evenly; what is found is a
+ * leak of about 1 KB for each picture, or of 40 KB for each run.
+ */
+export function leaks(rounds, last = 5) {
+  const least = { kb: 40, graphics: 1, listeners: 1, elements: 1, wasm: 1 }; // per round
+  const names = { kb: "KB", graphics: "things on the graphics card", listeners: "event listeners", elements: "elements of the page", wasm: "KB of WebAssembly memory (is a physics world not freed?)" };
+  const end = rounds.slice(-last - 1);
+  if (end.length <= last) return null;
+  // WebAssembly takes its memory in large pieces, so not every round needs a new one.
+  const grew = Object.keys(least).filter((k) => end.slice(1).filter((r, i) => r[k] - end[i][k] >= least[k]).length >= (k === "wasm" ? 2 : last));
+  return grew.length ? grew.map((k) => `${Math.round((end.at(-1)[k] - end[0][k]) / last)} ${names[k]}`).join(" and ") : null;
+}
+export const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? NaN;
+const lengthOf = (recording) => recording.inputs.reduce((sum, [, n]) => sum + n, 0);
+const slug = (path) => path.replace(/[^\w]+/g, "-").replace(/^-|-$/g, "") || "game";
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const game = (tab, call, arg) => tab.evaluate(([c, a]) => globalThis.__game[c](a), [call, arg]);
 const setHidden = (tab, hidden) =>
@@ -162,8 +268,8 @@ const setHidden = (tab, hidden) =>
   }, hidden);
 
 /** Opens the game in a window of its own. Returns the tab and what went wrong while it ran. */
-async function open(browser, settings, { rate, viewport, touch, storage } = {}) {
-  const context = await browser.newContext({ viewport: viewport ?? { width: 1280, height: 720 }, ...(touch ? { hasTouch: true } : {}) });
+async function open(browser, settings, { rate, viewport, touch, storage, calm, script } = {}) {
+  const context = await browser.newContext({ viewport: viewport ?? { width: 1280, height: 720 }, ...(touch ? { hasTouch: true } : {}), ...(calm ? { reducedMotion: "reduce" } : {}) });
   const tab = await context.newPage();
   const errors = [];
   let bytes = 0;
@@ -176,6 +282,7 @@ async function open(browser, settings, { rate, viewport, touch, storage } = {}) 
     else if (r.url().startsWith("http")) bodies.push(r.body().then((b) => (bytes += gzipSync(b).length)).catch(() => {}));
   });
   if (rate) await tab.addInitScript(screenRate, rate);
+  if (script) await tab.addInitScript(script);
   if (storage) await tab.addInitScript(([key, value]) => localStorage.setItem(key, value), storage);
   const response = await tab.goto(`${settings.url}${settings.path}${settings.path.includes("?") ? "&" : "?"}verify`, { waitUntil: "load", timeout: 60000 });
   if (!response?.ok()) throw new Error(`${settings.path} answered ${response?.status() ?? "nothing"}`);
@@ -188,6 +295,71 @@ async function open(browser, settings, { rate, viewport, touch, storage } = {}) 
 async function begin(tab, settings) {
   if (settings.begin) await tab.locator(settings.begin).first().click({ timeout: 20000 });
   await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 20000 });
+}
+
+/** Waits until the game has drawn so many more pictures. */
+const drawnAgain = (tab, count) =>
+  tab.evaluate((n) => new Promise((done) => {
+    const next = () => (n-- > 0 ? requestAnimationFrame(next) : done());
+    next();
+  }), count);
+const show = (tab, recording, step, goesOn = false) => tab.evaluate(([r, s, on]) => globalThis.__game.show(r, s, on), [recording, step, goesOn]);
+/** The recordings that this page can show. */
+async function ofPage(tab, recordings) {
+  const mine = [];
+  for (const r of recordings) if (await show(tab, r.recording, 0)) mine.push(r);
+  return mine;
+}
+
+const SHOWN = { width: 320, block: 10, difference: 10 };
+/** Makes a picture small, and compares it with the one that is kept: the average colour of each block. Decoded by the browser. */
+async function compare(tab, png, kept) {
+  return tab.evaluate(async ([now, before, { width, block, difference }]) => {
+    const read = async (data) => createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type: "image/png" }));
+    const small = (image, w, h) => {
+      let from = image;
+      // Halved until it is nearly small enough, so that every pixel counts and thin lines do not come and go.
+      for (;;) {
+        const last = from.width / 2 <= w;
+        const canvas = new OffscreenCanvas(last ? w : Math.ceil(from.width / 2), last ? h : Math.ceil(from.height / 2));
+        const context = canvas.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(from, 0, 0, canvas.width, canvas.height);
+        if (last) return canvas;
+        from = canvas;
+      }
+    };
+    const image = await read(now);
+    const old = before && (await read(before));
+    const w = old ? old.width : width;
+    const h = old ? old.height : Math.round((width * image.height) / image.width);
+    const mine = small(image, w, h);
+    const bytes = new Uint8Array(await (await mine.convertToBlob({ type: "image/png" })).arrayBuffer());
+    const png = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+    if (!old) return { png };
+    if (Math.abs(image.width / image.height / (w / h) - 1) > 0.02) return { png, shape: true };
+    const blocks = (canvas) => {
+      const { data } = canvas.getContext("2d").getImageData(0, 0, w, h);
+      const sums = new Map();
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const at = `${Math.floor(x / block)},${Math.floor(y / block)}`;
+          const sum = sums.get(at) ?? sums.set(at, [0, 0, 0, 0]).get(at);
+          for (let c = 0; c < 3; c++) sum[c] += data[(y * w + x) * 4 + c];
+          sum[3]++;
+        }
+      return sums;
+    };
+    const [a, b] = [blocks(mine), blocks(small(old, w, h))];
+    let most = 0;
+    const other = [];
+    for (const [at, sum] of a) {
+      const far = Math.max(...[0, 1, 2].map((c) => Math.abs(sum[c] / sum[3] - b.get(at)[c] / b.get(at)[3])));
+      most = Math.max(most, far);
+      if (far > difference) other.push(at.split(",").map((n) => Math.round(((Number(n) + 0.5) * block * 100) / w)));
+    }
+    return { png, most: Math.round(most), other, blocks: a.size };
+  }, [png.toString("base64"), kept?.toString("base64") ?? null, SHOWN]);
 }
 
 /** The part of the picture that differs from its most common colour. Decoded by the browser, so that no package is needed. */
@@ -243,7 +415,7 @@ async function checkIn(browser, settings) {
   };
 
   let slow = true; // until the page has shown that it is not
-  await attempt("start", {}, async ({ tab, errors, kb }) => {
+  if (!settings.look && !settings.make) await attempt("start", {}, async ({ tab, errors, kb }) => {
     const size = await kb();
     await begin(tab, settings);
     slow = (await tab.evaluate(() => new Promise((done) => {
@@ -315,6 +487,113 @@ async function checkIn(browser, settings) {
       add("budget", over.map(([k, n]) => (Number.isNaN(most[k]) ? `cost() gives no ${k}` : `${Math.round(most[k])} ${k}, over ${n}`)).join("; "), COSTS.map((k) => `${Math.round(most[k])} ${k}`).join(", "));
     }));
 
+  const HOOKLESS = "globalThis.__game.show is missing: game-build has it in verify-hook.md";
+  const canShow = (tab) => tab.evaluate(() => typeof globalThis.__game.show === "function");
+  if (settings.pictures)
+    together.push(() => attempt("picture", { viewport: SMALL }, async ({ tab }) => {
+      if (!(await canShow(tab))) return void add("picture", HOOKLESS);
+      await drawnAgain(tab, 10);
+      for (const { name, recording, step } of settings.pictures.at) {
+        if (!(await show(tab, recording, step))) continue;
+        await drawnAgain(tab, 10);
+        const file = `${slug(settings.path)}.${name}.png`;
+        const at = join(settings.pictures.folder, file);
+        const canvas = tab.locator("canvas").first();
+        if (settings.look) {
+          await tab.setViewportSize({ width: 1280, height: 720 });
+          for (const [end, filter] of [["", "none"], [".no-colour", "grayscale(1)"]]) {
+            await canvas.evaluate((c, f) => (c.style.filter = f), filter);
+            await drawnAgain(tab, 10);
+            await canvas.screenshot({ path: join(settings.look, `${file.slice(0, -4)}${end}.png`) });
+          }
+          await tab.setViewportSize(SMALL);
+          add(`picture ${name}`, null, settings.look);
+          continue;
+        }
+        const kept = existsSync(at) ? readFileSync(at) : null;
+        const { png, shape, most, other } = await compare(tab, await canvas.screenshot(), kept);
+        if (!kept && settings.make) {
+          mkdirSync(settings.pictures.folder, { recursive: true });
+          writeFileSync(at, Buffer.from(png, "base64"));
+          add(`picture ${name}`, null, `made ${file}: look at it`);
+        } else if (!kept) add(`picture ${name}`, `${file} is missing: make it with --pictures, look at it and commit it`);
+        else {
+          const wrong = shape ? "it has another shape" : other.length ? `it differs in ${other.length} places, first at ${other[0].join("% ")}% of the width` : null;
+          if (wrong) {
+            const saved = join(tmpdir(), `game-check-${browser.browserType().name()}-${file}`);
+            writeFileSync(saved, Buffer.from(png, "base64"));
+            add(`picture ${name}`, `${wrong}; look at ${saved}`);
+          } else add(`picture ${name}`, null, `differs by ${most} of 255 at most`);
+        }
+      }
+    }));
+  if (settings.look || settings.make) {
+    results.length = 0;
+    for (const work of together.slice(-1)) await work();
+    return results;
+  }
+
+  if (settings.recordings.length && browser.browserType().name() === "chromium")
+    together.push(() => attempt("memory", { viewport: SMALL, script: watch }, async ({ tab }) => {
+      if (!(await canShow(tab))) return void (settings.limits?.memoryMb && add("memory", HOOKLESS));
+      const mine = await ofPage(tab, settings.recordings);
+      if (!mine.length) return;
+      const { recording } = mine.reduce((a, b) => (lengthOf(b.recording) > lengthOf(a.recording) ? b : a));
+      const devtools = await tab.context().newCDPSession(tab);
+      const rounds = [];
+      // The same part again and again, each time as a new run: what a run does not give back is there once more.
+      for (let i = 0; i < 8; i++) {
+        await show(tab, recording, Math.floor(lengthOf(recording) / 2), true);
+        await wait(1500);
+        await devtools.send("HeapProfiler.collectGarbage");
+        const { usedSize, backingStorageSize = 0 } = await devtools.send("Runtime.getHeapUsage");
+        const { nodes, jsEventListeners } = await devtools.send("Memory.getDOMCounters");
+        rounds.push({ kb: (usedSize + backingStorageSize) / 1024, ...(await tab.evaluate(() => ({ graphics: window.__held, wasm: window.__wasm.reduce((sum, m) => sum + m.buffer.byteLength / 1024, 0) }))), listeners: jsEventListeners, elements: nodes });
+      }
+      const mb = Math.round((rounds.at(-1).kb + rounds.at(-1).wasm) / 1024);
+      const kept = leaks(rounds);
+      const limit = settings.limits?.memoryMb;
+      add("memory", kept ? `every run leaves ${kept} behind` : limit && mb > limit ? `${mb} MB, over ${limit} MB` : null, `${mb} MB`);
+    }));
+
+  if (settings.access)
+    together.push(() => attempt("access", { calm: true, script: listenForMotion }, async ({ tab }) => {
+      const problems = [];
+      const { remap, motion } = settings.access;
+      const other = ["KeyK", "KeyU", "KeyG"].find((k) => !settings.keys.includes(k));
+      if (remap) {
+        for (const selector of remap) await tab.locator(selector).first().click({ timeout: 5000 });
+        await tab.keyboard.press(other);
+        await tab.reload({ waitUntil: "load" });
+        await tab.waitForFunction(() => globalThis.__game?.stepsPerSecond > 0, null, { timeout: 30000 });
+      }
+      if (settings.begin) {
+        const button = tab.locator(settings.begin).first();
+        await button.isEnabled({ timeout: 20000 });
+        for (let i = 0; i < 40 && !(await button.evaluate((b) => b === document.activeElement)); i++) await tab.keyboard.press("Tab");
+        await tab.keyboard.press("Enter");
+        const started = await tab.waitForFunction(() => !globalThis.__game.paused() && globalThis.__game.step() > 0, null, { timeout: 10000 }).then(() => true, () => false);
+        if (!started) {
+          problems.push("the keyboard alone does not start a run");
+          await begin(tab, settings);
+        }
+      } else await begin(tab, settings);
+      if (remap) {
+        await tab.keyboard.down(other);
+        await wait(50);
+        if (!(await game(tab, "input"))) problems.push(`the player chose ${other}, and after a reload it does nothing`);
+        await tab.keyboard.up(other);
+      }
+      if (motion === true || motion?.includes(settings.path)) {
+        const asked = await tab.evaluate(() => {
+          const inRules = (rules) => [...rules].some((r) => /prefers-reduced-motion/.test(r.conditionText ?? r.media?.mediaText ?? "") || (r.cssRules && inRules(r.cssRules)));
+          return Boolean(window.__asked) || [...document.styleSheets].some((s) => inRules(s.cssRules));
+        });
+        if (!asked) problems.push("nothing asks for prefers-reduced-motion");
+      }
+      add("access", problems.join("; "));
+    }));
+
   const speeds = RATES.map((rate) => () =>
     attempt(`speed at ${rate} pictures`, { rate, viewport: SMALL }, async ({ tab }) => {
       await begin(tab, settings);
@@ -342,6 +621,29 @@ async function checkIn(browser, settings) {
       add(`speed at ${rate} pictures`, problem, slowScreen && `this machine showed only ${shown} pictures a second, so a faster screen was not really tried`);
     }),
   );
+
+  if (settings.limits?.frameMs)
+    speeds.push(() => attempt("frame time", { viewport: SMALL, script: watch }, async ({ tab }) => {
+      if (!(await canShow(tab))) return void add("frame time", HOOKLESS);
+      const mine = await ofPage(tab, settings.recordings);
+      if (!mine.length) return;
+      let worst = { ms: 0 };
+      for (const { file, recording } of mine)
+        for (const part of [0.1, 0.4, 0.7]) {
+          const step = Math.floor(lengthOf(recording) * part);
+          let ms = Infinity;
+          // Another program can slow a second down, but not the game itself in all three.
+          for (let tries = 0; tries < 3 && ms > settings.limits.frameMs; tries++) {
+            await show(tab, recording, step, true);
+            await drawnAgain(tab, 10);
+            await tab.evaluate(() => void (window.__work.length = 0));
+            await wait(700);
+            ms = Math.min(ms, median(await tab.evaluate(() => window.__work)));
+          }
+          if (!(ms <= worst.ms)) worst = { ms, where: `${file} at step ${step}` };
+        }
+      add("frame time", worst.ms <= settings.limits.frameMs ? null : `${worst.ms.toFixed(1)} ms of work for one picture in ${worst.where}, over ${settings.limits.frameMs} ms`, `${worst.ms.toFixed(1)} ms at most`);
+    }));
 
   together.push(() => attempt("pause", {}, async ({ tab }) => {
     await begin(tab, settings);
@@ -419,10 +721,13 @@ async function waitFor(url, ms, server) {
   return false;
 }
 
-export async function run(root) {
+export async function run(root, { make = false, look = null } = {}) {
   const settings = loadSettings(root);
   if (!settings) return { code: 0, lines: ['game-check: NOTHING CHECKED. Describe the game in game.check of .claude/ideal-agentic-env.json, for example { "start": "npm run preview", "url": "http://127.0.0.1:4173", "begin": "#start", "keys": ["ArrowRight", "Space"], "replays": "test/replays" }'] };
   if (settings.error) return { code: 1, lines: [`error   ${settings.error} (.claude/ideal-agentic-env.json)`] };
+  if ((make || look) && !settings.pictures) return { code: 1, lines: ["error   set game.check.pictures first"] };
+  if (look) mkdirSync(look, { recursive: true });
+  if (make || look) Object.assign(settings, { make, look, browsers: settings.browsers.slice(0, 1) });
   const playwright = await loadPlaywright(root);
   if (!playwright) return { code: 1, lines: ["error   game.check is configured, but Playwright is not installed: npm install -D @playwright/test"] };
 
@@ -444,6 +749,7 @@ export async function run(root) {
       }
     }
     if (settings.budget && !results.some((r) => r.name === "budget")) results.push({ browser: settings.browsers[0], name: "budget", problem: "no page has __game.cost(recording), so nothing was measured" });
+    for (const { name } of settings.pictures?.at ?? []) if (!results.some((r) => r.name === `picture ${name}` || (r.name === "picture" && r.problem))) results.push({ browser: settings.browsers[0], name: `picture ${name}`, problem: "no page shows this recording" });
     const failed = results.filter((r) => r.problem);
     const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.path ? `${r.path} ` : ""}${r.name}${r.problem ? `: ${r.problem}` : r.note ? ` (${r.note})` : ""}`);
     if (!settings.recordings.length) lines.push("note    no recordings: set game.check.replays, so that a change of the rules is noticed");
@@ -471,7 +777,12 @@ const isMain = (() => {
   }
 })();
 if (isMain) {
-  const result = await run(process.cwd());
+  const look = process.argv.indexOf("--look");
+  if (look > 0 && !process.argv[look + 1]) {
+    console.log("error   --look needs a folder");
+    process.exit(1);
+  }
+  const result = await run(process.cwd(), { make: process.argv.includes("--pictures"), look: look > 0 ? process.argv[look + 1] : null });
   if (process.argv.includes("--json")) console.log(JSON.stringify(result, null, 2));
   else for (const l of result.lines) console.log(l);
   process.exit(result.code);

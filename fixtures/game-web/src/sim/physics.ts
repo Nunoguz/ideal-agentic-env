@@ -126,7 +126,7 @@ export function createPhysics(space: Space, start: Vec) {
       const hit = world.castRay(new RAPIER.Ray(at, { x: 0, y: -1, z: 0 }), 30, true, undefined, undefined, capsule);
       return hit ? at.y - hit.timeOfImpact : null;
     },
-    /** The garbage collector does not see the memory of WebAssembly: a world that is not freed stays. */
+    /** The garbage collector sees a tiny object here and not the memory of WebAssembly behind it: without this it comes too late. */
     free: () => world.free(),
   };
 }
