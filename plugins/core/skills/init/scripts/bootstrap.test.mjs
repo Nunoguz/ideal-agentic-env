@@ -45,6 +45,9 @@ test("desired plugins: mandatory + enabled + detected + added - removed; mandato
   assert.deepEqual(desiredPlugins(root, { detect: true, add: ["ai-features"] }).plugins, ["core", "governance", "work-github", "stack-node", "data-sql", "design", "ai-features"]);
   // appsec is never detected, only picked; its header check has to run after the stacks' build.
   assert.deepEqual(desiredPlugins(root, { detect: true, add: ["appsec"] }).plugins, ["core", "governance", "work-github", "stack-node", "data-sql", "design", "appsec"]);
+  // game is detected from Phaser; its check plays the build, so it comes after stack-web.
+  const game = project({ "package.json": { name: "game", dependencies: { phaser: "4.3.0" }, devDependencies: { vite: "8" } } });
+  assert.deepEqual(desiredPlugins(game, { detect: true }).plugins, ["core", "governance", "work-github", "stack-web", "design", "game"]);
   assert.throws(() => desiredPlugins(root, { remove: ["governance"] }), /cannot be removed/);
   assert.throws(() => desiredPlugins(root, { add: ["stack-cobol"] }), /unknown plugin/);
 });

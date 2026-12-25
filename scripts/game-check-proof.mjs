@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Proves that game-check (plugin game) notices what it is for: the example game with one planted mistake at a time must fail
+// for that mistake and nothing else. fixture-run.mjs calls it in the installed copy of fixtures/game-web.
+//
+//   node scripts/game-check-proof.mjs [folder of the installed fixture]
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const source = resolve(process.argv[2] ?? ".");
+const check = join(REPO, "plugins/game/skills/setup/templates/.github/scripts/game-check.mjs.tmpl");
+
+/** name, file, what is replaced, by what, the checks that must fail (and no others), what the message says */
+const PLANTED = [
+  ["one step per picture", "src/game/session.ts", "clock.advance(ms)", "clock.advance(1000 / STEPS_PER_SECOND)", ["speed at 30 pictures", "speed at 120 pictures"], /count time/],
+  ["the drawing changes the world", "src/scenes/play.ts", "const ball = session.frame(this.game.loop.rawDelta);", "const ball = session.frame(this.game.loop.rawDelta); session.world.vx *= 0.999;", ["replay"], /outside step/],
+  ["a rule changed, the recording did not", "src/sim/world.ts", "const GRAVITY = 0.28;", "const GRAVITY = 0.29;", ["recordings"], /ends with/],
+  ["keys stay held after blur", "src/game/input.ts", 'addEventListener("blur", release);', "", ["input"], /lost the focus/],
+  ["a key reaches nothing", "src/main.ts", "Space: Input.jump", "Enter: Input.jump", ["input"], /Space does not reach/],
+  ["time passes in a hidden tab", "src/main.ts", "session.pause(true);", "", ["pause"], /while the tab was hidden/],
+  ["a damaged save stops the game", "src/main.ts", "const loaded = save.load();", 'const loaded = save.load(); JSON.parse(localStorage.getItem("moss-lantern") ?? "{}");', ["save"], /./],
+  ["the page scrolls on a phone", "src/style.css", "height: 100dvh;", "min-height: 104dvh;", ["phone 390x844", "phone 844x390"], /scrolls/],
+  ["nothing is drawn", "src/scenes/play.ts", "    this.drawMoving(session, ball);", "    void ball; this.still.clear(); this.moving.clear();", ["start"], /one colour/],
+];
+const { run } = await import(pathToFileURL(copyCheck()).href);
+function copyCheck() {
+  const dir = mkdtempSync(join(tmpdir(), "iae-game-check-"));
+  cpSync(check, join(dir, "game-check.mjs"));
+  return join(dir, "game-check.mjs");
+}
+
+async function plant([name, file, from, to, expected, message], i) {
+  const dir = mkdtempSync(join(tmpdir(), "iae-game-"));
+  try {
+    for (const f of ["src", "test", "index.html", "package.json", "tsconfig.json"]) cpSync(join(source, f), join(dir, f), { recursive: true });
+    symlinkSync(join(source, "node_modules"), join(dir, "node_modules"), "dir");
+    const text = readFileSync(join(dir, file), "utf8");
+    if (text.split(from).length !== 2) return `${name}: "${from}" is not once in ${file}`;
+    writeFileSync(join(dir, file), text.replace(from, () => to));
+    const built = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: dir, encoding: "utf8" });
+    if (built.status !== 0) return `${name}: the build failed\n${built.stderr}`;
+    const port = 4340 + i;
+    const settings = { start: `"${process.execPath}" node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${port} --strictPort`, url: `http://127.0.0.1:${port}`, begin: "#start", keys: ["ArrowRight", "Space"], replays: "test/replays", saveKey: "moss-lantern" };
+    mkdirSync(join(dir, ".claude"));
+    writeFileSync(join(dir, ".claude/ideal-agentic-env.json"), JSON.stringify({ game: { check: settings } }));
+    const r = await run(dir);
+    const failed = (r.results ?? []).filter((x) => x.problem);
+    const names = failed.map((x) => x.name).sort();
+    const ok = r.results && JSON.stringify(names) === JSON.stringify([...expected].sort()) && failed.every((x) => message.test(x.problem));
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${failed.map((x) => `${x.name} (${x.problem})`).join("; ") || r.lines.join(" ")}`);
+    return ok ? null : `${name}: expected ${expected.join(", ")}`;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const problems = [];
+// Three at a time: the speeds are measured against the clock.
+const queue = PLANTED.map((p, i) => [p, i]);
+await Promise.all([0, 1, 2].map(async () => {
+  while (queue.length) {
+    const problem = await plant(...queue.shift());
+    if (problem) problems.push(problem);
+  }
+}));
+if (problems.length) console.error(`\n${problems.join("\n")}`);
+process.exit(problems.length ? 1 : 0);

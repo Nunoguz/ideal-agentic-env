@@ -1,0 +1,46 @@
+{
+  "$comment": "Stack contract (ADR-0006, ADR-0037). Applied add-only by /game:setup; validated by scripts/validate.mjs. The profile has no `detect`: whoever picks the plugin is making a game, often before the engine is installed.",
+  "profiles": {
+    "web-2d": {
+      "scope": "repo",
+      "paths": [
+        "**/sim/**/*.{ts,js,mjs}",
+        "**/game/**/*.{ts,tsx,js}",
+        "**/scenes/**/*.{ts,js}",
+        "**/replays/**/*.json",
+        "docs/game/**"
+      ],
+      "rules": [
+        "game-2d.md"
+      ]
+    }
+  },
+  "verify": {
+    "fast": [
+      {
+        "name": "game simulation",
+        "run": "node .github/scripts/game-sim-check.mjs"
+      }
+    ],
+    "full": [
+      {
+        "name": "game check",
+        "run": "node .github/scripts/game-check.mjs"
+      }
+    ]
+  },
+  "hints": [
+    {
+      "when": {
+        "files": [
+          ".claude/ideal-agentic-env.json"
+        ],
+        "notFileContains": {
+          ".claude/ideal-agentic-env.json": "\"game\""
+        }
+      },
+      "note": "game-check plays nothing until game.check describes the built game: { \"game\": { \"sim\": [\"src/sim\"], \"check\": { \"start\": \"npm run preview\", \"url\": \"http://127.0.0.1:4173\", \"begin\": \"#start\", \"keys\": [\"ArrowRight\", \"Space\"], \"replays\": \"test/replays\" } } }. Propose it from the project and ask before writing it"
+    }
+  ],
+  "templates": true
+}

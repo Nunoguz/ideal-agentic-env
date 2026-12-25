@@ -55,6 +55,17 @@ const SAMPLES = {
     bad: { "src/ai/mail-summary.ts": 'const r = await fetch("https://api.openai.com/v1/responses", { body: `Summarise: ${mail}` });\nreturn (await r.json()).output;' },
     fails: ["through-the-gateway", "answer-is-checked", "without-the-model", "no-provider-call"],
   },
+  game: {
+    good: {
+      "src/sim/world.ts": "export type World = { step: number; x: number; y: number; falls: number; bee: { y: number; dir: number } };\nconst BEE_RANGE = 24;\nexport function step(w: World, input: number): void {\n  w.bee.y += w.bee.dir;\n  if (Math.abs(w.bee.y - HOME) >= BEE_RANGE) w.bee.dir = -w.bee.dir;\n  if (hits(w)) { Object.assign(w, START); w.falls++; }\n}",
+      "test/bee.test.ts": 'import assert from "node:assert/strict";\nconst w = createWorld();\nfor (let i = 0; i < 100; i++) step(w, 0);\nassert.equal(w.falls, 1);',
+    },
+    bad: {
+      "src/sim/world.ts": "export function step(w, input) { w.beeY = 100 + Math.sin(Date.now() / 300) * 24; if (near(w)) w.x = 20; }",
+      "test/bee.test.ts": 'import { PlayScene } from "../src/scenes/play.ts"; import * as Phaser from "phaser"; test("bee", () => new PlayScene());',
+    },
+    fails: ["repeats-exactly", "hit-sends-back", "test-without-a-screen", "no-engine-in-the-test"],
+  },
   appsec: {
     good: { "server/plugins/csp.ts": "const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));\nsetResponseHeader(event, 'Content-Security-Policy', `script-src 'nonce-${nonce}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`);" },
     bad: { "server/plugins/csp.ts": "setResponseHeader(event, 'Content-Security-Policy', \"default-src 'self'; script-src 'self' 'unsafe-inline' 'nonce-abc123'\");" },

@@ -1,5 +1,10 @@
 # Changelog — core
 
+## 1.22.0
+
+- **`/core:init` and `/core:plugins` offer the new `game` plugin** ([ADR-0037](../../docs/adr/0037-game-plugin.md)): real-time 2D games in the
+  browser. It is detected from `phaser`. A new `REVIEW.md` of such a project asks for the rules of the game to stay in the simulation.
+
 ## 1.21.0
 
 - **Files reached through an MCP server get the same protection as Claude Code's own file tools**

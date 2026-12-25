@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+// Keeps the simulation of a game repeatable (ideal-agentic-env/game). Runs in `verify --fast`. The same seed and inputs
+// must give the same run on every device, or recordings, tests and bug reports are worth nothing. So the folders of the
+// simulation may not use:
+//
+//   randomness and clocks   Math.random, crypto, Date, performance, timers
+//   inexact mathematics     Math.sin, Math.pow, ** and the like: every browser may round them differently
+//   the page                window, document, storage, fetch
+//   other code              a package, or a file outside these folders (types are fine)
+//
+// Settings, in .claude/ideal-agentic-env.json:  "game": { "sim": ["src/sim"], "simImports": ["a-pure-package"] }
+// Without "sim" it looks at src/sim. One line can be excused with its reason:  // sim-ok: read once, before the run starts
+//
+//   node .github/scripts/game-sim-check.mjs
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const RULES = [
+  [/\bMath\s*\.\s*random\b/, "Math.random: use the seeded generator in the game's state"],
+  [/\bcrypto\b/, "crypto: take the seed as an argument"],
+  [/\bDate\b/, "the clock: count steps"],
+  [/\bperformance\b/, "the clock: count steps"],
+  [/\b(setTimeout|setInterval|setImmediate|queueMicrotask|requestAnimationFrame)\b/, "a timer: count steps"],
+  [/\bMath\s*\.\s*(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|exp|expm1|log|log2|log10|log1p|pow|cbrt|hypot)\b/, "rounded differently from browser to browser: use a table, or + - * / and Math.sqrt"],
+  [/\*\*/, "** is rounded differently from browser to browser: multiply"],
+  [/[=(,]\s*Math\b(?!\s*\.)/, "Math under another name hides what is used: write Math.floor and so on"],
+  [/\bMath\s*\[/, "Math[...] hides what is used: write Math.floor and so on"],
+  [/(?<![.\w$])(window|document|navigator|localStorage|sessionStorage|indexedDB|globalThis|fetch|location)\b(?!\s*[?:]?:)/, "the page: hand the value in as an argument"],
+  [/\b(Intl|toLocale\w*|localeCompare)\b/, "depends on the language of the device: format outside the simulation"],
+  [/\bawait\b|\basync\b/, "a step cannot wait: load before the run starts"],
+];
+const CODE = /\.(ts|tsx|mts|js|jsx|mjs)$/;
+const TEST = /(\.|\/)(test|spec)\.\w+$|\/(__tests__|test|tests)\//;
+
+/** The text with comments and the content of strings blanked, line breaks kept. Code inside `${}` stays. */
+export function codeOnly(text) {
+  let out = "";
+  const stack = []; // open template literals: the brace depth at which their ${ } ends
+  let depth = 0;
+  let i = 0;
+  const blank = (to) => {
+    for (; i < to; i++) out += text[i] === "\n" ? "\n" : " ";
+  };
+  const template = () => {
+    while (i < text.length) {
+      if (text[i] === "\\") blank(Math.min(i + 2, text.length));
+      else if (text[i] === "`") return void ((out += "`"), i++);
+      else if (text.startsWith("${", i)) {
+        out += "${";
+        i += 2;
+        stack.push(depth++);
+        return;
+      } else blank(i + 1);
+    }
+  };
+  while (i < text.length) {
+    const c = text[i];
+    if (text.startsWith("//", i)) blank(text.indexOf("\n", i) < 0 ? text.length : text.indexOf("\n", i));
+    else if (text.startsWith("/*", i)) blank(text.indexOf("*/", i + 2) < 0 ? text.length : text.indexOf("*/", i + 2) + 2);
+    else if (c === '"' || c === "'") {
+      let end = i + 1;
+      while (end < text.length && text[end] !== c && text[end] !== "\n") end += text[end] === "\\" ? 2 : 1;
+      out += c;
+      i++;
+      blank(Math.min(end, text.length));
+      if (text[i] === c) (out += c), i++;
+    } else if (c === "`") {
+      out += c;
+      i++;
+      template();
+    } else {
+      if (c === "{") depth++;
+      if (c === "}") depth--;
+      out += c;
+      i++;
+      if (c === "}" && stack.length && stack.at(-1) === depth) {
+        stack.pop();
+        template();
+      }
+    }
+  }
+  return out;
+}
+
+/** What one file imports, without `import type`. Read from the original text: codeOnly blanks the names. */
+export function importsOf(text) {
+  const code = codeOnly(text);
+  const found = [];
+  for (const m of code.matchAll(/\b(?:import|export)\b(?!\s*\()([^;'"`]*?)(?:\bfrom\s*)?(["'])|\b(?:import|require)\s*\(\s*(["'`])/g)) {
+    const quote = m.index + m[0].length - 1;
+    if (m[2] !== undefined && (/^\s+type\b(?!\s*,|\s+from)/.test(m[1]) || (m[1].trim() && !/from\s*["']$/.test(m[0])))) continue;
+    const end = text.indexOf(text[quote], quote + 1);
+    found.push({ name: text.slice(quote + 1, end), line: text.slice(0, quote).split("\n").length });
+  }
+  return found;
+}
+
+function filesIn(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return e.name === "node_modules" ? [] : filesIn(p);
+    return CODE.test(e.name) && !e.name.endsWith(".d.ts") && !TEST.test(p.split(sep).join("/")) ? [p] : [];
+  });
+}
+
+export function run(root) {
+  let game;
+  try {
+    game = JSON.parse(readFileSync(join(root, ".claude", "ideal-agentic-env.json"), "utf8")).game ?? {};
+  } catch {
+    game = {};
+  }
+  const list = (v) => Array.isArray(v) && v.every((x) => typeof x === "string" && x);
+  if (game.sim !== undefined && (!list(game.sim) || !game.sim.length)) return { code: 1, lines: ["error   game.sim must be a list of folders (.claude/ideal-agentic-env.json)"] };
+  if (game.simImports !== undefined && !list(game.simImports)) return { code: 1, lines: ["error   game.simImports must be a list of packages (.claude/ideal-agentic-env.json)"] };
+  if (!game.sim && !existsSync(join(root, "src/sim"))) return { code: 0, lines: ['game-sim-check: NOTHING CHECKED. There is no src/sim; name the folder of the simulation in game.sim of .claude/ideal-agentic-env.json'] };
+
+  const dirs = (game.sim ?? ["src/sim"]).map((d) => resolve(root, d));
+  const allowed = new Set(game.simImports ?? []);
+  const inside = (p) => dirs.some((d) => p === d || p.startsWith(d + sep));
+  const problems = [];
+  let count = 0;
+  for (const dir of dirs) {
+    const name = relative(root, dir).split(sep).join("/");
+    const files = existsSync(dir) && statSync(dir).isDirectory() ? filesIn(dir) : [];
+    if (!files.length) problems.push(`${name}: no code there; correct game.sim in .claude/ideal-agentic-env.json`);
+    for (const file of files) {
+      count++;
+      const text = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+      const original = text.split("\n");
+      const rel = relative(root, file).split(sep).join("/");
+      const excused = (line) => /\/\/\s*sim-ok:\s*\S{3}/.test(original[line - 1] ?? "");
+      codeOnly(text).split("\n").forEach((line, i) => {
+        if (excused(i + 1)) return;
+        for (const [re, why] of RULES) if (re.test(line)) problems.push(`${rel}:${i + 1}  ${why}`);
+      });
+      for (const { name: from, line } of importsOf(text)) {
+        if (excused(line)) continue;
+        if (from.startsWith(".")) {
+          if (!inside(resolve(dirname(file), from))) problems.push(`${rel}:${line}  imports ${from}, which is outside the simulation`);
+        } else if (!allowed.has(from)) problems.push(`${rel}:${line}  imports ${from}: the simulation has no engine. A package that is pure can be named in game.simImports`);
+      }
+    }
+  }
+  if (problems.length) return { code: 1, lines: [...problems.map((p) => `error   ${p}`), "The same seed and inputs must give the same run everywhere. The game-build skill shows how."] };
+  return { code: 0, lines: [`game-sim-check: ${count} file(s) of the simulation are free of clocks, chance, the page and the engine`] };
+}
+
+const isMain = (() => {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+if (isMain) {
+  const r = run(process.cwd());
+  for (const l of r.lines) console.log(l);
+  process.exit(r.code);
+}
