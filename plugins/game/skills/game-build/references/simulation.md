@@ -39,6 +39,8 @@ export type Game<W> = {
   /** One step. `input` is one number. */
   step(world: W, input: number): void;
   over(world: W): boolean;
+  /** Only when a state holds something that is not freed by itself, like a physics engine. Not to be used afterwards. */
+  free?(world: W): void;
 };
 
 export type Recording = { rules: number; level: string; seed: number; inputs: [input: number, steps: number][]; hash: string };

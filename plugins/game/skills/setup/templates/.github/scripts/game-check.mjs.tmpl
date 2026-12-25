@@ -11,9 +11,11 @@
 //   phone      the picture is cut off, or the page scrolls, on a phone held upright or on its side
 //   tap        a tap on the picture reaches another tile or thing than the one that is seen there
 //   download   more than the budget
+//   budget     a picture along a recording needs more draw calls, triangles or texture memory than the budget (3D)
 //
 // The game shows what is needed at globalThis.__game, only when the address has ?verify:
 //   { stepsPerSecond, step(), paused(), input(), recording(), play(recording) → hash }     (game-build has the code)
+// and, for a 3D game with a budget: { cost(recording) → { drawCalls, triangles, textureMb }, the most of any picture, or null }
 // and, when things on the picture are tapped: { targets() → [{ name, x, y }] in the window, tapped() → name of the last one }
 //
 // Settings, in .claude/ideal-agentic-env.json:
@@ -25,7 +27,8 @@
 //     "replays": "test/replays",                     a folder of recordings
 //     "saveKey": "my-game",                          the localStorage key of the save
 //     "browsers": ["chromium"],                      chromium, webkit, firefox
-//     "downloadKb": 700                              gzip, everything before the start
+//     "downloadKb": 700,                             gzip, everything before the start; { "/": 700, "/?level=2": 1500 } for each path
+//     "budget": { "drawCalls": 100, "triangles": 200000, "textureMb": 64 }       each is optional; needs recordings
 //   } }
 //
 //   node .github/scripts/game-check.mjs [--json]
@@ -38,6 +41,7 @@ import { gzipSync } from "node:zlib";
 
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const BROWSERS = ["chromium", "webkit", "firefox"];
+const COSTS = ["drawCalls", "triangles", "textureMb"];
 const PHONES = [{ width: 390, height: 844 }, { width: 844, height: 390 }];
 const RATES = [30, 120];
 // For the speeds. They test how the game counts time, and a test machine without a graphics card fills a large picture slowly.
@@ -55,7 +59,7 @@ export function loadSettings(root) {
   if (c === undefined || c === null) return null;
   const error = (text) => ({ error: `game.check: ${text}` });
   if (typeof c !== "object" || Array.isArray(c)) return error("must be an object");
-  const known = ["start", "url", "path", "begin", "keys", "replays", "saveKey", "browsers", "downloadKb"];
+  const known = ["start", "url", "path", "begin", "keys", "replays", "saveKey", "browsers", "downloadKb", "budget"];
   const unknown = Object.keys(c).filter((k) => !known.includes(k));
   if (unknown.length) return error(`${unknown.join(", ")} is unknown; use ${known.join(", ")}`);
   let url;
@@ -71,7 +75,11 @@ export function loadSettings(root) {
   if (!Array.isArray(c.keys) || !c.keys.length || c.keys.some((k) => typeof k !== "string" || !k)) return error('keys names at least one key, as KeyboardEvent.code: ["ArrowRight", "Space"]');
   const browsers = c.browsers ?? ["chromium"];
   if (!Array.isArray(browsers) || !browsers.length || browsers.some((b) => !BROWSERS.includes(b))) return error(`browsers is a list of ${BROWSERS.join(", ")}`);
-  if (c.downloadKb !== undefined && !(typeof c.downloadKb === "number" && c.downloadKb > 0)) return error("downloadKb must be a positive number");
+  const positive = (n) => typeof n === "number" && n > 0;
+  const isMap = (o) => typeof o === "object" && o !== null && !Array.isArray(o) && Object.keys(o).length > 0;
+  if (c.downloadKb !== undefined && !positive(c.downloadKb) && !(isMap(c.downloadKb) && Object.entries(c.downloadKb).every(([p, n]) => paths.includes(p) && positive(n)))) return error("downloadKb must be a positive number, or one for each path: { \"/\": 700 }");
+  if (c.budget !== undefined && !(isMap(c.budget) && Object.entries(c.budget).every(([k, n]) => COSTS.includes(k) && positive(n)))) return error(`budget has positive numbers for ${COSTS.join(", ")}`);
+  if (c.budget !== undefined && !c.replays) return error("budget is measured along the recordings: set replays");
   const recordings = [];
   if (c.replays) {
     const dir = join(root, c.replays);
@@ -87,7 +95,7 @@ export function loadSettings(root) {
       }
     }
   }
-  return { start: c.start ?? null, url: url.origin, paths, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null };
+  return { start: c.start ?? null, url: url.origin, paths, begin: c.begin ?? null, keys: c.keys, recordings, saveKey: c.saveKey ?? null, browsers, downloadKb: c.downloadKb ?? null, budget: c.budget ?? null };
 }
 
 /** Whether the steps in a time fit the speed the game promises. */
@@ -254,9 +262,9 @@ async function checkIn(browser, settings) {
       await wait(180);
       await tab.keyboard.up(key);
     }
-    const live = await tab.evaluate(() => {
+    const live = await tab.evaluate(async () => {
       const recording = globalThis.__game.recording();
-      return { steps: globalThis.__game.step(), hash: recording?.hash, again: recording && globalThis.__game.play(recording) };
+      return { steps: globalThis.__game.step(), hash: recording?.hash, again: recording && (await globalThis.__game.play(recording)) };
     });
     const replay = !live.hash ? "recording() gives no hash" : live.hash !== live.again ? `the run on the screen ended with ${live.hash}, its recording with ${live.again}: something changes the state outside step()` : null;
 
@@ -280,6 +288,18 @@ async function checkIn(browser, settings) {
         else if (ends[0] !== recording.hash) bad.push(`${file} ends with ${ends[0]}, not ${recording.hash}`);
       }
       add("recordings", bad.join("; "));
+    }));
+  if (settings.budget)
+    together.push(() => attempt("budget", { viewport: SMALL }, async ({ tab }) => {
+      if (!(await tab.evaluate(() => typeof globalThis.__game.cost === "function"))) return; // a page without 3D; run() asks for one with it
+      const most = {};
+      for (const { recording } of settings.recordings) {
+        const cost = await game(tab, "cost", recording);
+        if (cost) for (const k of COSTS) most[k] = Math.max(most[k] ?? 0, cost[k] ?? NaN);
+      }
+      if (!Object.keys(most).length) return void add("budget", "no recording belongs to this page: cost() answered null for each");
+      const over = Object.entries(settings.budget).filter(([k, n]) => !(most[k] <= n));
+      add("budget", over.map(([k, n]) => (Number.isNaN(most[k]) ? `cost() gives no ${k}` : `${Math.round(most[k])} ${k}, over ${n}`)).join("; "), COSTS.map((k) => `${Math.round(most[k])} ${k}`).join(", "));
     }));
 
   const speeds = RATES.map((rate) => () =>
@@ -401,11 +421,12 @@ export async function run(root) {
     for (const name of settings.browsers) {
       const browser = await playwright[name].launch();
       try {
-        for (const path of settings.paths) results.push(...(await checkIn(browser, { ...settings, path })).map((r) => ({ browser: name, ...(settings.paths.length > 1 ? { path } : {}), ...r })));
+        for (const path of settings.paths) results.push(...(await checkIn(browser, { ...settings, path, downloadKb: typeof settings.downloadKb === "object" ? (settings.downloadKb?.[path] ?? null) : settings.downloadKb })).map((r) => ({ browser: name, ...(settings.paths.length > 1 ? { path } : {}), ...r })));
       } finally {
         await browser.close().catch(() => {});
       }
     }
+    if (settings.budget && !results.some((r) => r.name === "budget")) results.push({ browser: settings.browsers[0], name: "budget", problem: "no page has __game.cost(recording), so nothing was measured" });
     const failed = results.filter((r) => r.problem);
     const lines = results.map((r) => `${r.problem ? "error  " : "ok     "} ${r.browser} ${r.path ? `${r.path} ` : ""}${r.name}${r.problem ? `: ${r.problem}` : r.note ? ` (${r.note})` : ""}`);
     if (!settings.recordings.length) lines.push("note    no recordings: set game.check.replays, so that a change of the rules is noticed");

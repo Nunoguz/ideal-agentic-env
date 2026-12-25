@@ -231,5 +231,7 @@ Checked on 2026-12-24. **Unconfirmed** facts must be confirmed on an official pa
   - [x] G2, 2026-12-25: game 0.2.0 ([ADR-0038](../adr/0038-2-5d-games.md)). One courtyard as an isometric picture and as a 3D scene, with one simulation; picking and
     draw order are compared with an independent calculation, and `game-check` taps the picture. **Not tried:** a real phone, a large or turning map.
 - [ ] Wave 4: G3, G4, G5, G7
+  - [x] G3, 2026-12-25: game 0.3.0 ([ADR-0039](../adr/0039-3d-games-on-the-web.md)). A third-person level with physics, made from one model, within budgets that `game-check`
+    measures; its recording ends the same in Node and three browsers. **Not tried:** a real phone, a level from Blender, skinned characters, its evals (billed).
 - [ ] Wave 5: M2, Q5, Q6, Q7
 - [ ] Wave 6: on request

@@ -41,6 +41,8 @@ export function createSession<W>(game: Game<W>, seed: number, read: () => number
       if (!paused) part = clock.advance(ms);
       return part;
     },
+    /** Called when the run is not shown any more. */
+    free: () => game.free?.(world),
     recording: (): Recording => ({ rules: game.rules, level: game.name, seed, inputs: inputs.map(([i, n]) => [i, n]), hash: hash(world) }),
   };
 }

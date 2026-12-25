@@ -1,4 +1,4 @@
-# Real-time 2D and 2.5D games in the browser
+# Real-time games in the browser
 
 For games with a clock. A turn-based game (chess, cards) follows stack-mobile's `game.md`.
 
@@ -22,6 +22,13 @@ For games with a clock. A turn-based game (chess, cards) follows stack-mobile's 
 - The simulation counts in tiles and levels. How they are projected is a matter of the scene.
 - One function finds the tile under a pointer. It counts the heights and the shown size of the canvas, and a test takes every tile there and back.
 - What is drawn first follows from who hides whom, not from `x + y`, as soon as there are heights or things between two tiles.
+
+## 3D
+- Physics belongs to the simulation: Rapier with a fixed step, bodies created in a fixed order, read back into plain data after each step, freed at the end of a run. The drawing asks it questions and changes nothing.
+- The input of a step is a direction on the map. The camera belongs to the drawing.
+- What is drawn and what is solid come from the same model. Solid things are boxes and simple shapes.
+- The camera never stands in a wall, and moves only when the player moves or turns it.
+- Keep `game.check.budget` for draw calls, triangles and texture memory. Copies are instances, textures are compressed, shadows of still things are drawn once.
 
 ## Saves
 - A save has a version and a migration from every older one. A damaged save is kept aside, a newer one is not overwritten, blocked storage does not stop the game.

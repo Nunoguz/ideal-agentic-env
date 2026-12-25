@@ -5,13 +5,16 @@
 ```ts file=game-web/src/game/verify-hook.ts
 // What game-check reads in the built game, only with ?verify in the address. It shows and replays, it cannot change a run.
 import { hash, play, type Game, type Recording } from "../sim/recording.ts";
+import type { Cost } from "./cost.ts";
 import { STEPS_PER_SECOND, type Session } from "./session.ts";
 
 /** Only for a game with things to tap: where they are in the window now, and which one the game took the last tap for. */
 export type Taps = { targets(): { name: string; x: number; y: number }[]; tapped(): string | null };
+/** Only for a 3D game with a budget: the most that one picture of a recording needs, or null for a recording of another page. */
+export type Costs = { cost(recording: Recording): Cost | null };
 
-/** `games` are all levels of the game, also those of another page: every page replays every recording. */
-export function installVerifyHook(games: readonly Game<unknown>[], session: () => Session<unknown> | null, held: () => number, taps?: Taps): void {
+/** `find` knows all levels of the game, also those of another page: every page replays every recording. */
+export function installVerifyHook(find: (level: string) => Promise<Game<unknown> | undefined>, session: () => Session<unknown> | null, held: () => number, more?: Taps | Costs): void {
   if (!new URLSearchParams(location.search).has("verify")) return;
   const hook = {
     stepsPerSecond: STEPS_PER_SECOND,
@@ -19,13 +22,16 @@ export function installVerifyHook(games: readonly Game<unknown>[], session: () =
     paused: () => session()?.paused ?? true,
     input: held,
     recording: () => session()?.recording() ?? null,
-    play(recording: Recording): string {
-      const game = games.find((g) => g.name === recording.level);
+    async play(recording: Recording): Promise<string> {
+      const game = await find(recording.level);
       if (!game) throw new Error(`no level "${recording.level}"`);
       if (recording.rules !== game.rules) throw new Error(`recorded with rules ${recording.rules}, the game has ${game.rules}: make it again`);
-      return hash(play(game, recording));
+      const world = play(game, recording);
+      const end = hash(world);
+      game.free?.(world);
+      return end;
     },
-    ...taps,
+    ...more,
   };
   Object.assign(globalThis, { __game: hook });
 }
@@ -38,6 +44,8 @@ export function installVerifyHook(games: readonly Game<unknown>[], session: () =
 | `input()` | the inputs that are held now, not used up by reading |
 | `recording()`, `play(recording)` | compares the run on the screen with its own recording, and the stored recordings with their hash |
 | `targets()`, `tapped()` | only when things on the picture are tapped: taps some of the targets on a phone screen and asks which one the game took. Work out the targets **without** the function that picks, or both make the same mistake and the check passes |
+
+| `cost(recording)` | only for a 3D game with `game.check.budget`: the most draw calls, triangles and texture memory of any picture along the recording. `null` for a recording of another page |
 
 A game with several pages names them in `path`, and every page can replay every recording.
 

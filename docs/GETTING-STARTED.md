@@ -124,7 +124,7 @@ without its flags. Ask Claude "fix our security headers" or "add a SECURITY.md":
 keep. "Check us against OWASP ASVS" starts a record in which every "met" names its proof, "test whether users can reach each other's
 data" writes abuse tests, and "check our APK" reads the built mobile app. See the [appsec README](../plugins/appsec/README.md).
 
-## A 2D or isometric game in the browser
+## A 2D, isometric or 3D game in the browser
 
 Tick `game` (experimental) and `stack-web` in `/core:plugins`, then run `/game:setup`. Start with `/game:game-design`: one page with what the
 player does, the controls, and what is left out. Then ask Claude for the smallest version ("build the first level with rectangles"), and

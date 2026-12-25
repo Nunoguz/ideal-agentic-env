@@ -26,6 +26,8 @@ const PLANTED = [
   ["nothing is drawn", "src/scenes/play.ts", "    this.drawMoving(world, ball);", "    void ball; this.children.removeAll();", ["start"], /one colour/],
   ["picking forgets the height of the tiles", "src/game/picture.ts", "const found = pick(px, py, heightAt, top);", "const found = pick(px, py, (x, y) => heightAt(x, y) && 0, 0);", ["tap 390x844", "tap 844x390"], /the game took it for/, "/?view=iso"],
   ["picking uses the canvas's own pixels", "src/games/courtyard.ts", "picture.tileAt(canvas.getBoundingClientRect(), e.clientX, e.clientY)", "picture.tileAt({ left: 0, top: 0, width: canvas.width, height: canvas.height }, e.offsetX, e.offsetY)", ["tap 390x844", "tap 844x390"], /the game took it for/, "/?view=iso"],
+  ["far trees keep all their triangles", "src/game/crowd.ts", "distanceTo(eye) < distance", "distanceTo(eye) < Infinity", ["budget"], /triangles, over/, "/?view=ruin"],
+  ["a shadow map that is far too sharp", "src/scenes/ruin-3d.ts", "mapSize.set(2048, 2048)", "mapSize.set(4096, 4096)", ["budget"], /textureMb, over/, "/?view=ruin"],
 ];
 const { run } = await import(pathToFileURL(copyCheck()).href);
 function copyCheck() {
@@ -37,7 +39,7 @@ function copyCheck() {
 async function plant([name, file, from, to, expected, message, path = "/", also], i) {
   const dir = mkdtempSync(join(tmpdir(), "iae-game-"));
   try {
-    for (const f of ["src", "test", "index.html", "package.json", "tsconfig.json"]) cpSync(join(source, f), join(dir, f), { recursive: true });
+    for (const f of ["src", "test", "public", "index.html", "package.json", "tsconfig.json", "vite.config.ts"]) cpSync(join(source, f), join(dir, f), { recursive: true });
     symlinkSync(join(source, "node_modules"), join(dir, "node_modules"), "dir");
     const text = readFileSync(join(dir, file), "utf8");
     if (text.split(from).length !== 2) return `${name}: "${from}" is not once in ${file}`;
@@ -45,7 +47,7 @@ async function plant([name, file, from, to, expected, message, path = "/", also]
     const built = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: dir, encoding: "utf8" });
     if (built.status !== 0) return `${name}: the build failed\n${built.stderr}`;
     const port = 4340 + i;
-    const settings = { start: `"${process.execPath}" node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${port} --strictPort`, url: `http://127.0.0.1:${port}`, path, begin: "#start", keys: ["ArrowRight", path === "/" ? "Space" : "ArrowUp"], replays: "test/replays", saveKey: "moss-lantern" };
+    const settings = { start: `"${process.execPath}" node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${port} --strictPort`, url: `http://127.0.0.1:${port}`, path, begin: "#start", keys: ["ArrowRight", path === "/" ? "Space" : "ArrowUp"], replays: "test/replays", saveKey: "moss-lantern", ...(path === "/?view=ruin" ? { budget: { drawCalls: 30, triangles: 40000, textureMb: 20 } } : {}) };
     mkdirSync(join(dir, ".claude"));
     writeFileSync(join(dir, ".claude/ideal-agentic-env.json"), JSON.stringify({ game: { check: settings } }));
     const r = await run(dir);
@@ -61,7 +63,7 @@ async function plant([name, file, from, to, expected, message, path = "/", also]
 }
 
 const problems = [];
-// Three at a time: the speeds are measured against the clock. The courtyard alone and afterwards: a CI runner draws it without
+// Three at a time: the speeds are measured against the clock. The other pages alone and afterwards: a CI runner draws them without
 // a graphics card, and with two other games beside it the game falls behind and fails for its speed.
 const work = async (queue) => {
   while (queue.length) {

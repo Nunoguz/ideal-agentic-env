@@ -5,7 +5,7 @@ import { installVerifyHook } from "../game/verify-hook.ts";
 import type { Best } from "../main.ts";
 import { lamplighter, tap, Walk } from "../sim/courtyard.ts";
 import { courtyards } from "../sim/courtyards.ts";
-import { games } from "./all.ts";
+import { findGame } from "./all.ts";
 
 export async function start(best: Best, view: "iso" | "3d"): Promise<void> {
   const yard = courtyards[0]!;
@@ -44,7 +44,7 @@ export async function start(best: Best, view: "iso" | "3d"): Promise<void> {
   canvas.addEventListener("pointerdown", (e) => {
     if (e.isPrimary && e.button === 0) waiting = picture.tileAt(canvas.getBoundingClientRect(), e.clientX, e.clientY);
   });
-  installVerifyHook(games, session, input.held, {
+  installVerifyHook(findGame, session, input.held, {
     targets: () => picture.visible.map((tile) => ({ name: String(tile), ...picture.windowPoint(canvas.getBoundingClientRect(), tile) })),
     tapped: () => (taken < 0 ? null : String(taken)),
   });

@@ -22,6 +22,7 @@ description: Check a real-time browser game before a release or after a change, 
 | `save` | The save is read without a guard |
 | `phone` | The engine centres the canvas with margins, or the canvas is inline: the page gets higher than the screen |
 | `tap` | The canvas is shown at another size than it has pixels, or the heights of the tiles are not counted (`game-build`, `references/isometric.md`) |
+| `budget` | Copies are not instanced, the far version is not used, a texture is not compressed or too large, a shadow map got sharper (`game-build`, `references/3d-drawing.md`) |
 | `start` | A file is missing in the build, or the picture stays empty |
 
 Find the cause before you change anything. Never make a recording again, widen a budget or remove a key from the settings to get a green run.
@@ -34,6 +35,7 @@ The scripts cannot see everything. Open the built game in the browser, take scre
 - the menu with the keyboard only, and the first instructions: do they fit the device?
 - with reduced motion, and without sound.
 - 2.5D: walk behind and in front of everything that is high, along edges and up and down. Is anything painted over? No script looks for that.
+- 3D: turn the camera all the way round in corners and under roofs. Does it look into a wall? Walk up and down every slope, stair and platform, push things into corners, jump at every edge. Can the player get stuck?
 
 ## 4. A bug that is hard to repeat
 

@@ -111,6 +111,11 @@ test("game-check: no settings are a note, half-written ones an error", () => {
     [{ keys: ["Space"], path: [] }, /path starts/],
     [{ keys: ["Space"], browsers: ["safari"] }, /chromium, webkit, firefox/],
     [{ keys: ["Space"], downloadKb: 0 }, /positive/],
+    [{ keys: ["Space"], downloadKb: { "/other": 5 } }, /one for each path/],
+    [{ keys: ["Space"], budget: { drawCalls: 100 } }, /set replays/],
+    [{ keys: ["Space"], replays: "r", budget: { drawcalls: 100 } }, /drawCalls, triangles, textureMb/],
+    [{ keys: ["Space"], replays: "r", budget: { triangles: 0 } }, /positive numbers/],
+    [{ keys: ["Space"], replays: "r", budget: {} }, /positive numbers/],
     [{ keys: ["Space"], begins: "#a" }, /begins is unknown/],
     [{ keys: ["Space"], replays: "test/none" }, /no recording in/],
   ])
@@ -118,6 +123,8 @@ test("game-check: no settings are a note, half-written ones an error", () => {
   const files = { "r/a.json": '{"hash":"1"}', "r/readme.md": "" };
   const good = loadSettings(project(files, { check: { keys: ["Space"], replays: "r" } }));
   assert.deepEqual([good.url, good.paths, good.browsers, good.recordings.map((r) => r.file)], ["http://127.0.0.1:4173", ["/"], ["chromium"], ["a.json"]]);
+  const with3d = loadSettings(project(files, { check: { keys: ["Space"], path: ["/", "/?view=3d"], replays: "r", budget: { drawCalls: 100 }, downloadKb: { "/?view=3d": 1500 } } }));
+  assert.deepEqual([with3d.budget, with3d.downloadKb], [{ drawCalls: 100 }, { "/?view=3d": 1500 }]);
   assert.match(loadSettings(project({ "r/a.json": "{}" }, { check: { keys: ["Space"], replays: "r" } })).error, /has no hash/);
   assert.match(loadSettings(project({ "r/a.json": "{" }, { check: { keys: ["Space"], replays: "r" } })).error, /not JSON/);
 });

@@ -1,8 +1,8 @@
 # game
 
-> **Status:** Experimental, 0.2.0. It becomes stable after a real game has been released with it (ADR-0012, ADR-0037).
+> **Status:** Experimental, 0.3.0. It becomes stable after a real game has been released with it (ADR-0012, ADR-0037).
 
-Real-time 2D and 2.5D games for the browser, with Phaser, or with Three.js and a fixed camera. The rules of the game run without a screen and repeat exactly from a seed and the
+Real-time 2D, 2.5D and 3D games for the browser, with Phaser, or with Three.js and Rapier for physics. The rules of the game run without a screen and repeat exactly from a seed and the
 inputs, so a bug is a recording and not a story.
 
 For turn-based games (chess, cards) use `stack-mobile`'s `game-engine` and `stack-node`'s server rules. For a scene on a product page use
@@ -24,12 +24,13 @@ For turn-based games (chess, cards) use `stack-mobile`'s `game-engine` and `stac
 | `save` | a damaged save stops the game |
 | `phone` | the picture is cut off, or the page scrolls, upright or on its side |
 | `tap` | a tap on the picture reaches another tile than the one that is seen there (when the game names what can be tapped) |
+| `budget` | a picture along a recording needs more draw calls, triangles or texture memory than allowed (3D) |
 | `download` | the files before the start are over the budget |
 
 - **The rule `game-2d.md`,** loaded with the files of the simulation, the scenes and the recordings.
 
-CI proves the check with eleven planted mistakes, one at a time, in a small game made for it (`fixtures/game-web`): a platformer, and a
-courtyard shown as an isometric picture and as a 3D scene.
+CI proves the check with thirteen planted mistakes, one at a time, in a small game made for it (`fixtures/game-web`): a platformer, a
+courtyard shown as an isometric picture and as a 3D scene, and a ruin in 3D with physics.
 
 ### Settings
 
@@ -50,7 +51,8 @@ courtyard shown as an isometric picture and as a 3D scene.
 }
 ```
 
-`path` can be a list; then every page is played. Phaser is larger than `stack-web`'s limit for one file, so `web.budget.largestChunkKb` has to be raised; `/game:setup` asks you.
+`path` can be a list; then every page is played, and `downloadKb` can have a number for each. A 3D game adds
+`"budget": { "drawCalls": 100, "triangles": 200000, "textureMb": 64 }`, and `"simImports": ["@dimforge/rapier3d-compat"]` beside `sim` when it uses Rapier. Phaser is larger than `stack-web`'s limit for one file, so `web.budget.largestChunkKb` has to be raised; `/game:setup` asks you.
 
 The game shows its state at `globalThis.__game` when the address has `?verify`; the `game-build` skill has the code.
 
@@ -60,7 +62,7 @@ The game shows its state at `globalThis.__game` when the address has `?verify`; 
 | --- | --- | --- |
 | `setup` | `/game:setup` | Installs the rule and both checks, add-only, and helps to describe the game to them. |
 | `game-design` | `/game:game-design` | One page: core loop, controls, what is left out, the smallest version that shows whether it is fun. |
-| `game-build` | when you ask for a 2D or isometric game, a mechanic, a level, controls or saves | Builds it as a rule without a screen first, then draws it. Code from a tested game. |
+| `game-build` | when you ask for a 2D, isometric or 3D game, a mechanic, a level, controls or saves | Builds it as a rule without a screen first, then draws it. Code from a tested game. |
 | `game-verify` | before a release, when a check fails, or for a bug that is hard to repeat | Runs the checks, plays the game, turns the bug into a recording. |
 
 ## Installation
@@ -72,13 +74,16 @@ claude plugin install game@ideal-agentic-env --scope project
 ```
 
 Then run `/game:setup` in Claude Code. The reasons behind the decisions: [ADR-0037](../../docs/adr/0037-game-plugin.md),
-[ADR-0038](../../docs/adr/0038-2-5d-games.md).
+[ADR-0038](../../docs/adr/0038-2-5d-games.md), [ADR-0039](../../docs/adr/0039-3d-games-on-the-web.md).
 
 ## What it does not cover
 
-- **3D games with free movement and physics, and games in a mobile app.** Planned ([plans/2026-12-expansion.md](../../docs/plans/2026-12-expansion.md) §3.3).
+- **Games in a mobile app.** Planned ([plans/2026-12-expansion.md](../../docs/plans/2026-12-expansion.md) §3.3).
 - **Whether the picture is drawn in the right order.** Unit tests of the example prove the method; in your game somebody has to look.
-- **A camera that turns, and maps larger than the screen.** The isometric example is still and fits on it.
+- **Isometric maps that turn or are larger than the screen.** The example is still and fits on it.
+- **Characters with a skeleton and their animations.** The 3D example has a simple figure. The skill says where animations belong, no code is tested.
+- **Large worlds** that load while playing, vehicles, ragdolls, water, and enemies that find their way in 3D.
+- **Whether the 3D camera is pleasant.** Tests cover walls, stairs and direction. Only a person can say whether it makes sick.
 - **Frame rate, memory, heat and battery.** `game-check` measures the speed of the game in a small window, not how smoothly it is drawn. Look at a real phone.
 - **Real-time multiplayer.** Turn-based games have server rules in `stack-node`.
 - **Whether it is fun,** too hard or too easy. People have to play it.
