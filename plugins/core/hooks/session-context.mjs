@@ -9,6 +9,7 @@ import { missingPlugins } from "./lib/installed.mjs";
 import { soft } from "./lib/io.mjs";
 import { isManaged } from "./lib/managed.mjs";
 import { projectDir } from "./lib/paths.mjs";
+import { openEnvRequests } from "./lib/env-requests.mjs";
 import { recentPlans } from "./lib/plans.mjs";
 import { gitInfo, loadState, saveState, session, treeFingerprint } from "./lib/state.mjs";
 
@@ -28,6 +29,10 @@ await soft("session-context", (input) => {
 
   const plans = recentPlans(root);
   if (plans.length) lines.push(`- Most recent plans: ${plans.join(", ")}. Read one only if the task refers to it.`);
+
+  const requests = openEnvRequests(root);
+  if (requests.length)
+    lines.push(`- ${requests.length} open environment change request(s) in docs/ENV_REQUESTS.md (${requests.slice(0, 3).join("; ")}). Mention them to the user once; do not act on them unless asked.`);
 
   const initialized = existsSync(join(root, CONFIG_PATH));
   const hasVerify = existsSync(join(root, "scripts", "verify.mjs"));

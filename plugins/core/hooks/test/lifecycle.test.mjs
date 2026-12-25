@@ -114,3 +114,19 @@ test("session-context: names enabled plugins that are not installed; silent when
   writeFile(tree, ".claude/settings.json", JSON.stringify({ enabledPlugins: on("design") }));
   assert.doesNotMatch(context(tree), /not installed on this machine/);
 });
+
+test("session-context: surfaces open environment requests, ignores closed ones and a missing file", () => {
+  const root = tempDir();
+  const context = () => runHook("session-context.mjs", { session_id: "s1", hook_event_name: "SessionStart", source: "startup" }, { env: env(root) }).json.hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(context(), /environment change request/, "no file: silent");
+  writeFile(
+    root,
+    "docs/ENV_REQUESTS.md",
+    "# Requests\n\n## 2026-12-01 — .claude/settings.json\n- **Requested change:** x\n- **Status:** done\n\n## 2026-12-02 — scripts/verify.mjs\n- **Requested change:** y\n- **Status:** open\n",
+  );
+  const text = context();
+  assert.match(text, /1 open environment change request\(s\)[^\n]*scripts\/verify\.mjs/);
+  assert.doesNotMatch(text, /settings\.json\)/, "the closed request is not listed");
+  writeFile(root, "docs/ENV_REQUESTS.md", "## 2026-12-02 — a\n- **Status:** declined\n");
+  assert.doesNotMatch(context(), /environment change request/);
+});

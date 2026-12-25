@@ -153,6 +153,11 @@ it (private is fine).
 1. On a Mac or Windows machine, run `npm run test:e2e`.
 2. **Must happen:** each `artifacts/experience/*-performance-*.json` names a hardware renderer (for example "ANGLE Metal
    Renderer") with `enforced: true`. A frame rate or long-task time over `creative.budget` fails the test.
+   To see the failing path, point the spec at a page whose WebGL shader is deliberately heavy: with
+   `EXPERIENCE_VERIFY_PERF=enforce`, both viewports must fail on the frame-rate budget. Run on 2026-12-25 on an Apple M5
+   (Metal renderer, `enforced: true`): the heavy page measured 15 fps (budget 50) on desktop and 1.7 fps (budget 30)
+   on mobile, and both tests failed. The machine was busy (load average near 37 on 10 CPUs), which only lowers a frame
+   rate, so the passing side of a clean run is covered by the React trial, not by this probe.
 3. Push a branch and open a pull request.
 4. **Must happen:** the security job and `verify --full` are green. The performance tests show a warning that names a
    software renderer (SwiftShader) instead of failing. The `experience-verify` and `ui-verify` artifacts are uploaded.
